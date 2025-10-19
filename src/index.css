@@ -1,0 +1,86 @@
+/* Custom range (global) */
+.range {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--track-color, #c9efd6); /* fallback light-green track */
+    outline: none;
+    padding: 0;
+    margin: 0;
+    /* percent variable drives the split for WebKit */
+    --percent: 50%;
+}
+
+/* WebKit: draw a two-color track via linear-gradient using --percent */
+.range::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 999px;
+    background: linear-gradient(
+            90deg,
+            var(--fill-color, #0b7a3e) var(--percent),
+            var(--track-color, #c9efd6) var(--percent)
+    );
+}
+
+/* WebKit thumb */
+.range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--fill-color, #0b7a3e);
+    margin-top: -5px; /* center the thumb vertically (half of thumb - half of track) */
+    box-shadow: 0 2px 6px rgba(11, 122, 62, 0.2);
+    border: none;
+    cursor: pointer;
+}
+
+/* Firefox track & progress */
+.range::-moz-range-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--track-color, #c9efd6);
+}
+
+.range::-moz-range-progress {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--fill-color, #0b7a3e);
+}
+
+/* Firefox thumb */
+.range::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--fill-color, #0b7a3e);
+    border: none;
+    box-shadow: 0 2px 6px rgba(11, 122, 62, 0.2);
+    cursor: pointer;
+}
+
+/* For IE/Edge (old) - optional best-effort */
+.range::-ms-track {
+    height: 8px;
+    background: transparent;
+    border-color: transparent;
+    color: transparent;
+}
+.range::-ms-fill-lower {
+    background: var(--fill-color, #0b7a3e);
+    border-radius: 999px;
+}
+.range::-ms-fill-upper {
+    background: var(--track-color, #c9efd6);
+    border-radius: 999px;
+}
+.range::-ms-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--fill-color, #0b7a3e);
+    border: none;
+    box-shadow: 0 2px 6px rgba(11, 122, 62, 0.2);
+}

@@ -1,0 +1,74 @@
+import { useState } from "react";
+import { AiOutlineCloudUpload } from "react-icons/ai";
+import { IoMdRedo, IoMdUndo } from "react-icons/io";
+import { MdOutlineMenu } from "react-icons/md";
+
+export default function TopNav() {
+    const [fileName, setFileName] = useState("Sci Sketch First File");
+    const [isEditing, setIsEditing] = useState(false);
+
+    const handleBlur = () => setIsEditing(false);
+    const handleKeyDown = (e) => {
+        if (e.key === "Enter") setIsEditing(false);
+    };
+
+    return (
+        <div className="absolute top-4 left-4 flex items-center
+                        bg-white/70 backdrop-blur-md shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
+                        rounded-xl px-3 py-1 w-fit">
+            {/* Left side */}
+            <div className="flex items-center space-x-2">
+                <button className="p-1.5 hover:bg-gray-100 rounded-full">
+                    <MdOutlineMenu size={20} />
+                </button>
+
+                <img
+                    src="/big%20logo%202.png"
+                    alt="SCI Logo"
+                    className="h-12 w-12 object-contain mr-2 -my-2"
+                />
+            </div>
+
+            {/* Separator */}
+            <div className="h-5 border-l border-gray-300 mx-4"></div>
+
+            {/* Editable Middle */}
+            <div className="px-4">
+                {isEditing ? (
+                    <input
+                        type="text"
+                        value={fileName}
+                        onChange={(e) => setFileName(e.target.value)}
+                        onBlur={handleBlur}
+                        onKeyDown={handleKeyDown}
+                        autoFocus
+                        className="border-none outline-none bg-transparent text-gray-700 font-medium text-sm"
+                    />
+                ) : (
+                    <span
+                        onClick={() => setIsEditing(true)}
+                        className="text-gray-700 font-medium text-sm cursor-text"
+                    >
+                        {fileName}
+                    </span>
+                )}
+            </div>
+
+            {/* Separator */}
+            {/* Right side */}
+            <div className="flex items-center space-x-2">
+                <button className="p-1.5 hover:bg-gray-100 rounded-full">
+                    <AiOutlineCloudUpload size={20}/>
+                </button>
+                <div className="h-5 border-l border-gray-300 mx-4"></div>
+
+                <button className="p-1.5 hover:bg-gray-100 rounded-full">
+                    <IoMdUndo size={20}/>
+                </button>
+                <button className="p-1.5 hover:bg-gray-100 rounded-full">
+                    <IoMdRedo size={20}/>
+                </button>
+            </div>
+        </div>
+    );
+}

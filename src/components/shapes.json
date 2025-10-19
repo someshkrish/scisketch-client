@@ -1,0 +1,41 @@
+{
+  "shapes": [
+    {
+      "id": "rect-1",
+      "type": "rect",
+      "x": 60,
+      "y": 80,
+      "width": 150,
+      "height": 100,
+      "fill": "lightblue",
+      "stroke": "black",
+      "strokeWidth": 2,
+      "draggable": true,
+      "rotation": 10
+    },
+    {
+      "id": "circle-1",
+      "type": "circle",
+      "x": 300,
+      "y": 200,
+      "radius": 50,
+      "fill": "url(#grad1)",
+      "stroke": "black",
+      "strokeWidth": 2,
+      "draggable": true,
+      "scaleX": 1.2,
+      "scaleY": 1.2
+    },
+    {
+      "id": "text-1",
+      "type": "text",
+      "x": 100,
+      "y": 300,
+      "text": "Hello Konva",
+      "fontSize": 24,
+      "fontFamily": "Arial",
+      "fill": "green",
+      "draggable": true
+    }
+  ]
+}
