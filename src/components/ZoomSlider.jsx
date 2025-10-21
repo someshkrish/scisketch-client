@@ -7,8 +7,8 @@ import { ZoomIn, ZoomOut } from "lucide-react";
  */
 export default function ZoomSlider({ zoom, setZoom }) {
     const min = 10;
-    const max = 100;
-    const step = 10;
+    const max = 1000;
+    const step = 0.1;
 
     // compute percent for the fill (0%..100%)
     const percent = useMemo(() => {
@@ -53,7 +53,7 @@ export default function ZoomSlider({ zoom, setZoom }) {
                 <ZoomIn size={16} />
             </button>
 
-            <span className="text-sm font-medium w-10 text-center">{zoom}%</span>
+            <span className="text-sm font-medium w-10 text-center">{Math.round(zoom)}%</span>
         </div>
     );
 }
