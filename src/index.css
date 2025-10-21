@@ -1,3 +1,7 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 /* Custom range (global) */
 .range {
     -webkit-appearance: none;

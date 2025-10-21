@@ -5,12 +5,10 @@ import { ZoomIn, ZoomOut } from "lucide-react";
  * ZoomSlider - range input with dark-green knob and light-green track.
  * Puts a CSS variable --percent on the element so WebKit linear-gradient shows the filled part.
  */
-export default function ZoomSlider() {
+export default function ZoomSlider({ zoom, setZoom }) {
     const min = 10;
     const max = 100;
     const step = 10;
-
-    const [zoom, setZoom] = useState(100);
 
     // compute percent for the fill (0%..100%)
     const percent = useMemo(() => {

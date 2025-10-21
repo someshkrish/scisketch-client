@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Stage, Layer, Rect, Circle, Text } from "react-konva";
 import initialShapes from "./shapes.json";
 
-const CanvasArea = () => {
+const CanvasArea = ({ zoom }) => {
     // Load from localStorage if available, otherwise use file
     const [shapes, setShapes] = useState(() => {
         const saved = localStorage.getItem("canvasShapes");
@@ -62,16 +62,32 @@ const CanvasArea = () => {
         }
     };
 
+
+    const scale = zoom / 100;
+    const baseWidth = 900;
+    const baseHeight = 550;
+
+    const width = baseWidth * scale;
+    const height = baseHeight * scale;
     return (
         <div className="flex-1 flex items-center justify-center">
             <div
                 className="bg-white border border-gray-300 shadow-md rounded-lg mt-24"
                 style={{
-                    width: "900px",
-                    height: "550px",
+                    width: `${width}px`,
+                    height: `${height}px`,
+                    overflow: "hidden",
+                    transition: "width 0.2s, height 0.2s", // smooth zoom
                 }}
             >
-                <Stage width={900} height={550}>
+                <Stage
+                    width={baseWidth}
+                    height={baseHeight}
+                    scaleX={scale}
+                    scaleY={scale}
+                    x={(baseWidth - baseWidth * scale) / 2}
+                    y={(baseHeight - baseHeight * scale) / 2}
+                >
                     <Layer>{shapes.map((shape) => renderShape(shape))}</Layer>
                 </Stage>
             </div>

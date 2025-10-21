@@ -41,10 +41,10 @@ function App() {
             <SlidesPanel />
 
             {/* Main Canvas Area */}
-            <CanvasArea zoomLevel={zoomLevel} canvasColor={canvasColor} />
+            <CanvasArea zoom={zoomLevel}/>
 
             {/* Zoom Slider */}
-            <ZoomSlider onZoomChange={handleZoomChange} />
+            <ZoomSlider zoom={zoomLevel} setZoom={setZoomLevel} />
         </div>
     );
 }
