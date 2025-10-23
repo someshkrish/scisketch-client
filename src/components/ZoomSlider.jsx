@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useRef} from "react";
 import { ZoomIn, ZoomOut } from "lucide-react";
 
 /**
@@ -9,6 +9,7 @@ export default function ZoomSlider({ zoom, setZoom }) {
     const min = 10;
     const max = 1000;
     const step = 0.1;
+    const ref = useRef(null);
 
     // compute percent for the fill (0%..100%)
     const percent = useMemo(() => {
@@ -16,8 +17,26 @@ export default function ZoomSlider({ zoom, setZoom }) {
         return `${p}%`;
     }, [zoom, min, max]);
 
+    //React’s official eslint plugin (eslint-plugin-react-hooks) recommends that all external variables used inside a hook be listed in the dependency array — even if they’re stable.
+    //So stable function reference setZoom has been in dep array.
+    useEffect(() => {
+        const handleWheel = (e) => {
+            if (!e.ctrlKey && !e.metaKey) return; // Only zoom when ctrl/cmd is pressed (trackpad pinch)
+            e.preventDefault(); // prevent browser zoom
+            const delta = e.deltaY > 0 ? -1 : 1; // up or down scroll
+            setZoom((z) => {
+                let newZoom = z + delta * (z * 0.1); // zoom in/out 10%
+                return Math.min(max, Math.max(min, newZoom));
+            });
+        };
+
+        // Attach to window (or container)
+        window.addEventListener("wheel", handleWheel, { passive: false });
+        return () => window.removeEventListener("wheel", handleWheel);
+    }, [setZoom]);
+
     return (
-        <div className="fixed bottom-4 right-6 flex items-center space-x-2 bg-white border border-gray-300 rounded-full shadow-md px-3 py-1">
+        <div ref={ref} className="fixed bottom-4 right-6 flex items-center space-x-2 bg-white border border-gray-300 rounded-full shadow-md px-3 py-1">
             <button
                 onClick={() => setZoom((z) => Math.max(min, z - step))}
                 className="p-1 hover:bg-gray-100 rounded"

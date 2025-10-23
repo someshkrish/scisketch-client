@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Stage, Layer, Rect, Circle, Text } from "react-konva";
 import initialShapes from "./shapes.json";
 
-const CanvasArea = ({ zoom }) => {
+const CanvasArea = ({ zoom, setZoom  }) => {
   const stageRef = useRef();
   const [stagePosition, setStagePosition] = useState({ x: 0, y: 0 });
 

@@ -41,7 +41,7 @@ function App() {
             <SlidesPanel />
 
             {/* Main Canvas Area */}
-            <CanvasArea zoom={zoomLevel}/>
+            <CanvasArea zoom={zoomLevel} setZoom={setZoomLevel}/>
 
             {/* Zoom Slider */}
             <ZoomSlider zoom={zoomLevel} setZoom={setZoomLevel} />
