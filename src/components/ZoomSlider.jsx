@@ -8,7 +8,7 @@ import { ZoomIn, ZoomOut } from "lucide-react";
 export default function ZoomSlider({ zoom, setZoom }) {
     const min = 10;
     const max = 1000;
-    const step = 0.1;
+    const step = 3;
     const ref = useRef(null);
 
     // compute percent for the fill (0%..100%)
@@ -38,7 +38,7 @@ export default function ZoomSlider({ zoom, setZoom }) {
     return (
         <div ref={ref} className="fixed bottom-4 right-6 flex items-center space-x-2 bg-white border border-gray-300 rounded-full shadow-md px-3 py-1">
             <button
-                onClick={() => setZoom((z) => Math.max(min, z - step))}
+                onClick={() => setZoom((prevZoom) => Math.max(min, prevZoom - step))}
                 className="p-1 hover:bg-gray-100 rounded"
                 aria-label="zoom out"
             >
@@ -65,7 +65,7 @@ export default function ZoomSlider({ zoom, setZoom }) {
             />
 
             <button
-                onClick={() => setZoom((z) => Math.min(max, z + step))}
+                onClick={() => setZoom((prevZoom) => Math.min(max, prevZoom + step))}
                 className="p-1 hover:bg-gray-100 rounded"
                 aria-label="zoom in"
             >
