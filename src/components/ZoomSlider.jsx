@@ -36,7 +36,7 @@ export default function ZoomSlider({ zoom, setZoom }) {
     }, [setZoom]);
 
     return (
-        <div ref={ref} className="fixed bottom-4 right-6 flex items-center space-x-2 bg-white border border-gray-300 rounded-full shadow-md px-3 py-1">
+        <div ref={ref} className="fixed bottom-4 right-6 flex items-center space-x-2 bg-white border border-gray-300 rounded-full shadow-md px-3 py-1 z-40">
             <button
                 onClick={() => setZoom((prevZoom) => Math.max(min, prevZoom - step))}
                 className="p-1 hover:bg-gray-100 rounded"

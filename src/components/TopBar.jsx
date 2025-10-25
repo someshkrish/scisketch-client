@@ -15,7 +15,7 @@ export default function TopNav() {
     return (
         <div className="absolute top-4 left-4 flex items-center
                         bg-white/70 backdrop-blur-md shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
-                        rounded-xl px-3 py-1 w-fit">
+                        rounded-xl px-3 py-1 w-fit z-40">
             {/* Left side */}
             <div className="flex items-center space-x-2">
                 <button className="p-1.5 hover:bg-gray-100 rounded-full">

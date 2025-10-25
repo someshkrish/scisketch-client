@@ -146,7 +146,7 @@ const CanvasArea = ({ zoom, setZoom }) => {
   const offsetY = (stageHeight - baseHeight) / 2;
 
   return (
-    <div className="flex-1 flex items-center justify-center h-screen" ref={containerRef}>
+    <div className="flex-1 flex items-center justify-center h-screen relative z-0" ref={containerRef}>
       <Stage
         ref={stageRef}
         width={stageWidth}

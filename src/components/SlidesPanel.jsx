@@ -5,7 +5,7 @@ const SlidesPanel = () => {
     const [isClicked, setIsClicked] = useState(false);
 
     return (
-        <div className="fixed top-20 right-6 w-40 bg-white rounded-xl shadow-lg border border-gray-200">
+        <div className="fixed top-20 right-6 w-40 bg-white rounded-xl shadow-lg border border-gray-200 z-40">
             {/* Header with add + play */}
             <div className="flex items-center justify-between p-2">
                 {/* Add button */}

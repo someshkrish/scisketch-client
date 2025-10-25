@@ -26,7 +26,7 @@ export function CanvasSettings() {
     return (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center
                     bg-white/70 backdrop-blur-md shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
-                    rounded-full px-4 py-1.5 space-x-4">
+                    rounded-full px-4 py-1.5 space-x-4 z-40">
             {/* Canvas icon + label */}
             <div className="flex items-center space-x-2">
                 <PiFrameCornersBold size={18} className="text-gray-600"/>
