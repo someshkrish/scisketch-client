@@ -36,6 +36,54 @@ const CanvasArea = ({ zoom, setZoom, onColorChange }) => {
     scale: initialScale,
   });
 
+  // Clamp function: keeps stagePosition within allowed bounds depending on scale.
+  // At MIN_SCALE movement is locked (content centered). As scale increases the
+  // allowed pan envelope grows proportionally up to 2x viewport.
+  const clampStagePosition = (pos) => {
+    const container = containerRef.current;
+    const cw = container ? container.clientWidth : window.innerWidth;
+    const ch = container ? container.clientHeight : window.innerHeight;
+
+    const scale = pos.scale || 1;
+
+    // Content size on screen
+    const contentW = CONTENT_BASE_WIDTH * scale;
+    const contentH = CONTENT_BASE_HEIGHT * scale;
+
+    // Center of viewport
+    const cx = cw / 2;
+    const cy = ch / 2;
+
+    // Compute the screen offset of the content center relative to stage.x
+    // When stage.x is such that content is centered, the content center on screen is cx.
+    // The expression below converts a desired content center into corresponding stage.x.
+    const contentCenterOffsetX = ((cw - CONTENT_BASE_WIDTH) / 2) * scale + contentW / 2;
+    const contentCenterOffsetY = ((ch - CONTENT_BASE_HEIGHT) / 2) * scale + contentH / 2;
+
+    // Allowed extra envelope around the viewport center. At MIN_SCALE = 0 => extra=0.
+    // At scale = 1 => extra = viewport dimension (so envelope becomes 2x viewport as requested).
+    const extraX = Math.max(0, ((scale - MIN_SCALE) / (1 - MIN_SCALE)) * cw);
+    const extraY = Math.max(0, ((scale - MIN_SCALE) / (1 - MIN_SCALE)) * ch);
+
+    const minContentCenterX = cx - extraX;
+    const maxContentCenterX = cx + extraX;
+
+    const minContentCenterY = cy - extraY;
+    const maxContentCenterY = cy + extraY;
+
+    const minStageX = minContentCenterX - contentCenterOffsetX;
+    const maxStageX = maxContentCenterX - contentCenterOffsetX;
+
+    const minStageY = minContentCenterY - contentCenterOffsetY;
+    const maxStageY = maxContentCenterY - contentCenterOffsetY;
+
+    // If the min/max collapse (e.g., at MIN_SCALE extraX=0) this centers the content.
+    const clampedX = Math.min(Math.max(pos.x, minStageX), maxStageX);
+    const clampedY = Math.min(Math.max(pos.y, minStageY), maxStageY);
+
+    return { x: clampedX, y: clampedY, scale };
+  };
+
   // API to set zoom centered at the current pointer position (pointerRef)
   const setZoomAtPointer = (newZoomPercent) => {
     const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, newZoomPercent / 100));
@@ -52,7 +100,7 @@ const CanvasArea = ({ zoom, setZoom, onColorChange }) => {
       // sync external zoom prop
       setZoom(Math.round(newScale * 100));
 
-      return { x: newX, y: newY, scale: newScale };
+      return clampStagePosition({ x: newX, y: newY, scale: newScale });
     });
   };
 
@@ -96,11 +144,7 @@ const CanvasArea = ({ zoom, setZoom, onColorChange }) => {
       const newX = pointer.x - (pointer.x - prev.x) * (newScale / oldScale);
       const newY = pointer.y - (pointer.y - prev.y) * (newScale / oldScale);
 
-      return {
-        x: newX,
-        y: newY,
-        scale: newScale,
-      };
+      return clampStagePosition({ x: newX, y: newY, scale: newScale });
     });
   }, [zoom]);
 
@@ -149,12 +193,8 @@ const CanvasArea = ({ zoom, setZoom, onColorChange }) => {
           // update external zoom percent
           setZoom(newZoomPercent);
 
-          return {
-            x: newX,
-            y: newY,
-            scale: newScale,
-          };
-        });
+          return clampStagePosition({ x: newX, y: newY, scale: newScale });
+         });
 
         return;
       }
@@ -191,11 +231,7 @@ const CanvasArea = ({ zoom, setZoom, onColorChange }) => {
         const deltaX = e.deltaX * panSpeed;
         const deltaY = e.deltaY * panSpeed;
 
-        return {
-          ...prev,
-          x: prev.x - deltaX,
-          y: prev.y - deltaY,
-        };
+        return clampStagePosition({ x: prev.x - deltaX, y: prev.y - deltaY, scale: prev.scale });
       });
     };
 
@@ -232,7 +268,7 @@ const CanvasArea = ({ zoom, setZoom, onColorChange }) => {
       last = { x: e.clientX, y: e.clientY };
 
       // Update stage position by the same screen delta (movement of pointer moves content)
-      setStagePosition((prev) => ({ ...prev, x: prev.x + dx, y: prev.y + dy }));
+      setStagePosition((prev) => clampStagePosition({ x: prev.x + dx, y: prev.y + dy, scale: prev.scale }));
     };
 
     const onPointerUp = (e) => {
