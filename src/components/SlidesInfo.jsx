@@ -3,7 +3,7 @@ import { TiPlus } from "react-icons/ti";
 export function SlidesInfo() {
     return (
         <div
-            className="fixed top-4 right-6 flex items-center
+            className="absolute top-4 right-6 z-60 flex items-center
                        bg-white/70 backdrop-blur-md shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
                        rounded-xl px-4 py-1.5 space-x-4 z-40"
         >

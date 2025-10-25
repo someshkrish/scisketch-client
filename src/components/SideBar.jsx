@@ -22,7 +22,7 @@ const Sidebar = () => {
     ];
 
     return (
-        <div className="fixed left-4 top-1/2 transform -translate-y-1/2 flex z-40">
+        <div className="absolute left-4 top-1/2 transform -translate-y-1/2 flex z-40">
             {/* Sidebar column */}
             <div className="w-18 bg-gray-50 border border-gray-200 rounded-lg shadow-lg flex flex-col items-center py-2 space-y-4">
                 {sidebarItems.map((item, index) => (

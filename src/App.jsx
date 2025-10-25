@@ -1,50 +1,20 @@
 import './App.css'
-import TopNav from "./components/TopBar.jsx";
-import {SlidesInfo} from "./components/SlidesInfo.jsx";
-import {CanvasSettings} from "./components/CanvasSettings.jsx";
-import SideBar from "./components/SideBar.jsx";
-import CanvasArea from "./components/CanvasArea.jsx";
-import SlidesPanel from "./components/SlidesPanel.jsx";
-import ZoomSlider from "./components/ZoomSlider.jsx";
 import {useState} from "react";
-import {Sidebar} from "lucide-react";
+import CanvasArea from "./components/CanvasArea.jsx";
 
 function App() {
-    const [zoomLevel, setZoomLevel] = useState(100); // Manage zoom state
-    const [canvasColor, setCanvasColor] = useState(null); // Manage canvas background color
-
-    // Function to handle zoom changes from ZoomSlider
-    const handleZoomChange = (newZoom) => {
-        setZoomLevel(newZoom);
-    };
+    const [zoomLevel, setZoomLevel] = useState(100);
 
     // Function to handle color changes from CanvasSettings
     const handleColorChange = (newColor) => {
-        setCanvasColor(newColor);
+        // Optional: do something with canvas background color here.
+        // Currently we only keep it if needed later.
+        console.debug('canvas color changed to', newColor);
     };
 
     return (
         <div className="relative w-screen h-screen bg-gray-100 overflow-hidden">
-            {/* Top Navigation */}
-            <TopNav />
-
-            {/* Canvas Settings */}
-            <CanvasSettings onColorChange={handleColorChange} />
-
-            {/* Slides Info */}
-            <SlidesInfo />
-
-            {/* Sidebar with Tools */}
-            <SideBar />
-
-            {/* Slides Panel */}
-            <SlidesPanel />
-
-            {/* Main Canvas Area */}
-            <CanvasArea zoom={zoomLevel} setZoom={setZoomLevel}/>
-
-            {/* Zoom Slider */}
-            <ZoomSlider zoom={zoomLevel} setZoom={setZoomLevel} />
+            <CanvasArea zoom={zoomLevel} setZoom={setZoomLevel} onColorChange={handleColorChange} />
         </div>
     );
 }

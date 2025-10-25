@@ -1,20 +1,20 @@
 import { useState, useRef } from 'react';
-import { MdOutlineCropLandscape } from "react-icons/md";
-import { SlFrame } from "react-icons/sl";
 import { PiFrameCornersBold } from "react-icons/pi";
 
-export function CanvasSettings() {
+export function CanvasSettings({ onColorChange }) {
     const [selectedColor, setSelectedColor] = useState(null);
     const colorInputRef = useRef(null);
 
     const handleColorChange = (event) => {
         setSelectedColor(event.target.value);
+        if (typeof onColorChange === 'function') onColorChange(event.target.value);
     };
 
     const handleButtonClick = () => {
         colorInputRef.current.click(); // Programmatically trigger the color input
         if (selectedColor) {
             setSelectedColor(null); // Revert to gradient if a color is selected
+            if (typeof onColorChange === 'function') onColorChange(null);
         }
     };
 
