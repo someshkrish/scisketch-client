@@ -21,7 +21,6 @@ export default function ZoomSlider({ zoom, setZoom, pivotPoint, setPivotPoint, c
         setZoom((prevZoom) => {
             let newZoom = prevZoom + delta * (prevZoom * 0.025);
             newZoom = Math.min(max, Math.max(min, newZoom));
-            // console.log("Setting zoom to:", newZoom, "with pivot:", pivot);
             return newZoom;
         });
         setPivotPoint(pivot);
@@ -31,7 +30,7 @@ export default function ZoomSlider({ zoom, setZoom, pivotPoint, setPivotPoint, c
         const handleWheel = (e) => {
             if (!e.ctrlKey && !e.metaKey) return; // Only zoom when ctrl/cmd is pressed (trackpad pinch)
             e.preventDefault(); // prevent browser zoom
-            const delta = e.deltaY > 0 ? -1 : 1; // up or down scroll
+            const delta = e.deltaY > 0 ? -1 : 1; // up(zoom in -> 1) or down(zoom out -> -1) scroll
             let pivotPoint = null;
             if (containerRef && containerRef.current) {
                 const containerRect = containerRef.current.getBoundingClientRect();

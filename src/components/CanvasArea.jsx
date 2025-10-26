@@ -51,13 +51,69 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
       
       e.preventDefault(); // Prevent page scroll
       const panSpeed = 1 / scaleRef.current;
+      // setStagePosition((prev) => {
+      //   const deltaX = e.deltaX * panSpeed;
+      //   const deltaY = e.deltaY * panSpeed;
+        
+      //   return {
+      //     x: prev.x - deltaX, // Trackpad horizontal scroll
+      //     y: prev.y - deltaY, // Trackpad vertical scroll
+      //   };
+      // });
+
       setStagePosition((prev) => {
         const deltaX = e.deltaX * panSpeed;
         const deltaY = e.deltaY * panSpeed;
         
+        let newX = prev.x - deltaX;
+        let newY = prev.y - deltaY;
+
+        /* * 🚀 Panning Constraint Logic 🚀
+         * * The constraints should ensure the scaled content (including the artboard) 
+         * doesn't move completely out of the viewport.
+         * * We'll focus on constraining the ARTBOARD itself, as this matches the visual 
+         * limitation suggested by the scrollbars in the image.
+         */
+
+        const stageW = window.innerWidth;
+        const stageH = window.innerHeight;
+        const currentScale = scaleRef.current;
+
+        // 1. Calculate the minimum and maximum X/Y stage translation offsets
+        //    to keep the scaled artboard visible within the viewport.
+        
+        // Define the bounds of the scaled artboard's content:
+        // Artboard top-left corner is at (offsetX, offsetY) on the Konva stage (scale=1).
+        // Artboard bottom-right corner is at (offsetX + baseWidth, offsetY + baseHeight).
+
+        // Max X (Pan Left): Stop when the scaled artboard's right edge hits the viewport left edge.
+        const scaledArtboardRight = (offsetX + baseWidth) * currentScale;
+        const maxX = stageW - scaledArtboardRight;
+        
+        // Min X (Pan Right): Stop when the scaled artboard's left edge hits the viewport right edge.
+        const scaledArtboardLeft = offsetX * currentScale;
+        const minX = -scaledArtboardLeft;
+
+        // Note: These constraints are complex and highly dependent on Konva's coordinate system.
+        // A simpler approach is to limit pan to roughly the bounds of the stage itself,
+        // allowing a small buffer (e.g., 20% of the screen size) past the edge.
+
+        // Simple Constraint: Don't allow the viewport to show excessive empty space.
+        const buffer = stageW * 0.2; // 20% buffer
+        const minPanX = -stageW * currentScale + buffer;
+        const maxPanX = stageW - buffer;
+        
+        const minPanY = -stageH * currentScale + buffer;
+        const maxPanY = stageH - buffer;
+        
+        // Clamp the new pan position
+        newX = Math.min(maxPanX, Math.max(minPanX, newX));
+        newY = Math.min(maxPanY, Math.max(minPanY, newY));
+
         return {
-          x: prev.x - deltaX, // Trackpad horizontal scroll
-          y: prev.y - deltaY, // Trackpad vertical scroll
+          ...prev, 
+          x: newX,
+          y: newY, 
         };
       });
     };
@@ -141,7 +197,7 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
   const offsetY = (stageHeight - baseHeight) / 2;
 
   return (
-    <div className="flex-1 flex items-center justify-center h-screen relative z-0" ref={containerRef}>
+    <div className="flex-1 flex items-center justify-center h-screen relative z-0" ref={containerRef} style={{ overflow: 'hidden' }}>
       <Stage
         ref={stageRef}
         width={stageWidth}
