@@ -2,20 +2,18 @@ import React, { useState, useEffect, useRef } from "react";
 import { Stage, Layer, Rect, Circle, Text } from "react-konva";
 import initialShapes from "./shapes.json";
 
-const CanvasArea = ({ zoom, setZoom }) => {
+const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef }) => {
   const stageRef = useRef();
-  const containerRef = useRef();
 
   // Initialize with the centered position for scale = 1
   const stageCenter = {
     x: window.innerWidth / 2,
     y: window.innerHeight / 2,
   };
-  const scale = zoom / 100;
   
   // Calculate initial offset for centering the stage at current scale
-  const initialX = stageCenter.x - stageCenter.x * scale;
-  const initialY = stageCenter.y - stageCenter.y * scale;
+  const initialX = stageCenter.x - stageCenter.x * scaleRef.current;
+  const initialY = stageCenter.y - stageCenter.y * scaleRef.current;
 
   // Now, stagePosition will hold the actual translation/pan offsets
   const [stagePosition, setStagePosition] = useState({ 
@@ -25,35 +23,34 @@ const CanvasArea = ({ zoom, setZoom }) => {
   
   // Update stagePosition when zoom changes to maintain centering/pivot
   useEffect(() => {
-     // Recalculate the initial offset based on the new scale
-     const newScale = zoom / 100;
-     const newX = stageCenter.x - stageCenter.x * newScale;
-     const newY = stageCenter.y - stageCenter.y * newScale;
-     
-     // Note: A more advanced implementation might adjust stagePosition 
-     // to keep the *center* of the viewport stable during zoom.
-     // For this basic pan, we just reset the offsets related to scaling.
-     setStagePosition((prev) => ({
-         x: newX + (prev.x - (stageCenter.x - stageCenter.x * (prev.scale || 1))), // Keep the *pan* difference
-         y: newY + (prev.y - (stageCenter.y - stageCenter.y * (prev.scale || 1))), // Keep the *pan* difference
-         scale: newScale // Store the scale to calculate the pan difference
-     }));
+    const newScale = zoom / 100;
+    const oldScale = scaleRef.current || 1;
+    // console.log("Old Scale:", oldScale, "New Scale:", newScale);
+    const scaleRatio = newScale / oldScale;
+    
+    // console.log("Pivot Point:", [pivotPoint.x, pivotPoint.y, stagePosition.x, stagePosition.y, scaleRatio]);
+    // New X = Pivot X - ((Pivot X - Old X) * Scale Ratio)
+    const newX = pivotPoint.x - ((pivotPoint.x - stagePosition.x) * scaleRatio);
+    // New Y = Pivot Y - ((Pivot Y - Old Y) * Scale Ratio)
+    const newY = pivotPoint.y - ((pivotPoint.y - stagePosition.y) * scaleRatio);
+    
+    setStagePosition({
+      x: newX,
+      y: newY
+    });
+    scaleRef.current = newScale;
   }, [zoom]);
 
 
   // --- Panning Logic using Wheel Event ---
   useEffect(() => {
     const handleWheel = (e) => {
-      // Panning: only scroll when Ctrl/Cmd is NOT pressed (i.e., not zooming)
       if (e.ctrlKey || e.metaKey) {
         return; 
       }
       
       e.preventDefault(); // Prevent page scroll
-      
-      // Adjust pan speed: higher scale (zoomed in) means slower pan in viewport coordinates
-      const panSpeed = 1 / scale; 
-
+      const panSpeed = 1 / scaleRef.current;
       setStagePosition((prev) => {
         const deltaX = e.deltaX * panSpeed;
         const deltaY = e.deltaY * panSpeed;
@@ -68,12 +65,10 @@ const CanvasArea = ({ zoom, setZoom }) => {
     const container = containerRef.current;
     if(!container) return;
 
-    // Attach to the container element for better control, 
-    // or keep on window if you want scrolling outside the canvas bounds to affect it.
-    // For now, attaching to the window.
     container.addEventListener("wheel", handleWheel, { passive: false });
-    return () => container.removeEventListener("wheel", handleWheel);
-  }, [scale], containerRef); // Re-run effect if scale/zoom changes to update panSpeed
+
+    return () => container.removeEventListener("wheel", handleWheel); // callback function to clean up the event listener
+  }, [scaleRef.current], containerRef); // Re-run effect if scale/zoom changes to update panSpeed
 
   // Load shapes
   const [shapes, setShapes] = useState(() => {
@@ -151,8 +146,8 @@ const CanvasArea = ({ zoom, setZoom }) => {
         ref={stageRef}
         width={stageWidth}
         height={stageHeight}
-        scaleX={scale}
-        scaleY={scale}
+        scaleX={scaleRef.current}
+        scaleY={scaleRef.current}
         // Apply the pan offsets
         x={stagePosition.x} 
         y={stagePosition.y}
