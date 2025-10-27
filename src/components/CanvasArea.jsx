@@ -87,21 +87,22 @@ const CanvasArea = ({ zoom, setZoom, onColorChange }) => {
   // API to set zoom centered at the current pointer position (pointerRef)
   const setZoomAtPointer = (newZoomPercent) => {
     const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, newZoomPercent / 100));
-    setStagePosition((prev) => {
-      const oldScale = prev.scale || 1;
-      const pointer = pointerRef.current || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    setZoom(Math.round(newScale * 100));
+    // setStagePosition((prev) => {
+    //   const oldScale = prev.scale || 1;
+    //   const pointer = pointerRef.current || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
 
-      const stagePointX = (pointer.x - prev.x) / oldScale;
-      const stagePointY = (pointer.y - prev.y) / oldScale;
+    //   const stagePointX = (pointer.x - prev.x) / oldScale;
+    //   const stagePointY = (pointer.y - prev.y) / oldScale;
 
-      const newX = pointer.x - stagePointX * newScale;
-      const newY = pointer.y - stagePointY * newScale;
+    //   const newX = pointer.x - stagePointX * newScale;
+    //   const newY = pointer.y - stagePointY * newScale;
 
-      // sync external zoom prop
-      setZoom(Math.round(newScale * 100));
+    //   // sync external zoom prop
+    //   setZoom(Math.round(newScale * 100));
 
-      return clampStagePosition({ x: newX, y: newY, scale: newScale });
-    });
+    //   return clampStagePosition({ x: newX, y: newY, scale: newScale });
+    // });
   };
 
   // Keep pointer coordinates updated (relative to container) so slider-driven zoom can use mouse location
@@ -240,55 +241,55 @@ const CanvasArea = ({ zoom, setZoom, onColorChange }) => {
   }, [stagePosition.scale, setZoom]);
 
   // --- Pointer drag panning (click-and-drag on canvas background) ---
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
+  // useEffect(() => {
+  //   const container = containerRef.current;
+  //   if (!container) return;
 
-    let dragging = false;
-    let last = { x: 0, y: 0 };
+  //   let dragging = false;
+  //   let last = { x: 0, y: 0 };
 
-    const onPointerDown = (e) => {
-      // Only start drag if the pointer target is the Konva stage's container (the canvas area),
-      // this prevents conflicts when clicking overlay UI or shapes.
-      const stageContainer = stageRef.current && stageRef.current.container && stageRef.current.container();
-      if (e.button !== 0 || !stageContainer) return;
-      if (e.target !== stageContainer) return;
+  //   const onPointerDown = (e) => {
+  //     // Only start drag if the pointer target is the Konva stage's container (the canvas area),
+  //     // this prevents conflicts when clicking overlay UI or shapes.
+  //     const stageContainer = stageRef.current && stageRef.current.container && stageRef.current.container();
+  //     if (e.button !== 0 || !stageContainer) return;
+  //     if (e.target !== stageContainer) return;
 
-      dragging = true;
-      last = { x: e.clientX, y: e.clientY };
-      // capture pointer so we still receive pointermove/pointerup
-      e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId);
-      container.style.cursor = 'grabbing';
-    };
+  //     dragging = true;
+  //     last = { x: e.clientX, y: e.clientY };
+  //     // capture pointer so we still receive pointermove/pointerup
+  //     e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId);
+  //     container.style.cursor = 'grabbing';
+  //   };
 
-    const onPointerMove = (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - last.x;
-      const dy = e.clientY - last.y;
-      last = { x: e.clientX, y: e.clientY };
+  //   const onPointerMove = (e) => {
+  //     if (!dragging) return;
+  //     const dx = e.clientX - last.x;
+  //     const dy = e.clientY - last.y;
+  //     last = { x: e.clientX, y: e.clientY };
 
-      // Update stage position by the same screen delta (movement of pointer moves content)
-      setStagePosition((prev) => clampStagePosition({ x: prev.x + dx, y: prev.y + dy, scale: prev.scale }));
-    };
+  //     // Update stage position by the same screen delta (movement of pointer moves content)
+  //     setStagePosition((prev) => clampStagePosition({ x: prev.x + dx, y: prev.y + dy, scale: prev.scale }));
+  //   };
 
-    const onPointerUp = (e) => {
-      if (!dragging) return;
-      dragging = false;
-      try { e.target.releasePointerCapture && e.target.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
-      container.style.cursor = '';
-    };
+  //   const onPointerUp = (e) => {
+  //     if (!dragging) return;
+  //     dragging = false;
+  //     try { e.target.releasePointerCapture && e.target.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+  //     container.style.cursor = '';
+  //   };
 
-    // Attach to window so drags survive leaving the container
-    container.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
+  //   // Attach to window so drags survive leaving the container
+  //   container.addEventListener('pointerdown', onPointerDown);
+  //   window.addEventListener('pointermove', onPointerMove);
+  //   window.addEventListener('pointerup', onPointerUp);
 
-    return () => {
-      container.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-    };
-  }, []);
+  //   return () => {
+  //     container.removeEventListener('pointerdown', onPointerDown);
+  //     window.removeEventListener('pointermove', onPointerMove);
+  //     window.removeEventListener('pointerup', onPointerUp);
+  //   };
+  // }, []);
 
   // Load shapes
   const [shapes, setShapes] = useState(() => {
