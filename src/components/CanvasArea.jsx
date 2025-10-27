@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Stage, Layer, Rect, Circle, Text } from "react-konva";
 import initialShapes from "./shapes.json";
 
-const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef }) => {
+const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition }) => {
   const stageRef = useRef();
 
   // Initialize with the centered position for scale = 1
@@ -28,17 +28,18 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     // console.log("Old Scale:", oldScale, "New Scale:", newScale);
     const scaleRatio = newScale / oldScale;
     
-    // console.log("Pivot Point:", [pivotPoint.x, pivotPoint.y, stagePosition.x, stagePosition.y, scaleRatio]);
     // New X = Pivot X - ((Pivot X - Old X) * Scale Ratio)
     const newX = pivotPoint.x - ((pivotPoint.x - stagePosition.x) * scaleRatio);
     // New Y = Pivot Y - ((Pivot Y - Old Y) * Scale Ratio)
     const newY = pivotPoint.y - ((pivotPoint.y - stagePosition.y) * scaleRatio);
-    
-    setStagePosition({
-      x: newX,
-      y: newY
-    });
+
     scaleRef.current = newScale;
+    setStagePosition((prev) => {
+      return clampStagePosition({
+        x: newX,
+        y: newY
+      })
+    });
   }, [zoom]);
 
 
@@ -51,70 +52,13 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
       
       e.preventDefault(); // Prevent page scroll
       const panSpeed = 1 / scaleRef.current;
-      // setStagePosition((prev) => {
-      //   const deltaX = e.deltaX * panSpeed;
-      //   const deltaY = e.deltaY * panSpeed;
-        
-      //   return {
-      //     x: prev.x - deltaX, // Trackpad horizontal scroll
-      //     y: prev.y - deltaY, // Trackpad vertical scroll
-      //   };
-      // });
-
       setStagePosition((prev) => {
         const deltaX = e.deltaX * panSpeed;
         const deltaY = e.deltaY * panSpeed;
-        
-        let newX = prev.x - deltaX;
-        let newY = prev.y - deltaY;
-
-        /* * 🚀 Panning Constraint Logic 🚀
-         * * The constraints should ensure the scaled content (including the artboard) 
-         * doesn't move completely out of the viewport.
-         * * We'll focus on constraining the ARTBOARD itself, as this matches the visual 
-         * limitation suggested by the scrollbars in the image.
-         */
-
-        const stageW = window.innerWidth;
-        const stageH = window.innerHeight;
-        const currentScale = scaleRef.current;
-
-        // 1. Calculate the minimum and maximum X/Y stage translation offsets
-        //    to keep the scaled artboard visible within the viewport.
-        
-        // Define the bounds of the scaled artboard's content:
-        // Artboard top-left corner is at (offsetX, offsetY) on the Konva stage (scale=1).
-        // Artboard bottom-right corner is at (offsetX + baseWidth, offsetY + baseHeight).
-
-        // Max X (Pan Left): Stop when the scaled artboard's right edge hits the viewport left edge.
-        const scaledArtboardRight = (offsetX + baseWidth) * currentScale;
-        const maxX = stageW - scaledArtboardRight;
-        
-        // Min X (Pan Right): Stop when the scaled artboard's left edge hits the viewport right edge.
-        const scaledArtboardLeft = offsetX * currentScale;
-        const minX = -scaledArtboardLeft;
-
-        // Note: These constraints are complex and highly dependent on Konva's coordinate system.
-        // A simpler approach is to limit pan to roughly the bounds of the stage itself,
-        // allowing a small buffer (e.g., 20% of the screen size) past the edge.
-
-        // Simple Constraint: Don't allow the viewport to show excessive empty space.
-        const buffer = stageW * 0.2; // 20% buffer
-        const minPanX = -stageW * currentScale + buffer;
-        const maxPanX = stageW - buffer;
-        
-        const minPanY = -stageH * currentScale + buffer;
-        const maxPanY = stageH - buffer;
-        
-        // Clamp the new pan position
-        newX = Math.min(maxPanX, Math.max(minPanX, newX));
-        newY = Math.min(maxPanY, Math.max(minPanY, newY));
-
-        return {
-          ...prev, 
-          x: newX,
-          y: newY, 
-        };
+        return clampStagePosition({
+          x: prev.x - deltaX, // Trackpad horizontal scroll
+          y: prev.y - deltaY, // Trackpad vertical scroll
+        });
       });
     };
 
@@ -124,7 +68,7 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     container.addEventListener("wheel", handleWheel, { passive: false });
 
     return () => container.removeEventListener("wheel", handleWheel); // callback function to clean up the event listener
-  }, [scaleRef.current], containerRef); // Re-run effect if scale/zoom changes to update panSpeed
+  }, scaleRef, containerRef); // Re-run effect if scale/zoom changes to update panSpeed
 
   // Load shapes
   const [shapes, setShapes] = useState(() => {

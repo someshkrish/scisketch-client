@@ -24,7 +24,7 @@ export default function ZoomSlider({ zoom, setZoom, pivotPoint, setPivotPoint, c
             return newZoom;
         });
         setPivotPoint(pivot);
-    })
+    },[setZoom, setPivotPoint]);
 
     useEffect(() => {
         const handleWheel = (e) => {
