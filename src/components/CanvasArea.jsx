@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Stage, Layer, Rect, Circle, Text } from "react-konva";
 import initialShapes from "./shapes.json";
+import Grid from "./Grid";
 
 const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition }) => {
   const stageRef = useRef();
@@ -85,6 +86,10 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     setShapes((prev) =>
       prev.map((shape) => (shape.id === id ? { ...shape, x, y } : shape))
     );
+    // const gridSize = 50;
+    // const newX = snapToGrid(e.target.x(), gridSize);
+    // const newY = snapToGrid(e.target.y(), gridSize);
+    // e.target.position({ x: newX, y: newY }); 
   };
 
   // ... (handleTransform and renderShape remain the same) ...
@@ -140,6 +145,11 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
   const offsetX = (stageWidth - baseWidth) / 2;
   const offsetY = (stageHeight - baseHeight) / 2;
 
+
+  const snapToGrid = (value, gridSize) => {
+    return Math.round(value / gridSize) * gridSize;
+  };
+
   return (
     <div className="flex-1 flex items-center justify-center h-screen relative z-0" ref={containerRef} style={{ overflow: 'hidden' }}>
       <Stage
@@ -164,6 +174,10 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
           />
         </Layer>
         <Layer>{shapes.map((shape) => renderShape(shape))}</Layer>
+
+        <Layer listening={false}>
+          <Grid stageRef={stageRef} gridSize={50} />
+        </Layer>
       </Stage>
     </div>
   );
