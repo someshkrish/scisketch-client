@@ -1,10 +1,71 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Stage, Layer, Rect, Circle, Text } from "react-konva";
+import { Stage, Layer, Rect, Circle, Text, Transformer } from "react-konva";
 import initialShapes from "./shapes.json";
 import Grid from "./Grid";
 
 const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition }) => {
   const stageRef = useRef();
+  const canvaRef = useRef();
+  const transformerRef = useRef();
+  const [hoveredId, setHoveredId] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
+
+  const selectionRectRef = useRef();
+  const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
+  const [isSelecting, setIsSelecting] = useState(false);
+
+  const handleMouseEnter = (id) => setHoveredId(id);
+  const handleMouseLeave = () => setHoveredId(null);
+
+
+  const handleMouseDown = (e) => {
+    // only start selection if clicked on empty space (not shape)
+    const clickedOnEmpty = e.target === e.target.getStage() || e.target === canvaRef.current;
+    if (!clickedOnEmpty) return;
+
+    const pos = e.target.getStage().getPointerPosition();
+    selectionAreaRef.current = { x1: pos.x, y1: pos.y, x2: pos.x, y2: pos.y };
+    setIsSelecting(true);
+  };
+
+  const handleMouseMove = (e) => {
+    if (!isSelecting) return;
+    const pos = e.target.getStage().getPointerPosition();
+    selectionAreaRef.current.x2 = pos.x;
+    selectionAreaRef.current.y2 = pos.y;
+
+    const sx = Math.min(selectionAreaRef.current.x1, selectionAreaRef.current.x2);
+    const sy = Math.min(selectionAreaRef.current.y1, selectionAreaRef.current.y2);
+    const sw = Math.abs(selectionAreaRef.current.x2 - selectionAreaRef.current.x1);
+    const sh = Math.abs(selectionAreaRef.current.y2 - selectionAreaRef.current.y1);
+
+    const selectionRect = selectionRectRef.current;
+    selectionRect.visible(true);
+    selectionRect.setAttrs({ x: sx, y: sy, width: sw, height: sh });
+    selectionRect.getLayer().batchDraw();
+  };
+
+  const handleMouseUp = (e) => {
+    if (!isSelecting) return;
+    setIsSelecting(false);
+
+    const selectionBox = selectionRectRef.current.getClientRect();
+    const stage = stageRef.current;
+
+    // find all shapes inside selection box
+    const selected = stage.find('.selectable').filter((node) => {
+      const box = node.getClientRect();
+      return Konva.Util.haveIntersection(selectionBox, box);
+    });
+
+    setSelectedIds(selected.map((node) => node.id()));
+
+    selectionRectRef.current.visible(false);
+    selectionRectRef.current.width(0);
+    selectionRectRef.current.height(0);
+    selectionRectRef.current.getLayer().batchDraw();
+  };
+
 
   // Initialize with the centered position for scale = 1
   const stageCenter = {
@@ -92,6 +153,16 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     // e.target.position({ x: newX, y: newY }); 
   };
 
+  useEffect(() => {
+    const stage = stageRef.current;
+    const nodes = selectedIds
+      .map((id) => stage.findOne(`#${id}`))
+      .filter(Boolean);
+
+    transformerRef.current.nodes(nodes);
+    transformerRef.current.getLayer().batchDraw();
+  }, [selectedIds]);
+
   // ... (handleTransform and renderShape remain the same) ...
   const handleTransform = (e, id) => {
     const node = e.target;
@@ -111,22 +182,67 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     );
   };
 
+  const handleSelect = (e, id) => {
+    const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
+    
+    setSelectedIds((prev) => {
+      if (!isMulti) {
+        // Single select
+        return [id];
+      } else {
+        // Multi-select toggle
+        return prev.includes(id)
+          ? prev.filter((sid) => sid !== id)
+          : [...prev, id];
+      }
+    });
+  };
+
   const renderShape = (shape) => {
+    const isHovered = hoveredId === shape.id;
+    const isSelected = selectedIds.includes(shape.id);
+
     const commonProps = {
       key: shape.id,
+      id: shape.id,
+      name: "selectable",
       ...shape,
       draggable: true,
       onDragEnd: (e) => handleDragEnd(e, shape.id),
       onTransformEnd: (e) => handleTransform(e, shape.id),
+      onClick: (e) => handleSelect(e, shape.id),
+      onMouseEnter: () => handleMouseEnter(shape.id),
+      onMouseLeave: handleMouseLeave,
+      shadowForStrokeEnabled: false,
     };
 
     switch (shape.type) {
       case "rect":
-        return <Rect {...commonProps} />;
+        return (
+          <Rect
+            {...commonProps}
+            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
+            strokeWidth={isSelected ? 2 : isHovered ? 1.5 : 0}
+            opacity={isHovered && !isSelected ? 0.9 : 1}
+          />
+        );
       case "circle":
-        return <Circle {...commonProps} />;
+        return (
+          <Circle
+            {...commonProps}
+            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
+            strokeWidth={isSelected ? 2 : isHovered ? 1.5 : 0}
+            opacity={isHovered && !isSelected ? 0.9 : 1}
+          />
+        );
       case "text":
-        return <Text {...commonProps} />;
+        return (
+          <Text
+            {...commonProps}
+            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
+            strokeWidth={isSelected ? 1 : isHovered ? 0.5 : 0}
+          />
+        );
       default:
         return null;
     }
@@ -149,6 +265,25 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
   const snapToGrid = (value, gridSize) => {
     return Math.round(value / gridSize) * gridSize;
   };
+  
+  const gridSize = 42; // same as your gri
+  const boundBoxFunc = (oldBox, newBox) => {
+      // Snap width/height to nearest grid multiple
+      const snappedBox = {
+        ...newBox,
+        x: Math.round(newBox.x / gridSize) * gridSize,
+        y: Math.round(newBox.y / gridSize) * gridSize,
+        width: Math.round(newBox.width / gridSize) * gridSize,
+        height: Math.round(newBox.height / gridSize) * gridSize,
+      };
+
+      // Optional: limit min size
+      if (snappedBox.width < gridSize || snappedBox.height < gridSize) {
+        return oldBox;
+      }
+
+      return snappedBox;
+    };
 
   return (
     <div className="flex-1 flex items-center justify-center h-screen relative z-0" ref={containerRef} style={{ overflow: 'hidden' }}>
@@ -161,9 +296,13 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
         // Apply the pan offsets
         x={stagePosition.x} 
         y={stagePosition.y}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
       >
+
+        {/* Centered gray artboard */}
         <Layer>
-          {/* Centered gray artboard */}
           <Rect
             x={offsetX}
             y={offsetY}
@@ -171,12 +310,39 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
             height={baseHeight}
             fill="white"
             cornerRadius={8}
+            ref={canvaRef}
           />
         </Layer>
-        <Layer>{shapes.map((shape) => renderShape(shape))}</Layer>
 
+        {/* Shapes Layer */}
+        <Layer>
+          {shapes.map((shape) => renderShape(shape))}
+          <Transformer
+            ref={transformerRef}
+            rotateEnabled={true}
+            borderStroke="#4A90E2"
+            borderStrokeWidth={1.5}
+            anchorStroke="#4A90E2"
+            anchorFill="#4A90E2"
+            anchorSize={6}
+            anchorCornerRadius={3}
+            // boundBoxFunc={boundBoxFunc}
+          />  
+        </Layer>
+
+        {/* Grid Layer */}
         <Layer listening={false}>
-          <Grid stageRef={stageRef} gridSize={50} />
+          <Grid stageRef={stageRef} gridSize={gridSize} />
+        </Layer>
+
+        {/* Selection Rectangle */}
+        <Layer>
+          <Rect
+            ref={selectionRectRef}
+            fill="rgba(0,161,255,0.2)"
+            stroke="#00A1FF"
+            visible={false}
+          />
         </Layer>
       </Stage>
     </div>
