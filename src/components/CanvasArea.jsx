@@ -1,26 +1,124 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Stage, Layer, Rect, Circle, Text, Transformer } from "react-konva";
-import initialShapes from "./shapes.json";
+import {
+  Stage,
+  Layer,
+  Rect,
+  Circle,
+  Text,
+  Transformer,
+  Image as KonvaImage,
+  Arrow as KonvaArrow,
+} from "react-konva";
+import useImage from "use-image";
+import initialFigure from "./shapes.json"; 
 import Grid from "./Grid";
 
-const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition }) => {
-  const stageRef = useRef();
-  const canvaRef = useRef();
-  const transformerRef = useRef();
-  const [hoveredId, setHoveredId] = useState(null);
-  const [selectedIds, setSelectedIds] = useState([]);
+/*
+  CanvasArea.jsx
+  - Supports figure JSON structure:
+    { id, name, width, height, backgroundColor, layers: [{ id, name, shapes: [...] }] }
+  - Supports shape types: image, rect, circle, text, arrow
+  - Gradients: circle.fill as object => applied as linear gradient
+  - Save / Load full figure to localStorage
+  - Multi-select + Transformer + marquee selection + pan/zoom usage as in your code
+*/
 
+const CanvasImage = ({ shape, commonProps }) => {
+  const [img] = useImage(shape.url, "anonymous");
+  // pass width/height via props if present
+  return (
+    <KonvaImage
+      {...commonProps}
+      image={img}
+      width={shape.width}
+      height={shape.height}
+    />
+  );
+};
+
+const CanvasArrow = ({ shape, commonProps }) => {
+  return <KonvaArrow {...commonProps} points={shape.points} pointerLength={shape.pointerLength} pointerWidth={shape.pointerWidth} />;
+};
+
+const CanvasArea = ({
+  zoom,
+  setZoom,
+  pivotPoint,
+  setPivotPoint,
+  containerRef,
+  scaleRef,
+  clampStagePosition,
+}) => {
+  const stageRef = useRef();
+  const artboardRef = useRef();
+  const transformerRef = useRef();
   const selectionRectRef = useRef();
   const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
+
+  const [hoveredId, setHoveredId] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
   const [isSelecting, setIsSelecting] = useState(false);
 
-  const handleMouseEnter = (id) => setHoveredId(id);
-  const handleMouseLeave = () => setHoveredId(null);
+  // Load figure from localStorage or initialFigure
+  const [figure, setFigure] = useState(() => {
+    const saved = localStorage.getItem("biorender-figure");
+    return saved ? JSON.parse(saved) : initialFigure;
+  });
 
+  // We'll manage shapes as a convenience pointer to first layer (common use-case).
+  // If you need multi-layer editing later, adapt to target specific layer.
+  const layerIndex = 0;
+  const shapes = figure?.layers?.[layerIndex]?.shapes ?? [];
 
+  useEffect(() => {
+    localStorage.setItem("biorender-figure", JSON.stringify(figure));
+  }, [figure]);
+
+  // Stage center and initial pan for scale=1
+  const stageCenter = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  const [stagePosition, setStagePosition] = useState({
+    x: stageCenter.x - stageCenter.x * (scaleRef.current || 1),
+    y: stageCenter.y - stageCenter.y * (scaleRef.current || 1),
+  });
+
+  // update stagePosition on zoom change to keep pivot anchored
+  useEffect(() => {
+    const newScale = zoom / 100;
+    const oldScale = scaleRef.current || 1;
+    const scaleRatio = newScale / oldScale;
+
+    const newX = pivotPoint.x - (pivotPoint.x - stagePosition.x) * scaleRatio;
+    const newY = pivotPoint.y - (pivotPoint.y - stagePosition.y) * scaleRatio;
+
+    scaleRef.current = newScale;
+    setStagePosition(() => clampStagePosition({ x: newX, y: newY }));
+  }, [zoom]);
+
+  // Wheel-based panning (no ctrl/meta)
+  useEffect(() => {
+    const handleWheel = (e) => {
+      if (e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+
+      const panSpeed = 1 / (scaleRef.current || 1);
+      setStagePosition((prev) =>
+        clampStagePosition({
+          x: prev.x - e.deltaX * panSpeed,
+          y: prev.y - e.deltaY * panSpeed,
+        })
+      );
+    };
+
+    const container = containerRef.current;
+    if (!container) return;
+    container.addEventListener("wheel", handleWheel, { passive: false });
+    return () => container.removeEventListener("wheel", handleWheel);
+  }, [scaleRef, containerRef]);
+
+  // --- Marquee selection handlers ---
   const handleMouseDown = (e) => {
-    // only start selection if clicked on empty space (not shape)
-    const clickedOnEmpty = e.target === e.target.getStage() || e.target === canvaRef.current;
+    // start selection only when clicking on empty artboard (artboardRef) or stage
+    const clickedOnEmpty = e.target === e.target.getStage() || e.target === artboardRef.current;
     if (!clickedOnEmpty) return;
 
     const pos = e.target.getStage().getPointerPosition();
@@ -40,6 +138,7 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     const sh = Math.abs(selectionAreaRef.current.y2 - selectionAreaRef.current.y1);
 
     const selectionRect = selectionRectRef.current;
+    if (!selectionRect) return;
     selectionRect.visible(true);
     selectionRect.setAttrs({ x: sx, y: sy, width: sw, height: sh });
     selectionRect.getLayer().batchDraw();
@@ -52,152 +151,85 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     const selectionBox = selectionRectRef.current.getClientRect();
     const stage = stageRef.current;
 
-    // find all shapes inside selection box
-    const selected = stage.find('.selectable').filter((node) => {
+    const selected = stage.find(".selectable").filter((node) => {
       const box = node.getClientRect();
       return Konva.Util.haveIntersection(selectionBox, box);
     });
 
-    setSelectedIds(selected.map((node) => node.id()));
+    setSelectedIds(selected.map((n) => n.id()));
 
-    selectionRectRef.current.visible(false);
-    selectionRectRef.current.width(0);
-    selectionRectRef.current.height(0);
-    selectionRectRef.current.getLayer().batchDraw();
+    selectionRectRef.current.visible(false).width(0).height(0).getLayer().batchDraw();
   };
 
-
-  // Initialize with the centered position for scale = 1
-  const stageCenter = {
-    x: window.innerWidth / 2,
-    y: window.innerHeight / 2,
-  };
-  
-  // Calculate initial offset for centering the stage at current scale
-  const initialX = stageCenter.x - stageCenter.x * scaleRef.current;
-  const initialY = stageCenter.y - stageCenter.y * scaleRef.current;
-
-  // Now, stagePosition will hold the actual translation/pan offsets
-  const [stagePosition, setStagePosition] = useState({ 
-      x: initialX, 
-      y: initialY 
-  });
-  
-  // Update stagePosition when zoom changes to maintain centering/pivot
+  // Transformer nodes update
   useEffect(() => {
-    const newScale = zoom / 100;
-    const oldScale = scaleRef.current || 1;
-    // console.log("Old Scale:", oldScale, "New Scale:", newScale);
-    const scaleRatio = newScale / oldScale;
-    
-    // New X = Pivot X - ((Pivot X - Old X) * Scale Ratio)
-    const newX = pivotPoint.x - ((pivotPoint.x - stagePosition.x) * scaleRatio);
-    // New Y = Pivot Y - ((Pivot Y - Old Y) * Scale Ratio)
-    const newY = pivotPoint.y - ((pivotPoint.y - stagePosition.y) * scaleRatio);
+    const stage = stageRef.current;
+    if (!stage || !transformerRef.current) return;
 
-    scaleRef.current = newScale;
-    setStagePosition((prev) => {
-      return clampStagePosition({
-        x: newX,
-        y: newY
-      })
+    const nodes = selectedIds.map((id) => stage.findOne(`#${id}`)).filter(Boolean);
+    transformerRef.current.nodes(nodes);
+    const trLayer = transformerRef.current.getLayer();
+    if (trLayer) trLayer.batchDraw();
+  }, [selectedIds]);
+
+  // Update shape on drag/transform
+  const updateShape = (id, update) => {
+    setFigure((prev) => {
+      const next = { ...prev };
+      if (!next.layers || !next.layers[layerIndex]) return prev;
+      next.layers = next.layers.map((ly, li) =>
+        li === layerIndex
+          ? {
+              ...ly,
+              shapes: ly.shapes.map((s) => (s.id === id ? { ...s, ...update } : s)),
+            }
+          : ly
+      );
+      return next;
     });
-  }, [zoom]);
-
-
-  // --- Panning Logic using Wheel Event ---
-  useEffect(() => {
-    const handleWheel = (e) => {
-      if (e.ctrlKey || e.metaKey) {
-        return; 
-      }
-      
-      e.preventDefault(); // Prevent page scroll
-      const panSpeed = 1 / scaleRef.current;
-      setStagePosition((prev) => {
-        const deltaX = e.deltaX * panSpeed;
-        const deltaY = e.deltaY * panSpeed;
-        return clampStagePosition({
-          x: prev.x - deltaX, // Trackpad horizontal scroll
-          y: prev.y - deltaY, // Trackpad vertical scroll
-        });
-      });
-    };
-
-    const container = containerRef.current;
-    if(!container) return;
-
-    container.addEventListener("wheel", handleWheel, { passive: false });
-
-    return () => container.removeEventListener("wheel", handleWheel); // callback function to clean up the event listener
-  }, scaleRef, containerRef); // Re-run effect if scale/zoom changes to update panSpeed
-
-  // Load shapes
-  const [shapes, setShapes] = useState(() => {
-    const saved = localStorage.getItem("canvasShapes");
-    return saved ? JSON.parse(saved) : initialShapes.shapes;
-  });
-
-  useEffect(() => {
-    localStorage.setItem("canvasShapes", JSON.stringify(shapes));
-  }, [shapes]);
+  };
 
   const handleDragEnd = (e, id) => {
     const { x, y } = e.target.position();
-    setShapes((prev) =>
-      prev.map((shape) => (shape.id === id ? { ...shape, x, y } : shape))
-    );
-    // const gridSize = 50;
-    // const newX = snapToGrid(e.target.x(), gridSize);
-    // const newY = snapToGrid(e.target.y(), gridSize);
-    // e.target.position({ x: newX, y: newY }); 
+    updateShape(id, { x, y });
   };
 
-  useEffect(() => {
-    const stage = stageRef.current;
-    const nodes = selectedIds
-      .map((id) => stage.findOne(`#${id}`))
-      .filter(Boolean);
-
-    transformerRef.current.nodes(nodes);
-    transformerRef.current.getLayer().batchDraw();
-  }, [selectedIds]);
-
-  // ... (handleTransform and renderShape remain the same) ...
-  const handleTransform = (e, id) => {
+  const handleTransformEnd = (e, id) => {
     const node = e.target;
-    setShapes((prev) =>
-      prev.map((shape) =>
-        shape.id === id
-          ? {
-              ...shape,
-              x: node.x(),
-              y: node.y(),
-              rotation: node.rotation(),
-              scaleX: node.scaleX(),
-              scaleY: node.scaleY(),
-            }
-          : shape
-      )
-    );
+    // Some nodes (arrow) don't have scale; handle generically
+    const update = {
+      x: node.x(),
+      y: node.y(),
+      rotation: node.rotation(),
+    };
+    if (typeof node.scaleX === "function") {
+      // Konva nodes
+      update.scaleX = node.scaleX();
+      update.scaleY = node.scaleY();
+    }
+    if (node.width && node.height) {
+      update.width = node.width();
+      update.height = node.height();
+    }
+    updateShape(id, update);
   };
 
+  // Single / multi select
   const handleSelect = (e, id) => {
     const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
-    
-    setSelectedIds((prev) => {
-      if (!isMulti) {
-        // Single select
-        return [id];
-      } else {
-        // Multi-select toggle
-        return prev.includes(id)
-          ? prev.filter((sid) => sid !== id)
-          : [...prev, id];
-      }
-    });
+    setSelectedIds((prev) =>
+      !isMulti ? [id] : prev.includes(id) ? prev.filter((sid) => sid !== id) : [...prev, id]
+    );
   };
 
+  // click outside to deselect
+  const onStageClick = (e) => {
+    if (e.target === stageRef.current) {
+      setSelectedIds([]);
+    }
+  };
+
+  // Render each shape
   const renderShape = (shape) => {
     const isHovered = hoveredId === shape.id;
     const isSelected = selectedIds.includes(shape.id);
@@ -206,117 +238,219 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
       key: shape.id,
       id: shape.id,
       name: "selectable",
-      ...shape,
-      draggable: true,
+      x: shape.x,
+      y: shape.y,
+      rotation: shape.rotation || 0,
+      draggable: shape.draggable !== false,
       onDragEnd: (e) => handleDragEnd(e, shape.id),
-      onTransformEnd: (e) => handleTransform(e, shape.id),
+      onTransformEnd: (e) => handleTransformEnd(e, shape.id),
       onClick: (e) => handleSelect(e, shape.id),
-      onMouseEnter: () => handleMouseEnter(shape.id),
-      onMouseLeave: handleMouseLeave,
+      onTap: (e) => handleSelect(e, shape.id),
+      onMouseEnter: () => setHoveredId(shape.id),
+      onMouseLeave: () => setHoveredId(null),
+      // visual selection stroke is applied below per type
       shadowForStrokeEnabled: false,
     };
 
-    switch (shape.type) {
+    const selectionStroke = isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent";
+    const selectionStrokeWidth = isSelected ? 2 : isHovered ? 1.5 : 0;
+
+    switch ((shape.type || "").toLowerCase()) {
       case "rect":
         return (
           <Rect
             {...commonProps}
-            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
-            strokeWidth={isSelected ? 2 : isHovered ? 1.5 : 0}
-            opacity={isHovered && !isSelected ? 0.9 : 1}
+            width={shape.width}
+            height={shape.height}
+            fill={shape.fill || "transparent"}
+            stroke={shape.stroke || selectionStroke}
+            strokeWidth={shape.strokeWidth ?? selectionStrokeWidth}
+            cornerRadius={shape.cornerRadius || 0}
+            opacity={shape.opacity ?? 1}
+            scaleX={shape.scaleX || 1}
+            scaleY={shape.scaleY || 1}
           />
         );
-      case "circle":
+
+      case "circle": {
+        // support gradient fill object
+        if (shape.fill && typeof shape.fill === "object" && shape.fill.type === "linear-gradient") {
+          return (
+            <Circle
+              {...commonProps}
+              radius={shape.radius}
+              fillLinearGradientStartPoint={{
+                x: shape.fill.startPoint?.[0] ?? 0,
+                y: shape.fill.startPoint?.[1] ?? 0,
+              }}
+              fillLinearGradientEndPoint={{
+                x: shape.fill.endPoint?.[0] ?? 0,
+                y: shape.fill.endPoint?.[1] ?? shape.radius * 2 ?? 100,
+              }}
+              fillLinearGradientColorStops={shape.fill.colorStops ?? [0, "white", 1, "black"]}
+              stroke={shape.stroke || selectionStroke}
+              strokeWidth={shape.strokeWidth ?? selectionStrokeWidth}
+              scaleX={shape.scaleX || 1}
+              scaleY={shape.scaleY || 1}
+            />
+          );
+        }
+
         return (
           <Circle
             {...commonProps}
-            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
-            strokeWidth={isSelected ? 2 : isHovered ? 1.5 : 0}
-            opacity={isHovered && !isSelected ? 0.9 : 1}
+            radius={shape.radius}
+            fill={shape.fill || "transparent"}
+            stroke={shape.stroke || selectionStroke}
+            strokeWidth={shape.strokeWidth ?? selectionStrokeWidth}
+            scaleX={shape.scaleX || 1}
+            scaleY={shape.scaleY || 1}
           />
         );
+      }
+
       case "text":
         return (
           <Text
             {...commonProps}
-            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
-            strokeWidth={isSelected ? 1 : isHovered ? 0.5 : 0}
+            text={shape.text || ""}
+            fontSize={shape.fontSize || 16}
+            fontFamily={shape.fontFamily || "Arial"}
+            fill={shape.fill || "black"}
+            fontStyle={shape.fontStyle || ""}
+            align={shape.align || "left"}
           />
         );
+
+      case "image":
+      case "img":
+        return <CanvasImage commonProps={commonProps} shape={shape} />;
+
+      case "arrow":
+        return (
+          <CanvasArrow
+            commonProps={{
+              ...commonProps,
+              stroke: shape.stroke || selectionStroke,
+              strokeWidth: shape.strokeWidth ?? selectionStrokeWidth,
+            }}
+            shape={shape}
+          />
+        );
+
       default:
         return null;
     }
   };
 
+  // --- Export / Import figure JSON ---
+  const saveFigureToLocalStorage = () => {
+    localStorage.setItem("biorender-figure", JSON.stringify(figure));
+    alert("Figure saved to localStorage.");
+  };
 
-  const baseWidth = 960;
-  const baseHeight = 672;
-  
+  const loadFigureFromLocalStorage = () => {
+    const saved = localStorage.getItem("biorender-figure");
+    if (saved) {
+      setFigure(JSON.parse(saved));
+      alert("Figure loaded from localStorage.");
+    } else {
+      alert("No saved figure found in localStorage.");
+    }
+  };
 
-  // Compute stage size and artboard position
+  const exportFigureJSON = () => {
+    const data = JSON.stringify(figure, null, 2);
+    const blob = new Blob([data], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${figure.id || "figure"}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importFigureJSON = (file) => {
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const parsed = JSON.parse(evt.target.result);
+        setFigure(parsed);
+      } catch (err) {
+        alert("Invalid JSON file.");
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  // Stage sizing and artboard centering
+  const baseWidth = figure.width || 960;
+  const baseHeight = figure.height || 672;
   const stageWidth = window.innerWidth;
   const stageHeight = window.innerHeight;
-
-  // Coordinates to center the artboard in the middle of the screen
   const offsetX = (stageWidth - baseWidth) / 2;
   const offsetY = (stageHeight - baseHeight) / 2;
-
-
-  const snapToGrid = (value, gridSize) => {
-    return Math.round(value / gridSize) * gridSize;
-  };
-  
-  const gridSize = 42; // same as your gri
-  const boundBoxFunc = (oldBox, newBox) => {
-      // Snap width/height to nearest grid multiple
-      const snappedBox = {
-        ...newBox,
-        x: Math.round(newBox.x / gridSize) * gridSize,
-        y: Math.round(newBox.y / gridSize) * gridSize,
-        width: Math.round(newBox.width / gridSize) * gridSize,
-        height: Math.round(newBox.height / gridSize) * gridSize,
-      };
-
-      // Optional: limit min size
-      if (snappedBox.width < gridSize || snappedBox.height < gridSize) {
-        return oldBox;
-      }
-
-      return snappedBox;
-    };
+  const gridSize = 42;
 
   return (
-    <div className="flex-1 flex items-center justify-center h-screen relative z-0" ref={containerRef} style={{ overflow: 'hidden' }}>
+    <div style={{ width: "100%", height: "100vh", position: "relative" }} ref={containerRef}>
+      {/* Simple toolbar for import/export/save/load */}
+      <div style={{ position: "absolute", top: 8, left: 8, zIndex: 10, display: "flex", gap: 8 }}>
+        <button onClick={saveFigureToLocalStorage}>Save</button>
+        <button onClick={loadFigureFromLocalStorage}>Load</button>
+        <button onClick={exportFigureJSON}>Export JSON</button>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#eee", padding: "6px 8px", borderRadius: 6 }}>
+          Import JSON
+          <input
+            type="file"
+            accept="application/json"
+            style={{ display: "none" }}
+            onChange={(e) => {
+              if (e.target.files && e.target.files[0]) importFigureJSON(e.target.files[0]);
+              e.target.value = null;
+            }}
+          />
+        </label>
+      </div>
+
       <Stage
         ref={stageRef}
         width={stageWidth}
         height={stageHeight}
         scaleX={scaleRef.current}
         scaleY={scaleRef.current}
-        // Apply the pan offsets
-        x={stagePosition.x} 
+        x={stagePosition.x}
         y={stagePosition.y}
-        onMouseDown={handleMouseDown}
+        onMouseDown={(e) => {
+          handleMouseDown(e);
+          onStageClick(e);
+        }}
+        onClick={onStageClick}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
       >
-
-        {/* Centered gray artboard */}
+        {/* background / artboard */}
         <Layer>
           <Rect
             x={offsetX}
             y={offsetY}
             width={baseWidth}
             height={baseHeight}
-            fill="white"
+            fill={figure.backgroundColor || "white"}
             cornerRadius={8}
-            ref={canvaRef}
+            ref={artboardRef}
           />
         </Layer>
 
-        {/* Shapes Layer */}
+        {/* shapes layer - currently only editing layerIndex */}
         <Layer>
-          {shapes.map((shape) => renderShape(shape))}
+          {shapes.map((s) => {
+            // shift shape coordinates by artboard offset if figures use artboard-local coordinates
+            // We assume shapes coordinates are absolute stage coordinates in your JSON. If they are artboard-local,
+            // apply x + offsetX, y + offsetY here.
+            return renderShape({ ...s });
+          })}
+
           <Transformer
             ref={transformerRef}
             rotateEnabled={true}
@@ -326,23 +460,17 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
             anchorFill="#4A90E2"
             anchorSize={6}
             anchorCornerRadius={3}
-            // boundBoxFunc={boundBoxFunc}
-          />  
+          />
         </Layer>
 
-        {/* Grid Layer */}
+        {/* grid */}
         <Layer listening={false}>
           <Grid stageRef={stageRef} gridSize={gridSize} />
         </Layer>
 
-        {/* Selection Rectangle */}
+        {/* selection rectangle */}
         <Layer>
-          <Rect
-            ref={selectionRectRef}
-            fill="rgba(0,161,255,0.2)"
-            stroke="#00A1FF"
-            visible={false}
-          />
+          <Rect ref={selectionRectRef} fill="rgba(0,161,255,0.18)" stroke="#00A1FF" visible={false} />
         </Layer>
       </Stage>
     </div>
