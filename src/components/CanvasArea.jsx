@@ -18,21 +18,52 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
   const handleMouseLeave = () => setHoveredId(null);
 
 
+  // helper: convert pointer -> world coords (account for stage pan/scale)
+  const pointerToWorld = (stage, pointer) => {
+    if (!pointer) return null;
+    const scaleX = stage.scaleX() || 1;
+    const scaleY = stage.scaleY() || 1;
+    return {
+      x: (pointer.x - stage.x()) / scaleX,
+      y: (pointer.y - stage.y()) / scaleY,
+    };
+  };
+
   const handleMouseDown = (e) => {
-    // only start selection if clicked on empty space (not shape)
-    const clickedOnEmpty = e.target === e.target.getStage() || e.target === canvaRef.current;
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    // Start selection only if user clicked on stage itself or on the artboard rect
+    const clickedOnEmpty = e.target === stage || e.target === canvaRef.current;
     if (!clickedOnEmpty) return;
 
-    const pos = e.target.getStage().getPointerPosition();
-    selectionAreaRef.current = { x1: pos.x, y1: pos.y, x2: pos.x, y2: pos.y };
+    const pointer = stage.getPointerPosition();
+    const world = pointerToWorld(stage, pointer);
+    if (!world) return;
+
+    // initialize selection area but DO NOT show the rect yet — wait for actual dragging
+    selectionAreaRef.current = { x1: world.x, y1: world.y, x2: world.x, y2: world.y };
     setIsSelecting(true);
+
+    const rect = selectionRectRef.current;
+    if (rect) {
+      rect.visible(false);
+      rect.setAttrs({ x: world.x, y: world.y, width: 0, height: 0 });
+      rect.getLayer() && rect.getLayer().batchDraw();
+    }
   };
 
   const handleMouseMove = (e) => {
     if (!isSelecting) return;
-    const pos = e.target.getStage().getPointerPosition();
-    selectionAreaRef.current.x2 = pos.x;
-    selectionAreaRef.current.y2 = pos.y;
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const pointer = stage.getPointerPosition();
+    const world = pointerToWorld(stage, pointer);
+    if (!world) return;
+
+    selectionAreaRef.current.x2 = world.x;
+    selectionAreaRef.current.y2 = world.y;
 
     const sx = Math.min(selectionAreaRef.current.x1, selectionAreaRef.current.x2);
     const sy = Math.min(selectionAreaRef.current.y1, selectionAreaRef.current.y2);
@@ -40,16 +71,34 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     const sh = Math.abs(selectionAreaRef.current.y2 - selectionAreaRef.current.y1);
 
     const selectionRect = selectionRectRef.current;
+    if (!selectionRect) return;
+
+    // only reveal the selection rectangle after the user has dragged beyond a small threshold
+    const threshold = 4; // pixels in world coords
+    if (sw < threshold && sh < threshold) {
+      selectionRect.visible(false);
+      selectionRect.getLayer() && selectionRect.getLayer().batchDraw();
+      return;
+    }
+
     selectionRect.visible(true);
     selectionRect.setAttrs({ x: sx, y: sy, width: sw, height: sh });
-    selectionRect.getLayer().batchDraw();
+    selectionRect.getLayer() && selectionRect.getLayer().batchDraw();
   };
 
   const handleMouseUp = (e) => {
     if (!isSelecting) return;
     setIsSelecting(false);
 
-    const selectionBox = selectionRectRef.current.getClientRect();
+    const rect = selectionRectRef.current;
+    if (!rect) return;
+
+    // if the rect was never shown (user clicked without dragging), treat it as no-selection
+    if (!rect.visible()) {
+      return;
+    }
+
+    const selectionBox = rect.getClientRect();
     const stage = stageRef.current;
 
     // find all shapes inside selection box
@@ -60,10 +109,9 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
 
     setSelectedIds(selected.map((node) => node.id()));
 
-    selectionRectRef.current.visible(false);
-    selectionRectRef.current.width(0);
-    selectionRectRef.current.height(0);
-    selectionRectRef.current.getLayer().batchDraw();
+    rect.visible(false);
+    rect.setAttrs({ x: 0, y: 0, width: 0, height: 0 });
+    rect.getLayer() && rect.getLayer().batchDraw();
   };
 
 
