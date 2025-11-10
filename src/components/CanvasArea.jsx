@@ -37,6 +37,11 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     const clickedOnEmpty = e.target === stage || e.target === canvaRef.current;
     if (!clickedOnEmpty) return;
 
+    // clear selection when clicking empty area (unless modifier key is pressed)
+    if (!(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey)) {
+      setSelectedIds([]);
+    }
+
     const pointer = stage.getPointerPosition();
     const world = pointerToWorld(stage, pointer);
     if (!world) return;
