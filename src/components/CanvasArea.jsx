@@ -1,24 +1,25 @@
+// /mnt/data/CanvasArea.jsx
 import React, { useState, useEffect, useRef } from "react";
+import Konva from "konva";
 import { Stage, Layer, Rect, Circle, Text, Transformer } from "react-konva";
 import initialShapes from "./shapes.json";
 import Grid from "./Grid";
 
 const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition }) => {
+  const STAGE_WIDTH = 4800;
+  const STAGE_HEIGHT = 3200;
+
   const stageRef = useRef();
   const canvaRef = useRef();
   const transformerRef = useRef();
+  const selectionRectRef = useRef();
+
   const [hoveredId, setHoveredId] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
-
-  const selectionRectRef = useRef();
   const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
   const [isSelecting, setIsSelecting] = useState(false);
 
-  const handleMouseEnter = (id) => setHoveredId(id);
-  const handleMouseLeave = () => setHoveredId(null);
-
-
-  // helper: convert pointer -> world coords (account for stage pan/scale)
+  // pointer -> world coordinates converter
   const pointerToWorld = (stage, pointer) => {
     if (!pointer) return null;
     const scaleX = stage.scaleX() || 1;
@@ -29,15 +30,16 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     };
   };
 
+  const handleMouseEnter = (id) => setHoveredId(id);
+  const handleMouseLeave = () => setHoveredId(null);
+
   const handleMouseDown = (e) => {
     const stage = stageRef.current;
     if (!stage) return;
 
-    // Start selection only if user clicked on stage itself or on the artboard rect
     const clickedOnEmpty = e.target === stage || e.target === canvaRef.current;
     if (!clickedOnEmpty) return;
 
-    // clear selection when clicking empty area (unless modifier key is pressed)
     if (!(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey)) {
       setSelectedIds([]);
     }
@@ -46,7 +48,6 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     const world = pointerToWorld(stage, pointer);
     if (!world) return;
 
-    // initialize selection area but DO NOT show the rect yet — wait for actual dragging
     selectionAreaRef.current = { x1: world.x, y1: world.y, x2: world.x, y2: world.y };
     setIsSelecting(true);
 
@@ -78,8 +79,7 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     const selectionRect = selectionRectRef.current;
     if (!selectionRect) return;
 
-    // only reveal the selection rectangle after the user has dragged beyond a small threshold
-    const threshold = 4; // pixels in world coords
+    const threshold = 4; // world pixels
     if (sw < threshold && sh < threshold) {
       selectionRect.visible(false);
       selectionRect.getLayer() && selectionRect.getLayer().batchDraw();
@@ -98,7 +98,6 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     const rect = selectionRectRef.current;
     if (!rect) return;
 
-    // if the rect was never shown (user clicked without dragging), treat it as no-selection
     if (!rect.visible()) {
       return;
     }
@@ -106,7 +105,6 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     const selectionBox = rect.getClientRect();
     const stage = stageRef.current;
 
-    // find all shapes inside selection box
     const selected = stage.find('.selectable').filter((node) => {
       const box = node.getClientRect();
       return Konva.Util.haveIntersection(selectionBox, box);
@@ -119,71 +117,57 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     rect.getLayer() && rect.getLayer().batchDraw();
   };
 
+  // initial stage center
+  const stageCenter = { x: STAGE_WIDTH / 2, y: STAGE_HEIGHT / 2 };
+  const initialX = stageCenter.x - stageCenter.x * (scaleRef.current || 1);
+  const initialY = stageCenter.y - stageCenter.y * (scaleRef.current || 1);
 
-  // Initialize with the centered position for scale = 1
-  const stageCenter = {
-    x: window.innerWidth / 2,
-    y: window.innerHeight / 2,
-  };
-  
-  // Calculate initial offset for centering the stage at current scale
-  const initialX = stageCenter.x - stageCenter.x * scaleRef.current;
-  const initialY = stageCenter.y - stageCenter.y * scaleRef.current;
+  const [stagePosition, setStagePosition] = useState({ x: initialX, y: initialY });
 
-  // Now, stagePosition will hold the actual translation/pan offsets
-  const [stagePosition, setStagePosition] = useState({ 
-      x: initialX, 
-      y: initialY 
-  });
-  
-  // Update stagePosition when zoom changes to maintain centering/pivot
+  // Update stagePosition when zoom changes (functional update to avoid stale closure)
   useEffect(() => {
+    console.log("Zoom changed to:", zoom, " pivotPoint:", pivotPoint);
     const newScale = zoom / 100;
     const oldScale = scaleRef.current || 1;
-    // console.log("Old Scale:", oldScale, "New Scale:", newScale);
     const scaleRatio = newScale / oldScale;
-    
-    // New X = Pivot X - ((Pivot X - Old X) * Scale Ratio)
-    const newX = pivotPoint.x - ((pivotPoint.x - stagePosition.x) * scaleRatio);
-    // New Y = Pivot Y - ((Pivot Y - Old Y) * Scale Ratio)
-    const newY = pivotPoint.y - ((pivotPoint.y - stagePosition.y) * scaleRatio);
 
+    // update scaleRef first
     scaleRef.current = newScale;
+
     setStagePosition((prev) => {
-      return clampStagePosition({
-        x: newX,
-        y: newY
-      })
+      // compute using the latest prev
+      const newX = pivotPoint.x - ((pivotPoint.x - prev.x) * scaleRatio);
+      const newY = pivotPoint.y - ((pivotPoint.y - prev.y) * scaleRatio);
+      return clampStagePosition({ x: newX, y: newY });
     });
-  }, [zoom]);
+  }, [zoom, pivotPoint, clampStagePosition, scaleRef]);
 
-
-  // --- Panning Logic using Wheel Event ---
+  // Wheel-based panning (attached to container DOM element)
   useEffect(() => {
+    const container = containerRef && containerRef.current;
+    if (!container) return;
+
     const handleWheel = (e) => {
+      // if user holds ctrl / meta -> treat as zoom (handled elsewhere)
       if (e.ctrlKey || e.metaKey) {
-        return; 
+        return;
       }
-      
-      e.preventDefault(); // Prevent page scroll
-      const panSpeed = 1 / scaleRef.current;
+      console.log("Wheel event delta:", e.deltaX, e.deltaY);
+      e.preventDefault();
+      const panSpeed = 1 / (scaleRef.current || 1);
       setStagePosition((prev) => {
         const deltaX = e.deltaX * panSpeed;
         const deltaY = e.deltaY * panSpeed;
         return clampStagePosition({
-          x: prev.x - deltaX, // Trackpad horizontal scroll
-          y: prev.y - deltaY, // Trackpad vertical scroll
+          x: prev.x - deltaX,
+          y: prev.y - deltaY,
         });
       });
     };
 
-    const container = containerRef.current;
-    if(!container) return;
-
     container.addEventListener("wheel", handleWheel, { passive: false });
-
-    return () => container.removeEventListener("wheel", handleWheel); // callback function to clean up the event listener
-  }, scaleRef, containerRef); // Re-run effect if scale/zoom changes to update panSpeed
+    return () => container.removeEventListener("wheel", handleWheel);
+  }, [containerRef, clampStagePosition, scaleRef]);
 
   // Load shapes
   const [shapes, setShapes] = useState(() => {
@@ -197,26 +181,16 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
 
   const handleDragEnd = (e, id) => {
     const { x, y } = e.target.position();
-    setShapes((prev) =>
-      prev.map((shape) => (shape.id === id ? { ...shape, x, y } : shape))
-    );
-    // const gridSize = 50;
-    // const newX = snapToGrid(e.target.x(), gridSize);
-    // const newY = snapToGrid(e.target.y(), gridSize);
-    // e.target.position({ x: newX, y: newY }); 
+    setShapes((prev) => prev.map((shape) => (shape.id === id ? { ...shape, x, y } : shape)));
   };
 
   useEffect(() => {
     const stage = stageRef.current;
-    const nodes = selectedIds
-      .map((id) => stage.findOne(`#${id}`))
-      .filter(Boolean);
-
+    const nodes = selectedIds.map((id) => stage.findOne(`#${id}`)).filter(Boolean);
     transformerRef.current.nodes(nodes);
-    transformerRef.current.getLayer().batchDraw();
+    transformerRef.current.getLayer() && transformerRef.current.getLayer().batchDraw();
   }, [selectedIds]);
 
-  // ... (handleTransform and renderShape remain the same) ...
   const handleTransform = (e, id) => {
     const node = e.target;
     setShapes((prev) =>
@@ -237,17 +211,9 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
 
   const handleSelect = (e, id) => {
     const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
-    
     setSelectedIds((prev) => {
-      if (!isMulti) {
-        // Single select
-        return [id];
-      } else {
-        // Multi-select toggle
-        return prev.includes(id)
-          ? prev.filter((sid) => sid !== id)
-          : [...prev, id];
-      }
+      if (!isMulti) return [id];
+      return prev.includes(id) ? prev.filter((sid) => sid !== id) : [...prev, id];
     });
   };
 
@@ -301,104 +267,60 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     }
   };
 
-
   const baseWidth = 960;
   const baseHeight = 672;
-  
 
-  // Compute stage size and artboard position
-  const stageWidth = window.innerWidth;
-  const stageHeight = window.innerHeight;
+  const offsetX = (STAGE_WIDTH - baseWidth) / 2;
+  const offsetY = (STAGE_HEIGHT - baseHeight) / 2;
 
-  // Coordinates to center the artboard in the middle of the screen
-  const offsetX = (stageWidth - baseWidth) / 2;
-  const offsetY = (stageHeight - baseHeight) / 2;
-
-
-  const snapToGrid = (value, gridSize) => {
-    return Math.round(value / gridSize) * gridSize;
-  };
-  
-  const gridSize = 42; // same as your gri
+  const gridSize = 42;
   const boundBoxFunc = (oldBox, newBox) => {
-      // Snap width/height to nearest grid multiple
-      const snappedBox = {
-        ...newBox,
-        x: Math.round(newBox.x / gridSize) * gridSize,
-        y: Math.round(newBox.y / gridSize) * gridSize,
-        width: Math.round(newBox.width / gridSize) * gridSize,
-        height: Math.round(newBox.height / gridSize) * gridSize,
-      };
-
-      // Optional: limit min size
-      if (snappedBox.width < gridSize || snappedBox.height < gridSize) {
-        return oldBox;
-      }
-
-      return snappedBox;
+    const snappedBox = {
+      ...newBox,
+      x: Math.round(newBox.x / gridSize) * gridSize,
+      y: Math.round(newBox.y / gridSize) * gridSize,
+      width: Math.round(newBox.width / gridSize) * gridSize,
+      height: Math.round(newBox.height / gridSize) * gridSize,
     };
+    if (snappedBox.width < gridSize || snappedBox.height < gridSize) {
+      return oldBox;
+    }
+    return snappedBox;
+  };
 
   return (
     <div className="flex-1 flex items-center justify-center h-screen relative z-0" ref={containerRef} style={{ overflow: 'hidden' }}>
-      <Stage
-        ref={stageRef}
-        width={stageWidth}
-        height={stageHeight}
-        scaleX={scaleRef.current}
-        scaleY={scaleRef.current}
-        // Apply the pan offsets
-        x={stagePosition.x} 
-        y={stagePosition.y}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-      >
+        <Stage
+          width={STAGE_WIDTH}
+          height={STAGE_HEIGHT}
+          ref={stageRef}
+          style={{ background: "transparent" }}
+          scaleX={scaleRef.current}
+          scaleY={scaleRef.current}
+          x={stagePosition.x}
+          y={stagePosition.y}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+        >
+          <Layer>
+            <Rect x={offsetX} y={offsetY} width={baseWidth} height={baseHeight} fill="white" cornerRadius={8} ref={canvaRef} />
+          </Layer>
 
-        {/* Centered gray artboard */}
-        <Layer>
-          <Rect
-            x={offsetX}
-            y={offsetY}
-            width={baseWidth}
-            height={baseHeight}
-            fill="white"
-            cornerRadius={8}
-            ref={canvaRef}
-          />
-        </Layer>
+          <Layer>
+            {shapes.map((shape) => renderShape(shape))}
+            <Transformer ref={transformerRef} rotateEnabled={true} borderStroke="#4A90E2" borderStrokeWidth={1.5} anchorStroke="#4A90E2" anchorFill="#4A90E2" anchorSize={6} anchorCornerRadius={3} />
+          </Layer>
 
-        {/* Shapes Layer */}
-        <Layer>
-          {shapes.map((shape) => renderShape(shape))}
-          <Transformer
-            ref={transformerRef}
-            rotateEnabled={true}
-            borderStroke="#4A90E2"
-            borderStrokeWidth={1.5}
-            anchorStroke="#4A90E2"
-            anchorFill="#4A90E2"
-            anchorSize={6}
-            anchorCornerRadius={3}
-            // boundBoxFunc={boundBoxFunc}
-          />  
-        </Layer>
+          <Layer listening={false}>
+            <Grid stageRef={stageRef} gridSize={gridSize} />
+          </Layer>
 
-        {/* Grid Layer */}
-        <Layer listening={false}>
-          <Grid stageRef={stageRef} gridSize={gridSize} />
-        </Layer>
-
-        {/* Selection Rectangle */}
-        <Layer>
-          <Rect
-            ref={selectionRectRef}
-            fill="rgba(0,161,255,0.2)"
-            stroke="#00A1FF"
-            visible={false}
-          />
-        </Layer>
-      </Stage>
-    </div>
+          <Layer>
+            <Rect ref={selectionRectRef} fill="rgba(0,161,255,0.2)" stroke="#00A1FF" visible={false} />
+          </Layer>
+        </Stage>
+      </div>
   );
 };
 

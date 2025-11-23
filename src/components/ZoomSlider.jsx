@@ -10,6 +10,8 @@ export default function ZoomSlider({ zoom, setZoom, pivotPoint, setPivotPoint, c
     const max = 1000;
     const step = 3;
     const ref = useRef(null);
+    const STAGE_WIDTH = 4800;
+    const STAGE_HEIGHT = 3200;
 
     // compute percent for the fill (0%..100%)
     const percent = useMemo(() => {
@@ -27,6 +29,9 @@ export default function ZoomSlider({ zoom, setZoom, pivotPoint, setPivotPoint, c
     },[setZoom, setPivotPoint]);
 
     useEffect(() => {
+        const container = containerRef && containerRef.current;
+        if (!container) return;
+        
         const handleWheel = (e) => {
             if (!e.ctrlKey && !e.metaKey) return; // Only zoom when ctrl/cmd is pressed (trackpad pinch)
             e.preventDefault(); // prevent browser zoom
@@ -34,6 +39,8 @@ export default function ZoomSlider({ zoom, setZoom, pivotPoint, setPivotPoint, c
             let pivotPoint = null;
             if (containerRef && containerRef.current) {
                 const containerRect = containerRef.current.getBoundingClientRect();
+                console.log("container left and top: ", containerRect.left, containerRect.top);
+                console.log("mouse clientX and clientY: ", e.clientX, e.clientY);
                 pivotPoint = {
                     x: e.clientX - containerRect.left, // Mouse X relative to container
                     y: e.clientY - containerRect.top,  // Mouse Y relative to container
@@ -41,8 +48,8 @@ export default function ZoomSlider({ zoom, setZoom, pivotPoint, setPivotPoint, c
             } else {
                  // Fallback: If no ref is passed, use the center of the screen
                  pivotPoint = { 
-                     x: window.innerWidth / 2, 
-                     y: window.innerHeight / 2 
+                     x: STAGE_WIDTH / 2, 
+                     y: STAGE_HEIGHT / 2 
                  };
             }
             setZoomAndPivot(delta, pivotPoint);
