@@ -20,8 +20,8 @@ export default function CanvaAndZoom() {
   // clampStagePosition kept as you had it (unchanged)
   const clampStagePosition = (pos) => {
     const container = containerRef.current;
-    const cw = container ? container.clientWidth : STAGE_WIDTH;
-    const ch = container ? container.clientHeight : STAGE_HEIGHT;
+    const cw = STAGE_WIDTH;
+    const ch = STAGE_HEIGHT;
 
     const scale = scaleRef.current || 1;
 

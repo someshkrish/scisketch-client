@@ -19,46 +19,6 @@ export default function ZoomSlider({ zoom, setZoom, pivotPoint, setPivotPoint, c
         return `${p}%`;
     }, [zoom, min, max]);
 
-    const setZoomAndPivot = useCallback((delta, pivot) => {
-        setZoom((prevZoom) => {
-            let newZoom = prevZoom + delta * (prevZoom * 0.025);
-            newZoom = Math.min(max, Math.max(min, newZoom));
-            return newZoom;
-        });
-        setPivotPoint(pivot);
-    },[setZoom, setPivotPoint]);
-
-    useEffect(() => {
-        const container = containerRef && containerRef.current;
-        if (!container) return;
-        
-        const handleWheel = (e) => {
-            if (!e.ctrlKey && !e.metaKey) return; // Only zoom when ctrl/cmd is pressed (trackpad pinch)
-            e.preventDefault(); // prevent browser zoom
-            const delta = e.deltaY > 0 ? -1 : 1; // up(zoom in -> 1) or down(zoom out -> -1) scroll
-            let pivotPoint = null;
-            if (containerRef && containerRef.current) {
-                const containerRect = containerRef.current.getBoundingClientRect();
-                console.log("container left and top: ", containerRect.left, containerRect.top);
-                console.log("mouse clientX and clientY: ", e.clientX, e.clientY);
-                pivotPoint = {
-                    x: e.clientX - containerRect.left, // Mouse X relative to container
-                    y: e.clientY - containerRect.top,  // Mouse Y relative to container
-                };
-            } else {
-                 // Fallback: If no ref is passed, use the center of the screen
-                 pivotPoint = { 
-                     x: STAGE_WIDTH / 2, 
-                     y: STAGE_HEIGHT / 2 
-                 };
-            }
-            setZoomAndPivot(delta, pivotPoint);
-        };
-
-        window.addEventListener("wheel", handleWheel, { passive: false });
-        return () => window.removeEventListener("wheel", handleWheel);
-    }, [setZoomAndPivot]);
-
     return (
         <div ref={ref} className="fixed bottom-4 right-6 flex items-center space-x-2 bg-white border border-gray-300 rounded-full shadow-md px-3 py-1 z-40">
             <button

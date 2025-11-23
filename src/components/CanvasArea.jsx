@@ -5,10 +5,10 @@ import { Stage, Layer, Rect, Circle, Text, Transformer } from "react-konva";
 import initialShapes from "./shapes.json";
 import Grid from "./Grid";
 
-const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition }) => {
-  const STAGE_WIDTH = 4800;
-  const STAGE_HEIGHT = 3200;
+const STAGE_WIDTH = 4800;
+const STAGE_HEIGHT = 3200;
 
+const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition }) => {
   const stageRef = useRef();
   const canvaRef = useRef();
   const transformerRef = useRef();
@@ -19,7 +19,6 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
   const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
   const [isSelecting, setIsSelecting] = useState(false);
 
-  // pointer -> world coordinates converter
   const pointerToWorld = (stage, pointer) => {
     if (!pointer) return null;
     const scaleX = stage.scaleX() || 1;
@@ -36,10 +35,8 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
   const handleMouseDown = (e) => {
     const stage = stageRef.current;
     if (!stage) return;
-
     const clickedOnEmpty = e.target === stage || e.target === canvaRef.current;
     if (!clickedOnEmpty) return;
-
     if (!(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey)) {
       setSelectedIds([]);
     }
@@ -79,7 +76,7 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     const selectionRect = selectionRectRef.current;
     if (!selectionRect) return;
 
-    const threshold = 4; // world pixels
+    const threshold = 4;
     if (sw < threshold && sh < threshold) {
       selectionRect.visible(false);
       selectionRect.getLayer() && selectionRect.getLayer().batchDraw();
@@ -97,10 +94,7 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
 
     const rect = selectionRectRef.current;
     if (!rect) return;
-
-    if (!rect.visible()) {
-      return;
-    }
+    if (!rect.visible()) return;
 
     const selectionBox = rect.getClientRect();
     const stage = stageRef.current;
@@ -126,7 +120,6 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
 
   // Update stagePosition when zoom changes (functional update to avoid stale closure)
   useEffect(() => {
-    console.log("Zoom changed to:", zoom, " pivotPoint:", pivotPoint);
     const newScale = zoom / 100;
     const oldScale = scaleRef.current || 1;
     const scaleRatio = newScale / oldScale;
@@ -135,24 +128,60 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     scaleRef.current = newScale;
 
     setStagePosition((prev) => {
-      // compute using the latest prev
       const newX = pivotPoint.x - ((pivotPoint.x - prev.x) * scaleRatio);
       const newY = pivotPoint.y - ((pivotPoint.y - prev.y) * scaleRatio);
       return clampStagePosition({ x: newX, y: newY });
+      // return { x: newX, y: newY };
     });
-  }, [zoom, pivotPoint, clampStagePosition, scaleRef]);
+  }, [zoom, pivotPoint, clampStagePosition]);
 
-  // Wheel-based panning (attached to container DOM element)
+  // Wheel: PAN (non-ctrl) and ZOOM (ctrl/meta) — do both here so we use stage pointer reliably
   useEffect(() => {
     const container = containerRef && containerRef.current;
     if (!container) return;
 
     const handleWheel = (e) => {
-      // if user holds ctrl / meta -> treat as zoom (handled elsewhere)
+      // If ctrl/meta -> zoom. Else -> pan.
       if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+
+        // Use stage pointer position if available (gives coordinates relative to stage)
+        const stage = stageRef.current;
+        let pivot = null;
+        if (stage) {
+          const pointer = stage.getPointerPosition();
+          if (pointer) {
+            // pointer is already in stage coords (screen pos relative to stage)
+            pivot = pointer;
+          }
+        }
+
+        // Fallback: compute pointer relative to container
+        if (!pivot) {
+          const rect = container.getBoundingClientRect();
+          const clientX = typeof e.clientX === "number" ? e.clientX : rect.left + rect.width / 2;
+          const clientY = typeof e.clientY === "number" ? e.clientY : rect.top + rect.height / 2;
+          pivot = {
+            x: clientX - rect.left,
+            y: clientY - rect.top,
+          };
+        }
+
+        const delta = e.deltaY > 0 ? -1 : 1;
+
+        // Update zoom and pivot. Use a simple step so zoom is deterministic.
+        setZoom((prevZoom) => {
+          const stepPercent = 5;
+          const newZoom = Math.min(1000, Math.max(10, prevZoom + delta * stepPercent));
+          return newZoom;
+        });
+
+        // set pivot in container/stage coordinates for the zoom effect to consume
+        setPivotPoint(pivot);
         return;
       }
-      console.log("Wheel event delta:", e.deltaX, e.deltaY);
+
+      // PAN behavior (no modifier): scroll/pan the stage
       e.preventDefault();
       const panSpeed = 1 / (scaleRef.current || 1);
       setStagePosition((prev) => {
@@ -162,14 +191,18 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
           x: prev.x - deltaX,
           y: prev.y - deltaY,
         });
+        // return {
+        //   x: prev.x - deltaX,
+        //   y: prev.y - deltaY,
+        // };
       });
     };
 
     container.addEventListener("wheel", handleWheel, { passive: false });
     return () => container.removeEventListener("wheel", handleWheel);
-  }, [containerRef, clampStagePosition, scaleRef]);
+  }, [containerRef, clampStagePosition, setZoom, setPivotPoint, scaleRef]);
 
-  // Load shapes
+  // shapes load/save
   const [shapes, setShapes] = useState(() => {
     const saved = localStorage.getItem("canvasShapes");
     return saved ? JSON.parse(saved) : initialShapes.shapes;
@@ -274,53 +307,44 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
   const offsetY = (STAGE_HEIGHT - baseHeight) / 2;
 
   const gridSize = 42;
-  const boundBoxFunc = (oldBox, newBox) => {
-    const snappedBox = {
-      ...newBox,
-      x: Math.round(newBox.x / gridSize) * gridSize,
-      y: Math.round(newBox.y / gridSize) * gridSize,
-      width: Math.round(newBox.width / gridSize) * gridSize,
-      height: Math.round(newBox.height / gridSize) * gridSize,
-    };
-    if (snappedBox.width < gridSize || snappedBox.height < gridSize) {
-      return oldBox;
-    }
-    return snappedBox;
-  };
 
   return (
-    <div className="flex-1 flex items-center justify-center h-screen relative z-0" ref={containerRef} style={{ overflow: 'hidden' }}>
-        <Stage
-          width={STAGE_WIDTH}
-          height={STAGE_HEIGHT}
-          ref={stageRef}
-          style={{ background: "transparent" }}
-          scaleX={scaleRef.current}
-          scaleY={scaleRef.current}
-          x={stagePosition.x}
-          y={stagePosition.y}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-        >
-          <Layer>
-            <Rect x={offsetX} y={offsetY} width={baseWidth} height={baseHeight} fill="white" cornerRadius={8} ref={canvaRef} />
-          </Layer>
+    <div
+      className="flex-1 flex items-center justify-center h-screen relative z-0"
+      ref={containerRef}
+      style={{ overflow: "hidden" }}
+    >
+      <Stage
+        width={STAGE_WIDTH}
+        height={STAGE_HEIGHT}
+        ref={stageRef}
+        style={{ background: "transparent" }}
+        scaleX={scaleRef.current}
+        scaleY={scaleRef.current}
+        x={stagePosition.x}
+        y={stagePosition.y}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+      >
+        <Layer>
+          <Rect x={offsetX} y={offsetY} width={baseWidth} height={baseHeight} fill="white" cornerRadius={8} ref={canvaRef} />
+        </Layer>
 
-          <Layer>
-            {shapes.map((shape) => renderShape(shape))}
-            <Transformer ref={transformerRef} rotateEnabled={true} borderStroke="#4A90E2" borderStrokeWidth={1.5} anchorStroke="#4A90E2" anchorFill="#4A90E2" anchorSize={6} anchorCornerRadius={3} />
-          </Layer>
+        <Layer>
+          {shapes.map((shape) => renderShape(shape))}
+          <Transformer ref={transformerRef} rotateEnabled={true} borderStroke="#4A90E2" borderStrokeWidth={1.5} anchorStroke="#4A90E2" anchorFill="#4A90E2" anchorSize={6} anchorCornerRadius={3} />
+        </Layer>
 
-          <Layer listening={false}>
-            <Grid stageRef={stageRef} gridSize={gridSize} />
-          </Layer>
+        <Layer listening={false}>
+          <Grid stageRef={stageRef} gridSize={gridSize} />
+        </Layer>
 
-          <Layer>
-            <Rect ref={selectionRectRef} fill="rgba(0,161,255,0.2)" stroke="#00A1FF" visible={false} />
-          </Layer>
-        </Stage>
-      </div>
+        <Layer>
+          <Rect ref={selectionRectRef} fill="rgba(0,161,255,0.2)" stroke="#00A1FF" visible={false} />
+        </Layer>
+      </Stage>
+    </div>
   );
 };
 
