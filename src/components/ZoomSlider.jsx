@@ -10,8 +10,6 @@ export default function ZoomSlider({ zoom, setZoom, pivotPoint, setPivotPoint, c
     const max = 1000;
     const step = 3;
     const ref = useRef(null);
-    const STAGE_WIDTH = 4800;
-    const STAGE_HEIGHT = 3200;
 
     // compute percent for the fill (0%..100%)
     const percent = useMemo(() => {

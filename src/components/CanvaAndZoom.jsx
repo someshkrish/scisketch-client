@@ -11,7 +11,7 @@ export default function CanvaAndZoom() {
   const containerRef = useRef(null);
   const scaleRef = useRef(1);
 
-  const MIN_SCALE = 0.1;
+  const MIN_SCALE = 0.5;
   const MAX_SCALE = 10;
 
   const CONTENT_BASE_WIDTH = 960;
@@ -20,6 +20,7 @@ export default function CanvaAndZoom() {
   // clampStagePosition kept as you had it (unchanged)
   const clampStagePosition = (pos) => {
     const container = containerRef.current;
+  
     const cw = STAGE_WIDTH;
     const ch = STAGE_HEIGHT;
 
@@ -31,12 +32,19 @@ export default function CanvaAndZoom() {
     const cx = cw / 2;
     const cy = ch / 2;
 
+    const PAN_START_SCALE = 0.1;
     const contentCenterOffsetX = ((cw - CONTENT_BASE_WIDTH) / 2) * scale + contentW / 2;
     const contentCenterOffsetY = ((ch - CONTENT_BASE_HEIGHT) / 2) * scale + contentH / 2;
 
-    const extraX = Math.max(0, ((scale - MIN_SCALE) / (1 - MIN_SCALE)) * cw);
-    const extraY = Math.max(0, ((scale - MIN_SCALE) / (1 - MIN_SCALE)) * ch);
+    const effectiveScale = Math.max(scale, PAN_START_SCALE);
 
+    const panFactor =
+      (effectiveScale - PAN_START_SCALE) /
+      (2.5 - PAN_START_SCALE);
+
+    const extraX = Math.max(0, panFactor * cw);
+    const extraY = Math.max(0, panFactor * ch);
+    // console.log("Scale: ", scale, " Min Scale: ", MIN_SCALE, " ExtraX: ", extraX, " ExtraY: ", extraY);
     const minContentCenterX = cx - extraX;
     const maxContentCenterX = cx + extraX;
 
@@ -53,7 +61,7 @@ export default function CanvaAndZoom() {
     const clampedY = Math.min(Math.max(pos.y, minStageY), maxStageY);
 
     scaleRef.current = scale;
-    console.log("Clamped position:", { x: clampedX, y: clampedY });
+    // console.log("Clamped Position:", clampedX, clampedY, "pos:", pos.x, pos.y);
     return { x: clampedX, y: clampedY };
   };
 

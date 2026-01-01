@@ -119,21 +119,21 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
   const [stagePosition, setStagePosition] = useState({ x: initialX, y: initialY });
 
   // Update stagePosition when zoom changes (functional update to avoid stale closure)
+  // states - zooom, pivotPoint; function - clampStagePosition
   useEffect(() => {
+    console.log("Zoom changed:", zoom, " Pivot Point:", pivotPoint);
     const newScale = zoom / 100;
     const oldScale = scaleRef.current || 1;
     const scaleRatio = newScale / oldScale;
 
-    // update scaleRef first
     scaleRef.current = newScale;
-
+    
     setStagePosition((prev) => {
       const newX = pivotPoint.x - ((pivotPoint.x - prev.x) * scaleRatio);
       const newY = pivotPoint.y - ((pivotPoint.y - prev.y) * scaleRatio);
       return clampStagePosition({ x: newX, y: newY });
-      // return { x: newX, y: newY };
     });
-  }, [zoom, pivotPoint, clampStagePosition]);
+  }, [zoom, pivotPoint]);
 
   // Wheel: PAN (non-ctrl) and ZOOM (ctrl/meta) — do both here so we use stage pointer reliably
   useEffect(() => {
@@ -167,13 +167,11 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
           };
         }
 
-        const delta = e.deltaY > 0 ? -1 : 1;
-
-        // Update zoom and pivot. Use a simple step so zoom is deterministic.
         setZoom((prevZoom) => {
-          const stepPercent = 5;
-          const newZoom = Math.min(1000, Math.max(10, prevZoom + delta * stepPercent));
-          return newZoom;
+          const delta = e.deltaY > 0 ? -1 : 1;
+          const factor = delta > 0 ? 1.08 : 1 / 1.08;
+          const newZoom = prevZoom * factor;
+          return Math.min(1000, Math.max(10, newZoom));
         });
 
         // set pivot in container/stage coordinates for the zoom effect to consume
@@ -181,20 +179,16 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
         return;
       }
 
-      // PAN behavior (no modifier): scroll/pan the stage
       e.preventDefault();
-      const panSpeed = 1 / (scaleRef.current || 1);
+      const panSpeed = 1 / ((scaleRef.current/1.5) || 1);
       setStagePosition((prev) => {
         const deltaX = e.deltaX * panSpeed;
         const deltaY = e.deltaY * panSpeed;
+        console.log("Panning clamping");
         return clampStagePosition({
           x: prev.x - deltaX,
           y: prev.y - deltaY,
-        });
-        // return {
-        //   x: prev.x - deltaX,
-        //   y: prev.y - deltaY,
-        // };
+        },);
       });
     };
 
@@ -328,7 +322,7 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
         onMouseUp={handleMouseUp}
       >
         <Layer>
-          <Rect x={offsetX} y={offsetY} width={baseWidth} height={baseHeight} fill="white" cornerRadius={8} ref={canvaRef} />
+          <Rect x={offsetX} y={offsetY} width={baseWidth} height={baseHeight} fill="white" ref={canvaRef} />
         </Layer>
 
         <Layer>
