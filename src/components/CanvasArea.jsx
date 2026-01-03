@@ -395,7 +395,7 @@ const CanvasArea = ({
   return (
     <div style={{ width: "100%", height: "100vh", position: "relative" }} ref={containerRef}>
       {/* Simple toolbar for import/export/save/load */}
-      <div style={{ position: "absolute", top: 8, left: 8, zIndex: 10, display: "flex", gap: 8 }}>
+      <div style={{ position: "absolute", top: 70, left: 8, zIndex: 10, display: "flex", gap: 8 }}>
         <button onClick={saveFigureToLocalStorage}>Save</button>
         <button onClick={loadFigureFromLocalStorage}>Load</button>
         <button onClick={exportFigureJSON}>Export JSON</button>

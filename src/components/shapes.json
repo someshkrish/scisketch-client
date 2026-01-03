@@ -78,6 +78,80 @@
           "draggable": true
         }
       ]
+    },
+    {
+      "id": "layer-2",
+      "name": "Main Layer",
+      "shapes": [
+        {
+          "id": "img-2",
+          "type": "image",
+          "x": 60,
+          "y": 80,
+          "width": 150,
+          "height": 100,
+          "draggable": true,
+          "rotation": 10,
+          "url": "https://cdn.rcsb.org/pdb101/learn/resources/guide-to-understanding-pdb-data/images/1hho_asr_r_500.jpg",
+          "isPremium": false
+        },
+        {
+          "id": "rect-2",
+          "type": "rect",
+          "x": 250,
+          "y": 80,
+          "width": 150,
+          "height": 100,
+          "fill": "lightblue",
+          "stroke": "black",
+          "strokeWidth": 2,
+          "cornerRadius": 10,
+          "opacity": 0.8,
+          "draggable": true,
+          "rotation": 5
+        },
+        {
+          "id": "circle-2",
+          "type": "circle",
+          "x": 300,
+          "y": 300,
+          "radius": 50,
+          "fill": {
+            "type": "linear-gradient",
+            "startPoint": [0, 0],
+            "endPoint": [0, 100],
+            "colorStops": [0, "yellow", 1, "orange"]
+          },
+          "stroke": "black",
+          "strokeWidth": 2,
+          "draggable": true,
+          "scaleX": 1.2,
+          "scaleY": 1.2
+        },
+        {
+          "id": "text-2",
+          "type": "text",
+          "x": 100,
+          "y": 450,
+          "text": "Hello Konva!",
+          "fontSize": 24,
+          "fontFamily": "Arial",
+          "fill": "green",
+          "fontStyle": "bold",
+          "align": "center",
+          "draggable": true
+        },
+        {
+          "id": "arrow-2",
+          "type": "arrow",
+          "points": [200, 200, 400, 200],
+          "stroke": "black",
+          "strokeWidth": 3,
+          "pointerLength": 15,
+          "pointerWidth": 15,
+          "draggable": true
+        }
+      ]
     }
   ]
 }
