@@ -1,10 +1,9 @@
 import './App.css'
 import TopNav from "./components/TopBar.jsx";
-import {SlidesInfo} from "./components/SlidesInfo.jsx";
+import {SlidesWrapper} from "./components/SlidesWrapper.jsx";
 import {CanvasSettings} from "./components/CanvasSettings.jsx";
 import SideBar from "./components/SideBar.jsx";
 import CanvasArea from "./components/CanvasArea.jsx";
-import SlidesPanel from "./components/SlidesPanel.jsx";
 import ZoomSlider from "./components/ZoomSlider.jsx";
 import {useState} from "react";
 import {Sidebar} from "lucide-react";
@@ -28,13 +27,10 @@ function App() {
             <CanvasSettings onColorChange={handleColorChange} />
 
             {/* Slides Info */}
-            <SlidesInfo />
+            <SlidesWrapper />
 
             {/* Sidebar with Tools */}
             <SideBar />
-
-            {/* Slides Panel */}
-            <SlidesPanel />
 
             <CanvaAndZoom />
         </div>
