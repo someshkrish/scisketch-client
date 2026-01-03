@@ -1,6 +1,7 @@
-import React, { useMemo, useRef } from "react";
-import { ZoomIn, ZoomOut, Maximize } from "lucide-react";
+import React, { useMemo, useRef, useState, useEffect } from "react";
+import { ZoomIn, ZoomOut, Maximize, MoreVertical } from "lucide-react";
 import { Tooltip } from "./ToolTip";
+import { MenuItem } from "./MenuItem.jsx";
 
 /**
  * - 100% zoom is always at the center of the slider
@@ -12,10 +13,15 @@ import { Tooltip } from "./ToolTip";
 export default function ZoomSlider({
   zoom,
   setZoom,
-  pivotPoint,
-  setPivotPoint,
-  containerRef,
-  resetZoom
+  resetZoom,
+  setShowGrid,
+  setShowRuler,
+  setShowGuidelines,
+  showGrid,
+  showRuler,
+  showGuidelines,
+  gridSize,
+  setGridSize
 }) {
   const MIN = 10;
   const MAX = 1000;
@@ -23,7 +29,15 @@ export default function ZoomSlider({
 
   const ZOOM_FACTOR = 1.08; // exponential zoom factor
   const ref = useRef(null);
-
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [gridMenuOpen, setGridMenuOpen] = useState(false);
+  
+  useEffect(() => {
+    const close = () => setMenuOpen(false);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, []);
+  
   /* -----------------------------
    * Zoom → Slider percent (0–100)
    * ----------------------------- */
@@ -135,6 +149,90 @@ export default function ZoomSlider({
             <Maximize size={16} />
         </button>
       </Tooltip>
+
+      <button
+        onClick={(e) => {
+            e.stopPropagation();
+            setMenuOpen((v) => !v);
+        }}
+        className="p-1 hover:bg-gray-100 rounded"
+        aria-label="View options"
+        >
+        <MoreVertical size={16} />
+      </button>
+      {menuOpen && (
+        <div
+            onClick={(e) => e.stopPropagation()}
+            className="
+            absolute bottom-full right-0 mb-2
+            w-56
+            bg-white border border-gray-200
+            rounded-lg shadow-lg
+            py-1 z-50
+            "
+        >
+            <MenuItem
+            label={showRuler ? "Hide ruler" : "Show ruler"}
+            checked={showRuler}
+            onClick={() => setShowRuler((v) => !v)}
+            />
+
+            <div
+            className="relative"
+            onMouseEnter={() => showGrid && setGridMenuOpen(true)}
+            onMouseLeave={() => setGridMenuOpen(false)}
+            >
+                <MenuItem
+                    label="Grid lines"
+                    checked={showGrid}
+                    onClick={() => setShowGrid((v) => !v)}
+                    hasSubmenu={showGrid}
+                />
+
+                {/* Submenu only when grid is enabled */}
+                {showGrid && gridMenuOpen && (
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="
+                            absolute top-0 right-full mr-2
+                            w-56
+                            bg-white border border-gray-200
+                            rounded-lg shadow-lg
+                            py-1 z-50
+                        "  
+                    >
+                        <MenuItem
+                            label="Increase grid size"
+                            onClick={() =>
+                            setGridSize((s) => Math.min(s + 10, 200))
+                            }
+                        />
+
+                        <MenuItem
+                            label="Decrease grid size"
+                            onClick={() =>
+                            setGridSize((s) => Math.max(s - 10, 10))
+                            }
+                        />
+                    </div>
+                )}
+            </div>
+
+            <MenuItem
+            label={showGuidelines ? "Hide guidelines" : "Show guidelines"}
+            checked={showGuidelines}
+            onClick={() => setShowGuidelines((v) => !v)}
+            />
+
+            {/* <MenuItem
+            label="Reset zoom"
+            onClick={() => {
+                resetZoom();
+                setMenuOpen(false);
+            }}
+            /> */}
+        </div>
+      )}
     </div>
   );
 }

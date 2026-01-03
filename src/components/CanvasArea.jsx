@@ -5,10 +5,7 @@ import { Stage, Layer, Rect, Circle, Text, Transformer } from "react-konva";
 import initialShapes from "./shapes.json";
 import Grid from "./Grid";
 
-const STAGE_WIDTH = 4800;
-const STAGE_HEIGHT = 3200;
-
-const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition, pivotParamsRef }) => {
+const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition, pivotParamsRef, showGrid, showRuler, showGuidelines, STAGE_WIDTH, STAGE_HEIGHT, gridSize }) => {
   const stageRef = useRef();
   const canvaRef = useRef();
   const transformerRef = useRef();
@@ -299,8 +296,6 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
   const offsetX = (STAGE_WIDTH - baseWidth) / 2;
   const offsetY = (STAGE_HEIGHT - baseHeight) / 2;
 
-  const gridSize = 42;
-
   return (
     <div
       className="flex-1 flex items-center justify-center h-screen relative z-0"
@@ -329,9 +324,12 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
           <Transformer ref={transformerRef} rotateEnabled={true} borderStroke="#4A90E2" borderStrokeWidth={1.5} anchorStroke="#4A90E2" anchorFill="#4A90E2" anchorSize={6} anchorCornerRadius={3} />
         </Layer>
 
-        <Layer listening={false}>
-          <Grid stageRef={stageRef} gridSize={gridSize} />
-        </Layer>
+        {
+          showGrid &&
+          <Layer listening={false}>
+            <Grid stageRef={stageRef} gridSize={gridSize} canvasOffsetX={offsetX} canvasOffsetY={offsetY}/>
+          </Layer>
+        }
 
         <Layer>
           <Rect ref={selectionRectRef} fill="rgba(0,161,255,0.2)" stroke="#00A1FF" visible={false} />

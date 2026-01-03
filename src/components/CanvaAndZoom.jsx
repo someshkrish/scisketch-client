@@ -5,9 +5,12 @@ import ZoomSlider from "./ZoomSlider.jsx";
 export default function CanvaAndZoom() {
   const STAGE_WIDTH = 4800;
   const STAGE_HEIGHT = 3200;
-
+  const [gridSize, setGridSize] = useState(50);
   const [zoom, setZoom] = useState(100); // percent
   const [pivotPoint, setPivotPoint] = useState({ x: STAGE_WIDTH / 2, y: STAGE_HEIGHT / 2 });
+  const [showGrid, setShowGrid] = useState(true);
+  const [showRuler, setShowRuler] = useState(true);
+  const [showGuidelines, setShowGuidelines] = useState(true);
   const containerRef = useRef(null);
   const scaleRef = useRef(1);
   const pivotParamsRef = useRef(null);
@@ -88,14 +91,25 @@ export default function CanvaAndZoom() {
         scaleRef={scaleRef}
         clampStagePosition={clampStagePosition}
         pivotParamsRef={pivotParamsRef}
+        showGrid={showGrid}
+        showRuler={showRuler}
+        showGuidelines={showGuidelines}
+        STAGE_WIDTH={STAGE_WIDTH}
+        STAGE_HEIGHT={STAGE_HEIGHT}
+        gridSize={gridSize}
       />
       <ZoomSlider
         zoom={zoom}
         setZoom={setZoom}
-        pivotPoint={pivotPoint}
-        setPivotPoint={setPivotPointState}
-        containerRef={containerRef}
         resetZoom={resetZoom}
+        setShowGrid={setShowGrid}
+        setShowRuler={setShowRuler}
+        setShowGuidelines={setShowGuidelines}
+        showGrid={showGrid}
+        showRuler={showRuler}
+        showGuidelines={showGuidelines}
+        gridSize={gridSize}
+        setGridSize={setGridSize}
       />
     </>
   );

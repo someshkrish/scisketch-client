@@ -1,15 +1,12 @@
 import React, { useMemo } from "react";
 import { Line } from "react-konva";
 
-const Grid = ({ stageRef, gridSize = 50 }) => {
+const Grid = ({ stageRef, gridSize, canvasOffsetX, canvasOffsetY}) => {
   const stage = stageRef.current;
   if (!stage) return null;
 
   const scale = stage.scaleX();
   const position = stage.position();
-
-  // Convert grid size to scaled coordinate space
-  const scaledGridSize = gridSize * scale;
 
   // Determine visible area of the screen in world coordinates
   const viewWidth = stage.width() / scale;
@@ -24,10 +21,8 @@ const Grid = ({ stageRef, gridSize = 50 }) => {
 
   const lines = useMemo(() => {
     const gridLines = [];
-
-    const firstX = Math.floor(startX / gridSize) * gridSize;
-    const firstY = Math.floor(startY / gridSize) * gridSize;
-
+    const firstX = canvasOffsetX + Math.floor((startX - canvasOffsetX) / gridSize) * gridSize;
+    const firstY = canvasOffsetY + Math.floor((startY - canvasOffsetY) / gridSize) * gridSize;
     for (let x = firstX; x < endX; x += gridSize) {
       gridLines.push(
         <Line
