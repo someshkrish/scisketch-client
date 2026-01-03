@@ -8,7 +8,7 @@ import Grid from "./Grid";
 const STAGE_WIDTH = 4800;
 const STAGE_HEIGHT = 3200;
 
-const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition }) => {
+const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition, pivotParamsRef }) => {
   const stageRef = useRef();
   const canvaRef = useRef();
   const transformerRef = useRef();
@@ -18,6 +18,11 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
   const [selectedIds, setSelectedIds] = useState([]);
   const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
   const [isSelecting, setIsSelecting] = useState(false);
+
+  const stageCenter = { x: STAGE_WIDTH / 2, y: STAGE_HEIGHT / 2 };
+  const initialX = stageCenter.x - stageCenter.x * (scaleRef.current || 1);
+  const initialY = stageCenter.y - stageCenter.y * (scaleRef.current || 1);
+  const [stagePosition, setStagePosition] = useState({ x: initialX, y: initialY });
 
   const pointerToWorld = (stage, pointer) => {
     if (!pointer) return null;
@@ -111,15 +116,6 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     rect.getLayer() && rect.getLayer().batchDraw();
   };
 
-  // initial stage center
-  const stageCenter = { x: STAGE_WIDTH / 2, y: STAGE_HEIGHT / 2 };
-  const initialX = stageCenter.x - stageCenter.x * (scaleRef.current || 1);
-  const initialY = stageCenter.y - stageCenter.y * (scaleRef.current || 1);
-
-  const [stagePosition, setStagePosition] = useState({ x: initialX, y: initialY });
-
-  // Update stagePosition when zoom changes (functional update to avoid stale closure)
-  // states - zooom, pivotPoint; function - clampStagePosition
   useEffect(() => {
     console.log("Zoom changed:", zoom, " Pivot Point:", pivotPoint);
     const newScale = zoom / 100;
@@ -129,6 +125,9 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     scaleRef.current = newScale;
     
     setStagePosition((prev) => {
+      if(pivotParamsRef.current != null && pivotParamsRef.current.reset === true) {
+        return clampStagePosition({ x: 0, y: 0 });
+      }
       const newX = pivotPoint.x - ((pivotPoint.x - prev.x) * scaleRatio);
       const newY = pivotPoint.y - ((pivotPoint.y - prev.y) * scaleRatio);
       return clampStagePosition({ x: newX, y: newY });
@@ -194,7 +193,7 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
 
     container.addEventListener("wheel", handleWheel, { passive: false });
     return () => container.removeEventListener("wheel", handleWheel);
-  }, [containerRef, clampStagePosition, setZoom, setPivotPoint, scaleRef]);
+  }, []);
 
   // shapes load/save
   const [shapes, setShapes] = useState(() => {

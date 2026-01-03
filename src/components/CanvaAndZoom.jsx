@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, use } from "react";
 import CanvasArea from "./CanvasArea.jsx";
 import ZoomSlider from "./ZoomSlider.jsx";
 
@@ -10,6 +10,7 @@ export default function CanvaAndZoom() {
   const [pivotPoint, setPivotPoint] = useState({ x: STAGE_WIDTH / 2, y: STAGE_HEIGHT / 2 });
   const containerRef = useRef(null);
   const scaleRef = useRef(1);
+  const pivotParamsRef = useRef(null);
 
   const MIN_SCALE = 0.5;
   const MAX_SCALE = 10;
@@ -17,10 +18,20 @@ export default function CanvaAndZoom() {
   const CONTENT_BASE_WIDTH = 960;
   const CONTENT_BASE_HEIGHT = 672;
 
+  const setPivotPointState = (pivotPt, params = null) => {
+    pivotParamsRef.current = params;
+    setPivotPoint(pivotPt);
+  }
+
+  const resetZoom = () => {
+    const container = containerRef.current;
+    if (!container) return;
+    setZoom(100);
+    setPivotPointState({ x: STAGE_WIDTH / 2, y: STAGE_HEIGHT / 2 }, {"reset": true});
+  };
+
   // clampStagePosition kept as you had it (unchanged)
   const clampStagePosition = (pos) => {
-    const container = containerRef.current;
-  
     const cw = STAGE_WIDTH;
     const ch = STAGE_HEIGHT;
 
@@ -44,7 +55,7 @@ export default function CanvaAndZoom() {
 
     const extraX = Math.max(0, panFactor * cw);
     const extraY = Math.max(0, panFactor * ch);
-    // console.log("Scale: ", scale, " Min Scale: ", MIN_SCALE, " ExtraX: ", extraX, " ExtraY: ", extraY);
+  
     const minContentCenterX = cx - extraX;
     const maxContentCenterX = cx + extraX;
 
@@ -61,7 +72,7 @@ export default function CanvaAndZoom() {
     const clampedY = Math.min(Math.max(pos.y, minStageY), maxStageY);
 
     scaleRef.current = scale;
-    // console.log("Clamped Position:", clampedX, clampedY, "pos:", pos.x, pos.y);
+    console.log("Scale: ", scale, " Min Scale: ", MIN_SCALE, " ExtraX: ", extraX, " ExtraY: ", extraY, " Clamped Position:", clampedX, clampedY, "pos:", pos.x, pos.y);
     return { x: clampedX, y: clampedY };
   };
 
@@ -72,17 +83,19 @@ export default function CanvaAndZoom() {
         zoom={zoom}
         setZoom={setZoom}
         pivotPoint={pivotPoint}
-        setPivotPoint={setPivotPoint}
+        setPivotPoint={setPivotPointState}
         containerRef={containerRef}
         scaleRef={scaleRef}
         clampStagePosition={clampStagePosition}
+        pivotParamsRef={pivotParamsRef}
       />
       <ZoomSlider
         zoom={zoom}
         setZoom={setZoom}
         pivotPoint={pivotPoint}
-        setPivotPoint={setPivotPoint}
+        setPivotPoint={setPivotPointState}
         containerRef={containerRef}
+        resetZoom={resetZoom}
       />
     </>
   );
