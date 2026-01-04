@@ -122,6 +122,7 @@ export function SlidesWrapper() {
 
       <SlidesPanel
         slides={slides}
+        activeSlideId={selectedSlideId}
         onAdd={addSlide}
         onSelect={setSelectedSlideId}
       />
