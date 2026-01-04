@@ -80,8 +80,8 @@
       ]
     },
     {
-      "id": "layer-1",
-      "name": "Main Layer",
+      "id": "layer-2",
+      "name": "2nd Layer",
       "shapes": [
         {
           "id": "img-1",
