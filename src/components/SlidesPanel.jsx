@@ -1,19 +1,24 @@
 import React, { useState } from "react";
 import { Plus, Play } from "lucide-react";
 
-const SlidesPanel = () => {
+export default function SlidesPanel({ slides, onAdd, onSelect }) {
     const [isClicked, setIsClicked] = useState(false);
 
     return (
         <div className="fixed top-20 right-6 w-40 bg-white rounded-xl shadow-lg border border-gray-200 z-40">
+
             {/* Header with add + play */}
             <div className="flex items-center justify-between p-2">
-                {/* Add button */}
-                <button className="p-1 rounded-full hover:bg-gray-100">
+
+                {/* Add slide */}
+                <button
+                    onClick={onAdd}
+                    className="p-1 rounded-full hover:bg-gray-100"
+                >
                     <Plus size={16} />
                 </button>
 
-                {/* Play button */}
+                {/* Play */}
                 <button
                     onClick={() => setIsClicked(true)}
                     onMouseUp={() => setTimeout(() => setIsClicked(false), 150)}
@@ -32,13 +37,21 @@ const SlidesPanel = () => {
 
             {/* Slides list */}
             <div className="p-2">
-                <div className="mb-2">
-                    <p className="text-sm text-gray-600">1 Untitled</p>
-                    <div className="mt-1 h-20 rounded-md bg-gray-200"></div>
-                </div>
+                {slides.map((slide) => (
+                    <div
+                        key={slide.id}
+                        onClick={() => onSelect(slide.id)}
+                        className="mb-2 cursor-pointer"
+                    >
+                        <p className="text-sm text-gray-600">
+                            {slide.title}
+                        </p>
+
+                        {/* Thumbnail placeholder */}
+                        <div className="mt-1 h-20 rounded-md bg-gray-200 hover:bg-gray-300 transition"></div>
+                    </div>
+                ))}
             </div>
         </div>
     );
-};
-
-export default SlidesPanel;
+}

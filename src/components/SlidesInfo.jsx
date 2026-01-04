@@ -1,6 +1,6 @@
 import { TiPlus } from "react-icons/ti";
 
-export function SlidesInfo() {
+export default function SlidesInfo({ current, total, onAdd }) {
     return (
         <div
             className="fixed top-4 right-6 flex items-center
@@ -16,11 +16,16 @@ export function SlidesInfo() {
                     borderColor: "#2ACC8B",
                 }}
             >
-                Slides 1/1
+                Slides {current}/{total}
             </div>
+
             <div className="h-5 border-l border-gray-300"></div>
+
             {/* Add new slide */}
-            <button className="p-1 hover:bg-gray-100 rounded-full">
+            <button
+                onClick={onAdd}
+                className="p-1 hover:bg-gray-100 rounded-full"
+            >
                 <TiPlus size={20} />
             </button>
         </div>

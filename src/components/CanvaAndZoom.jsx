@@ -2,7 +2,7 @@ import React, { useState, useRef, use } from "react";
 import CanvasArea from "./CanvasArea.jsx";
 import ZoomSlider from "./ZoomSlider.jsx";
 
-export default function CanvaAndZoom() {
+export default function CanvaAndZoom({figure, setFigure}) {
   const STAGE_WIDTH = 4800;
   const STAGE_HEIGHT = 3200;
   const [gridSize, setGridSize] = useState(50);
@@ -83,6 +83,8 @@ export default function CanvaAndZoom() {
     <>
       {/* Pass containerRef into CanvasArea; CanvasArea will attach it to its outer DOM node */}
       <CanvasArea
+        figure={figure}
+        setFigure={setFigure}
         zoom={zoom}
         setZoom={setZoom}
         pivotPoint={pivotPoint}
