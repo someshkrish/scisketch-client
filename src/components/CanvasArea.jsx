@@ -1,11 +1,29 @@
 // /mnt/data/CanvasArea.jsx
 import React, { useState, useEffect, useRef } from "react";
 import Konva from "konva";
-import { Stage, Layer, Rect, Circle, Text, Transformer } from "react-konva";
+import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arrow as KonvaArrow} from "react-konva";
 import initialShapes from "./shapes.json";
 import Grid from "./Grid";
+import useImage from "use-image";
 
-const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition, pivotParamsRef, showGrid, showRuler, showGuidelines, STAGE_WIDTH, STAGE_HEIGHT, gridSize }) => {
+const CanvasImage = ({ shape, commonProps }) => {
+  const [img] = useImage(shape.url, "anonymous");
+  // pass width/height via props if present
+  return (
+    <KonvaImage
+      {...commonProps}
+      image={img}
+      width={shape.width}
+      height={shape.height}
+    />
+  );
+};
+
+const CanvasArrow = ({ shape, commonProps }) => {
+  return <KonvaArrow {...commonProps} points={shape.points} pointerLength={shape.pointerLength} pointerWidth={shape.pointerWidth} />;
+};
+
+const CanvasArea = ({ figure, setFigure, zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition, pivotParamsRef, showGrid, showRuler, showGuidelines, STAGE_WIDTH, STAGE_HEIGHT, gridSize }) => {
   const stageRef = useRef();
   const canvaRef = useRef();
   const transformerRef = useRef();
@@ -192,27 +210,64 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
     return () => container.removeEventListener("wheel", handleWheel);
   }, []);
 
-  // shapes load/save
-  const [shapes, setShapes] = useState(() => {
-    const saved = localStorage.getItem("canvasShapes");
-    return saved ? JSON.parse(saved) : initialShapes.shapes;
-  });
+ // Guard: prevent crashes if figure is missing
+ if (!figure) {
+   return <div style={{ color: "red" }}>Canvas error: missing figure data</div>;
+ }
+
+ const layerIndex = 0;
+
+ // Always derive shapes safely
+ const shapes =
+   (Array.isArray(figure?.layers?.[layerIndex]?.shapes)
+     ? figure.layers[layerIndex].shapes
+     : Array.isArray(figure?.shapes)
+     ? figure.shapes
+     : []) || [];
+
+ // Update shape position inside figure
+ const handleDragEnd = (e, id) => {
+   const { x, y } = e.target.position();
+
+   setFigure((prevFigure) => {
+     const layers = prevFigure.layers ?? [];
+
+     // Layered structure
+     if (layers[layerIndex]?.shapes) {
+       const updatedLayers = [...layers];
+       updatedLayers[layerIndex] = {
+         ...updatedLayers[layerIndex],
+         shapes: updatedLayers[layerIndex].shapes.map((shape) =>
+           shape.id === id ? { ...shape, x, y } : shape
+         ),
+       };
+       return { ...prevFigure, layers: updatedLayers };
+     }
+
+     // Flat structure fallback
+     if (Array.isArray(prevFigure.shapes)) {
+       return {
+         ...prevFigure,
+         shapes: prevFigure.shapes.map((shape) =>
+           shape.id === id ? { ...shape, x, y } : shape
+         ),
+       };
+     }
+
+     return prevFigure;
+   });
+ };
 
   useEffect(() => {
-    localStorage.setItem("canvasShapes", JSON.stringify(shapes));
-  }, [shapes]);
+      const stage = stageRef.current;
+      if (!stage || !transformerRef.current) return;
 
-  const handleDragEnd = (e, id) => {
-    const { x, y } = e.target.position();
-    setShapes((prev) => prev.map((shape) => (shape.id === id ? { ...shape, x, y } : shape)));
-  };
+      const nodes = selectedIds.map((id) => stage.findOne(`#${id}`)).filter(Boolean);
+      transformerRef.current.nodes(nodes);
+      const trLayer = transformerRef.current.getLayer();
+      if (trLayer) trLayer.batchDraw();
+    }, [selectedIds]);
 
-  useEffect(() => {
-    const stage = stageRef.current;
-    const nodes = selectedIds.map((id) => stage.findOne(`#${id}`)).filter(Boolean);
-    transformerRef.current.nodes(nodes);
-    transformerRef.current.getLayer() && transformerRef.current.getLayer().batchDraw();
-  }, [selectedIds]);
 
   const handleTransform = (e, id) => {
     const node = e.target;
@@ -285,8 +340,24 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
             strokeWidth={isSelected ? 1 : isHovered ? 0.5 : 0}
           />
         );
+      case "image":
+      case "img":
+          return <CanvasImage commonProps={commonProps} shape={shape} />;
+
+      case "arrow":
+          return (
+            <CanvasArrow
+              commonProps={{
+                ...commonProps,
+                stroke: shape.stroke || selectionStroke,
+                strokeWidth: shape.strokeWidth ?? selectionStrokeWidth,
+              }}
+              shape={shape}
+            />
+          );
+
       default:
-        return null;
+          return null;
     }
   };
 
@@ -295,6 +366,48 @@ const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, sc
 
   const offsetX = (STAGE_WIDTH - baseWidth) / 2;
   const offsetY = (STAGE_HEIGHT - baseHeight) / 2;
+
+
+  // --- Export / Import figure JSON ---
+    const saveFigureToLocalStorage = () => {
+      localStorage.setItem("biorender-figure", JSON.stringify(figure));
+      alert("Figure saved to localStorage.");
+    };
+
+    const loadFigureFromLocalStorage = () => {
+      const saved = localStorage.getItem("biorender-figure");
+      if (saved) {
+        setFigure(JSON.parse(saved));
+        alert("Figure loaded from localStorage.");
+      } else {
+        alert("No saved figure found in localStorage.");
+      }
+    };
+
+    const exportFigureJSON = () => {
+      const data = JSON.stringify(figure, null, 2);
+      const blob = new Blob([data], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${figure.id || "figure"}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    const importFigureJSON = (file) => {
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const parsed = JSON.parse(evt.target.result);
+          setFigure(parsed);
+        } catch (err) {
+          alert("Invalid JSON file.");
+        }
+      };
+      reader.readAsText(file);
+    };
+
 
   return (
     <div
