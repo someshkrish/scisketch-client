@@ -13,13 +13,37 @@ const createInitialSlide = (id = 1) => ({
   figure: JSON.parse(JSON.stringify(initialFigure)),
 });
 
+// Split initial figure layers into multiple slides
+const createSlidesFromInitialFigure = () => {
+  if (!initialFigure?.layers || initialFigure.layers.length === 0) {
+    return [createInitialSlide(1)];
+  }
+
+  return initialFigure.layers.map((layer, index) => {
+    const slideFigure = {
+      ...initialFigure,
+      layers: [
+        {
+          ...layer,
+          id: `slide-${index + 1}-layer`
+        }
+      ]
+    };
+
+    return {
+      id: index + 1,
+      title: `Slide ${index + 1}`,
+      figure: JSON.parse(JSON.stringify(slideFigure))
+    };
+  });
+};
+
 const loadFromLocalStorage = () => {
   try {
     const raw = localStorage.getItem(LS_KEY);
     if (!raw) return null;
 
     const parsed = JSON.parse(raw);
-
     if (!Array.isArray(parsed.slides) || !parsed.slides.length) {
       return null;
     }
@@ -35,14 +59,15 @@ export function SlidesWrapper() {
   const savedState = loadFromLocalStorage();
 
   const [slides, setSlides] = useState(
-    savedState?.slides ?? [createInitialSlide(1)]
+    savedState?.slides ?? createSlidesFromInitialFigure()
   );
 
   const [selectedSlideId, setSelectedSlideId] = useState(
-    savedState?.selectedSlideId ?? 1
+    savedState?.selectedSlideId ??
+      (savedState?.slides?.[0]?.id ?? 1)
   );
 
-  // Persist to localStorage on any change
+  // Persist to localStorage
   useEffect(() => {
     localStorage.setItem(
       LS_KEY,
@@ -50,38 +75,39 @@ export function SlidesWrapper() {
     );
   }, [slides, selectedSlideId]);
 
+  /**
+   * ✅ FIXED: addSlide
+   * - Compute nextId once
+   * - Update slides and selectedSlideId in sync
+   */
   const addSlide = () => {
     setSlides((prev) => {
       const nextId = prev.length + 1;
+      setSelectedSlideId(nextId);
       return [...prev, createInitialSlide(nextId)];
     });
-    setSelectedSlideId(slides.length + 1);
   };
 
-  const selectedSlide = slides.find((s) => s.id === selectedSlideId);
+  /**
+   * ✅ SAFE selection fallback
+   */
+  const selectedSlide =
+    slides.find((s) => s.id === selectedSlideId) ?? slides[0];
 
   /**
-   * Exposed setter for Canvas
-   * Accepts:
-   *  - newFigure object
-   *  - updater(prevFigure => newFigure)
+   * Canvas setter (unchanged behavior)
    */
   const handleSetFigureForSelected = (newFigOrUpdater) => {
     setSlides((prevSlides) =>
       prevSlides.map((s) => {
         if (s.id !== selectedSlideId) return s;
 
-        const prevFigure = s.figure;
         const nextFigure =
           typeof newFigOrUpdater === "function"
-            ? newFigOrUpdater(prevFigure)
+            ? newFigOrUpdater(s.figure)
             : newFigOrUpdater;
 
-        if (!nextFigure || typeof nextFigure !== "object") {
-          return s;
-        }
-
-        return { ...s, figure: nextFigure };
+        return nextFigure ? { ...s, figure: nextFigure } : s;
       })
     );
   };
