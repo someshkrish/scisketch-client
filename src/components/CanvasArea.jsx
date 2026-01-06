@@ -5,6 +5,7 @@ import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arr
 import initialShapes from "./shapes.json";
 import Grid from "./Grid";
 import useImage from "use-image";
+import Ruler from "./Ruler";
 
 const CanvasImage = ({ shape, commonProps }) => {
   const [img] = useImage(shape.url, "anonymous");
@@ -364,6 +365,7 @@ const CanvasArea = ({ figure, setFigure, zoom, setZoom, pivotPoint, setPivotPoin
   const baseWidth = 960;
   const baseHeight = 672;
 
+  // world coordinates of canvas top-left corner
   const offsetX = (STAGE_WIDTH - baseWidth) / 2;
   const offsetY = (STAGE_HEIGHT - baseHeight) / 2;
 
@@ -415,6 +417,29 @@ const CanvasArea = ({ figure, setFigure, zoom, setZoom, pivotPoint, setPivotPoin
       ref={containerRef}
       style={{ overflow: "hidden" }}
     >
+      {/* {showRuler && containerRef.current && (
+      <Ruler 
+        stageRef={stageRef}
+        canvasOffsetX={offsetX}
+        canvasOffsetY={offsetY}
+        containerRef={containerRef}
+      />
+    )} */}
+
+      {/**
+       * The x and y properties control the translation of content 
+       * INSIDE the stage, not the stage's position relative to 
+       * its parent container.
+       * 
+       * The stage element itself is always positioned at the 
+       * top-left corner of the container (fixed via CSS).
+       * 
+       * When x=0, y=0: Content renders with no translation
+       * (world origin at stage top-left)
+       * 
+       * As we pan or zoom: We update x/y to translate the content,
+       * creating the visual effect of moving the canvas.
+       */}
       <Stage
         width={STAGE_WIDTH}
         height={STAGE_HEIGHT}
@@ -443,6 +468,33 @@ const CanvasArea = ({ figure, setFigure, zoom, setZoom, pivotPoint, setPivotPoin
             <Grid stageRef={stageRef} gridSize={gridSize} canvasOffsetX={offsetX} canvasOffsetY={offsetY}/>
           </Layer>
         }
+
+        {/* {
+          showRuler &&
+          <Ruler 
+            stageRef={stageRef}
+            canvasOffsetX={offsetX}
+            canvasOffsetY={offsetY}
+            baseWidth={baseWidth}
+            baseHeight={baseHeight}
+          />
+        } */}
+          <Ruler 
+            stageRef={stageRef}
+            canvasOffsetX={offsetX}
+            canvasOffsetY={offsetY}
+            baseWidth={baseWidth}
+            baseHeight={baseHeight}
+          />
+          {/* <Ruler
+            stageRef={stageRef}
+            stagePosition={stagePosition}
+            scale={scaleRef.current}
+            canvasOffsetX={offsetX}
+            canvasOffsetY={offsetY}
+            baseWidth={baseWidth}
+            baseHeight={baseHeight}
+          /> */}
 
         <Layer>
           <Rect ref={selectionRectRef} fill="rgba(0,161,255,0.2)" stroke="#00A1FF" visible={false} />
