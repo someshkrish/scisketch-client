@@ -3,7 +3,10 @@ import React, { useState, useEffect } from "react";
 const Ruler = ({ stageRef, containerRef, cameraKey }) => {
   const [, forceUpdate] = useState(0);
   const [isReady, setIsReady] = useState(false);
-  const [hoveredPos, setHoveredPos] = useState(null); // { x: number, y: number, type: 'h' | 'v' }
+  const [hoveredPos, setHoveredPos] = useState(null);
+  const [cursorPos, setCursorPos] = useState(null);
+  const [guides, setGuides] = useState([]);
+  const [draggingGuide, setDraggingGuide] = useState(null);
   
   const stage = stageRef?.current;
   const container = containerRef?.current;
@@ -55,6 +58,73 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
       window.removeEventListener('mouseup', handleMouseUp);
     };
   }, [stage, isReady]);
+
+  useEffect(() => {
+    if (!draggingGuide || !stage) return;
+    
+    const handleGuideMouseMove = (e) => {
+      const guide = guides.find(g => g.id === draggingGuide);
+      if (!guide) return;
+
+      const pointer = stage.getPointerPosition();
+      if (!pointer) return;
+
+      const scale = stage.scaleX();
+      const position = stage.position();
+      const worldX = (pointer.x - position.x) / scale;
+      const worldY = (pointer.y - position.y) / scale;
+      
+      setGuides(prev => prev.map(g => 
+        g.id === draggingGuide 
+          ? { ...g, position: guide.type === 'h' ? worldX : worldY }
+          : g
+      ));
+    };
+
+    const handleGuideMouseUp = () => {
+      setDraggingGuide(null);
+    };
+    
+    window.addEventListener('mousemove', handleGuideMouseMove);
+    window.addEventListener('mouseup', handleGuideMouseUp);
+    
+    return () => {
+      window.removeEventListener('mousemove', handleGuideMouseMove);
+      window.removeEventListener('mouseup', handleGuideMouseUp);
+    };
+  }, [draggingGuide, guides, stage]);
+
+  // Track cursor position - MOVED BEFORE early return
+  useEffect(() => {
+    if (!stage || !container || !isReady) return;
+
+    const screenToWorld = (screenX, screenY) => {
+      const scale = stage.scaleX();
+      const position = stage.position();
+      return {
+        x: (screenX - position.x) / scale,
+        y: (screenY - position.y) / scale,
+      };
+    };
+
+    const handleStageMouseMove = () => {
+      const pointer = stage.getPointerPosition();
+      if (!pointer) return;
+      
+      const world = screenToWorld(pointer.x, pointer.y);
+      setCursorPos({ screen: pointer, world });
+    };
+
+    stage.on('mousemove', handleStageMouseMove);
+    stage.on('mouseenter', handleStageMouseMove);
+    stage.on('mouseleave', () => setCursorPos(null));
+
+    return () => {
+      stage.off('mousemove', handleStageMouseMove);
+      stage.off('mouseenter', handleStageMouseMove);
+      stage.off('mouseleave');
+    };
+  }, [stage, container, isReady]);
   
   if (!stage || !container || !isReady) {
     return null;
@@ -63,18 +133,19 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
   const scale = stage.scaleX();
   const position = stage.position();
 
-  const RULER_SIZE = 18; // Reduced from 30 to 20
+  const RULER_SIZE = 18;
   const RULER_COLOR = "#f8f9fa";
   const TICK_COLOR = "#6c757d";
   const TEXT_COLOR = "#495057";
   const ORIGIN_COLOR = "#dc3545";
   const GUIDELINE_COLOR = "#0066cc";
+  const GUIDE_COLOR = "#00A1FF";
+  const CURSOR_INDICATOR_COLOR = "#999";
 
   const containerRect = container.getBoundingClientRect();
   const screenWidth = containerRect.width;
   const screenHeight = containerRect.height;
 
-  // World to screen conversion
   const worldToScreen = (worldX, worldY) => {
     return {
       x: worldX * scale + position.x,
@@ -82,7 +153,6 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
     };
   };
 
-  // Screen to world conversion
   const screenToWorld = (screenX, screenY) => {
     return {
       x: (screenX - position.x) / scale,
@@ -90,16 +160,12 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
     };
   };
 
-  // Canvas origin (0,0) in screen coordinates
   const canvasOriginScreen = worldToScreen(0, 0);
 
-  // Determine tick spacing based on zoom
   const getTickSpacing = (scale) => {
-    // Target: major ticks every 80-120 screen pixels
     const targetPixelSpacing = 100;
     const worldSpacing = targetPixelSpacing / scale;
     
-    // Round to nice numbers: 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, etc.
     const magnitude = Math.pow(10, Math.floor(Math.log10(worldSpacing)));
     const normalized = worldSpacing / magnitude;
     
@@ -115,16 +181,13 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
   const majorTickSpacing = getTickSpacing(scale);
   const minorTickSpacing = majorTickSpacing / 5;
 
-  // Horizontal ruler ticks - show across entire screen
+  // Horizontal ruler ticks
   const horizontalTicks = [];
-  
-  // Find visible range in world coordinates (not limited to canvas)
   const screenStart = 0;
   const screenEnd = screenWidth;
   const worldStart = screenToWorld(screenStart, 0).x;
   const worldEnd = screenToWorld(screenEnd, 0).x;
   
-  // Align to grid (allow negative and beyond canvas)
   const tickStart = Math.floor(worldStart / minorTickSpacing) * minorTickSpacing;
   const tickEnd = Math.ceil(worldEnd / minorTickSpacing) * minorTickSpacing;
 
@@ -134,7 +197,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
     if (screenPos.x < 0 || screenPos.x > screenWidth) continue;
 
     const isMajor = Math.abs(worldX % majorTickSpacing) < 0.001;
-    const tickHeight = isMajor ? 12 : 6; // Reduced from 15/8 to 12/6
+    const tickHeight = isMajor ? 12 : 6;
     
     horizontalTicks.push(
       <line
@@ -153,9 +216,9 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
         <text
           key={`h-label-${worldX}`}
           x={screenPos.x}
-          y={8} // Adjusted for smaller ruler
+          y={8}
           fill={TEXT_COLOR}
-          fontSize="9px" // Reduced from 10px
+          fontSize="9px"
           fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
           textAnchor="start"
           dominantBaseline="middle"
@@ -166,15 +229,13 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
     }
   }
 
-  // Vertical ruler ticks - show across entire screen
+  // Vertical ruler ticks
   const verticalTicks = [];
-  
   const screenTopStart = 0;
   const screenBottomEnd = screenHeight;
   const worldTopStart = screenToWorld(0, screenTopStart).y;
   const worldBottomEnd = screenToWorld(0, screenBottomEnd).y;
   
-  // Align to grid (allow negative and beyond canvas)
   const tickTopStart = Math.floor(worldTopStart / minorTickSpacing) * minorTickSpacing;
   const tickBottomEnd = Math.ceil(worldBottomEnd / minorTickSpacing) * minorTickSpacing;
 
@@ -184,7 +245,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
     if (screenPos.y < 0 || screenPos.y > screenHeight) continue;
 
     const isMajor = Math.abs(worldY % majorTickSpacing) < 0.001;
-    const tickWidth = isMajor ? 12 : 6; // Reduced from 15/8 to 12/6
+    const tickWidth = isMajor ? 12 : 6;
     
     verticalTicks.push(
       <line
@@ -202,10 +263,10 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
       verticalTicks.push(
         <text
           key={`v-label-${worldY}`}
-          x={10} // Adjusted for smaller ruler
+          x={10}
           y={screenPos.y}
           fill={TEXT_COLOR}
-          fontSize="9px" // Reduced from 10px
+          fontSize="9px"
           fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
           textAnchor="start"
           dominantBaseline="middle"
@@ -217,17 +278,39 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
     }
   }
 
-  // Origin markers (red lines at 0,0)
   const showHorizontalOrigin = canvasOriginScreen.x >= RULER_SIZE && canvasOriginScreen.x <= screenWidth;
   const showVerticalOrigin = canvasOriginScreen.y >= RULER_SIZE && canvasOriginScreen.y <= screenHeight;
 
-  // Mouse handlers for rulers
+  // Click on ruler to create guide
+  const handleRulerClick = (e, type) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    
+    if (type === 'h') {
+      const screenX = e.clientX - rect.left;
+      const world = screenToWorld(screenX, 0);
+      setGuides(prev => [...prev, { id: Date.now(), type: 'h', position: world.x }]);
+    } else {
+      const screenY = e.clientY - rect.top;
+      const world = screenToWorld(0, screenY);
+      setGuides(prev => [...prev, { id: Date.now(), type: 'v', position: world.y }]);
+    }
+  };
+
+  // Drag guide
+  const handleGuideMouseDown = (e, guide) => {
+    e.stopPropagation();
+    setDraggingGuide(guide.id);
+  };
+
+  // Delete guide (double-click)
+  const handleGuideDoubleClick = (guideId) => {
+    setGuides(prev => prev.filter(g => g.id !== guideId));
+  };
+
   const handleHorizontalMouseMove = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const screenX = e.clientX - rect.left;
     const world = screenToWorld(screenX, 0);
-    
-    // Show tooltip for any position, not just within canvas
     setHoveredPos({ x: screenX, canvasX: Math.round(world.x), type: 'h' });
   };
 
@@ -235,8 +318,6 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const screenY = e.clientY - rect.top;
     const world = screenToWorld(0, screenY);
-    
-    // Show tooltip for any position, not just within canvas
     setHoveredPos({ y: screenY, canvasY: Math.round(world.y), type: 'v' });
   };
 
@@ -250,6 +331,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
       <div
         onMouseMove={handleHorizontalMouseMove}
         onMouseLeave={handleMouseLeave}
+        onClick={(e) => handleRulerClick(e, 'h')}
         style={{
           position: 'absolute',
           top: 0,
@@ -259,7 +341,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
           backgroundColor: RULER_COLOR,
           borderBottom: '1px solid #dee2e6',
           zIndex: 100,
-          overflow: 'visible', // Changed to visible so tooltip can show below
+          overflow: 'visible',
           cursor: 'crosshair'
         }}
       >
@@ -275,6 +357,17 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
               strokeWidth={2}
             />
           )}
+          {/* Cursor indicator on horizontal ruler */}
+          {cursorPos && cursorPos.screen.x >= RULER_SIZE && (
+            <rect
+              x={cursorPos.screen.x - 1}
+              y={0}
+              width={2}
+              height={RULER_SIZE}
+              fill={CURSOR_INDICATOR_COLOR}
+              opacity={0.5}
+            />
+          )}
           {hoveredPos?.type === 'h' && (
             <line
               x1={hoveredPos.x}
@@ -288,13 +381,12 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
           )}
         </svg>
         
-        {/* Tooltip */}
         {hoveredPos?.type === 'h' && (
           <div
             style={{
               position: 'absolute',
               left: `${hoveredPos.x}px`,
-              top: `${RULER_SIZE + 5}px`, // Below the ruler
+              top: `${RULER_SIZE + 5}px`,
               transform: 'translateX(-50%)',
               backgroundColor: '#333',
               color: 'white',
@@ -316,6 +408,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
       <div
         onMouseMove={handleVerticalMouseMove}
         onMouseLeave={handleMouseLeave}
+        onClick={(e) => handleRulerClick(e, 'v')}
         style={{
           position: 'absolute',
           top: 0,
@@ -325,7 +418,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
           backgroundColor: RULER_COLOR,
           borderRight: '1px solid #dee2e6',
           zIndex: 100,
-          overflow: 'visible', // Changed from 'hidden' to 'visible'
+          overflow: 'visible',
           cursor: 'crosshair'
         }}
       >
@@ -341,6 +434,17 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
               strokeWidth={2}
             />
           )}
+          {/* Cursor indicator on vertical ruler */}
+          {cursorPos && cursorPos.screen.y >= RULER_SIZE && (
+            <rect
+              x={0}
+              y={cursorPos.screen.y - 1}
+              width={RULER_SIZE}
+              height={2}
+              fill={CURSOR_INDICATOR_COLOR}
+              opacity={0.5}
+            />
+          )}
           {hoveredPos?.type === 'v' && (
             <line
               x1={0}
@@ -354,12 +458,11 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
           )}
         </svg>
         
-        {/* Tooltip */}
         {hoveredPos?.type === 'v' && (
           <div
             style={{
               position: 'absolute',
-              left: `${RULER_SIZE + 5}px`, // Move to the right of the ruler
+              left: `${RULER_SIZE + 5}px`,
               top: `${hoveredPos.y}px`,
               transform: 'translateY(-50%)',
               backgroundColor: '#333',
@@ -370,7 +473,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
               fontFamily: 'monospace',
               pointerEvents: 'none',
               whiteSpace: 'nowrap',
-              zIndex: 40 // Increased from 102 to 1000
+              zIndex: 1000
             }}
           >
             {hoveredPos.canvasY} px
@@ -378,7 +481,82 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
         )}
       </div>
 
-      {/* Crosshair Guidelines (full screen) */}
+      {/* Persistent Guide Lines */}
+      <svg
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: '100%',
+          height: '100%',
+          pointerEvents: 'none',
+          zIndex: 30
+        }}
+      >
+        {guides.map(guide => {
+          const screenPos = guide.type === 'h' 
+            ? worldToScreen(guide.position, 0).x 
+            : worldToScreen(0, guide.position).y;
+          
+          return (
+            <g key={guide.id}>
+              {guide.type === 'h' ? (
+                <>
+                  <line
+                    x1={screenPos}
+                    y1={RULER_SIZE}
+                    x2={screenPos}
+                    y2={screenHeight}
+                    stroke={GUIDE_COLOR}
+                    strokeWidth={1}
+                    strokeDasharray="4,4"
+                  />
+                  <rect
+                    x={screenPos - 4}
+                    y={RULER_SIZE}
+                    width={8}
+                    height={screenHeight}
+                    fill="transparent"
+                    style={{ 
+                      pointerEvents: 'all', 
+                      cursor: 'ew-resize' 
+                    }}
+                    onMouseDown={(e) => handleGuideMouseDown(e, guide)}
+                    onDoubleClick={() => handleGuideDoubleClick(guide.id)}
+                  />
+                </>
+              ) : (
+                <>
+                  <line
+                    x1={RULER_SIZE}
+                    y1={screenPos}
+                    x2={screenWidth}
+                    y2={screenPos}
+                    stroke={GUIDE_COLOR}
+                    strokeWidth={1}
+                    strokeDasharray="4,4"
+                  />
+                  <rect
+                    x={RULER_SIZE}
+                    y={screenPos - 4}
+                    width={screenWidth}
+                    height={8}
+                    fill="transparent"
+                    style={{ 
+                      pointerEvents: 'all', 
+                      cursor: 'ns-resize' 
+                    }}
+                    onMouseDown={(e) => handleGuideMouseDown(e, guide)}
+                    onDoubleClick={() => handleGuideDoubleClick(guide.id)}
+                  />
+                </>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+
+      {/* Hover Guidelines */}
       {hoveredPos && (
         <svg
           style={{
@@ -388,7 +566,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
             width: '100%',
             height: '100%',
             pointerEvents: 'none',
-            zIndex: 99
+            zIndex: 30
           }}
         >
           {hoveredPos.type === 'h' && (
@@ -429,7 +607,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
           backgroundColor: RULER_COLOR,
           borderRight: '1px solid #dee2e6',
           borderBottom: '1px solid #dee2e6',
-          zIndex: 100,
+          zIndex: 101,
           pointerEvents: 'none',
           display: 'flex',
           alignItems: 'center',
