@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from "react";
 
-const Ruler = ({ stageRef, containerRef, cameraKey }) => {
+const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
   const [, forceUpdate] = useState(0);
   const [isReady, setIsReady] = useState(false);
   const [hoveredPos, setHoveredPos] = useState(null);
   const [cursorPos, setCursorPos] = useState(null);
-  const [guides, setGuides] = useState([]);
   const [draggingGuide, setDraggingGuide] = useState(null);
+  const [contextMenu, setContextMenu] = useState(null); // { x, y, guideId }
   
   const stage = stageRef?.current;
   const container = containerRef?.current;
@@ -125,6 +125,16 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
       stage.off('mouseleave');
     };
   }, [stage, container, isReady]);
+
+  // Close context menu on click outside
+  useEffect(() => {
+    if (!contextMenu) return;
+    
+    const handleClickOutside = () => setContextMenu(null);
+    document.addEventListener('click', handleClickOutside);
+    
+    return () => document.removeEventListener('click', handleClickOutside);
+  }, [contextMenu]);
   
   if (!stage || !container || !isReady) {
     return null;
@@ -300,6 +310,37 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
   const handleGuideMouseDown = (e, guide) => {
     e.stopPropagation();
     setDraggingGuide(guide.id);
+    setContextMenu(null); // Close context menu when dragging
+  };
+
+  // Right-click on guide to show context menu
+  const handleGuideContextMenu = (e, guide) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      guideId: guide.id,
+      isLocked: guide.locked || false
+    });
+  };
+
+  // Context menu actions
+  const toggleLockGuide = (guideId) => {
+    setGuides(prev => prev.map(g => 
+      g.id === guideId ? { ...g, locked: !g.locked } : g
+    ));
+    setContextMenu(null);
+  };
+
+  const deleteGuide = (guideId) => {
+    setGuides(prev => prev.filter(g => g.id !== guideId));
+    setContextMenu(null);
+  };
+
+  const deleteAllGuides = () => {
+    setGuides([]);
+    setContextMenu(null);
   };
 
   // Delete guide (double-click)
@@ -481,7 +522,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
         )}
       </div>
 
-      {/* Persistent Guide Lines */}
+      {/* Persistent Guide Lines - Only show when ruler is visible */}
       <svg
         style={{
           position: 'absolute',
@@ -498,6 +539,8 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
             ? worldToScreen(guide.position, 0).x 
             : worldToScreen(0, guide.position).y;
           
+          const isLocked = guide.locked || false;
+          
           return (
             <g key={guide.id}>
               {guide.type === 'h' ? (
@@ -507,7 +550,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
                     y1={RULER_SIZE}
                     x2={screenPos}
                     y2={screenHeight}
-                    stroke={GUIDE_COLOR}
+                    stroke={isLocked ? '#999' : GUIDE_COLOR}
                     strokeWidth={1}
                     strokeDasharray="4,4"
                   />
@@ -519,10 +562,11 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
                     fill="transparent"
                     style={{ 
                       pointerEvents: 'all', 
-                      cursor: 'ew-resize' 
+                      cursor: isLocked ? 'not-allowed' : 'ew-resize' 
                     }}
-                    onMouseDown={(e) => handleGuideMouseDown(e, guide)}
-                    onDoubleClick={() => handleGuideDoubleClick(guide.id)}
+                    onMouseDown={(e) => !isLocked && handleGuideMouseDown(e, guide)}
+                    onContextMenu={(e) => handleGuideContextMenu(e, guide)}
+                    onDoubleClick={() => !isLocked && handleGuideDoubleClick(guide.id)}
                   />
                 </>
               ) : (
@@ -532,7 +576,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
                     y1={screenPos}
                     x2={screenWidth}
                     y2={screenPos}
-                    stroke={GUIDE_COLOR}
+                    stroke={isLocked ? '#999' : GUIDE_COLOR}
                     strokeWidth={1}
                     strokeDasharray="4,4"
                   />
@@ -544,10 +588,11 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
                     fill="transparent"
                     style={{ 
                       pointerEvents: 'all', 
-                      cursor: 'ns-resize' 
+                      cursor: isLocked ? 'not-allowed' : 'ns-resize' 
                     }}
-                    onMouseDown={(e) => handleGuideMouseDown(e, guide)}
-                    onDoubleClick={() => handleGuideDoubleClick(guide.id)}
+                    onMouseDown={(e) => !isLocked && handleGuideMouseDown(e, guide)}
+                    onContextMenu={(e) => handleGuideContextMenu(e, guide)}
+                    onDoubleClick={() => !isLocked && handleGuideDoubleClick(guide.id)}
                   />
                 </>
               )}
@@ -566,7 +611,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
             width: '100%',
             height: '100%',
             pointerEvents: 'none',
-            zIndex: 30
+            zIndex: 99
           }}
         >
           {hoveredPos.type === 'h' && (
@@ -618,6 +663,75 @@ const Ruler = ({ stageRef, containerRef, cameraKey }) => {
           <path d="M2 2L14 14M14 2L2 14" stroke="#6c757d" strokeWidth="1.5" strokeLinecap="round"/>
         </svg>
       </div>
+
+      {/* Context Menu */}
+      {contextMenu && (
+        <div
+          style={{
+            position: 'fixed',
+            left: `${contextMenu.x}px`,
+            top: `${contextMenu.y}px`,
+            backgroundColor: 'white',
+            border: '1px solid #dee2e6',
+            borderRadius: '4px',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+            zIndex: 1000,
+            minWidth: '200px',
+            padding: '4px 0',
+            fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div
+            style={{
+              padding: '8px 16px',
+              cursor: 'pointer',
+              fontSize: '14px',
+              color: '#333',
+              transition: 'background-color 0.15s'
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f0f0f0'}
+            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+            onClick={() => toggleLockGuide(contextMenu.guideId)}
+          >
+            {contextMenu.isLocked ? '🔓 Unlock guideline' : '🔒 Lock guideline'}
+          </div>
+          <div
+            style={{
+              padding: '8px 16px',
+              cursor: 'pointer',
+              fontSize: '14px',
+              color: '#333',
+              transition: 'background-color 0.15s'
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f0f0f0'}
+            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+            onClick={() => deleteGuide(contextMenu.guideId)}
+          >
+            🗑️ Delete guideline
+          </div>
+          <div
+            style={{
+              borderTop: '1px solid #dee2e6',
+              margin: '4px 0'
+            }}
+          />
+          <div
+            style={{
+              padding: '8px 16px',
+              cursor: 'pointer',
+              fontSize: '14px',
+              color: '#dc3545',
+              transition: 'background-color 0.15s'
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f0f0f0'}
+            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+            onClick={deleteAllGuides}
+          >
+            🗑️ Delete all guidelines
+          </div>
+        </div>
+      )}
     </>
   );
 };

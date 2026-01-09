@@ -36,6 +36,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
   const [stagePosition, setStagePosition] = useState({ x: 0, y: 0 });
   const [selectedIds, setSelectedIds] = useState([]);
   const [isSelecting, setIsSelecting] = useState(false);
+  const [guides, setGuides] = useState([]);
 
   const pointerToWorld = (stage, pointer) => {
     if (!pointer) return null;
@@ -440,6 +441,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
           stageRef={stageRef}
           containerRef={containerRef}
           cameraKey={cameraKey}
+          guides={guides}
+          setGuides={setGuides}
         />
       )}
       <Stage
