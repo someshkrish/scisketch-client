@@ -9,7 +9,7 @@ import {
 import { LuShapes } from "react-icons/lu";
 import IconsTemplatesPanel from "./IconsTemplatesPanel"; // <-- your toolbar component
 
-const Sidebar = () => {
+const Sidebar = ({showRuler}) => {
     const [activePanel, setActivePanel] = useState(null);
 
     const sidebarItems = [
@@ -22,7 +22,7 @@ const Sidebar = () => {
     ];
 
     return (
-        <div className="fixed left-4 top-1/2 transform -translate-y-1/2 flex z-40">
+        <div className={`absolute ${showRuler ? "left-6" : "left-3"} top-1/2 transform -translate-y-1/2 flex z-40`}>
             {/* Sidebar column */}
             <div className="w-18 bg-gray-50 border border-gray-200 rounded-lg shadow-lg flex flex-col items-center py-2 space-y-4">
                 {sidebarItems.map((item, index) => (

@@ -5,6 +5,7 @@ import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arr
 import initialShapes from "./shapes.json";
 import Grid from "./Grid";
 import useImage from "use-image";
+import Ruler from "./Ruler";
 
 const CanvasImage = ({ shape, commonProps }) => {
   const [img] = useImage(shape.url, "anonymous");
@@ -427,12 +428,20 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     };
 
 
+  const cameraKey = `${stagePosition.x},${stagePosition.y},${scaleRef.current}`;
   return (
     <div
-      className="flex-1 flex items-center justify-center h-screen relative z-0"
+      className="flex-1 flex items-center justify-center h-screen relative"
       ref={containerRef}
       style={{ overflow: "hidden" }}
     >
+      {showRuler && containerRef.current && (
+        <Ruler 
+          stageRef={stageRef}
+          containerRef={containerRef}
+          cameraKey={cameraKey}
+        />
+      )}
       <Stage
         width={viewport.w}
         height={viewport.h}

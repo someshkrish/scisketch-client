@@ -2,15 +2,14 @@ import React, { useState, useRef, useLayoutEffect } from "react";
 import CanvasArea from "./CanvasArea.jsx";
 import ZoomSlider from "./ZoomSlider.jsx";
 
-export default function CanvaAndZoom({figure, setFigure}) {
+export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler}) {
   const CONTENT_WIDTH = 960;
   const CONTENT_HEIGHT = 672;
   const MIN_SCALE = 0.1;
   const [gridSize, setGridSize] = useState(50);
   const [zoom, setZoom] = useState(100);
-  const [showGrid, setShowGrid] = useState(true);
-  const [showRuler, setShowRuler] = useState(true);
-  const [showGuidelines, setShowGuidelines] = useState(true);
+  const [showGrid, setShowGrid] = useState(false);
+  const [showGuidelines, setShowGuidelines] = useState(false);
   const containerRef = useRef(null);
   const scaleRef = useRef(1);
   const pivotWorldRef = useRef(null);

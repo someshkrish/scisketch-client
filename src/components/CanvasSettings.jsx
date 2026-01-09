@@ -3,7 +3,7 @@ import { MdOutlineCropLandscape } from "react-icons/md";
 import { SlFrame } from "react-icons/sl";
 import { PiFrameCornersBold } from "react-icons/pi";
 
-export function CanvasSettings() {
+export function CanvasSettings({showRuler}) {
     const [selectedColor, setSelectedColor] = useState(null);
     const colorInputRef = useRef(null);
 
@@ -24,9 +24,9 @@ export function CanvasSettings() {
         : 'radial-gradient(circle at center, white 0%, white 25%, rgba(255, 255, 255, 0.7) 30%, transparent 35%), conic-gradient(#ff6f61, #e8932c, #fdfd96, #39e82c, #779ecb, #aa38e8, #ff6f61)';
 
     return (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center
+        <div className={`absolute ${showRuler ? "top-6" : "top-3"} left-1/2 -translate-x-1/2 flex items-center
                     bg-white/70 backdrop-blur-md shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
-                    rounded-full px-4 py-1.5 space-x-4 z-40">
+                    rounded-full px-4 py-1.5 space-x-4 z-40`}>
             {/* Canvas icon + label */}
             <div className="flex items-center space-x-2">
                 <PiFrameCornersBold size={18} className="text-gray-600"/>
