@@ -201,18 +201,18 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       const stage = stageRef.current;
       if (!stage) return;
 
+      const pointer = stage.getPointerPosition();
+      if (!pointer) return;
+
+      const scale = scaleRef.current;
+      pivotWorldRef.current = {
+        worldX: (pointer.x - stage.x()) / scale,
+        worldY: (pointer.y - stage.y()) / scale,
+        screenX: pointer.x,
+        screenY: pointer.y,
+      };
+
       if (e.ctrlKey || e.metaKey) {
-        const pointer = stage.getPointerPosition();
-        if (!pointer) return;
-
-        const scale = scaleRef.current;
-        pivotWorldRef.current = {
-          worldX: (pointer.x - stage.x()) / scale,
-          worldY: (pointer.y - stage.y()) / scale,
-          screenX: pointer.x,
-          screenY: pointer.y,
-        };
-
         setZoom((z) =>
           Math.min(1000, Math.max(10, z * (e.deltaY > 0 ? 0.92 : 1.08)))
         );
