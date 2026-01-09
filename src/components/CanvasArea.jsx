@@ -1,342 +1,208 @@
-// /mnt/data/CanvasArea.jsx
-import React, { useState, useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Konva from "konva";
 import { Stage, Layer, Rect, Circle, Text, Transformer } from "react-konva";
-import initialShapes from "./shapes.json";
 import Grid from "./Grid";
+import initialShapes from "./shapes.json";
 
-const CanvasArea = ({ zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition, pivotParamsRef, showGrid, showRuler, showGuidelines, STAGE_WIDTH, STAGE_HEIGHT, gridSize }) => {
+export default function CanvasArea({
+  viewport,
+  viewportOffsetRef,
+  zoom,
+  setZoom,
+  containerRef,
+  scaleRef,
+  pivotWorldRef,
+  showGrid,
+  gridSize,
+  CONTENT_WIDTH,
+  CONTENT_HEIGHT,
+}) {
   const stageRef = useRef();
-  const canvaRef = useRef();
   const transformerRef = useRef();
   const selectionRectRef = useRef();
 
-  const [hoveredId, setHoveredId] = useState(null);
+  const [stagePosition, setStagePosition] = useState({ x: 0, y: 0 });
   const [selectedIds, setSelectedIds] = useState([]);
-  const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
-  const [isSelecting, setIsSelecting] = useState(false);
+  const viewportRef = useRef(viewport);
 
-  const stageCenter = { x: STAGE_WIDTH / 2, y: STAGE_HEIGHT / 2 };
-  const initialX = stageCenter.x - stageCenter.x * (scaleRef.current || 1);
-  const initialY = stageCenter.y - stageCenter.y * (scaleRef.current || 1);
-  const [stagePosition, setStagePosition] = useState({ x: initialX, y: initialY });
+  const clampStagePosition = (pos) => {
+    const scale = scaleRef.current || 1;
+    const scaledOffsetX = viewportOffsetRef.current.offsetX * scale;
+    const scaledOffsetY = viewportOffsetRef.current.offsetY * scale;
+    const scaledCanvasWidth = CONTENT_WIDTH * scale;
+    const scaledCanvasHeight = CONTENT_HEIGHT * scale;
 
-  const pointerToWorld = (stage, pointer) => {
-    if (!pointer) return null;
-    const scaleX = stage.scaleX() || 1;
-    const scaleY = stage.scaleY() || 1;
+    const minXOffsetbound = viewportRef.current.w - scaledOffsetX - scaledCanvasWidth;
+    const maxXOffsetbound = scaledOffsetX;
+
+    const minYOffsetbound = viewportRef.current.h - scaledOffsetY - scaledCanvasHeight;
+    const maxYOffsetbound = scaledOffsetY;
+
     return {
-      x: (pointer.x - stage.x()) / scaleX,
-      y: (pointer.y - stage.y()) / scaleY,
+      x: Math.max(minXOffsetbound, Math.min(maxXOffsetbound, pos.x)),
+      y: Math.max(minYOffsetbound, Math.min(maxYOffsetbound, pos.y))
     };
-  };
-
-  const handleMouseEnter = (id) => setHoveredId(id);
-  const handleMouseLeave = () => setHoveredId(null);
-
-  const handleMouseDown = (e) => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    const clickedOnEmpty = e.target === stage || e.target === canvaRef.current;
-    if (!clickedOnEmpty) return;
-    if (!(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey)) {
-      setSelectedIds([]);
-    }
-
-    const pointer = stage.getPointerPosition();
-    const world = pointerToWorld(stage, pointer);
-    if (!world) return;
-
-    selectionAreaRef.current = { x1: world.x, y1: world.y, x2: world.x, y2: world.y };
-    setIsSelecting(true);
-
-    const rect = selectionRectRef.current;
-    if (rect) {
-      rect.visible(false);
-      rect.setAttrs({ x: world.x, y: world.y, width: 0, height: 0 });
-      rect.getLayer() && rect.getLayer().batchDraw();
-    }
-  };
-
-  const handleMouseMove = (e) => {
-    if (!isSelecting) return;
-    const stage = stageRef.current;
-    if (!stage) return;
-
-    const pointer = stage.getPointerPosition();
-    const world = pointerToWorld(stage, pointer);
-    if (!world) return;
-
-    selectionAreaRef.current.x2 = world.x;
-    selectionAreaRef.current.y2 = world.y;
-
-    const sx = Math.min(selectionAreaRef.current.x1, selectionAreaRef.current.x2);
-    const sy = Math.min(selectionAreaRef.current.y1, selectionAreaRef.current.y2);
-    const sw = Math.abs(selectionAreaRef.current.x2 - selectionAreaRef.current.x1);
-    const sh = Math.abs(selectionAreaRef.current.y2 - selectionAreaRef.current.y1);
-
-    const selectionRect = selectionRectRef.current;
-    if (!selectionRect) return;
-
-    const threshold = 4;
-    if (sw < threshold && sh < threshold) {
-      selectionRect.visible(false);
-      selectionRect.getLayer() && selectionRect.getLayer().batchDraw();
-      return;
-    }
-
-    selectionRect.visible(true);
-    selectionRect.setAttrs({ x: sx, y: sy, width: sw, height: sh });
-    selectionRect.getLayer() && selectionRect.getLayer().batchDraw();
-  };
-
-  const handleMouseUp = (e) => {
-    if (!isSelecting) return;
-    setIsSelecting(false);
-
-    const rect = selectionRectRef.current;
-    if (!rect) return;
-    if (!rect.visible()) return;
-
-    const selectionBox = rect.getClientRect();
-    const stage = stageRef.current;
-
-    const selected = stage.find('.selectable').filter((node) => {
-      const box = node.getClientRect();
-      return Konva.Util.haveIntersection(selectionBox, box);
-    });
-
-    setSelectedIds(selected.map((node) => node.id()));
-
-    rect.visible(false);
-    rect.setAttrs({ x: 0, y: 0, width: 0, height: 0 });
-    rect.getLayer() && rect.getLayer().batchDraw();
-  };
-
+  }
+  /* -------------------------------
+   * Center world initially
+   * ------------------------------- */
   useEffect(() => {
-    console.log("Zoom changed:", zoom, " Pivot Point:", pivotPoint);
+    if (!viewport.w || !viewport.h) return;
+
+    const scale = scaleRef.current;
+    viewportRef.current = viewport;
+    setStagePosition({
+      x: viewport.w / 2 - (CONTENT_WIDTH / 2) * scale,
+      y: viewport.h / 2 - (CONTENT_HEIGHT / 2) * scale,
+    });
+  }, [viewport.w, viewport.h]);
+
+  /* -------------------------------
+   * Zoom logic (world-accurate)
+   * ------------------------------- */
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const oldScale = scaleRef.current;
     const newScale = zoom / 100;
-    const oldScale = scaleRef.current || 1;
-    const scaleRatio = newScale / oldScale;
-
     scaleRef.current = newScale;
-    
-    setStagePosition((prev) => {
-      if(pivotParamsRef.current != null && pivotParamsRef.current.reset === true) {
-        return clampStagePosition({ x: 0, y: 0 });
-      }
-      const newX = pivotPoint.x - ((pivotPoint.x - prev.x) * scaleRatio);
-      const newY = pivotPoint.y - ((pivotPoint.y - prev.y) * scaleRatio);
-      return clampStagePosition({ x: newX, y: newY });
-    });
-  }, [zoom, pivotPoint]);
 
-  // Wheel: PAN (non-ctrl) and ZOOM (ctrl/meta) — do both here so we use stage pointer reliably
+    setStagePosition((prev) => {
+      const pivot = pivotWorldRef.current;
+      if (!pivot) {
+        return {
+          x: viewport.w / 2 - (CONTENT_WIDTH / 2) * newScale,
+          y: viewport.h / 2 - (CONTENT_HEIGHT / 2) * newScale,
+        };
+      }
+
+      return clampStagePosition({
+          x: pivot.screenX - pivot.worldX * newScale,
+          y: pivot.screenY - pivot.worldY * newScale
+        });
+    
+    });
+  }, [zoom]);
+
+  /* -------------------------------
+   * Wheel: zoom + pan
+   * ------------------------------- */
   useEffect(() => {
-    const container = containerRef && containerRef.current;
+    const container = containerRef.current;
     if (!container) return;
 
     const handleWheel = (e) => {
-      // If ctrl/meta -> zoom. Else -> pan.
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-
-        // Use stage pointer position if available (gives coordinates relative to stage)
-        const stage = stageRef.current;
-        let pivot = null;
-        if (stage) {
-          const pointer = stage.getPointerPosition();
-          if (pointer) {
-            // pointer is already in stage coords (screen pos relative to stage)
-            pivot = pointer;
-          }
-        }
-
-        // Fallback: compute pointer relative to container
-        if (!pivot) {
-          const rect = container.getBoundingClientRect();
-          const clientX = typeof e.clientX === "number" ? e.clientX : rect.left + rect.width / 2;
-          const clientY = typeof e.clientY === "number" ? e.clientY : rect.top + rect.height / 2;
-          pivot = {
-            x: clientX - rect.left,
-            y: clientY - rect.top,
-          };
-        }
-
-        setZoom((prevZoom) => {
-          const delta = e.deltaY > 0 ? -1 : 1;
-          const factor = delta > 0 ? 1.08 : 1 / 1.08;
-          const newZoom = prevZoom * factor;
-          return Math.min(1000, Math.max(10, newZoom));
-        });
-
-        // set pivot in container/stage coordinates for the zoom effect to consume
-        setPivotPoint(pivot);
-        return;
-      }
-
       e.preventDefault();
-      const panSpeed = 1 / ((scaleRef.current/1.5) || 1);
-      setStagePosition((prev) => {
-        const deltaX = e.deltaX * panSpeed;
-        const deltaY = e.deltaY * panSpeed;
-        console.log("Panning clamping");
-        return clampStagePosition({
-          x: prev.x - deltaX,
-          y: prev.y - deltaY,
-        },);
-      });
+      const stage = stageRef.current;
+      if (!stage) return;
+
+      if (e.ctrlKey || e.metaKey) {
+        const pointer = stage.getPointerPosition();
+        if (!pointer) return;
+
+        const scale = scaleRef.current;
+        pivotWorldRef.current = {
+          worldX: (pointer.x - stage.x()) / scale,
+          worldY: (pointer.y - stage.y()) / scale,
+          screenX: pointer.x,
+          screenY: pointer.y,
+        };
+
+        setZoom((z) =>
+          Math.min(1000, Math.max(10, z * (e.deltaY > 0 ? 0.92 : 1.08)))
+        );
+      } else {
+        setStagePosition((p) => clampStagePosition({
+          x: p.x - e.deltaX,
+          y: p.y - e.deltaY
+        }));
+      }
     };
 
     container.addEventListener("wheel", handleWheel, { passive: false });
     return () => container.removeEventListener("wheel", handleWheel);
   }, []);
 
-  // shapes load/save
-  const [shapes, setShapes] = useState(() => {
-    const saved = localStorage.getItem("canvasShapes");
-    return saved ? JSON.parse(saved) : initialShapes.shapes;
-  });
-
-  useEffect(() => {
-    localStorage.setItem("canvasShapes", JSON.stringify(shapes));
-  }, [shapes]);
-
-  const handleDragEnd = (e, id) => {
-    const { x, y } = e.target.position();
-    setShapes((prev) => prev.map((shape) => (shape.id === id ? { ...shape, x, y } : shape)));
-  };
-
-  useEffect(() => {
-    const stage = stageRef.current;
-    const nodes = selectedIds.map((id) => stage.findOne(`#${id}`)).filter(Boolean);
-    transformerRef.current.nodes(nodes);
-    transformerRef.current.getLayer() && transformerRef.current.getLayer().batchDraw();
-  }, [selectedIds]);
-
-  const handleTransform = (e, id) => {
-    const node = e.target;
-    setShapes((prev) =>
-      prev.map((shape) =>
-        shape.id === id
-          ? {
-              ...shape,
-              x: node.x(),
-              y: node.y(),
-              rotation: node.rotation(),
-              scaleX: node.scaleX(),
-              scaleY: node.scaleY(),
-            }
-          : shape
-      )
-    );
-  };
-
-  const handleSelect = (e, id) => {
-    const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
-    setSelectedIds((prev) => {
-      if (!isMulti) return [id];
-      return prev.includes(id) ? prev.filter((sid) => sid !== id) : [...prev, id];
-    });
-  };
+  /* -------------------------------
+   * Shapes
+   * ------------------------------- */
+  const [shapes, setShapes] = useState(initialShapes.shapes);
 
   const renderShape = (shape) => {
-    const isHovered = hoveredId === shape.id;
-    const isSelected = selectedIds.includes(shape.id);
-
-    const commonProps = {
+    const common = {
       key: shape.id,
       id: shape.id,
-      name: "selectable",
-      ...shape,
       draggable: true,
-      onDragEnd: (e) => handleDragEnd(e, shape.id),
-      onTransformEnd: (e) => handleTransform(e, shape.id),
-      onClick: (e) => handleSelect(e, shape.id),
-      onMouseEnter: () => handleMouseEnter(shape.id),
-      onMouseLeave: handleMouseLeave,
-      shadowForStrokeEnabled: false,
     };
 
     switch (shape.type) {
       case "rect":
-        return (
-          <Rect
-            {...commonProps}
-            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
-            strokeWidth={isSelected ? 2 : isHovered ? 1.5 : 0}
-            opacity={isHovered && !isSelected ? 0.9 : 1}
-          />
-        );
+        return <Rect {...common} {...shape} />;
       case "circle":
-        return (
-          <Circle
-            {...commonProps}
-            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
-            strokeWidth={isSelected ? 2 : isHovered ? 1.5 : 0}
-            opacity={isHovered && !isSelected ? 0.9 : 1}
-          />
-        );
+        return <Circle {...common} {...shape} />;
       case "text":
-        return (
-          <Text
-            {...commonProps}
-            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
-            strokeWidth={isSelected ? 1 : isHovered ? 0.5 : 0}
-          />
-        );
+        return <Text {...common} {...shape} />;
       default:
         return null;
     }
   };
 
-  const baseWidth = 960;
-  const baseHeight = 672;
-
-  const offsetX = (STAGE_WIDTH - baseWidth) / 2;
-  const offsetY = (STAGE_HEIGHT - baseHeight) / 2;
-
+  /* -------------------------------
+   * Canvas offset (world space)
+   * ------------------------------- */
+  const offsetX = 0;
+  const offsetY = 0;
   return (
     <div
-      className="flex-1 flex items-center justify-center h-screen relative z-0"
       ref={containerRef}
+      className="flex-1 h-screen relative"
       style={{ overflow: "hidden" }}
     >
       <Stage
-        width={STAGE_WIDTH}
-        height={STAGE_HEIGHT}
         ref={stageRef}
-        style={{ background: "transparent" }}
+        width={viewport.w}
+        height={viewport.h}
         scaleX={scaleRef.current}
         scaleY={scaleRef.current}
         x={stagePosition.x}
         y={stagePosition.y}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
       >
         <Layer>
-          <Rect x={offsetX} y={offsetY} width={baseWidth} height={baseHeight} fill="white" ref={canvaRef} />
+          <Rect
+            x={offsetX}
+            y={offsetY}
+            width={CONTENT_WIDTH}
+            height={CONTENT_HEIGHT}
+            fill="white"
+          />
         </Layer>
 
         <Layer>
-          {shapes.map((shape) => renderShape(shape))}
-          <Transformer ref={transformerRef} rotateEnabled={true} borderStroke="#4A90E2" borderStrokeWidth={1.5} anchorStroke="#4A90E2" anchorFill="#4A90E2" anchorSize={6} anchorCornerRadius={3} />
+          {shapes.map(renderShape)}
+          <Transformer ref={transformerRef} />
         </Layer>
 
-        {
-          showGrid &&
+        {showGrid && (
           <Layer listening={false}>
-            <Grid stageRef={stageRef} gridSize={gridSize} canvasOffsetX={offsetX} canvasOffsetY={offsetY}/>
+            <Grid
+              stageRef={stageRef}
+              gridSize={gridSize}
+              canvasOffsetX={offsetX}
+              canvasOffsetY={offsetY}
+            />
           </Layer>
-        }
+        )}
 
         <Layer>
-          <Rect ref={selectionRectRef} fill="rgba(0,161,255,0.2)" stroke="#00A1FF" visible={false} />
+          <Rect
+            ref={selectionRectRef}
+            visible={false}
+            fill="rgba(0,161,255,0.2)"
+            stroke="#00A1FF"
+          />
         </Layer>
       </Stage>
     </div>
   );
-};
-
-export default CanvasArea;
+}
