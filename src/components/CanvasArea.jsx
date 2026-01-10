@@ -5,6 +5,7 @@ import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arr
 import initialShapes from "./shapes.json";
 import Grid from "./Grid";
 import useImage from "use-image";
+import Ruler from "./Ruler";
 
 const CanvasImage = ({ shape, commonProps }) => {
   const [img] = useImage(shape.url, "anonymous");
@@ -23,21 +24,19 @@ const CanvasArrow = ({ shape, commonProps }) => {
   return <KonvaArrow {...commonProps} points={shape.points} pointerLength={shape.pointerLength} pointerWidth={shape.pointerWidth} />;
 };
 
-const CanvasArea = ({ figure, setFigure, zoom, setZoom, pivotPoint, setPivotPoint, containerRef, scaleRef, clampStagePosition, pivotParamsRef, showGrid, showRuler, showGuidelines, STAGE_WIDTH, STAGE_HEIGHT, gridSize }) => {
+const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, showGuidelines, gridSize, CONTENT_WIDTH, CONTENT_HEIGHT }) => {
   const stageRef = useRef();
   const canvaRef = useRef();
   const transformerRef = useRef();
   const selectionRectRef = useRef();
+  const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
+  const viewportRef = useRef(viewport);
 
   const [hoveredId, setHoveredId] = useState(null);
+  const [stagePosition, setStagePosition] = useState({ x: 0, y: 0 });
   const [selectedIds, setSelectedIds] = useState([]);
-  const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
   const [isSelecting, setIsSelecting] = useState(false);
-
-  const stageCenter = { x: STAGE_WIDTH / 2, y: STAGE_HEIGHT / 2 };
-  const initialX = stageCenter.x - stageCenter.x * (scaleRef.current || 1);
-  const initialY = stageCenter.y - stageCenter.y * (scaleRef.current || 1);
-  const [stagePosition, setStagePosition] = useState({ x: initialX, y: initialY });
+  const [guides, setGuides] = useState([]);
 
   const pointerToWorld = (stage, pointer) => {
     if (!pointer) return null;
@@ -131,79 +130,100 @@ const CanvasArea = ({ figure, setFigure, zoom, setZoom, pivotPoint, setPivotPoin
     rect.getLayer() && rect.getLayer().batchDraw();
   };
 
-  useEffect(() => {
-    console.log("Zoom changed:", zoom, " Pivot Point:", pivotPoint);
-    const newScale = zoom / 100;
-    const oldScale = scaleRef.current || 1;
-    const scaleRatio = newScale / oldScale;
+  const clampStagePosition = (pos) => {
+    const scale = scaleRef.current || 1;
+    const scaledOffsetX = viewportOffsetRef.current.offsetX * scale;
+    const scaledOffsetY = viewportOffsetRef.current.offsetY * scale;
+    const scaledCanvasWidth = CONTENT_WIDTH * scale;
+    const scaledCanvasHeight = CONTENT_HEIGHT * scale;
 
-    scaleRef.current = newScale;
-    
-    setStagePosition((prev) => {
-      if(pivotParamsRef.current != null && pivotParamsRef.current.reset === true) {
-        return clampStagePosition({ x: 0, y: 0 });
-      }
-      const newX = pivotPoint.x - ((pivotPoint.x - prev.x) * scaleRatio);
-      const newY = pivotPoint.y - ((pivotPoint.y - prev.y) * scaleRatio);
-      return clampStagePosition({ x: newX, y: newY });
+    const minXOffsetbound = viewportRef.current.w - scaledOffsetX - scaledCanvasWidth;
+    const maxXOffsetbound = scaledOffsetX;
+
+    const minYOffsetbound = viewportRef.current.h - scaledOffsetY - scaledCanvasHeight;
+    const maxYOffsetbound = scaledOffsetY;
+
+    return {
+      x: Math.max(minXOffsetbound, Math.min(maxXOffsetbound, pos.x)),
+      y: Math.max(minYOffsetbound, Math.min(maxYOffsetbound, pos.y))
+    };
+  }
+
+  /* -------------------------------
+   * Center world initially
+   * ------------------------------- */
+  useEffect(() => {
+    if (!viewport.w || !viewport.h) return;
+
+    const scale = scaleRef.current;
+    viewportRef.current = viewport;
+    setStagePosition({
+      x: viewport.w / 2 - (CONTENT_WIDTH / 2) * scale,
+      y: viewport.h / 2 - (CONTENT_HEIGHT / 2) * scale,
     });
-  }, [zoom, pivotPoint]);
+  }, [viewport.w, viewport.h]);
 
-  // Wheel: PAN (non-ctrl) and ZOOM (ctrl/meta) — do both here so we use stage pointer reliably
+  /* -------------------------------
+   * Zoom logic (world-accurate)
+   * ------------------------------- */
   useEffect(() => {
-    const container = containerRef && containerRef.current;
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const oldScale = scaleRef.current;
+    const newScale = zoom / 100;
+    scaleRef.current = newScale;
+
+    setStagePosition((prev) => {
+      const pivot = pivotWorldRef.current;
+      if (!pivot) {
+        return {
+          x: viewport.w / 2 - (CONTENT_WIDTH / 2) * newScale,
+          y: viewport.h / 2 - (CONTENT_HEIGHT / 2) * newScale,
+        };
+      }
+
+      return clampStagePosition({
+          x: pivot.screenX - pivot.worldX * newScale,
+          y: pivot.screenY - pivot.worldY * newScale
+        });
+    
+    });
+  }, [zoom]);
+
+  /* -------------------------------
+   * Wheel: zoom + pan
+   * ------------------------------- */
+  useEffect(() => {
+    const container = containerRef.current;
     if (!container) return;
 
     const handleWheel = (e) => {
-      // If ctrl/meta -> zoom. Else -> pan.
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-
-        // Use stage pointer position if available (gives coordinates relative to stage)
-        const stage = stageRef.current;
-        let pivot = null;
-        if (stage) {
-          const pointer = stage.getPointerPosition();
-          if (pointer) {
-            // pointer is already in stage coords (screen pos relative to stage)
-            pivot = pointer;
-          }
-        }
-
-        // Fallback: compute pointer relative to container
-        if (!pivot) {
-          const rect = container.getBoundingClientRect();
-          const clientX = typeof e.clientX === "number" ? e.clientX : rect.left + rect.width / 2;
-          const clientY = typeof e.clientY === "number" ? e.clientY : rect.top + rect.height / 2;
-          pivot = {
-            x: clientX - rect.left,
-            y: clientY - rect.top,
-          };
-        }
-
-        setZoom((prevZoom) => {
-          const delta = e.deltaY > 0 ? -1 : 1;
-          const factor = delta > 0 ? 1.08 : 1 / 1.08;
-          const newZoom = prevZoom * factor;
-          return Math.min(1000, Math.max(10, newZoom));
-        });
-
-        // set pivot in container/stage coordinates for the zoom effect to consume
-        setPivotPoint(pivot);
-        return;
-      }
-
       e.preventDefault();
-      const panSpeed = 1 / ((scaleRef.current/1.5) || 1);
-      setStagePosition((prev) => {
-        const deltaX = e.deltaX * panSpeed;
-        const deltaY = e.deltaY * panSpeed;
-        console.log("Panning clamping");
-        return clampStagePosition({
-          x: prev.x - deltaX,
-          y: prev.y - deltaY,
-        },);
-      });
+      const stage = stageRef.current;
+      if (!stage) return;
+
+      const pointer = stage.getPointerPosition();
+      if (!pointer) return;
+
+      const scale = scaleRef.current;
+      pivotWorldRef.current = {
+        worldX: (pointer.x - stage.x()) / scale,
+        worldY: (pointer.y - stage.y()) / scale,
+        screenX: pointer.x,
+        screenY: pointer.y,
+      };
+
+      if (e.ctrlKey || e.metaKey) {
+        setZoom((z) =>
+          Math.min(1000, Math.max(10, z * (e.deltaY > 0 ? 0.92 : 1.08)))
+        );
+      } else {
+        setStagePosition((p) => clampStagePosition({
+          x: p.x - e.deltaX,
+          y: p.y - e.deltaY
+        }));
+      }
     };
 
     container.addEventListener("wheel", handleWheel, { passive: false });
@@ -364,8 +384,8 @@ const CanvasArea = ({ figure, setFigure, zoom, setZoom, pivotPoint, setPivotPoin
   const baseWidth = 960;
   const baseHeight = 672;
 
-  const offsetX = (STAGE_WIDTH - baseWidth) / 2;
-  const offsetY = (STAGE_HEIGHT - baseHeight) / 2;
+  const offsetX = 0;
+  const offsetY = 0;
 
 
   // --- Export / Import figure JSON ---
@@ -409,17 +429,26 @@ const CanvasArea = ({ figure, setFigure, zoom, setZoom, pivotPoint, setPivotPoin
     };
 
 
+  const cameraKey = `${stagePosition.x},${stagePosition.y},${scaleRef.current}`;
   return (
     <div
-      className="flex-1 flex items-center justify-center h-screen relative z-0"
+      className="flex-1 flex items-center justify-center h-screen relative"
       ref={containerRef}
       style={{ overflow: "hidden" }}
     >
+      {showRuler && containerRef.current && (
+        <Ruler 
+          stageRef={stageRef}
+          containerRef={containerRef}
+          cameraKey={cameraKey}
+          guides={guides}
+          setGuides={setGuides}
+        />
+      )}
       <Stage
-        width={STAGE_WIDTH}
-        height={STAGE_HEIGHT}
+        width={viewport.w}
+        height={viewport.h}
         ref={stageRef}
-        style={{ background: "transparent" }}
         scaleX={scaleRef.current}
         scaleY={scaleRef.current}
         x={stagePosition.x}
@@ -429,8 +458,16 @@ const CanvasArea = ({ figure, setFigure, zoom, setZoom, pivotPoint, setPivotPoin
         onMouseUp={handleMouseUp}
       >
         <Layer>
-          <Rect x={offsetX} y={offsetY} width={baseWidth} height={baseHeight} fill="white" ref={canvaRef} />
+          <Rect
+            x={offsetX}
+            y={offsetY}
+            width={CONTENT_WIDTH}
+            height={CONTENT_HEIGHT}
+            fill="white"
+            ref={canvaRef}
+          />
         </Layer>
+
 
         <Layer>
           {shapes.map((shape) => renderShape(shape))}

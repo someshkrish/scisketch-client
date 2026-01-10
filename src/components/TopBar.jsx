@@ -3,7 +3,7 @@ import { AiOutlineCloudUpload } from "react-icons/ai";
 import { IoMdRedo, IoMdUndo } from "react-icons/io";
 import { MdOutlineMenu } from "react-icons/md";
 
-export default function TopNav() {
+export default function TopNav({showRuler}) {
     const [fileName, setFileName] = useState("Sci Sketch First File");
     const [isEditing, setIsEditing] = useState(false);
 
@@ -13,9 +13,9 @@ export default function TopNav() {
     };
 
     return (
-        <div className="absolute top-4 left-4 flex items-center
+        <div className={`absolute ${showRuler ? "top-6" : "top-3"} ${showRuler ? "left-6" : "left-3"} flex items-center
                         bg-white/70 backdrop-blur-md shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
-                        rounded-xl px-3 py-1 w-fit z-40">
+                        rounded-xl px-3 py-1 w-fit z-40`}>
             {/* Left side */}
             <div className="flex items-center space-x-2">
                 <button className="p-1.5 hover:bg-gray-100 rounded-full">

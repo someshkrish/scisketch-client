@@ -9,6 +9,7 @@ import {Sidebar} from "lucide-react";
 function App() {
     const [zoomLevel, setZoomLevel] = useState(100); // Manage zoom state
     const [canvasColor, setCanvasColor] = useState(null); // Manage canvas background color
+    const [showRuler, setShowRuler] = useState(false);
 
     // Function to handle color changes from CanvasSettings
     const handleColorChange = (newColor) => {
@@ -18,16 +19,16 @@ function App() {
     return (
         <div className="relative w-screen h-screen bg-gray-100 overflow-hidden">
             {/* Top Navigation */}
-            <TopNav />
+            <TopNav showRuler={showRuler}/>
 
             {/* Canvas Settings */}
-            <CanvasSettings onColorChange={handleColorChange} />
+            <CanvasSettings showRuler={showRuler} onColorChange={handleColorChange} />
 
             {/* Slides Info */}
-            <SlidesWrapper />
+            <SlidesWrapper showRuler={showRuler} setShowRuler={setShowRuler}/>
 
             {/* Sidebar with Tools */}
-            <SideBar />
+            <SideBar showRuler={showRuler}/>
 
         </div>
     );
