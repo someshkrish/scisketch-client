@@ -10,6 +10,13 @@ function App() {
     const [zoomLevel, setZoomLevel] = useState(100); // Manage zoom state
     const [canvasColor, setCanvasColor] = useState(null); // Manage canvas background color
     const [showRuler, setShowRuler] = useState(false);
+    const [isCanvasSizeEditing, setIsCanvasSizeEditing] = useState(false);
+    const [canvasSize, setCanvasSize] = useState({
+        widthPx: 960,
+        heightPx: 672,
+        unit: "px",
+        lockAspect: true
+    });
 
     // Function to handle color changes from CanvasSettings
     const handleColorChange = (newColor) => {
@@ -22,10 +29,23 @@ function App() {
             <TopNav showRuler={showRuler}/>
 
             {/* Canvas Settings */}
-            <CanvasSettings showRuler={showRuler} onColorChange={handleColorChange} />
+            <CanvasSettings 
+                showRuler={showRuler} 
+                onColorChange={handleColorChange} 
+                canvasSize={canvasSize} 
+                setCanvasSize={setCanvasSize}
+                isCanvasSizeEditing={isCanvasSizeEditing}
+                setIsCanvasSizeEditing={setIsCanvasSizeEditing} 
+            />
 
             {/* Slides Info */}
-            <SlidesWrapper showRuler={showRuler} setShowRuler={setShowRuler}/>
+            <SlidesWrapper 
+                showRuler={showRuler} 
+                setShowRuler={setShowRuler} 
+                canvasSize={canvasSize} 
+                setCanvasSize={setCanvasSize}
+                isCanvasSizeEditing={isCanvasSizeEditing} 
+            />
 
             {/* Sidebar with Tools */}
             <SideBar showRuler={showRuler}/>

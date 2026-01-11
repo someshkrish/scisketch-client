@@ -1,5 +1,5 @@
 // /mnt/data/CanvasArea.jsx
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, use } from "react";
 import Konva from "konva";
 import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arrow as KonvaArrow} from "react-konva";
 import initialShapes from "./shapes.json";
@@ -25,16 +25,20 @@ const CanvasArrow = ({ shape, commonProps }) => {
   return <KonvaArrow {...commonProps} points={shape.points} pointerLength={shape.pointerLength} pointerWidth={shape.pointerWidth} />;
 };
 
-const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, showGuidelines, gridSize, CONTENT_WIDTH, CONTENT_HEIGHT }) => {
+const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, showGuidelines, gridSize, setCanvasSize, canvasSize, isCanvasSizeEditing, setStagePosition, stagePosition }) => {
+  const CONTENT_WIDTH = canvasSize.widthPx;
+  const CONTENT_HEIGHT = canvasSize.heightPx;
+  
   const stageRef = useRef();
   const canvaRef = useRef();
   const transformerRef = useRef();
+  const canvaTransformerRef = useRef();
   const selectionRectRef = useRef();
   const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
   const viewportRef = useRef(viewport);
 
   const [hoveredId, setHoveredId] = useState(null);
-  const [stagePosition, setStagePosition] = useState({ x: 0, y: 0 });
+  // const [stagePosition, setStagePosition] = useState({ x: 0, y: 0 });
   const [selectedIds, setSelectedIds] = useState([]);
   const [isSelecting, setIsSelecting] = useState(false);
   const [guides, setGuides] = useState([]);
@@ -293,11 +297,37 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       if (trLayer) trLayer.batchDraw();
     }, [selectedIds]);
 
+  useEffect(() => {
+    if(isCanvasSizeEditing) {
+      if(!canvaTransformerRef.current) return;
+      if(!canvaRef.current) return;
+
+      canvaTransformerRef.current.nodes([canvaRef.current]);
+      canvaTransformerRef.current.getLayer()?.batchDraw();
+    } else {
+      canvaTransformerRef.current.nodes([]);
+      canvaTransformerRef.current.getLayer()?.batchDraw();
+    }
+  }, [isCanvasSizeEditing]);  
+
+  const handleCanvasTransform = (e) => {
+    const node = e.target;
+    const newWidth = node.width() * node.scaleX();
+    const newHeight = node.height() * node.scaleY();
+
+    node.scaleX(1);
+    node.scaleY(1);
+
+    setCanvasSize(prev => ({
+      ...prev,
+      widthPx: newWidth,
+      heightPx: newHeight
+    }));
+  };
 
   const handleTransform = (e, id) => {
     const node = e.target;
-    setShapes((prev) =>
-      prev.map((shape) =>
+    shapes.map((shape) =>
         shape.id === id
           ? {
               ...shape,
@@ -309,7 +339,6 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
             }
           : shape
       )
-    );
   };
 
   const handleSelect = (e, id) => {
@@ -387,9 +416,6 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     }
   };
 
-  const baseWidth = 960;
-  const baseHeight = 672;
-
   const offsetX = 0;
   const offsetY = 0;
 
@@ -442,15 +468,18 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       ref={containerRef}
       style={{ overflow: "hidden" }}
     >
-      {showRuler && containerRef.current && (
-        <Ruler 
-          stageRef={stageRef}
-          containerRef={containerRef}
-          cameraKey={cameraKey}
-          guides={guides}
-          setGuides={setGuides}
-        />
-      )}
+      {
+        showRuler && containerRef.current && (
+          <Ruler 
+            stageRef={stageRef}
+            containerRef={containerRef}
+            cameraKey={cameraKey}
+            guides={guides}
+            setGuides={setGuides}
+          />
+        )
+      }
+
       <Stage
         width={viewport.w}
         height={viewport.h}
@@ -463,7 +492,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
       >
-        <Layer>
+        <Layer listening={true}>
           <Rect
             x={offsetX}
             y={offsetY}
@@ -471,28 +500,31 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
             height={CONTENT_HEIGHT}
             fill="white"
             ref={canvaRef}
+            onTransformEnd={(e) => handleCanvasTransform(e)}
           />
+          <Transformer ref={canvaTransformerRef} rotateEnabled={false} borderStroke="#4A90E2" borderStrokeWidth={1.5} anchorStroke="#4A90E2" anchorFill="#4A90E2" anchorSize={6} anchorCornerRadius={3} />
         </Layer>
-
 
         <Layer>
           {shapes.map((shape) => renderShape(shape))}
           <Transformer ref={transformerRef} rotateEnabled={true} borderStroke="#4A90E2" borderStrokeWidth={1.5} anchorStroke="#4A90E2" anchorFill="#4A90E2" anchorSize={6} anchorCornerRadius={3} />
         </Layer>
 
-        {showGuidelines && (
-        <AlignmentGuides
-          stageRef={stageRef}
-          selectedIds={selectedIds}
-          allShapes={shapes}
-          canvasWidth={CONTENT_WIDTH}
-          canvasHeight={CONTENT_HEIGHT}
-          canvasOffsetX={offsetX}
-          canvasOffsetY={offsetY}
-          snapThreshold={8}
-          enabled={showGuidelines}
-        />
-      )}
+        {
+          showGuidelines && (
+            <AlignmentGuides
+              stageRef={stageRef}
+              selectedIds={selectedIds}
+              allShapes={shapes}
+              canvasWidth={CONTENT_WIDTH}
+              canvasHeight={CONTENT_HEIGHT}
+              canvasOffsetX={offsetX}
+              canvasOffsetY={offsetY}
+              snapThreshold={8}
+              enabled={showGuidelines}
+            />
+          )
+        }
 
         {
           showGrid &&
