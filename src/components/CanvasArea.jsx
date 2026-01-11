@@ -6,6 +6,7 @@ import initialShapes from "./shapes.json";
 import Grid from "./Grid";
 import useImage from "use-image";
 import Ruler from "./Ruler";
+import AlignmentGuides from "./AlignmentGuides";
 
 const CanvasImage = ({ shape, commonProps }) => {
   const [img] = useImage(shape.url, "anonymous");
@@ -37,6 +38,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
   const [selectedIds, setSelectedIds] = useState([]);
   const [isSelecting, setIsSelecting] = useState(false);
   const [guides, setGuides] = useState([]);
+  const [isDragging, setIsDragging] = useState(false);
 
   const pointerToWorld = (stage, pointer) => {
     if (!pointer) return null;
@@ -245,37 +247,40 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
      ? figure.shapes
      : []) || [];
 
+ const handleDragStart = (e, id) => {
+    setIsDragging(true);
+  };
+
  // Update shape position inside figure
  const handleDragEnd = (e, id) => {
-   const { x, y } = e.target.position();
+  setIsDragging(false);
+  const { x, y } = e.target.position();
 
-   setFigure((prevFigure) => {
-     const layers = prevFigure.layers ?? [];
+  setFigure((prevFigure) => {
+    const layers = prevFigure.layers ?? [];
 
-     // Layered structure
-     if (layers[layerIndex]?.shapes) {
-       const updatedLayers = [...layers];
-       updatedLayers[layerIndex] = {
-         ...updatedLayers[layerIndex],
-         shapes: updatedLayers[layerIndex].shapes.map((shape) =>
-           shape.id === id ? { ...shape, x, y } : shape
-         ),
-       };
-       return { ...prevFigure, layers: updatedLayers };
-     }
+    if (layers[layerIndex]?.shapes) {
+      const updatedLayers = [...layers];
+      updatedLayers[layerIndex] = {
+        ...updatedLayers[layerIndex],
+        shapes: updatedLayers[layerIndex].shapes.map((shape) =>
+          shape.id === id ? { ...shape, x, y } : shape
+        ),
+      };
+      return { ...prevFigure, layers: updatedLayers };
+    }
 
-     // Flat structure fallback
-     if (Array.isArray(prevFigure.shapes)) {
-       return {
-         ...prevFigure,
-         shapes: prevFigure.shapes.map((shape) =>
-           shape.id === id ? { ...shape, x, y } : shape
-         ),
-       };
-     }
+    if (Array.isArray(prevFigure.shapes)) {
+      return {
+        ...prevFigure,
+        shapes: prevFigure.shapes.map((shape) =>
+          shape.id === id ? { ...shape, x, y } : shape
+        ),
+      };
+    }
 
-     return prevFigure;
-   });
+    return prevFigure;
+  });
  };
 
   useEffect(() => {
@@ -325,6 +330,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       name: "selectable",
       ...shape,
       draggable: true,
+      onDragStart: (e) => handleDragStart(e, shape.id),
       onDragEnd: (e) => handleDragEnd(e, shape.id),
       onTransformEnd: (e) => handleTransform(e, shape.id),
       onClick: (e) => handleSelect(e, shape.id),
@@ -473,6 +479,20 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
           {shapes.map((shape) => renderShape(shape))}
           <Transformer ref={transformerRef} rotateEnabled={true} borderStroke="#4A90E2" borderStrokeWidth={1.5} anchorStroke="#4A90E2" anchorFill="#4A90E2" anchorSize={6} anchorCornerRadius={3} />
         </Layer>
+
+        {showGuidelines && (
+        <AlignmentGuides
+          stageRef={stageRef}
+          selectedIds={selectedIds}
+          allShapes={shapes}
+          canvasWidth={CONTENT_WIDTH}
+          canvasHeight={CONTENT_HEIGHT}
+          canvasOffsetX={offsetX}
+          canvasOffsetY={offsetY}
+          snapThreshold={8}
+          enabled={showGuidelines}
+        />
+      )}
 
         {
           showGrid &&
