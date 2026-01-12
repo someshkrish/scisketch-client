@@ -25,7 +25,7 @@ const CanvasArrow = ({ shape, commonProps }) => {
   return <KonvaArrow {...commonProps} points={shape.points} pointerLength={shape.pointerLength} pointerWidth={shape.pointerWidth} />;
 };
 
-const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, showGuidelines, gridSize, setCanvasSize, canvasSize, isCanvasSizeEditing, setStagePosition, stagePosition }) => {
+const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, showGuidelines, gridSize, setCanvasSize, canvasSize, isCanvasSizeEditing, setStagePosition, stagePosition, resetZoom, resize }) => {
   const CONTENT_WIDTH = canvasSize.widthPx;
   const CONTENT_HEIGHT = canvasSize.heightPx;
   
@@ -33,6 +33,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
   const canvaRef = useRef();
   const transformerRef = useRef();
   const canvaTransformerRef = useRef();
+  const canvaTransformerLRef = useRef();
   const selectionRectRef = useRef();
   const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
   const viewportRef = useRef(viewport);
@@ -299,14 +300,18 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
 
   useEffect(() => {
     if(isCanvasSizeEditing) {
-      if(!canvaTransformerRef.current) return;
       if(!canvaRef.current) return;
+      canvaTransformerRef.current?.nodes([canvaRef.current]);
+      canvaTransformerRef.current?.getLayer()?.batchDraw();
 
-      canvaTransformerRef.current.nodes([canvaRef.current]);
-      canvaTransformerRef.current.getLayer()?.batchDraw();
+      canvaTransformerLRef.current?.nodes([canvaRef.current]);
+      canvaTransformerLRef.current?.getLayer()?.batchDraw();
     } else {
-      canvaTransformerRef.current.nodes([]);
-      canvaTransformerRef.current.getLayer()?.batchDraw();
+      canvaTransformerRef.current?.nodes([]);
+      canvaTransformerRef.current?.getLayer()?.batchDraw();
+
+      canvaTransformerLRef.current?.nodes([]);
+      canvaTransformerLRef.current?.getLayer()?.batchDraw();
     }
   }, [isCanvasSizeEditing]);  
 
@@ -315,6 +320,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     const newWidth = node.width() * node.scaleX();
     const newHeight = node.height() * node.scaleY();
 
+    console.log("existing scale: ", zoom, " ", node.scaleX(), "new dimensions: ", newWidth, " x ", newHeight);
     node.scaleX(1);
     node.scaleY(1);
 
@@ -323,6 +329,10 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       widthPx: newWidth,
       heightPx: newHeight
     }));
+    setStagePosition({
+      x: viewport.w / 2 - (newWidth / 2) * (zoom/100),
+      y: viewport.h / 2 - (newHeight / 2) * (zoom/100)
+    })
   };
 
   const handleTransform = (e, id) => {
@@ -492,7 +502,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
       >
-        <Layer listening={true}>
+        <Layer>
           <Rect
             x={offsetX}
             y={offsetY}
@@ -502,7 +512,110 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
             ref={canvaRef}
             onTransformEnd={(e) => handleCanvasTransform(e)}
           />
-          <Transformer ref={canvaTransformerRef} rotateEnabled={false} borderStroke="#4A90E2" borderStrokeWidth={1.5} anchorStroke="#4A90E2" anchorFill="#4A90E2" anchorSize={6} anchorCornerRadius={3} />
+          <Transformer 
+            listening={true}
+            ref={canvaTransformerRef} 
+            rotateEnabled={false}
+            enabledAnchors={['top-left', 'top-center', 'top-right', 'middle-right', 'middle-left', 'bottom-left', 'bottom-center', 'bottom-right']}
+            borderStroke="#4A90E2" 
+            borderStrokeWidth={1.5}
+            anchorFill="#4A90E2"
+            anchorCornerRadius={1}
+            keepRatio={false}
+            anchorStroke="transparent"
+            anchorStyleFunc={(anchor) => {
+            if (anchor.hasName('top-center')) {
+              anchor.width(26);
+              anchor.height(5);
+              anchor.offsetX(13);
+              anchor.offsetY(5);
+            }
+            else if (anchor.hasName('bottom-center')) {
+              anchor.width(26);
+              anchor.height(5);
+              anchor.offsetX(13);
+              anchor.offsetY(0); 
+            }
+            else if (anchor.hasName('middle-right')) {
+              anchor.width(5);
+              anchor.height(26);
+              anchor.offsetX(0);
+              anchor.offsetY(13);
+            }
+            else if(anchor.hasName('middle-left')) {
+              anchor.width(5);
+              anchor.height(26);
+              anchor.offsetX(5);
+              anchor.offsetY(13);
+            }
+            else if (anchor.hasName('top-left')) {
+              anchor.width(5);
+              anchor.height(26);
+              anchor.offsetX(5);
+              anchor.offsetY(5);
+            }
+            // Top-right corner (L-shape)
+            else if (anchor.hasName('top-right')) {
+              anchor.width(5);
+              anchor.height(26);
+              anchor.offsetX(0);
+              anchor.offsetY(5);
+            }
+            // Bottom-left corner (L-shape)
+            else if (anchor.hasName('bottom-left')) {
+              anchor.width(5);
+              anchor.height(26);
+              anchor.offsetX(5);
+              anchor.offsetY(21);
+            }
+            // Bottom-right corner (L-shape)
+            else if (anchor.hasName('bottom-right')) {
+              anchor.width(5);
+              anchor.height(26);
+              anchor.offsetX(0);
+              anchor.offsetY(21);
+            }
+            }}
+          />
+          <Transformer  // inactive transformer for L-shape corners
+            ref={canvaTransformerLRef} 
+            listening={false}
+            rotateEnabled={false}
+            enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right']}
+            borderEnabled={false}
+            anchorFill="#4A90E2"
+            anchorCornerRadius={1}
+            anchorStroke="transparent"
+            anchorStyleFunc={(anchor) => {
+              if (anchor.hasName('top-left')) {
+                anchor.width(26);  
+                anchor.height(5);  
+                anchor.offsetX(5);
+                anchor.offsetY(5); 
+              }
+              // Top-right corner
+              else if (anchor.hasName('top-right')) {
+                anchor.width(26);
+                anchor.height(5);
+                anchor.offsetX(21);
+                anchor.offsetY(5);
+              }
+              // Bottom-left corner
+              else if (anchor.hasName('bottom-left')) {
+                anchor.width(26); 
+                anchor.height(5);  
+                anchor.offsetX(5); 
+                anchor.offsetY(0); 
+              }
+              // Bottom-right corner
+              else if (anchor.hasName('bottom-right')) {
+                anchor.width(26);  
+                anchor.height(5); 
+                anchor.offsetX(21);
+                anchor.offsetY(0); 
+              }
+            }}
+          />
         </Layer>
 
         <Layer>

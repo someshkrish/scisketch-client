@@ -1,4 +1,4 @@
-import React, { useState, useRef, useLayoutEffect } from "react";
+import React, { useState, useRef, useLayoutEffect, useEffect } from "react";
 import CanvasArea from "./CanvasArea.jsx";
 import ZoomSlider from "./ZoomSlider.jsx";
 
@@ -16,25 +16,31 @@ export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
   const viewportOffsetRef = useRef({ offsetX: 0, offsetY: 0 });
 
+
+  const resize = () => {
+      console.log("Resizing metrics: ", containerRef.current.clientWidth, containerRef.current.clientHeight);
+      setViewport({
+        w: containerRef.current.clientWidth,
+        h: containerRef.current.clientHeight
+      });
+      viewportOffsetRef.current = {
+        offsetX: ((containerRef.current.clientWidth - (canvasSize.widthPx * MIN_SCALE)) / 2) * 10,
+        offsetY: ((containerRef.current.clientHeight - (canvasSize.heightPx * MIN_SCALE)) / 2) * 10
+      }
+      console.log("viewportoffsets: ", viewportOffsetRef.current);
+    };
+
+   useEffect(() => {
+    resize();
+   }, [canvasSize]); 
+
   useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-
-    const resize = () => {
-      setViewport({
-        w: el.clientWidth,
-        h: el.clientHeight
-      });
-      viewportOffsetRef.current = {
-        offsetX: ((el.clientWidth - (canvasSize.widthPx * MIN_SCALE)) / 2) * 10,
-        offsetY: ((el.clientHeight - (canvasSize.heightPx * MIN_SCALE)) / 2) * 10
-      }
-    };
-
     resize();
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
-  }, [canvasSize]);
+  }, []);
 
   const resetZoom = () => {
     if(zoom == 100) {
@@ -69,6 +75,8 @@ export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler
         isCanvasSizeEditing={isCanvasSizeEditing}
         setStagePosition={setStagePosition}
         stagePosition={stagePosition}
+        resetZoom={resetZoom}
+        resize={resize}
       />
       <ZoomSlider
         zoom={zoom}
