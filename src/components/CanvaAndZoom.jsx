@@ -1,15 +1,14 @@
-import React, { useState, useRef, useLayoutEffect } from "react";
+import React, { useState, useRef, useLayoutEffect, useEffect } from "react";
 import CanvasArea from "./CanvasArea.jsx";
 import ZoomSlider from "./ZoomSlider.jsx";
 
-export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler}) {
-  const CONTENT_WIDTH = 960;
-  const CONTENT_HEIGHT = 672;
+export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler, canvasSize, setCanvasSize, isCanvasSizeEditing}) {
   const MIN_SCALE = 0.1;
   const [gridSize, setGridSize] = useState(50);
   const [zoom, setZoom] = useState(100);
   const [showGrid, setShowGrid] = useState(false);
   const [showGuidelines, setShowGuidelines] = useState(false);
+  const [stagePosition, setStagePosition] = useState({ x: 0, y: 0 });
   const containerRef = useRef(null);
   const scaleRef = useRef(1);
   const pivotWorldRef = useRef(null);
@@ -17,28 +16,39 @@ export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
   const viewportOffsetRef = useRef({ offsetX: 0, offsetY: 0 });
 
-  useLayoutEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
 
-    const resize = () => {
+  const resize = () => {
       setViewport({
-        w: el.clientWidth,
-        h: el.clientHeight
+        w: containerRef.current.clientWidth,
+        h: containerRef.current.clientHeight
       });
       viewportOffsetRef.current = {
-        offsetX: ((el.clientWidth - (CONTENT_WIDTH * MIN_SCALE)) / 2) * 10,
-        offsetY: ((el.clientHeight - (CONTENT_HEIGHT * MIN_SCALE)) / 2) * 10
+        offsetX: ((containerRef.current.clientWidth - (canvasSize.widthPx * MIN_SCALE)) / 2) * 10,
+        offsetY: ((containerRef.current.clientHeight - (canvasSize.heightPx * MIN_SCALE)) / 2) * 10
       }
     };
 
+   useEffect(() => {
+    resize();
+   }, [canvasSize]); 
+
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
     resize();
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, []);
 
   const resetZoom = () => {
-    setZoom(100);
+    if(zoom == 100) {
+      setStagePosition({
+        x: viewport.w / 2 - (canvasSize.widthPx / 2) * (zoom/100),
+        y: viewport.h / 2 - (canvasSize.heightPx / 2) * (zoom/100)
+      })
+    } else {
+      setZoom(100);
+    }
     pivotWorldRef.current = null;
   };
 
@@ -58,8 +68,11 @@ export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler
         showRuler={showRuler}
         showGuidelines={showGuidelines}
         gridSize={gridSize}
-        CONTENT_WIDTH={CONTENT_WIDTH}
-        CONTENT_HEIGHT={CONTENT_HEIGHT}
+        setCanvasSize={setCanvasSize}
+        canvasSize={canvasSize}
+        isCanvasSizeEditing={isCanvasSizeEditing}
+        setStagePosition={setStagePosition}
+        stagePosition={stagePosition}
       />
       <ZoomSlider
         zoom={zoom}
