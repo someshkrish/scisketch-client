@@ -25,10 +25,7 @@ const CanvasArrow = ({ shape, commonProps }) => {
   return <KonvaArrow {...commonProps} points={shape.points} pointerLength={shape.pointerLength} pointerWidth={shape.pointerWidth} />;
 };
 
-const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, showGuidelines, gridSize, setCanvasSize, canvasSize, isCanvasSizeEditing, setStagePosition, stagePosition, resetZoom, resize }) => {
-  const CONTENT_WIDTH = canvasSize.widthPx;
-  const CONTENT_HEIGHT = canvasSize.heightPx;
-  
+const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, showGuidelines, gridSize, setCanvasSize, canvasSize, isCanvasSizeEditing, setStagePosition, stagePosition}) => {
   const stageRef = useRef();
   const canvaRef = useRef();
   const transformerRef = useRef();
@@ -37,9 +34,9 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
   const selectionRectRef = useRef();
   const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
   const viewportRef = useRef(viewport);
+  const canvaDimensionsRef = useRef({ width: canvasSize.widthPx, height: canvasSize.heightPx });
 
   const [hoveredId, setHoveredId] = useState(null);
-  // const [stagePosition, setStagePosition] = useState({ x: 0, y: 0 });
   const [selectedIds, setSelectedIds] = useState([]);
   const [isSelecting, setIsSelecting] = useState(false);
   const [guides, setGuides] = useState([]);
@@ -141,8 +138,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     const scale = scaleRef.current || 1;
     const scaledOffsetX = viewportOffsetRef.current.offsetX * scale;
     const scaledOffsetY = viewportOffsetRef.current.offsetY * scale;
-    const scaledCanvasWidth = CONTENT_WIDTH * scale;
-    const scaledCanvasHeight = CONTENT_HEIGHT * scale;
+    const scaledCanvasWidth = canvaDimensionsRef?.current.width * scale;
+    const scaledCanvasHeight = canvaDimensionsRef?.current.height * scale;
 
     const minXOffsetbound = viewportRef.current.w - scaledOffsetX - scaledCanvasWidth;
     const maxXOffsetbound = scaledOffsetX;
@@ -156,6 +153,14 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     };
   }
 
+  useEffect(() => {
+    canvaDimensionsRef.current = { width: canvasSize.widthPx, height: canvasSize.heightPx };
+    setStagePosition({
+        x: viewport.w / 2 - (canvaDimensionsRef?.current.width / 2) * (zoom/100),
+        y: viewport.h / 2 - (canvaDimensionsRef?.current.height / 2) * (zoom/100)
+    })
+  }, [canvasSize]);
+
   /* -------------------------------
    * Center world initially
    * ------------------------------- */
@@ -165,8 +170,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     const scale = scaleRef.current;
     viewportRef.current = viewport;
     setStagePosition({
-      x: viewport.w / 2 - (CONTENT_WIDTH / 2) * scale,
-      y: viewport.h / 2 - (CONTENT_HEIGHT / 2) * scale,
+      x: viewport.w / 2 - (canvaDimensionsRef?.current.width / 2) * scale,
+      y: viewport.h / 2 - (canvaDimensionsRef?.current.height / 2) * scale,
     });
   }, [viewport.w, viewport.h]);
 
@@ -185,8 +190,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       const pivot = pivotWorldRef.current;
       if (!pivot) {
         return {
-          x: viewport.w / 2 - (CONTENT_WIDTH / 2) * newScale,
-          y: viewport.h / 2 - (CONTENT_HEIGHT / 2) * newScale,
+          x: (viewport.w / 2) - ((canvaDimensionsRef?.current.width / 2) * newScale),
+          y: (viewport.h / 2) - ((canvaDimensionsRef?.current.height / 2) * newScale),
         };
       }
 
@@ -320,7 +325,22 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     const newWidth = node.width() * node.scaleX();
     const newHeight = node.height() * node.scaleY();
 
-    console.log("existing scale: ", zoom, " ", node.scaleX(), "new dimensions: ", newWidth, " x ", newHeight);
+    const deltaWidth = newWidth - node.width();
+    const deltaHeight = newHeight - node.height();
+    
+    const transformer = canvaTransformerRef.current;
+    const activeAnchor = transformer.getActiveAnchor();
+    
+    if (activeAnchor === 'middle-left' || activeAnchor === 'top-left' || activeAnchor === 'bottom-left') {
+      node.x(node.x() + deltaWidth);
+    }
+    
+    if (activeAnchor === 'top-center' || activeAnchor === 'top-left' || activeAnchor === 'top-right') {
+      node.y(node.y() + deltaHeight);
+    }
+    
+    node.width(newWidth);
+    node.height(newHeight);
     node.scaleX(1);
     node.scaleY(1);
 
@@ -329,10 +349,12 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       widthPx: newWidth,
       heightPx: newHeight
     }));
+
     setStagePosition({
-      x: viewport.w / 2 - (newWidth / 2) * (zoom/100),
-      y: viewport.h / 2 - (newHeight / 2) * (zoom/100)
+        x: viewport.w / 2 - (newWidth / 2) * (zoom/100),
+        y: viewport.h / 2 - (newHeight / 2) * (zoom/100)
     })
+    canvaDimensionsRef.current = { width: newWidth, height: newHeight };
   };
 
   const handleTransform = (e, id) => {
@@ -470,7 +492,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       reader.readAsText(file);
     };
 
-
+  console.log(stageRef.current?.x(), stageRef.current?.y(), scaleRef.current,stagePosition.x, stagePosition.y, containerRef.current?.clientWidth, containerRef.current?.clientHeight, stageRef.current?.width(), stageRef.current?.height() );
   const cameraKey = `${stagePosition.x},${stagePosition.y},${scaleRef.current}`;
   return (
     <div
@@ -506,8 +528,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
           <Rect
             x={offsetX}
             y={offsetY}
-            width={CONTENT_WIDTH}
-            height={CONTENT_HEIGHT}
+            width={canvaDimensionsRef?.current.width}
+            height={canvaDimensionsRef?.current.height}
             fill="white"
             ref={canvaRef}
             onTransformEnd={(e) => handleCanvasTransform(e)}
@@ -629,8 +651,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
               stageRef={stageRef}
               selectedIds={selectedIds}
               allShapes={shapes}
-              canvasWidth={CONTENT_WIDTH}
-              canvasHeight={CONTENT_HEIGHT}
+              canvasWidth={canvaDimensionsRef?.current.width}
+              canvasHeight={canvaDimensionsRef?.current.height}
               canvasOffsetX={offsetX}
               canvasOffsetY={offsetY}
               snapThreshold={8}

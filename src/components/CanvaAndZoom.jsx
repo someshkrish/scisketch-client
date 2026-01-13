@@ -18,7 +18,6 @@ export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler
 
 
   const resize = () => {
-      console.log("Resizing metrics: ", containerRef.current.clientWidth, containerRef.current.clientHeight);
       setViewport({
         w: containerRef.current.clientWidth,
         h: containerRef.current.clientHeight
@@ -27,7 +26,6 @@ export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler
         offsetX: ((containerRef.current.clientWidth - (canvasSize.widthPx * MIN_SCALE)) / 2) * 10,
         offsetY: ((containerRef.current.clientHeight - (canvasSize.heightPx * MIN_SCALE)) / 2) * 10
       }
-      console.log("viewportoffsets: ", viewportOffsetRef.current);
     };
 
    useEffect(() => {
@@ -75,8 +73,6 @@ export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler
         isCanvasSizeEditing={isCanvasSizeEditing}
         setStagePosition={setStagePosition}
         stagePosition={stagePosition}
-        resetZoom={resetZoom}
-        resize={resize}
       />
       <ZoomSlider
         zoom={zoom}
