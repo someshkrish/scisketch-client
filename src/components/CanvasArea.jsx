@@ -1,5 +1,5 @@
 // /mnt/data/CanvasArea.jsx
-import React, { useState, useEffect, useRef, use } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Konva from "konva";
 import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arrow as KonvaArrow} from "react-konva";
 import initialShapes from "./shapes.json";
