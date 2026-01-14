@@ -93,14 +93,22 @@ export function CanvasSettings({
       let newWidthPx = toPx(Number(val), unit);
       newWidthPx = Math.max(newWidthPx, 90); // Apply min constraint
       
-      setCanvasSize(prev => ({
-        ...prev,
-        widthPx: newWidthPx,
-        heightPx: lockAspect ? newWidthPx / aspect : prev.heightPx
-      }));
+      setCanvasSize(prev => {{
+        let newHeightPx = lockAspect ? newWidthPx / aspect : prev.heightPx;
+        if(newWidthPx == 90 && newHeightPx < 90) {
+          newHeightPx = 90;
+          newWidthPx = lockAspect ? newHeightPx * aspect : prev.widthPx;
+        }
 
-      console.log(formatNumber(fromPx(newWidthPx, unit).toFixed(2)))
-      setWidthInput(formatNumber(fromPx(newWidthPx, unit).toFixed(2))); // Sync input with actual value
+        setWidthInput(formatNumber(fromPx(newWidthPx, unit).toFixed(2)));
+        setHeightInput(formatNumber(fromPx(newHeightPx, unit).toFixed(2))); 
+
+        return {
+          ...prev,
+          widthPx: newWidthPx,
+          heightPx: newHeightPx
+        };
+      }});
 
       if (lockAspect && selectedAspect !== "Custom") {
         setSelectedAspect("Custom");
@@ -122,13 +130,18 @@ export function CanvasSettings({
       let newHeightPx = toPx(Number(val), unit);
       newHeightPx = Math.max(newHeightPx, 90); // Apply min constraint
       
-      setCanvasSize(prev => ({
-        ...prev,
-        heightPx: newHeightPx,
-        widthPx: lockAspect ? newHeightPx * aspect : prev.widthPx
-      }));
+      setCanvasSize(prev => {
+        const newWidthPx = lockAspect ? newHeightPx * aspect : prev.widthPx;
 
-      setHeightInput(formatNumber(fromPx(newHeightPx, unit).toFixed(2))); // Sync input with actual value
+        setHeightInput(formatNumber(fromPx(newHeightPx, unit).toFixed(2)));
+        setWidthInput(formatNumber(fromPx(newWidthPx, unit).toFixed(2)));
+        
+        return {
+          ...prev,
+          heightPx: newHeightPx,
+          widthPx: newWidthPx
+        };
+      });
       
       if (lockAspect && selectedAspect !== "Custom") {
         setSelectedAspect("Custom");
@@ -148,35 +161,6 @@ export function CanvasSettings({
     updateHeight(val);   // Debounced update to canvas size
   };
 
-  /* ---------- size handlers ---------- */
-  // const updateWidth = (val) => {
-  //   let newWidthPx = toPx(Number(val), unit);
-  //   newWidthPx = Math.max(newWidthPx, 90);
-  //   setCanvasSize(prev => ({
-  //     ...prev,
-  //     widthPx: newWidthPx,
-  //     heightPx: lockAspect ? newWidthPx / aspect : prev.heightPx
-  //   }));
-    
-  //   if (lockAspect && selectedAspect !== "Custom") {
-  //     setSelectedAspect("Custom");
-  //   }
-  // };
-
-  // const updateHeight = (val) => {
-  //   let newHeightPx = toPx(Number(val), unit);
-  //   newHeightPx = Math.max(newHeightPx, 90);
-  //   setCanvasSize(prev => ({
-  //     ...prev,
-  //     heightPx: newHeightPx,
-  //     widthPx: lockAspect ? newHeightPx * aspect : prev.widthPx
-  //   }));
-    
-  //   if (lockAspect && selectedAspect !== "Custom") {
-  //     setSelectedAspect("Custom");
-  //   }
-  // };
-
   const handleReset = () => {
     setCanvasSize({
       widthPx: 960,
@@ -184,6 +168,8 @@ export function CanvasSettings({
       unit: "px",
       lockAspect: true
     });
+    setWidthInput("960");
+    setHeightInput("672");
     setSelectedAspect("Custom");
     setIsCanvasSizeEditing(false);
   };
