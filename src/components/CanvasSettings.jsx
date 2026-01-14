@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { PiFrameCornersBold } from "react-icons/pi";
 import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
 
@@ -50,6 +50,13 @@ export function CanvasSettings({
   const [widthInput, setWidthInput] = useState(widthPx);
   const [heightInput, setHeightInput] = useState(heightPx);
   
+  useEffect(() => {
+    const newWidth = formatNumber(fromPx(canvasSize.widthPx, canvasSize.unit).toFixed(2));
+    const newHeight = formatNumber(fromPx(canvasSize.heightPx, canvasSize.unit).toFixed(2));
+    setWidthInput(newWidth);
+    setHeightInput(newHeight);
+  }, [canvasSize]);
+
   // Debounce timers
   const widthTimerRef = useRef(null);
   const heightTimerRef = useRef(null);
@@ -251,7 +258,6 @@ export function CanvasSettings({
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleDone();
             }}
-            onBlur={() => updateWidth(widthInput, true)} // Apply immediately on blur
             className="w-20 px-2 py-1 text-sm text-gray-700 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
             step="0.01"
           />
@@ -266,7 +272,6 @@ export function CanvasSettings({
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleDone();
             }}
-            onBlur={() => updateHeight(heightInput, true)} // Apply immediately on blur
             className="w-20 px-2 py-1 text-sm text-gray-700 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
             step="0.01"
           />
