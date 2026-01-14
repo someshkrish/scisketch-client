@@ -1,5 +1,5 @@
 // /mnt/data/CanvasArea.jsx
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, use } from "react";
 import Konva from "konva";
 import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arrow as KonvaArrow} from "react-konva";
 import initialShapes from "./shapes.json";
@@ -35,12 +35,15 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
   const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
   const viewportRef = useRef(viewport);
   const canvaDimensionsRef = useRef({ width: canvasSize.widthPx, height: canvasSize.heightPx });
+  const lockAspectRatioRef = useRef(false);
+  const canvaDimensionsUnitRef = useRef("px");
 
   const [hoveredId, setHoveredId] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [isSelecting, setIsSelecting] = useState(false);
   const [guides, setGuides] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
+  const [aspectRatio, setAspectRatio] = useState(10/7);
 
   const pointerToWorld = (stage, pointer) => {
     if (!pointer) return null;
@@ -159,7 +162,17 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
         x: viewport.w / 2 - (canvaDimensionsRef?.current.width / 2) * (zoom/100),
         y: viewport.h / 2 - (canvaDimensionsRef?.current.height / 2) * (zoom/100)
     })
-  }, [canvasSize]);
+  }, [canvasSize.widthPx, canvasSize.heightPx]);
+
+  useEffect(() => {
+    lockAspectRatioRef.current = canvasSize.lockAspect;
+    console.log("Lock aspect ratio:", lockAspectRatioRef.current);
+  }, [canvasSize.lockAspect]);
+
+  useEffect(() => {
+    canvaDimensionsUnitRef.current = canvasSize.unit;
+    console.log("Canvas dimensions unit:", canvaDimensionsUnitRef.current);
+  }, [canvasSize.unit]);
 
   /* -------------------------------
    * Center world initially
@@ -320,10 +333,9 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     }
   }, [isCanvasSizeEditing]);  
 
-  const handleCanvasTransform = (e) => {
-    const node = e.target;
-    const newWidth = node.width() * node.scaleX();
-    const newHeight = node.height() * node.scaleY();
+  const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
+    newWidth = node.width() * node.scaleX();
+    newHeight = node.height() * node.scaleY();
 
     const deltaWidth = newWidth - node.width();
     const deltaHeight = newHeight - node.height();
@@ -355,6 +367,30 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
         y: viewport.h / 2 - (newHeight / 2) * (zoom/100)
     })
     canvaDimensionsRef.current = { width: newWidth, height: newHeight };
+  }
+
+  const handleCanvasTransform = (e) => {
+    const node = e.target;
+    
+    if (lockAspectRatioRef.current) {
+      const newWidth = node.width() * node.scaleX();
+      const newHeight = newWidth / aspectRatio;
+      setCanvaSizeOnTransform(node, newWidth, newHeight);
+    }
+  }
+
+  const handleCanvasTransformStart = (e) => {
+    const node = e.target;
+    if(lockAspectRatioRef.current) {
+        setAspectRatio(node.width() / node.height());
+    }
+  }
+
+  const handleCanvasTransformEnd = (e) => {
+    const node = e.target;
+    const newWidth = node.width() * node.scaleX();
+    const newHeight = node.height() * node.scaleY();
+    setCanvaSizeOnTransform(node, newWidth, newHeight);
   };
 
   const handleTransform = (e, id) => {
@@ -532,7 +568,9 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
             height={canvaDimensionsRef?.current.height}
             fill="white"
             ref={canvaRef}
-            onTransformEnd={(e) => handleCanvasTransform(e)}
+            onTransformEnd={(e) => handleCanvasTransformEnd(e)}
+            onTransformStart={(e) => handleCanvasTransformStart(e)}
+            onTransform={(e) => handleCanvasTransform(e)}
           />
           <Transformer 
             listening={true}

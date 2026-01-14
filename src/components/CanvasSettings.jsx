@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { PiFrameCornersBold } from "react-icons/pi";
-import { Lock, Unlock } from "lucide-react";
+import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
 
 /* Unit helpers (keep DPI consistent across app) */
 const DPI = 96;
@@ -17,9 +17,28 @@ const fromPx = (value, unit) => {
   if (unit === "cm") return (value / DPI) * 2.54;
 };
 
-export function CanvasSettings({ showRuler, canvasSize, setCanvasSize, isCanvasSizeEditing, setIsCanvasSizeEditing }) {
+// Aspect ratio presets
+const ASPECT_PRESETS = [
+  { label: "Custom", ratio: null },
+  { label: "16:9", ratio: 16 / 9 },
+  { label: "10:7", ratio: 10 / 7 },
+  { label: "4:3", ratio: 4 / 3 },
+  { label: "1:1", ratio: 1 },
+  { label: "2:3", ratio: 2 / 3 },
+];
+
+export function CanvasSettings({ 
+  showRuler, 
+  canvasSize, 
+  setCanvasSize, 
+  isCanvasSizeEditing, 
+  setIsCanvasSizeEditing 
+}) {
   const [selectedColor, setSelectedColor] = useState(null);
+  const [showAspectMenu, setShowAspectMenu] = useState(false);
+  const [selectedAspect, setSelectedAspect] = useState("Custom");
   const colorInputRef = useRef(null);
+  const widthInputRef = useRef(null);
 
   const { widthPx, heightPx, unit, lockAspect } = canvasSize;
   const aspect = widthPx / heightPx;
@@ -27,28 +46,154 @@ export function CanvasSettings({ showRuler, canvasSize, setCanvasSize, isCanvasS
   const widthUI = fromPx(widthPx, unit).toFixed(2);
   const heightUI = fromPx(heightPx, unit).toFixed(2);
 
-  /* ---------- size handlers ---------- */
+  // Local state for input values (allows free typing)
+  const [widthInput, setWidthInput] = useState(widthPx);
+  const [heightInput, setHeightInput] = useState(heightPx);
+  
+  // Debounce timers
+  const widthTimerRef = useRef(null);
+  const heightTimerRef = useRef(null);
 
-  const updateWidth = (val) => {
-    const newWidthPx = toPx(Number(val), unit);
-    setCanvasSize(prev => ({
-      ...prev,
-      widthPx: newWidthPx,
-      heightPx: lockAspect ? newWidthPx / aspect : prev.heightPx
-    }));
+  function formatNumber(value) {
+    if (parseFloat(value) % 1 === 0) {
+      return parseFloat(value) / 1;
+    } else {
+      return value.toString();
+    }
+  }
+
+  /* ---------- aspect ratio handlers ---------- */
+  const handleAspectPresetClick = (preset) => {
+    setSelectedAspect(preset.label);
+    setShowAspectMenu(false);
+
+    if (preset.ratio === null) {
+      setCanvasSize(prev => ({ ...prev, lockAspect: false }));
+    } else {
+      const newHeightPx = widthPx / preset.ratio;
+      setCanvasSize(prev => ({
+        ...prev,
+        heightPx: newHeightPx,
+        lockAspect: true
+      }));
+    }
   };
 
-  const updateHeight = (val) => {
-    const newHeightPx = toPx(Number(val), unit);
-    setCanvasSize(prev => ({
-      ...prev,
-      heightPx: newHeightPx,
-      widthPx: lockAspect ? newHeightPx * aspect : prev.widthPx
-    }));
+  /* ---------- debounced size handlers ---------- */
+  const updateWidth = (val, immediate = false) => {
+    const delay = immediate ? 0 : 1000; // 500ms delay
+    
+    // Clear existing timer
+    if (widthTimerRef.current) {
+      clearTimeout(widthTimerRef.current);
+    }
+
+    // Set new timer
+    widthTimerRef.current = setTimeout(() => {
+      let newWidthPx = toPx(Number(val), unit);
+      newWidthPx = Math.max(newWidthPx, 90); // Apply min constraint
+      
+      setCanvasSize(prev => ({
+        ...prev,
+        widthPx: newWidthPx,
+        heightPx: lockAspect ? newWidthPx / aspect : prev.heightPx
+      }));
+
+      console.log(formatNumber(fromPx(newWidthPx, unit).toFixed(2)))
+      setWidthInput(formatNumber(fromPx(newWidthPx, unit).toFixed(2))); // Sync input with actual value
+
+      if (lockAspect && selectedAspect !== "Custom") {
+        setSelectedAspect("Custom");
+      }
+    }, delay);
+  };
+
+  const updateHeight = (val, immediate = false) => {
+    const delay = immediate ? 0 : 1000; // 500ms delay
+    
+    // Clear existing timer
+    if (heightTimerRef.current) {
+      console.log("Clearing height timer"); //--- IGNORE ---
+      clearTimeout(heightTimerRef.current);
+    }
+
+    // Set new timer
+    heightTimerRef.current = setTimeout(() => {
+      let newHeightPx = toPx(Number(val), unit);
+      newHeightPx = Math.max(newHeightPx, 90); // Apply min constraint
+      
+      setCanvasSize(prev => ({
+        ...prev,
+        heightPx: newHeightPx,
+        widthPx: lockAspect ? newHeightPx * aspect : prev.widthPx
+      }));
+
+      setHeightInput(formatNumber(fromPx(newHeightPx, unit).toFixed(2))); // Sync input with actual value
+      
+      if (lockAspect && selectedAspect !== "Custom") {
+        setSelectedAspect("Custom");
+      }
+    }, delay);
+  };
+
+  const handleWidthChange = (e) => {
+    const val = e.target.value;
+    setWidthInput(val); // Update local state immediately
+    updateWidth(val);    // Debounced update to canvas size
+  };
+
+  const handleHeightChange = (e) => {
+    const val = e.target.value;
+    setHeightInput(val); // Update local state immediately
+    updateHeight(val);   // Debounced update to canvas size
+  };
+
+  /* ---------- size handlers ---------- */
+  // const updateWidth = (val) => {
+  //   let newWidthPx = toPx(Number(val), unit);
+  //   newWidthPx = Math.max(newWidthPx, 90);
+  //   setCanvasSize(prev => ({
+  //     ...prev,
+  //     widthPx: newWidthPx,
+  //     heightPx: lockAspect ? newWidthPx / aspect : prev.heightPx
+  //   }));
+    
+  //   if (lockAspect && selectedAspect !== "Custom") {
+  //     setSelectedAspect("Custom");
+  //   }
+  // };
+
+  // const updateHeight = (val) => {
+  //   let newHeightPx = toPx(Number(val), unit);
+  //   newHeightPx = Math.max(newHeightPx, 90);
+  //   setCanvasSize(prev => ({
+  //     ...prev,
+  //     heightPx: newHeightPx,
+  //     widthPx: lockAspect ? newHeightPx * aspect : prev.widthPx
+  //   }));
+    
+  //   if (lockAspect && selectedAspect !== "Custom") {
+  //     setSelectedAspect("Custom");
+  //   }
+  // };
+
+  const handleReset = () => {
+    setCanvasSize({
+      widthPx: 960,
+      heightPx: 672,
+      unit: "px",
+      lockAspect: true
+    });
+    setSelectedAspect("Custom");
+    setIsCanvasSizeEditing(false);
+  };
+
+  const handleDone = () => {
+    setIsCanvasSizeEditing(false);
+    setShowAspectMenu(false);
   };
 
   /* ---------- color picker ---------- */
-
   const handleColorChange = (event) => {
     setSelectedColor(event.target.value);
   };
@@ -66,129 +211,168 @@ export function CanvasSettings({ showRuler, canvasSize, setCanvasSize, isCanvasS
 
   return (
     <div
-      className={`absolute ${showRuler ? "top-6" : "top-3"} left-1/2 -translate-x-1/2
+      className={`absolute ${showRuler ? "bottom-6" : "bottom-3"} left-1/2 -translate-x-1/2
       flex items-center bg-white/70 backdrop-blur-md
       shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
-      rounded-full px-4 py-1.5 space-x-4 z-40`}
+      rounded-full px-4 py-1.5 space-x-3 z-40`}
     >
-      {/* Canvas label */}
-      <div className="flex items-center space-x-2">
-        <PiFrameCornersBold size={18} className="text-gray-600" />
-        <span className="text-sm font-medium text-gray-700">Canvas</span>
-      </div>
+      {/* Editable Dimensions */}
+      {isCanvasSizeEditing ? (
+        <>
+          {/* Aspect Ratio Dropdown */}
+          <div className="relative">
+            <button
+              onClick={() => setShowAspectMenu(!showAspectMenu)}
+              className="flex items-center gap-1 px-2 py-1 text-sm text-gray-700 hover:bg-gray-100/50 rounded transition-colors"
+            >
+              <PiFrameCornersBold size={14} />
+              <span>{selectedAspect}</span>
+              <ChevronDown size={12} className={`transition-transform ${showAspectMenu ? 'rotate-180' : ''}`} />
+            </button>
 
-      <div className="h-5 border-l border-gray-300" />
+            {/* Aspect ratio menu */}
+            {showAspectMenu && (
+              <>
+                <div 
+                  className="fixed inset-0 z-40" 
+                  onClick={() => setShowAspectMenu(false)}
+                />
+                <div className="absolute bottom-10 right-0 mt-2 bg-white rounded-lg shadow-xl border border-gray-200 py-1 w-36 z-50">
+                  {ASPECT_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      onClick={() => handleAspectPresetClick(preset)}
+                      className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-100 transition-colors flex items-center gap-2
+                        ${selectedAspect === preset.label ? 'bg-blue-50 text-blue-600' : 'text-gray-700'}`}
+                    >
+                      <PiFrameCornersBold size={14} />
+                      <span>{preset.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
 
-      {/* Width × Height */}
-      <div
-        className="text-sm text-gray-600 cursor-pointer hover:text-gray-900"
-        onClick={() => setIsCanvasSizeEditing(true)}
-        >
-        {widthUI} × {heightUI} {unit}
-      </div>
+          <div className="h-5 border-l border-gray-300" />
 
-      {/* Unit selector */}
-      {/* <select
-        value={unit}
-        onChange={e =>
-          setCanvasSize(s => ({ ...s, unit: e.target.value }))
-        }
-        className="text-sm border border-gray-300 rounded px-1 py-0.5"
-      >
-        <option value="px">px</option>
-        <option value="in">in</option>
-        <option value="cm">cm</option>
-      </select> */}
+          {/* Width input */}
+          <input
+            ref={widthInputRef}
+            type="number"
+            value={widthInput}
+            onChange={handleWidthChange}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleDone();
+            }}
+            onBlur={() => updateWidth(widthInput, true)} // Apply immediately on blur
+            className="w-20 px-2 py-1 text-sm text-gray-700 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+            step="0.01"
+          />
+          
+          <span className="text-gray-500 text-sm">×</span>
+          
+          {/* Height input */}
+          <input
+            type="number"
+            value={heightInput}
+            onChange={handleHeightChange}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleDone();
+            }}
+            onBlur={() => updateHeight(heightInput, true)} // Apply immediately on blur
+            className="w-20 px-2 py-1 text-sm text-gray-700 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+            step="0.01"
+          />
+          
+          {/* Unit dropdown */}
+          <select
+            value={unit}
+            onChange={(e) => {
+              setCanvasSize(s => ({ ...s, unit: e.target.value }));
+              setWidthInput(fromPx(widthPx, e.target.value).toFixed(2));
+              setHeightInput(fromPx(heightPx, e.target.value).toFixed(2));
+            }}
+            className="px-2 py-1 text-sm text-gray-700 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+          >
+            <option value="px">px</option>
+            <option value="in">in</option>
+            <option value="cm">cm</option>
+          </select>
 
-      {/* Aspect ratio lock */}
-      <button
-        onClick={() =>
-            setCanvasSize(s => ({ ...s, lockAspect: !s.lockAspect }))
-        }
-        title={lockAspect ? `Aspect locked (${(widthPx / heightPx).toFixed(2)}:1)` : "Aspect unlocked"}
-        className={`text-gray-600 hover:text-gray-900 ${lockAspect ? "text-blue-600" : ""}`}
-        >
-        {lockAspect ? <Lock size={16} /> : <Unlock size={16} />}
-      </button>
+          {/* Lock button */}
+          <button
+            onClick={() => {
+              const newLock = !lockAspect;
+              setCanvasSize(s => ({ ...s, lockAspect: newLock }));
+              if (!newLock) setSelectedAspect("Custom");
+            }}
+            title={lockAspect ? `Aspect locked (${aspect.toFixed(2)}:1)` : "Aspect unlocked"}
+            className={`transition-colors ${
+              lockAspect ? "text-blue-600" : "text-gray-600 hover:text-gray-900"
+            }`}
+          >
+            {lockAspect ? <Lock size={16} /> : <Unlock size={16} />}
+          </button>
 
-      <div className="h-5 border-l border-gray-300" />
+          <div className="h-5 border-l border-gray-300" />
+          
+          {/* Reset button */}
+          <button
+            onClick={handleReset}
+            className="text-gray-600 hover:text-blue-600 transition-colors"
+            title="Reset to default size"
+          >
+            <RotateCcw size={16} />
+          </button>
 
-      {/* Color picker */}
-      <div className="relative">
-        <input
-          type="color"
-          value={selectedColor || '#ff6f61'}
-          onChange={handleColorChange}
-          ref={colorInputRef}
-          className="absolute w-0 h-0 opacity-0"
-        />
-        <button
-          onClick={handleButtonClick}
-          className="w-6 h-6 rounded-full border border-gray-200 shadow-sm"
-          style={{ background: buttonBackground }}
-        />
-      </div>
-      {isCanvasSizeEditing && (
-  <div className="absolute top-full mt-2 bg-white rounded-xl shadow-lg p-4 w-64 z-50">
-    <div className="flex gap-2 mb-2">
-      <input
-        value={widthUI}
-        onChange={e => updateWidth(e.target.value)}
-        className="w-full border rounded px-2 py-1"
-      />
-      <input
-        value={heightUI}
-        onChange={e => updateHeight(e.target.value)}
-        className="w-full border rounded px-2 py-1"
-      />
-    </div>
+          <div className="h-5 border-l border-gray-300" />
 
-    <div className="flex justify-between items-center">
-      <select
-        value={unit}
-        onChange={e =>
-          setCanvasSize(s => ({ ...s, unit: e.target.value }))
-        }
-        className="border rounded px-2 py-1"
-      >
-        <option value="px">px</option>
-        <option value="in">in</option>
-        <option value="cm">cm</option>
-      </select>
+          {/* Done button */}
+          <button
+            onClick={handleDone}
+            className="flex items-center gap-1 px-3 py-1 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors font-medium"
+            title="Apply changes"
+          >
+            <Check size={14} />
+            <span>Done</span>
+          </button>
+        </>
+      ) : (
+        /* Display mode */
+        <>
+          <div
+            className="text-sm text-gray-600 cursor-pointer hover:text-gray-900 hover:bg-gray-100/50 px-2 py-1 rounded transition-colors flex items-center space-x-2"
+            onClick={() => {
+              setIsCanvasSizeEditing(true);
+              setTimeout(() => widthInputRef.current?.select(), 0);
+            }}
+          >
+            <PiFrameCornersBold size={18} className="text-gray-600" />
+            <span className="text-sm font-medium text-gray-700">
+              {Math.round(parseFloat(widthUI))} × {Math.round(parseFloat(heightUI))} {unit}
+            </span> 
+          </div>
 
-      <button
-        onClick={() =>
-          setCanvasSize(s => ({ ...s, lockAspect: !s.lockAspect }))
-        }
-      >
-        {lockAspect ? <Lock size={16}/> : <Unlock size={16}/>}
-      </button>
-    </div>
+          <div className="h-5 border-l border-gray-300" />
 
-    <div className="flex justify-between mt-3">
-      <button
-        className="text-sm text-blue-600"
-        onClick={() =>
-          setCanvasSize({
-            widthPx: 960,
-            heightPx: 672,
-            unit: "px",
-            lockAspect: true
-          })
-        }
-      >
-        Reset
-      </button>
-
-      <button
-        className="text-sm text-gray-600"
-        onClick={() => setIsCanvasSizeEditing(false)}
-      >
-        Done
-      </button>
-    </div>
-  </div>
-)}
+          {/* Color picker */}
+          <div className="relative">
+            <input
+              type="color"
+              value={selectedColor || '#ff6f61'}
+              onChange={handleColorChange}
+              ref={colorInputRef}
+              className="absolute w-0 h-0 opacity-0"
+            />
+            <button
+              onClick={handleButtonClick}
+              className="w-6 h-6 rounded-full border border-gray-200 shadow-sm hover:scale-110 transition-transform"
+              style={{ background: buttonBackground }}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 }

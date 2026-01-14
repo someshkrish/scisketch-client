@@ -7,7 +7,6 @@ import {useState} from "react";
 import {Sidebar} from "lucide-react";
 
 function App() {
-    const [zoomLevel, setZoomLevel] = useState(100); // Manage zoom state
     const [canvasColor, setCanvasColor] = useState(null); // Manage canvas background color
     const [showRuler, setShowRuler] = useState(false);
     const [isCanvasSizeEditing, setIsCanvasSizeEditing] = useState(false);
