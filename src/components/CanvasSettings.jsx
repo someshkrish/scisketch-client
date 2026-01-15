@@ -5,20 +5,20 @@ import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
 /* Unit helpers (keep DPI consistent across app) */
 const DPI = 96;
 
-const toPx = (value, unit) => {
+export const toPx = (value, unit) => {
   if (unit === "px") return value;
   if (unit === "in") return value * DPI;
   if (unit === "cm") return (value / 2.54) * DPI;
 };
 
-const fromPx = (value, unit) => {
+export const fromPx = (value, unit) => {
   if (unit === "px") return value;
   if (unit === "in") return value / DPI;
   if (unit === "cm") return (value / DPI) * 2.54;
 };
 
 // Aspect ratio presets
-const ASPECT_PRESETS = [
+export const ASPECT_PRESETS = [
   { label: "Custom", ratio: null },
   { label: "16:9", ratio: 16 / 9 },
   { label: "10:7", ratio: 10 / 7 },
@@ -26,6 +26,14 @@ const ASPECT_PRESETS = [
   { label: "1:1", ratio: 1 },
   { label: "2:3", ratio: 2 / 3 },
 ];
+
+export const formatNumber = (value) => {
+    if (parseFloat(value) % 1 === 0) {
+      return parseFloat(value) / 1;
+    } else {
+      return value.toString();
+    }
+  }
 
 export function CanvasSettings({ 
   showRuler, 
@@ -60,14 +68,6 @@ export function CanvasSettings({
   // Debounce timers
   const widthTimerRef = useRef(null);
   const heightTimerRef = useRef(null);
-
-  function formatNumber(value) {
-    if (parseFloat(value) % 1 === 0) {
-      return parseFloat(value) / 1;
-    } else {
-      return value.toString();
-    }
-  }
 
   /* ---------- aspect ratio handlers ---------- */
   const handleAspectPresetClick = (preset) => {

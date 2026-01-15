@@ -7,6 +7,7 @@ import Grid from "./Grid";
 import useImage from "use-image";
 import Ruler from "./Ruler";
 import AlignmentGuides from "./AlignmentGuides";
+import { formatNumber, fromPx, toPx } from "./CanvasSettings";
 
 const CanvasImage = ({ shape, commonProps }) => {
   const [img] = useImage(shape.url, "anonymous");
@@ -24,6 +25,62 @@ const CanvasImage = ({ shape, commonProps }) => {
 const CanvasArrow = ({ shape, commonProps }) => {
   return <KonvaArrow {...commonProps} points={shape.points} pointerLength={shape.pointerLength} pointerWidth={shape.pointerWidth} />;
 };
+
+const ResizeTooltip = ({ data, containerRef }) => {
+  const ref = useRef(null);
+  // setting -100, -100 to hide initially
+  const [pos, setPos] = useState({ x: -100, y: -100 });
+
+  useEffect(() => {
+    if (!ref.current || !containerRef.current) return;
+
+    const tooltipRect = ref.current.getBoundingClientRect();
+    const containerRect = containerRef.current.getBoundingClientRect();
+    const viewportWidth = containerRect.width;
+    const viewportHeight = containerRect.height;
+    const tooltipWidth = tooltipRect.width;
+    const tooltipHeight = tooltipRect.height;
+
+    console.log("Data:", data);
+    let x = data.x;
+    let y = data.y;
+    
+    if (x + tooltipWidth + 12 > viewportWidth) {
+      x = data.x - tooltipWidth - 12;
+    } else {
+      x = data.x + 12;
+    }
+
+    if (y + tooltipHeight + 12 > viewportHeight) {
+      y = data.y - tooltipHeight - 12;
+    } else {
+      y = data.y + 12;
+    }
+    setPos({ x, y });
+  }, [data]);
+
+  return (
+    <div
+      ref={ref}
+      style={{
+        position: "fixed",
+        left: pos.x,
+        top: pos.y,
+        background: "#222",
+        color: "#fff",
+        padding: "6px 8px",
+        borderRadius: 6,
+        fontSize: 12,
+        fontFamily: "monospace",
+        pointerEvents: "none",
+        zIndex: 1000
+      }}
+    >
+      <div>W: {data.width} {data.unit}</div>
+      <div>H: {data.height} {data.unit}</div>
+    </div>
+  );
+}
 
 const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, showGuidelines, gridSize, setCanvasSize, canvasSize, isCanvasSizeEditing, setStagePosition, stagePosition}) => {
   const stageRef = useRef();
@@ -44,6 +101,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
   const [guides, setGuides] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
   const [aspectRatio, setAspectRatio] = useState(10/7);
+  const [resizeTooltip, setResizeTooltip] = useState(null);
 
   const pointerToWorld = (stage, pointer) => {
     if (!pointer) return null;
@@ -367,6 +425,13 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
         y: viewport.h / 2 - (newHeight / 2) * (zoom/100)
     })
     canvaDimensionsRef.current = { width: newWidth, height: newHeight };
+    setResizeTooltip({
+      width: Number(formatNumber(fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2))),
+      height: Number(formatNumber(fromPx(newHeight, canvaDimensionsUnitRef.current).toFixed(2))),
+      unit: canvaDimensionsUnitRef.current,
+      x: stageRef.current.getPointerPosition().x,
+      y: stageRef.current.getPointerPosition().y
+    });
   }
 
   const handleCanvasTransform = (e) => {
@@ -384,6 +449,13 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     if(lockAspectRatioRef.current) {
         setAspectRatio(node.width() / node.height());
     }
+    setResizeTooltip({
+      width: Number(formatNumber(fromPx(node.width(), canvaDimensionsUnitRef.current).toFixed(2))),
+      height: Number(formatNumber(fromPx(node.height(), canvaDimensionsUnitRef.current).toFixed(2))),
+      unit: canvaDimensionsUnitRef.current,
+      x: stageRef.current.getPointerPosition().x,
+      y: stageRef.current.getPointerPosition().y
+    });
   }
 
   const handleCanvasTransformEnd = (e) => {
@@ -391,6 +463,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     const newWidth = node.width() * node.scaleX();
     const newHeight = node.height() * node.scaleY();
     setCanvaSizeOnTransform(node, newWidth, newHeight);
+    setResizeTooltip(null);
   };
 
   const handleTransform = (e, id) => {
@@ -548,6 +621,13 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
         )
       }
 
+      {resizeTooltip && (
+        <ResizeTooltip
+          data={resizeTooltip}
+          containerRef={containerRef}
+        />
+      )}
+
       <Stage
         width={viewport.w}
         height={viewport.h}
@@ -583,6 +663,16 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
             anchorCornerRadius={1}
             keepRatio={false}
             anchorStroke="transparent"
+            onMouseOver={(e) => {setResizeTooltip(
+              {
+                width: Number(formatNumber(fromPx(canvaDimensionsRef?.current.width, canvaDimensionsUnitRef.current).toFixed(2))),
+                height: Number(formatNumber(fromPx(canvaDimensionsRef?.current.height, canvaDimensionsUnitRef.current).toFixed(2))),
+                unit: canvaDimensionsUnitRef.current,
+                x: stageRef.current.getPointerPosition().x,
+                y: stageRef.current.getPointerPosition().y
+              }
+            )}}
+            onMouseLeave={(e) => {setResizeTooltip(null)}}
             anchorStyleFunc={(anchor) => {
             if (anchor.hasName('top-center')) {
               anchor.width(26);
