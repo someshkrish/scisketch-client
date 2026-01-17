@@ -41,10 +41,7 @@ const ResizeTooltip = ({ data, containerRef }) => {
     const tooltipWidth = tooltipRect.width;
     const tooltipHeight = tooltipRect.height;
 
-<<<<<<< HEAD
     console.log("Data:", data);
-=======
->>>>>>> Ruler_Feature
     let x = data.x;
     let y = data.y;
     
@@ -421,7 +418,6 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
 
   const boundBoxFunc= (oldBox, newBox) => {
     const box = getClientRect(newBox);
-<<<<<<< HEAD
     
     const isOut =
       box.x < 0 ||
@@ -430,20 +426,6 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       box.y + box.height > viewportRef.current.h;
       
     if (isOut) {
-=======
-    const {x , y} = stageRef.current.getPointerPosition();
-    const isOut = x < 0 || y < 0;
-      
-    if (isOut || box.width <= 90 || box.height <= 90) {
-      stageRef.current.container().style.cursor = 'default';
-
-      requestAnimationFrame(() => {
-        canvaTransformerRef.current?.stopTransform();
-        canvaTransformerLRef.current?.stopTransform();
-        stageRef.current.batchDraw();
-      });
-
->>>>>>> Ruler_Feature
       return oldBox;
     }
     
