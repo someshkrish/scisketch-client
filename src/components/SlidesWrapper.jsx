@@ -55,7 +55,7 @@ const loadFromLocalStorage = () => {
 };
 // --------------------------------
 
-export function SlidesWrapper({showRuler, setShowRuler, canvasSize, setCanvasSize, isCanvasSizeEditing}) {
+export function SlidesWrapper({showRuler, setShowRuler, canvasSize, setCanvasSize, isCanvasSizeEditing, setCanvaSettingInputState}) {
   const savedState = loadFromLocalStorage();
 
   const [slides, setSlides] = useState(
@@ -136,6 +136,7 @@ export function SlidesWrapper({showRuler, setShowRuler, canvasSize, setCanvasSiz
         canvasSize={canvasSize}
         setCanvasSize={setCanvasSize}
         isCanvasSizeEditing={isCanvasSizeEditing}
+        setCanvaSettingInputState={setCanvaSettingInputState}
       />
     </>
   );
