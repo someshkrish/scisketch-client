@@ -420,7 +420,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     const {x , y} = stageRef.current.getPointerPosition();
     const isOut = x < 0 || y < 0;
       
-    if (isOut || box.width <= 90 || box.height <= 90) {
+    const zoomDecimal = zoom / 100;
+    if (isOut || (box.width/zoomDecimal) <= 90 || (box.height/zoomDecimal) <= 90) {
       stageRef.current.container().style.cursor = 'default';
 
       requestAnimationFrame(() => {
@@ -533,8 +534,16 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     if (lockAspectRatioRef.current) {
       if (activeAnchor === 'middle-left' || activeAnchor === 'middle-right') {
         newHeight = newWidth / aspectRatio;
+        if(newHeight < 90) {
+          newHeight = 90;
+          newWidth = newHeight * aspectRatio;
+        }
       } else if (activeAnchor === 'top-center' || activeAnchor === 'bottom-center') {
         newWidth = newHeight * aspectRatio;
+        if(newWidth < 90) {
+          newWidth = 90;
+            newHeight = newWidth / aspectRatio;
+        }
       }
     }
 
