@@ -41,7 +41,6 @@ const ResizeTooltip = ({ data, containerRef }) => {
     const tooltipWidth = tooltipRect.width;
     const tooltipHeight = tooltipRect.height;
 
-    console.log("Data:", data);
     let x = data.x;
     let y = data.y;
     
@@ -418,14 +417,18 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
 
   const boundBoxFunc= (oldBox, newBox) => {
     const box = getClientRect(newBox);
-    
-    const isOut =
-      box.x < 0 ||
-      box.y < 0 ||
-      box.x + box.width > viewportRef.current.w ||
-      box.y + box.height > viewportRef.current.h;
+    const {x , y} = stageRef.current.getPointerPosition();
+    const isOut = x < 0 || y < 0;
       
-    if (isOut) {
+    if (isOut || box.width <= 90 || box.height <= 90) {
+      stageRef.current.container().style.cursor = 'default';
+
+      requestAnimationFrame(() => {
+        canvaTransformerRef.current?.stopTransform();
+        canvaTransformerLRef.current?.stopTransform();
+        stageRef.current.batchDraw();
+      });
+
       return oldBox;
     }
     
