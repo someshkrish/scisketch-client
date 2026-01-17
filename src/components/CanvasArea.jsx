@@ -386,6 +386,52 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     }
   }, [isCanvasSizeEditing]);  
 
+  const getCorner = (pivotX, pivotY, diffX, diffY, angle) => {
+    const distance = Math.sqrt(diffX * diffX + diffY * diffY);
+    angle += Math.atan2(diffY, diffX);
+    const x = pivotX + distance * Math.cos(angle);
+    const y = pivotY + distance * Math.sin(angle);
+    return { x, y };
+  };
+
+  const getClientRect = (rotatedBox) => {
+    const { x, y, width, height } = rotatedBox;
+    const rad = rotatedBox.rotation;
+
+    const p1 = getCorner(x, y, 0, 0, rad);
+    const p2 = getCorner(x, y, width, 0, rad);
+    const p3 = getCorner(x, y, width, height, rad);
+    const p4 = getCorner(x, y, 0, height, rad);
+
+    const minX = Math.min(p1.x, p2.x, p3.x, p4.x);
+    const minY = Math.min(p1.y, p2.y, p3.y, p4.y);
+    const maxX = Math.max(p1.x, p2.x, p3.x, p4.x);
+    const maxY = Math.max(p1.y, p2.y, p3.y, p4.y);
+
+    return {
+      x: minX,
+      y: minY,
+      width: maxX - minX,
+      height: maxY - minY,
+    };
+  };
+
+  const boundBoxFunc= (oldBox, newBox) => {
+    const box = getClientRect(newBox);
+    
+    const isOut =
+      box.x < 0 ||
+      box.y < 0 ||
+      box.x + box.width > viewportRef.current.w ||
+      box.y + box.height > viewportRef.current.h;
+      
+    if (isOut) {
+      return oldBox;
+    }
+    
+    return newBox;
+  };
+
   const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
     const deltaWidth = newWidth - node.width();
     const deltaHeight = newHeight - node.height();
@@ -426,8 +472,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       width: Number(formatNumber(fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2))),
       height: Number(formatNumber(fromPx(newHeight, canvaDimensionsUnitRef.current).toFixed(2))),
       unit: canvaDimensionsUnitRef.current,
-      x: stageRef.current.getPointerPosition().x,
-      y: stageRef.current.getPointerPosition().y
+      x: Math.max(0,stageRef.current.getPointerPosition().x),
+      y: Math.max(0,stageRef.current.getPointerPosition().y)
     });
   }
 
@@ -447,8 +493,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       width: Number(formatNumber(fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2))),
       height: Number(formatNumber(fromPx(newHeight, canvaDimensionsUnitRef.current).toFixed(2))),
       unit: canvaDimensionsUnitRef.current,
-      x: stageRef.current.getPointerPosition().x,
-      y: stageRef.current.getPointerPosition().y
+      x: Math.max(0, stageRef.current.getPointerPosition().x),
+      y: Math.max(0, stageRef.current.getPointerPosition().y)
     });
   }
 
@@ -461,8 +507,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       width: Number(formatNumber(fromPx(node.width(), canvaDimensionsUnitRef.current).toFixed(2))),
       height: Number(formatNumber(fromPx(node.height(), canvaDimensionsUnitRef.current).toFixed(2))),
       unit: canvaDimensionsUnitRef.current,
-      x: stageRef.current.getPointerPosition().x,
-      y: stageRef.current.getPointerPosition().y
+      x: Math.max(0, stageRef.current.getPointerPosition().x),
+      y: Math.max(0, stageRef.current.getPointerPosition().y)
     });
   }
 
@@ -696,10 +742,11 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
                 width: Number(formatNumber(fromPx(canvaDimensionsRef?.current.width, canvaDimensionsUnitRef.current).toFixed(2))),
                 height: Number(formatNumber(fromPx(canvaDimensionsRef?.current.height, canvaDimensionsUnitRef.current).toFixed(2))),
                 unit: canvaDimensionsUnitRef.current,
-                x: stageRef.current.getPointerPosition().x,
-                y: stageRef.current.getPointerPosition().y
+                x: Math.max(0, stageRef.current.getPointerPosition().x),
+                y: Math.max(0, stageRef.current.getPointerPosition().y)
               }
             )}}
+            boundBoxFunc={boundBoxFunc}
             onMouseLeave={(e) => {setResizeTooltip(null)}}
             anchorStyleFunc={(anchor) => {
             if (anchor.hasName('top-center')) {
