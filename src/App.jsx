@@ -3,7 +3,7 @@ import TopNav from "./components/TopBar.jsx";
 import {SlidesWrapper} from "./components/SlidesWrapper.jsx";
 import {CanvasSettings} from "./components/CanvasSettings.jsx";
 import SideBar from "./components/SideBar.jsx";
-import {useState} from "react";
+import {useState, useRef} from "react";
 import {Sidebar} from "lucide-react";
 
 function App() {
@@ -15,6 +15,10 @@ function App() {
         heightPx: 672,
         unit: "px",
         lockAspect: true
+    });
+    const [canvaSettingInputState, setCanvaSettingInputState] = useState({
+        widthPx: 960,
+        heightPx: 672
     });
 
     // Function to handle color changes from CanvasSettings
@@ -35,6 +39,7 @@ function App() {
                 setCanvasSize={setCanvasSize}
                 isCanvasSizeEditing={isCanvasSizeEditing}
                 setIsCanvasSizeEditing={setIsCanvasSizeEditing} 
+                canvaSettingInputState={canvaSettingInputState}
             />
 
             {/* Slides Info */}
@@ -44,6 +49,7 @@ function App() {
                 canvasSize={canvasSize} 
                 setCanvasSize={setCanvasSize}
                 isCanvasSizeEditing={isCanvasSizeEditing} 
+                setCanvaSettingInputState={setCanvaSettingInputState}
             />
 
             {/* Sidebar with Tools */}

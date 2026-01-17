@@ -36,11 +36,11 @@ export const formatNumber = (value) => {
   }
 
 export function CanvasSettings({ 
-  showRuler, 
   canvasSize, 
   setCanvasSize, 
   isCanvasSizeEditing, 
-  setIsCanvasSizeEditing 
+  setIsCanvasSizeEditing,
+  canvaSettingInputState 
 }) {
   const [selectedColor, setSelectedColor] = useState(null);
   const [showAspectMenu, setShowAspectMenu] = useState(false);
@@ -58,6 +58,11 @@ export function CanvasSettings({
   const [widthInput, setWidthInput] = useState(widthPx);
   const [heightInput, setHeightInput] = useState(heightPx);
   
+  useEffect(() => {
+    setHeightInput(formatNumber(fromPx(canvaSettingInputState?.heightPx, canvasSize.unit).toFixed(2)));
+    setWidthInput(formatNumber(fromPx(canvaSettingInputState?.widthPx, canvasSize.unit).toFixed(2)));
+  }, [canvaSettingInputState]);
+
   useEffect(() => {
     const newWidth = formatNumber(fromPx(canvasSize.widthPx, canvasSize.unit).toFixed(2));
     const newHeight = formatNumber(fromPx(canvasSize.heightPx, canvasSize.unit).toFixed(2));
@@ -204,7 +209,7 @@ export function CanvasSettings({
 
   return (
     <div
-      className={`absolute ${showRuler ? "bottom-6" : "bottom-3"} left-1/2 -translate-x-1/2
+      className={`absolute bottom-3 left-1/2 -translate-x-1/2
       flex items-center bg-white/70 backdrop-blur-md
       shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
       rounded-full px-4 py-1.5 space-x-3 z-40`}

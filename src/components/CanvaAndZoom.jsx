@@ -2,7 +2,7 @@ import React, { useState, useRef, useLayoutEffect, useEffect } from "react";
 import CanvasArea from "./CanvasArea.jsx";
 import ZoomSlider from "./ZoomSlider.jsx";
 
-export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler, canvasSize, setCanvasSize, isCanvasSizeEditing}) {
+export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler, canvasSize, setCanvasSize, isCanvasSizeEditing, setCanvaSettingInputState}) {
   const MIN_SCALE = 0.1;
   const [gridSize, setGridSize] = useState(50);
   const [zoom, setZoom] = useState(100);
@@ -66,6 +66,7 @@ export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler
         pivotWorldRef={pivotWorldRef}
         showGrid={showGrid}
         showRuler={showRuler}
+        setShowRuler={setShowRuler}
         showGuidelines={showGuidelines}
         gridSize={gridSize}
         setCanvasSize={setCanvasSize}
@@ -73,6 +74,7 @@ export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler
         isCanvasSizeEditing={isCanvasSizeEditing}
         setStagePosition={setStagePosition}
         stagePosition={stagePosition}
+        setCanvaSettingInputState={setCanvaSettingInputState}
       />
       <ZoomSlider
         zoom={zoom}
