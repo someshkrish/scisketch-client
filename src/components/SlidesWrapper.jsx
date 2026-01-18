@@ -55,7 +55,7 @@ const loadFromLocalStorage = () => {
 };
 // --------------------------------
 
-export function SlidesWrapper() {
+export function SlidesWrapper({showRuler, setShowRuler, canvasSize, setCanvasSize, isCanvasSizeEditing, setCanvaSettingInputState}) {
   const savedState = loadFromLocalStorage();
 
   const [slides, setSlides] = useState(
@@ -118,6 +118,7 @@ export function SlidesWrapper() {
         current={selectedSlideId}
         total={slides.length}
         onAdd={addSlide}
+        showRuler={showRuler}
       />
 
       <SlidesPanel
@@ -130,6 +131,12 @@ export function SlidesWrapper() {
       <CanvaAndZoom
         figure={selectedSlide?.figure}
         setFigure={handleSetFigureForSelected}
+        showRuler={showRuler}
+        setShowRuler={setShowRuler}
+        canvasSize={canvasSize}
+        setCanvasSize={setCanvasSize}
+        isCanvasSizeEditing={isCanvasSizeEditing}
+        setCanvaSettingInputState={setCanvaSettingInputState}
       />
     </>
   );

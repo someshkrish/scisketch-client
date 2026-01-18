@@ -1,11 +1,11 @@
 import { TiPlus } from "react-icons/ti";
 
-export default function SlidesInfo({ current, total, onAdd }) {
+export default function SlidesInfo({ current, total, onAdd, showRuler }) {
     return (
         <div
-            className="fixed top-4 right-6 flex items-center
+            className={`fixed ${showRuler ? "top-6" : "top-3"} right-6 flex items-center 
                        bg-white/70 backdrop-blur-md shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
-                       rounded-xl px-4 py-1.5 space-x-4 z-40"
+                       rounded-xl px-4 py-1.5 space-x-4 z-40`}
         >
             {/* Slides count */}
             <div
@@ -19,7 +19,7 @@ export default function SlidesInfo({ current, total, onAdd }) {
                 Slides {current}/{total}
             </div>
 
-            <div className="h-5 border-l border-gray-300"></div>
+            {/* <div className="h-5 border-l border-gray-300"></div> */}
 
             {/* Add new slide */}
             <button
