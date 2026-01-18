@@ -263,7 +263,7 @@ export function CanvasSettings({
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleDone();
             }}
-            className="w-20 px-2 py-1 text-sm text-gray-700 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-20 px-2 py-1 text-sm text-gray-700 border border-gray-200 rounded focus:outline-none focus:ring-2 focus:ring-[#2F8F6A] focus:border-[#2F8F6A] bg-gray-50 text-right"
             step="0.01"
           />
           
@@ -277,7 +277,13 @@ export function CanvasSettings({
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleDone();
             }}
-            className="w-20 px-2 py-1 text-sm text-gray-700 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-20 px-2 py-1
+              text-sm text-right text-gray-700
+              bg-gray-50
+              border border-gray-200 rounded
+              focus:outline-none
+              focus:ring-2 focus:ring-[#2F8F6A]
+              focus:border-[#2F8F6A]"
             step="0.01"
           />
           
@@ -305,7 +311,7 @@ export function CanvasSettings({
             }}
             title={lockAspect ? `Aspect locked (${aspect.toFixed(2)}:1)` : "Aspect unlocked"}
             className={`transition-colors ${
-              lockAspect ? "text-blue-600" : "text-gray-600 hover:text-gray-900"
+              lockAspect ? "text-[#2F8F6A]" : "text-gray-600 hover:text-gray-900"
             }`}
           >
             {lockAspect ? <Lock size={16} /> : <Unlock size={16} />}
@@ -316,7 +322,7 @@ export function CanvasSettings({
           {/* Reset button */}
           <button
             onClick={handleReset}
-            className="text-gray-600 hover:text-blue-600 transition-colors"
+            className="text-gray-600 hover:text-[#2F8F6A] transition-colors"
             title="Reset to default size"
           >
             <RotateCcw size={16} />
@@ -327,7 +333,7 @@ export function CanvasSettings({
           {/* Done button */}
           <button
             onClick={handleDone}
-            className="flex items-center gap-1 px-3 py-1 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors font-medium"
+            className="flex items-center gap-1 px-3 py-1 bg-[#2F8F6A] text-white text-sm rounded-md hover:bg-blue-700 transition-colors font-medium"
             title="Apply changes"
           >
             <Check size={14} />
