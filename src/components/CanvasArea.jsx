@@ -462,8 +462,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     // if delta negative stage position should be positively shifter
     // if detla is positive stage position should be negatively shifter
     setStagePosition(prev => ({
-        x : xShiftNeeded ? prev.x - deltaWidth : prev.x,
-        y : yShiftNeeded ? prev.y - deltaHeight : prev.y
+        x : xShiftNeeded ? prev.x - (deltaWidth * scaleRef.current) : prev.x,
+        y : yShiftNeeded ? prev.y - (deltaHeight * scaleRef.current) : prev.y
     }));
 
     setCanvasSize(prev => ({
