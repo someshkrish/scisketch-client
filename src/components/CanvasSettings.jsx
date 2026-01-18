@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { PiFrameCornersBold } from "react-icons/pi";
 import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
 import {NumericInput} from "./NumericInput"
+import { Tooltip } from "./ToolTip";
 
 /* Unit helpers (keep DPI consistent across app) */
 const DPI = 96;
@@ -371,30 +372,32 @@ export function CanvasSettings({
           <div className="h-5 border-l border-gray-300" />
 
           {/* Lock button */}
-          <button
-            onClick={() => {
-              const newLock = !lockAspect;
-              setCanvasSize(s => ({ ...s, lockAspect: newLock }));
-              if (!newLock) setSelectedAspect("Custom");
-            }}
-            title={lockAspect ? `Aspect locked (${aspect.toFixed(2)}:1)` : "Aspect unlocked"}
-            className={`transition-colors ${
-              lockAspect ? "text-[#2F8F6A]" : "text-gray-600 hover:text-gray-900"
-            }`}
-          >
-            {lockAspect ? <Lock size={16} /> : <Unlock size={16} />}
-          </button>
-
+          <Tooltip label={lockAspect ? `Aspect locked (${aspect.toFixed(2)}:1)` : "Aspect unlocked"}>
+            <button
+              onClick={() => {
+                const newLock = !lockAspect;
+                setCanvasSize(s => ({ ...s, lockAspect: newLock }));
+                if (!newLock) setSelectedAspect("Custom");
+              }}
+              // title={lockAspect ? `Aspect locked (${aspect.toFixed(2)}:1)` : "Aspect unlocked"}
+              className={`transition-colors ${
+                lockAspect ? "text-[#2F8F6A]" : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              {lockAspect ? <Lock size={16} /> : <Unlock size={16} />}
+            </button>
+          </Tooltip>
           <div className="h-5 border-l border-gray-300" />
           
           {/* Reset button */}
-          <button
-            onClick={handleReset}
-            className="text-gray-600 hover:text-[#2F8F6A] transition-colors"
-            title="Reset to default size"
-          >
-            <RotateCcw size={16} />
-          </button>
+          <Tooltip label="Reset to default size">
+            <button
+              onClick={handleReset}
+              className="text-gray-600 hover:text-[#2F8F6A] transition-colors"
+            >
+              <RotateCcw size={16} />
+            </button>
+          </Tooltip>
 
           <div className="h-5 border-l border-gray-300" />
 
@@ -402,7 +405,6 @@ export function CanvasSettings({
           <button
             onClick={handleDone}
             className="flex items-center gap-1 px-3 py-1 bg-[#2F8F6A] text-white text-sm rounded-md hover:bg-blue-700 transition-colors font-medium"
-            title="Apply changes"
           >
             <Check size={14} />
             <span>Done</span>
