@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { PiFrameCornersBold } from "react-icons/pi";
 import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
+import {NumericInput} from "./NumericInput"
 
 /* Unit helpers (keep DPI consistent across app) */
 const DPI = 96;
@@ -107,7 +108,7 @@ export function CanvasSettings({
       
       setCanvasSize(prev => {{
         let newHeightPx = lockAspect ? newWidthPx / aspect : prev.heightPx;
-        if(newWidthPx == 90 && newHeightPx < 90) {
+        if(newWidthPx == 90 || newHeightPx < 90) {
           newHeightPx = 90;
           newWidthPx = lockAspect ? newHeightPx * aspect : prev.widthPx;
         }
@@ -133,7 +134,6 @@ export function CanvasSettings({
     
     // Clear existing timer
     if (heightTimerRef.current) {
-      console.log("Clearing height timer"); //--- IGNORE ---
       clearTimeout(heightTimerRef.current);
     }
 
@@ -161,14 +161,12 @@ export function CanvasSettings({
     }, delay);
   };
 
-  const handleWidthChange = (e) => {
-    const val = e.target.value;
+  const handleWidthChange = (val) => {
     setWidthInput(val); // Update local state immediately
     updateWidth(val);    // Debounced update to canvas size
   };
 
-  const handleHeightChange = (e) => {
-    const val = e.target.value;
+  const handleHeightChange = (val) => {
     setHeightInput(val); // Update local state immediately
     updateHeight(val);   // Debounced update to canvas size
   };
@@ -255,36 +253,21 @@ export function CanvasSettings({
           <div className="h-5 border-l border-gray-300" />
 
           {/* Width input */}
-          <input
-            ref={widthInputRef}
-            type="number"
+          <NumericInput
             value={widthInput}
             onChange={handleWidthChange}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleDone();
-            }}
-            className="w-20 px-2 py-1 text-sm text-gray-700 border border-gray-200 rounded focus:outline-none focus:ring-2 focus:ring-[#2F8F6A] focus:border-[#2F8F6A] bg-gray-50 text-right"
-            step="0.01"
+            min={90}
+            step={0.01}
           />
-          
+
           <span className="text-gray-500 text-sm">×</span>
-          
+
           {/* Height input */}
-          <input
-            type="number"
+          <NumericInput
             value={heightInput}
             onChange={handleHeightChange}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleDone();
-            }}
-            className="w-20 px-2 py-1
-              text-sm text-right text-gray-700
-              bg-gray-50
-              border border-gray-200 rounded
-              focus:outline-none
-              focus:ring-2 focus:ring-[#2F8F6A]
-              focus:border-[#2F8F6A]"
-            step="0.01"
+            min={90}
+            step={0.01}
           />
           
           {/* Unit dropdown */}
