@@ -7,7 +7,7 @@ import Grid from "./Grid";
 import useImage from "use-image";
 import Ruler from "./Ruler";
 import AlignmentGuides from "./AlignmentGuides";
-import { formatNumber, fromPx, toPx } from "./CanvasSettings";
+import { CanvasSettings, formatNumber, fromPx, toPx } from "./CanvasSettings";
 
 export const recalculateShapePositions = (layers, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
   // Calculate the delta (difference in canvas size)
@@ -111,8 +111,8 @@ const ResizeTooltip = ({ data, containerRef }) => {
         position: "fixed",
         left: pos.x,
         top: pos.y,
-        background: "#222",
-        color: "#fff",
+        background: "#22332C",
+        color: "#F3F7F5",
         padding: "6px 8px",
         borderRadius: 6,
         fontSize: 12,
@@ -140,6 +140,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
   const lockAspectRatioRef = useRef(false);
   const canvaDimensionsUnitRef = useRef("px");
   const rulerPrevStateRef = useRef(false);
+  const activeTransformerRef = useRef(null);
 
   const [hoveredId, setHoveredId] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
@@ -440,54 +441,24 @@ const activeAnchorRef = useRef(null);
     }
   }, [isCanvasSizeEditing]);
 
-  const getCorner = (pivotX, pivotY, diffX, diffY, angle) => {
-    const distance = Math.sqrt(diffX * diffX + diffY * diffY);
-    angle += Math.atan2(diffY, diffX);
-    const x = pivotX + distance * Math.cos(angle);
-    const y = pivotY + distance * Math.sin(angle);
-    return { x, y };
-  };
-
-  const getClientRect = (rotatedBox) => {
-    const { x, y, width, height } = rotatedBox;
-    const rad = rotatedBox.rotation;
-
-    const p1 = getCorner(x, y, 0, 0, rad);
-    const p2 = getCorner(x, y, width, 0, rad);
-    const p3 = getCorner(x, y, width, height, rad);
-    const p4 = getCorner(x, y, 0, height, rad);
-
-    const minX = Math.min(p1.x, p2.x, p3.x, p4.x);
-    const minY = Math.min(p1.y, p2.y, p3.y, p4.y);
-    const maxX = Math.max(p1.x, p2.x, p3.x, p4.x);
-    const maxY = Math.max(p1.y, p2.y, p3.y, p4.y);
-
-    return {
-      x: minX,
-      y: minY,
-      width: maxX - minX,
-      height: maxY - minY,
-    };
-  };
-
   const boundBoxFunc= (oldBox, newBox) => {
-    const box = getClientRect(newBox);
     const {x , y} = stageRef.current.getPointerPosition();
     const isOut = x < 0 || y < 0;
-      
-    const zoomDecimal = zoom / 100;
-    if (isOut || (box.width/zoomDecimal) <= 90 || (box.height/zoomDecimal) <= 90) {
-      stageRef.current.container().style.cursor = 'default';
+    const node = canvaTransformerRef.current.nodes()[0];
 
+    // minimum validation, out of the screen validation and flipping validation (width / height becomes negative) is done
+    if (isOut || (newBox.width/scaleRef.current).toFixed(5) < 90 || (newBox.height/scaleRef.current).toFixed(5) < 90 || node.height() < 0 || node.width() < 0) {
+      stageRef.current.container().style.cursor = 'default';
+      // removes the active transformer state, this prevents the active curson picking the opposite transformer like
+      // when moving from middle right to middle left, when middle right stops some when the cursor would grab middle left and resize the node
       requestAnimationFrame(() => {
         canvaTransformerRef.current?.stopTransform();
         canvaTransformerLRef.current?.stopTransform();
         stageRef.current.batchDraw();
       });
-
       return oldBox;
     }
-    
+
     return newBox;
   };
 
@@ -495,11 +466,11 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
   const deltaWidth = newWidth - node.width();
   const deltaHeight = newHeight - node.height();
 
-  const transformer = canvaTransformerRef.current;
-  const activeAnchor = transformer.getActiveAnchor();
+  const activeAnchor = activeTransformerRef.current;
 
-  const xShiftNeeded = activeAnchor === 'middle-left' || activeAnchor === 'top-left' || activeAnchor === 'bottom-left';
-  const yShiftNeeded = activeAnchor === 'top-center' || activeAnchor === 'top-left' || activeAnchor === 'top-right';
+
+  const xShiftNeeded = activeAnchor == 'middle-left' || activeAnchor == 'top-left' || activeAnchor == 'bottom-left';
+  const yShiftNeeded = activeAnchor == 'top-center' || activeAnchor == 'top-left' || activeAnchor == 'top-right';
 
   if (xShiftNeeded) {
     node.x(node.x() + deltaWidth);
@@ -582,6 +553,11 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
 
   const handleCanvasTransformStart = (e) => {
     const node = e.target;
+
+    const transformer = canvaTransformerRef.current;
+    const activeAnchor = transformer.getActiveAnchor();
+    activeTransformerRef.current=activeAnchor;
+
     if(lockAspectRatioRef.current) {
         setAspectRatio(node.width() / node.height());
     }
@@ -628,7 +604,13 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
     setCanvaSizeOnTransform(node, newWidth, newHeight);
     setResizeTooltip(null);
     setShowRuler(rulerPrevStateRef.current == null ? showRuler : rulerPrevStateRef.current);
+
+    // ruler renders origin point (0,0) based on stage position
+    // on transforming from top-left, top-middle, top-right, middle-left or bottom-left when stage position get's adjusted resize won't happen, so disabling ruler during transform
     rulerPrevStateRef.current = null;
+
+    // on high speed cursor action for eg. from righ to left the active transformer getting changed to middle-right to middle-left which in turn changes stage position
+    activeTransformerRef.current = null;
   };
 
   const handleTransform = (e, id) => {
@@ -821,12 +803,15 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
             ref={canvaTransformerRef} 
             rotateEnabled={false}
             enabledAnchors={['top-left', 'top-center', 'top-right', 'middle-right', 'middle-left', 'bottom-left', 'bottom-center', 'bottom-right']}
-            borderStroke="#4A90E2" 
-            borderStrokeWidth={1.5}
-            anchorFill="#4A90E2"
+            borderStroke="#6FCF97"
+            borderStrokeWidth={1}
+            borderStrokeOpacity={0.8}
+            borderDash={activeTransformerRef.current!=null ? [4, 4] : null}
+            anchorFill="#2F8F6A"
             anchorCornerRadius={1}
             keepRatio={false}
             anchorStroke="transparent"
+            flipEnabled={false}
             onMouseOver={(e) => {setResizeTooltip(
               {
                 width: Number(formatNumber(fromPx(canvaDimensionsRef?.current.width, canvaDimensionsUnitRef.current).toFixed(2))),
@@ -898,9 +883,10 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
             rotateEnabled={false}
             enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right']}
             borderEnabled={false}
-            anchorFill="#4A90E2"
+            anchorFill="#2F8F6A"
             anchorCornerRadius={1}
             anchorStroke="transparent"
+            flipEnabled={false}
             anchorStyleFunc={(anchor) => {
               if (anchor.hasName('top-left')) {
                 anchor.width(26);  

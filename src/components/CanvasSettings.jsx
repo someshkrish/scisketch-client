@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { PiFrameCornersBold } from "react-icons/pi";
 import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
+import { NumericInput } from "./ui/NumericInput"
+import { Tooltip } from "./ui/ToolTip";
 
 /* Unit helpers (keep DPI consistent across app) */
 const DPI = 96;
@@ -45,6 +47,7 @@ export function CanvasSettings({
   const [selectedColor, setSelectedColor] = useState(null);
   const [showAspectMenu, setShowAspectMenu] = useState(false);
   const [selectedAspect, setSelectedAspect] = useState("Custom");
+  const [showUnitMenu, setShowUnitMenu] = useState(false);
   const colorInputRef = useRef(null);
   const widthInputRef = useRef(null);
 
@@ -107,7 +110,7 @@ export function CanvasSettings({
       
       setCanvasSize(prev => {{
         let newHeightPx = lockAspect ? newWidthPx / aspect : prev.heightPx;
-        if(newWidthPx == 90 && newHeightPx < 90) {
+        if(newWidthPx == 90 || newHeightPx < 90) {
           newHeightPx = 90;
           newWidthPx = lockAspect ? newHeightPx * aspect : prev.widthPx;
         }
@@ -133,7 +136,6 @@ export function CanvasSettings({
     
     // Clear existing timer
     if (heightTimerRef.current) {
-      console.log("Clearing height timer"); //--- IGNORE ---
       clearTimeout(heightTimerRef.current);
     }
 
@@ -161,14 +163,12 @@ export function CanvasSettings({
     }, delay);
   };
 
-  const handleWidthChange = (e) => {
-    const val = e.target.value;
+  const handleWidthChange = (val) => {
     setWidthInput(val); // Update local state immediately
     updateWidth(val);    // Debounced update to canvas size
   };
 
-  const handleHeightChange = (e) => {
-    const val = e.target.value;
+  const handleHeightChange = (val) => {
     setHeightInput(val); // Update local state immediately
     updateHeight(val);   // Debounced update to canvas size
   };
@@ -221,32 +221,62 @@ export function CanvasSettings({
           <div className="relative">
             <button
               onClick={() => setShowAspectMenu(!showAspectMenu)}
-              className="flex items-center gap-1 px-2 py-1 text-sm text-gray-700 hover:bg-gray-100/50 rounded transition-colors"
+              className="
+                flex items-center gap-1 px-2 py-1 text-sm
+                text-gray-700 hover:bg-gray-100/50
+                rounded transition-colors
+              "
             >
-              <PiFrameCornersBold size={14} />
+              <PiFrameCornersBold size={14} className="text-gray-600" />
               <span>{selectedAspect}</span>
-              <ChevronDown size={12} className={`transition-transform ${showAspectMenu ? 'rotate-180' : ''}`} />
+              <ChevronDown
+                size={12}
+                className={`text-gray-500 transition-transform ${
+                  showAspectMenu ? 'rotate-180' : ''
+                }`}
+              />
             </button>
 
             {/* Aspect ratio menu */}
             {showAspectMenu && (
               <>
-                <div 
-                  className="fixed inset-0 z-40" 
+                <div
+                  className="fixed inset-0 z-40"
                   onClick={() => setShowAspectMenu(false)}
                 />
-                <div className="absolute bottom-10 right-0 mt-2 bg-white rounded-lg shadow-xl border border-gray-200 py-1 w-36 z-50">
-                  {ASPECT_PRESETS.map((preset) => (
-                    <button
-                      key={preset.label}
-                      onClick={() => handleAspectPresetClick(preset)}
-                      className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-100 transition-colors flex items-center gap-2
-                        ${selectedAspect === preset.label ? 'bg-blue-50 text-blue-600' : 'text-gray-700'}`}
-                    >
-                      <PiFrameCornersBold size={14} />
-                      <span>{preset.label}</span>
-                    </button>
-                  ))}
+
+                <div
+                  className="
+                    absolute bottom-10 right-0 mt-2 w-36 z-50
+                    bg-white rounded-lg shadow-xl
+                    border border-gray-200 py-1
+                  "
+                >
+                  {ASPECT_PRESETS.map((preset) => {
+                    const selected = selectedAspect === preset.label;
+
+                    return (
+                      <button
+                        key={preset.label}
+                        onClick={() => handleAspectPresetClick(preset)}
+                        className={`
+                          w-full px-3 py-2 text-left text-sm
+                          flex items-center gap-2 transition-colors
+                          ${
+                            selected
+                              ? 'bg-[#2F8F6A]/10 text-[#2F8F6A]'
+                              : 'text-gray-700 hover:bg-gray-100'
+                          }
+                        `}
+                      >
+                        <PiFrameCornersBold
+                          size={14}
+                          className={selected ? 'text-[#2F8F6A]' : 'text-gray-500'}
+                        />
+                        <span>{preset.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </>
             )}
@@ -255,80 +285,126 @@ export function CanvasSettings({
           <div className="h-5 border-l border-gray-300" />
 
           {/* Width input */}
-          <input
-            ref={widthInputRef}
-            type="number"
+          <NumericInput
             value={widthInput}
             onChange={handleWidthChange}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleDone();
-            }}
-            className="w-20 px-2 py-1 text-sm text-gray-700 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            step="0.01"
+            min={90}
+            step={0.01}
           />
-          
+
           <span className="text-gray-500 text-sm">×</span>
-          
+
           {/* Height input */}
-          <input
-            type="number"
+          <NumericInput
             value={heightInput}
             onChange={handleHeightChange}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleDone();
-            }}
-            className="w-20 px-2 py-1 text-sm text-gray-700 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            step="0.01"
+            min={90}
+            step={0.01}
           />
           
+          <div className="h-5 border-l border-gray-300" />
+
           {/* Unit dropdown */}
-          <select
-            value={unit}
-            onChange={(e) => {
-              setCanvasSize(s => ({ ...s, unit: e.target.value }));
-              setWidthInput(fromPx(widthPx, e.target.value).toFixed(2));
-              setHeightInput(fromPx(heightPx, e.target.value).toFixed(2));
-            }}
-            className="px-2 py-1 text-sm text-gray-700 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-          >
-            <option value="px">px</option>
-            <option value="in">in</option>
-            <option value="cm">cm</option>
-          </select>
+          <div className="relative">
+            <button
+              onClick={() => setShowUnitMenu(v => !v)}
+              className="
+                flex items-center gap-1 px-2 py-1 text-sm
+                text-gray-700 hover:bg-gray-100/50
+                rounded transition-colors
+              "
+            >
+              <span>{unit}</span>
+              <ChevronDown
+                size={12}
+                className={`text-gray-500 transition-transform ${
+                  showUnitMenu ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {showUnitMenu && (
+              <>
+                {/* click outside */}
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setShowUnitMenu(false)}
+                />
+
+                <div
+                  className="
+                    absolute bottom-10 right-0 z-50 w-24
+                    bg-white rounded-lg shadow-xl
+                    border border-gray-200 py-1
+                  "
+                >
+                  {['px', 'in', 'cm'].map((u) => {
+                    const selected = unit === u;
+
+                    return (
+                      <button
+                        key={u}
+                        onClick={() => {
+                          setCanvasSize(s => ({ ...s, unit: u }));
+                          setWidthInput(fromPx(widthPx, u).toFixed(2));
+                          setHeightInput(fromPx(heightPx, u).toFixed(2));
+                          setShowUnitMenu(false);
+                        }}
+                        className={`
+                          w-full px-3 py-2 text-left text-sm
+                          transition-colors
+                          ${
+                            selected
+                              ? 'bg-[#2F8F6A]/10 text-[#2F8F6A]'
+                              : 'text-gray-700 hover:bg-gray-100'
+                          }
+                        `}
+                      >
+                        {u}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="h-5 border-l border-gray-300" />
 
           {/* Lock button */}
-          <button
-            onClick={() => {
-              const newLock = !lockAspect;
-              setCanvasSize(s => ({ ...s, lockAspect: newLock }));
-              if (!newLock) setSelectedAspect("Custom");
-            }}
-            title={lockAspect ? `Aspect locked (${aspect.toFixed(2)}:1)` : "Aspect unlocked"}
-            className={`transition-colors ${
-              lockAspect ? "text-blue-600" : "text-gray-600 hover:text-gray-900"
-            }`}
-          >
-            {lockAspect ? <Lock size={16} /> : <Unlock size={16} />}
-          </button>
-
+          <Tooltip label={lockAspect ? `Aspect locked (${aspect.toFixed(2)}:1)` : "Aspect unlocked"}>
+            <button
+              onClick={() => {
+                const newLock = !lockAspect;
+                setCanvasSize(s => ({ ...s, lockAspect: newLock }));
+                if (!newLock) setSelectedAspect("Custom");
+              }}
+              // title={lockAspect ? `Aspect locked (${aspect.toFixed(2)}:1)` : "Aspect unlocked"}
+              className={`transition-colors ${
+                lockAspect ? "text-[#2F8F6A]" : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              {lockAspect ? <Lock size={16} /> : <Unlock size={16} />}
+            </button>
+          </Tooltip>
           <div className="h-5 border-l border-gray-300" />
           
           {/* Reset button */}
-          <button
-            onClick={handleReset}
-            className="text-gray-600 hover:text-blue-600 transition-colors"
-            title="Reset to default size"
-          >
-            <RotateCcw size={16} />
-          </button>
+          <Tooltip label="Reset to default size">
+            <button
+              onClick={handleReset}
+              className="text-gray-600 hover:text-[#2F8F6A] transition-colors"
+            >
+              <RotateCcw size={16} />
+            </button>
+          </Tooltip>
 
           <div className="h-5 border-l border-gray-300" />
 
           {/* Done button */}
           <button
             onClick={handleDone}
-            className="flex items-center gap-1 px-3 py-1 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors font-medium"
-            title="Apply changes"
+            className="flex items-center gap-1 px-3 py-1 bg-[#2F8F6A] text-white text-sm rounded-md hover:bg-blue-700 transition-colors font-medium"
           >
             <Check size={14} />
             <span>Done</span>
