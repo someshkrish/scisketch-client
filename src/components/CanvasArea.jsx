@@ -9,6 +9,52 @@ import Ruler from "./Ruler";
 import AlignmentGuides from "./AlignmentGuides";
 import { formatNumber, fromPx, toPx } from "./CanvasSettings";
 
+export const recalculateShapePositions = (layers, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
+  // Calculate the delta (difference in canvas size)
+  const deltaX = newWidth - oldWidth;
+  const deltaY = newHeight - oldHeight;
+
+  // Determine if shapes should shift based on anchor
+  const shouldShiftX = anchor && (
+    anchor === 'top-left' ||
+    anchor === 'middle-left' ||
+    anchor === 'bottom-left'
+  );
+
+  const shouldShiftY = anchor && (
+    anchor === 'top-left' ||
+    anchor === 'top-center' ||
+    anchor === 'top-right'
+  );
+
+  // If anchor doesn't require shifting, return unchanged layers
+  if (!shouldShiftX && !shouldShiftY) {
+    return layers;
+  }
+
+  // Deep clone and update layers
+  return layers.map(layer => ({
+    ...layer,
+    shapes: layer.shapes.map(shape => {
+      const updatedShape = { ...shape };
+
+        // For arrows/lines with points array - shift points directly (no x,y shift needed)
+        if (shape.points && Array.isArray(shape.points)) {
+          updatedShape.points = shape.points.map((point, idx) =>
+            idx % 2 === 0 ? point + (shouldShiftX ? deltaX : 0) : point + (shouldShiftY ? deltaY : 0)
+          );
+          // Don't shift x,y for arrows/lines since points are absolute
+        } else {
+          // For other shapes, update x and y positions
+          updatedShape.x = shape.x + (shouldShiftX ? deltaX : 0);
+          updatedShape.y = shape.y + (shouldShiftY ? deltaY : 0);
+        }
+
+      return updatedShape;
+    })
+  }));
+};
+
 const CanvasImage = ({ shape, commonProps }) => {
   const [img] = useImage(shape.url, "anonymous");
   // pass width/height via props if present
@@ -102,6 +148,15 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
   const [isDragging, setIsDragging] = useState(false);
   const [aspectRatio, setAspectRatio] = useState(10/7);
   const [resizeTooltip, setResizeTooltip] = useState(null);
+
+  // Track previous canvas size for shape position recalculation
+  const prevCanvasSizeForShapesRef = useRef({
+    widthPx: canvasSize.widthPx,
+    heightPx: canvasSize.heightPx
+  });
+
+// Track the active anchor during canvas resize
+const activeAnchorRef = useRef(null);
 
   const pointerToWorld = (stage, pointer) => {
     if (!pointer) return null;
@@ -383,7 +438,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       canvaTransformerLRef.current?.nodes([]);
       canvaTransformerLRef.current?.getLayer()?.batchDraw();
     }
-  }, [isCanvasSizeEditing]);  
+  }, [isCanvasSizeEditing]);
 
   const getCorner = (pivotX, pivotY, diffX, diffY, angle) => {
     const distance = Math.sqrt(diffX * diffX + diffY * diffY);
@@ -436,50 +491,73 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     return newBox;
   };
 
-  const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
-    const deltaWidth = newWidth - node.width();
-    const deltaHeight = newHeight - node.height();
-    
-    const transformer = canvaTransformerRef.current;
-    const activeAnchor = transformer.getActiveAnchor();
+const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
+  const deltaWidth = newWidth - node.width();
+  const deltaHeight = newHeight - node.height();
 
-    const xShiftNeeded = activeAnchor === 'middle-left' || activeAnchor === 'top-left' || activeAnchor === 'bottom-left';
-    const yShiftNeeded = activeAnchor === 'top-center' || activeAnchor === 'top-left' || activeAnchor === 'top-right';
-    
-    if (xShiftNeeded) {
-      node.x(node.x() + deltaWidth);
-    }
+  const transformer = canvaTransformerRef.current;
+  const activeAnchor = transformer.getActiveAnchor();
 
-    if (yShiftNeeded) {
-      node.y(node.y() + deltaHeight);
-    }
-    
-    node.width(newWidth);
-    node.height(newHeight);
-    node.scaleX(1);
-    node.scaleY(1);
+  const xShiftNeeded = activeAnchor === 'middle-left' || activeAnchor === 'top-left' || activeAnchor === 'bottom-left';
+  const yShiftNeeded = activeAnchor === 'top-center' || activeAnchor === 'top-left' || activeAnchor === 'top-right';
 
-    // if delta negative stage position should be positively shifter
-    // if detla is positive stage position should be negatively shifter
-    setStagePosition(prev => ({
-        x : xShiftNeeded ? prev.x - (deltaWidth * scaleRef.current) : prev.x,
-        y : yShiftNeeded ? prev.y - (deltaHeight * scaleRef.current) : prev.y
-    }));
-
-    setCanvasSize(prev => ({
-      ...prev,
-      widthPx: newWidth,
-      heightPx: newHeight
-    }));
-
-    setResizeTooltip({
-      width: Number(formatNumber(fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2))),
-      height: Number(formatNumber(fromPx(newHeight, canvaDimensionsUnitRef.current).toFixed(2))),
-      unit: canvaDimensionsUnitRef.current,
-      x: Math.max(0,stageRef.current.getPointerPosition().x),
-      y: Math.max(0,stageRef.current.getPointerPosition().y)
-    });
+  if (xShiftNeeded) {
+    node.x(node.x() + deltaWidth);
   }
+
+  if (yShiftNeeded) {
+    node.y(node.y() + deltaHeight);
+  }
+
+  node.width(newWidth);
+  node.height(newHeight);
+  node.scaleX(1);
+  node.scaleY(1);
+
+  // Store old dimensions before updating
+  const oldWidth = canvasSize.widthPx;
+  const oldHeight = canvasSize.heightPx;
+
+  // Update stage position
+  setStagePosition(prev => ({
+    x : xShiftNeeded ? prev.x - (deltaWidth * scaleRef.current) : prev.x,
+    y : yShiftNeeded ? prev.y - (deltaHeight * scaleRef.current) : prev.y
+  }));
+
+  // Update canvas size AND recalculate shape positions immediately
+  setCanvasSize(prev => ({
+    ...prev,
+    widthPx: newWidth,
+    heightPx: newHeight
+  }));
+
+  // Update shapes based on anchor
+  setFigure(prevFigure => {
+    if (!prevFigure?.layers) return prevFigure;
+
+    const updatedLayers = recalculateShapePositions(
+      prevFigure.layers,
+      oldWidth,
+      oldHeight,
+      newWidth,
+      newHeight,
+      activeAnchor  // Pass the anchor here!
+    );
+
+    return {
+      ...prevFigure,
+      layers: updatedLayers
+    };
+  });
+
+  setResizeTooltip({
+    width: Number(formatNumber(fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2))),
+    height: Number(formatNumber(fromPx(newHeight, canvaDimensionsUnitRef.current).toFixed(2))),
+    unit: canvaDimensionsUnitRef.current,
+    x: Math.max(0,stageRef.current.getPointerPosition().x),
+    y: Math.max(0,stageRef.current.getPointerPosition().y)
+  });
+}
 
   const handleCanvasTransform = (e) => {
     const node = e.target;
