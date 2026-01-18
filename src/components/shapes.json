@@ -164,7 +164,6 @@
           "y": 10,
           "width": 150,
           "height": 100,
-          "draggable": true,
           "rotation": 10,
           "url": "https://cdn.rcsb.org/pdb101/learn/resources/guide-to-understanding-pdb-data/images/1hho_asr_r_500.jpg",
           "isPremium": false
@@ -181,7 +180,6 @@
           "strokeWidth": 2,
           "cornerRadius": 10,
           "opacity": 0.8,
-          "draggable": true,
           "rotation": 5
         },
         {
@@ -198,7 +196,6 @@
           },
           "stroke": "black",
           "strokeWidth": 2,
-          "draggable": true,
           "scaleX": 1.2,
           "scaleY": 1.2
         },
@@ -212,18 +209,16 @@
           "fontFamily": "Arial",
           "fill": "green",
           "fontStyle": "bold",
-          "align": "center",
-          "draggable": true
+          "align": "center"
         },
         {
           "id": "arrow-1",
           "type": "arrow",
-          "points": [20,17, 24,17],
+          "points": [2050,1760, 2400,1760],
           "stroke": "black",
           "strokeWidth": 3,
           "pointerLength": 15,
-          "pointerWidth": 15,
-          "draggable": true
+          "pointerWidth": 15
         }
       ]
     },

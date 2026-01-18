@@ -8,6 +8,8 @@ import useImage from "use-image";
 import Ruler from "./Ruler";
 import AlignmentGuides from "./AlignmentGuides";
 import { CanvasSettings, formatNumber, fromPx, toPx } from "./CanvasSettings";
+import {ShapeContextMenu, EditPanel} from "./Toolbar/ShapeToolbar";
+import TransformPanel from "./Toolbar/TransformPanel";
 
 export const recalculateShapePositions = (layers, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
   // Calculate the delta (difference in canvas size)
@@ -89,7 +91,7 @@ const ResizeTooltip = ({ data, containerRef }) => {
 
     let x = data.x;
     let y = data.y;
-    
+
     if (x + tooltipWidth + 12 > viewportWidth) {
       x = data.x - tooltipWidth - 12;
     } else {
@@ -142,6 +144,13 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
   const rulerPrevStateRef = useRef(false);
   const activeTransformerRef = useRef(null);
 
+  const [toolbarPos, setToolbarPos] = useState(null);
+  const [contextMenu, setContextMenu] = useState(null);
+  const [showEditPanel, setShowEditPanel] = useState(false);
+  const [showTransformPanel, setShowTransformPanel] = useState(false);
+  const pendingTransformPanelRef = useRef(false);
+  const frozenTransformPosRef = useRef(null);
+  const [transformPanelTick, setTransformPanelTick] = useState(0);
   const [hoveredId, setHoveredId] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [isSelecting, setIsSelecting] = useState(false);
@@ -173,12 +182,14 @@ const activeAnchorRef = useRef(null);
   const handleMouseLeave = () => setHoveredId(null);
 
   const handleMouseDown = (e) => {
+      setContextMenu(null);
     const stage = stageRef.current;
     if (!stage) return;
     const clickedOnEmpty = e.target === stage || e.target === canvaRef.current;
     if (!clickedOnEmpty) return;
     if (!(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey)) {
       setSelectedIds([]);
+      setShowTransformPanel(false);
     }
 
     const pointer = stage.getPointerPosition();
@@ -270,6 +281,33 @@ const activeAnchorRef = useRef(null);
     };
   }
 
+    useEffect(() => {
+      const onMouseDown = (e) => {
+        if (!e.target.closest(".transform-panel")) {
+          setShowTransformPanel(false);
+        }
+      };
+
+      if (showTransformPanel) {
+        window.addEventListener("mousedown", onMouseDown);
+      }
+
+      return () => window.removeEventListener("mousedown", onMouseDown);
+    }, [showTransformPanel]);
+
+    useEffect(() => {
+      const onKeyDown = (e) => {
+        if (e.key === "Escape") {
+          setSelectedIds([]);
+          setShowTransformPanel(false);
+          setContextMenu(null);
+        }
+      };
+
+      window.addEventListener("keydown", onKeyDown);
+      return () => window.removeEventListener("keydown", onKeyDown);
+    }, []);
+
   useEffect(() => {
     canvaDimensionsRef.current = { width: canvasSize.widthPx, height: canvasSize.heightPx };
   }, [canvasSize.widthPx, canvasSize.heightPx]);
@@ -320,7 +358,7 @@ const activeAnchorRef = useRef(null);
           x: pivot.screenX - pivot.worldX * newScale,
           y: pivot.screenY - pivot.worldY * newScale
         });
-    
+
     });
   }, [zoom]);
 
@@ -378,6 +416,11 @@ const activeAnchorRef = useRef(null);
      ? figure.shapes
      : []) || [];
 
+     const selectedShape =
+       selectedIds.length === 1
+         ? shapes.find(s => s.id === selectedIds[0])
+         : null;
+
  const handleDragStart = (e, id) => {
     setIsDragging(true);
   };
@@ -414,15 +457,75 @@ const activeAnchorRef = useRef(null);
   });
  };
 
-  useEffect(() => {
-      const stage = stageRef.current;
-      if (!stage || !transformerRef.current) return;
+const clampToViewport = (pos, panelWidth = 320, panelHeight = 260) => {
+  const padding = 8;
 
-      const nodes = selectedIds.map((id) => stage.findOne(`#${id}`)).filter(Boolean);
-      transformerRef.current.nodes(nodes);
-      const trLayer = transformerRef.current.getLayer();
-      if (trLayer) trLayer.batchDraw();
-    }, [selectedIds]);
+  return {
+    x: Math.max(
+      panelWidth / 2 + padding,
+      Math.min(viewport.w - panelWidth / 2 - padding, pos.x)
+    ),
+    y: Math.max(
+      padding,
+      Math.min(viewport.h - panelHeight - padding, pos.y)
+    )
+  };
+};
+
+useEffect(() => {
+  const stage = stageRef.current;
+  const transformer = transformerRef.current;
+  const container = containerRef.current;
+
+  if (!stage || !transformer || !container || selectedIds.length === 0) {
+    setToolbarPos(null);
+    return;
+  }
+
+  const box = transformer.getClientRect();
+  if (!box || box.width === 0 || box.height === 0) return;
+
+  const scale = scaleRef.current;
+
+  const centerX =
+    stage.x() + (box.x + box.width / 2) * scale;
+
+  const aboveY =
+    stage.y() + box.y * scale - 56;
+
+  const belowY =
+    stage.y() + (box.y + box.height) * scale + 12;
+
+  const containerRect = container.getBoundingClientRect();
+
+  let finalY = aboveY;
+  if (aboveY < containerRect.top + 8) {
+    finalY = belowY;
+  }
+
+  const pos = { x: centerX, y: finalY };
+  setToolbarPos(pos);
+
+  // ✅ open transform panel exactly once
+  if (pendingTransformPanelRef.current) {
+    pendingTransformPanelRef.current = false;
+    frozenTransformPosRef.current = clampToViewport(pos);
+    setShowTransformPanel(true);
+  }
+
+}, [selectedIds, zoom, stagePosition, transformPanelTick]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !transformerRef.current) return;
+
+    const nodes = selectedIds
+      .map(id => stage.findOne(`#${id}`))
+      .filter(node => node && !node.attrs.locked); // 🔥 IMPORTANT
+
+    transformerRef.current.nodes(nodes);
+    transformerRef.current.getLayer()?.batchDraw();
+  }, [selectedIds]);
 
   useEffect(() => {
     if(isCanvasSizeEditing) {
@@ -615,19 +718,40 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
 
   const handleTransform = (e, id) => {
     const node = e.target;
-    shapes.map((shape) =>
-        shape.id === id
-          ? {
-              ...shape,
-              x: node.x(),
-              y: node.y(),
-              rotation: node.rotation(),
-              scaleX: node.scaleX(),
-              scaleY: node.scaleY(),
-            }
-          : shape
-      )
+
+    setFigure(prev => ({
+      ...prev,
+      layers: prev.layers.map(l => ({
+        ...l,
+        shapes: l.shapes.map(s => {
+          if (s.id !== id) return s;
+
+          return {
+            ...s,
+            x: node.x() - (s.width || 0) / 2,
+            y: node.y() - (s.height || 0) / 2,
+            rotation: node.rotation(),
+            scaleX: node.scaleX(),
+            scaleY: node.scaleY(),
+          };
+        })
+      }))
+    }));
   };
+
+const getNodeBox = (node, shape) => {
+  if (shape.type === 'text') {
+    return {
+      width: node.width(),
+      height: node.height()
+    };
+  }
+
+  return {
+    width: shape.width || 0,
+    height: shape.height || 0
+  };
+};
 
   const handleSelect = (e, id) => {
     const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
@@ -640,63 +764,183 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
   const renderShape = (shape) => {
     const isHovered = hoveredId === shape.id;
     const isSelected = selectedIds.includes(shape.id);
+    const supportsBox = ['rect', 'image', 'img'].includes(shape.type);
+
+    const width = supportsBox ? Number(shape.width) || 0 : 0;
+    const height = supportsBox ? Number(shape.height) || 0 : 0;
 
     const commonProps = {
       key: shape.id,
       id: shape.id,
       name: "selectable",
+
+      // ⬅️ spread FIRST
       ...shape,
-      draggable: true,
+
+      ...(supportsBox &&{
+          x: shape.x + width / 2,
+            y: shape.y + height / 2,
+
+            offsetX: width / 2,
+            offsetY: height / 2,
+      }),
+
+      draggable: !shape.locked,
+
       onDragStart: (e) => handleDragStart(e, shape.id),
-      onDragEnd: (e) => handleDragEnd(e, shape.id),
+
+      onDragEnd: (e) => {
+        const node = e.target;
+
+        // 🟢 TEXT: already top-left, no conversion
+        if (shape.type === "text") {
+          handleDragEnd(
+            {
+              target: {
+                position: () => ({
+                  x: node.x(),
+                  y: node.y()
+                })
+              }
+            },
+            shape.id
+          );
+          return;
+        }
+
+        // 🔵 RECT / IMAGE / BOX SHAPES: convert center → top-left
+        const { width, height } = getNodeBox(node, shape);
+
+        handleDragEnd(
+          {
+            target: {
+              position: () => ({
+                x: node.x() - width / 2,
+                y: node.y() - height / 2
+              })
+            }
+          },
+          shape.id
+        );
+      },
+
       onTransformEnd: (e) => handleTransform(e, shape.id),
+
       onClick: (e) => handleSelect(e, shape.id),
-      onMouseEnter: () => handleMouseEnter(shape.id),
-      onMouseLeave: handleMouseLeave,
+
+      onMouseEnter: () => {
+        setHoveredId(shape.id);
+        document.body.style.cursor = shape.locked ? 'not-allowed' : 'move';
+      },
+
+      onMouseLeave: () => {
+        setHoveredId(null);
+        document.body.style.cursor = 'default';
+      },
+
       shadowForStrokeEnabled: false,
+
+      onContextMenu: (e) => {
+        e.evt.preventDefault();
+        setSelectedIds([shape.id]);
+        setContextMenu({
+          x: e.evt.clientX,
+          y: e.evt.clientY
+        });
+      }
     };
+
+const getArrowBBox = (points) => {
+  const xs = points.filter((_, i) => i % 2 === 0);
+  const ys = points.filter((_, i) => i % 2 === 1);
+
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+
+  return {
+    width: maxX - minX,
+    height: maxY - minY,
+    offsetX: (minX + maxX) / 2,
+    offsetY: (minY + maxY) / 2,
+  };
+};
 
     switch (shape.type) {
       case "rect":
         return (
-          <Rect
-            {...commonProps}
-            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
-            strokeWidth={isSelected ? 2 : isHovered ? 1.5 : 0}
-            opacity={isHovered && !isSelected ? 0.9 : 1}
-          />
+            <Rect
+              {...commonProps}
+              stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
+              strokeWidth={isSelected ? 2 : isHovered ? 1.5 : 0}
+              opacity={isHovered && !isSelected ? 0.9 : 1}
+            />
         );
+
       case "circle":
+      const radius = Number(shape.radius);
+
+        if (!Number.isFinite(radius)) return null;
+
         return (
           <Circle
             {...commonProps}
+            radius={radius}
+            fill={typeof shape.fill === "string" ? shape.fill : "#000"}
             stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
             strokeWidth={isSelected ? 2 : isHovered ? 1.5 : 0}
-            opacity={isHovered && !isSelected ? 0.9 : 1}
           />
         );
-      case "text":
+
+      case "text": {
+        const textValue =
+          typeof shape.text === "string" ? shape.text : "";
+
+        const fontSize =
+          Number.isFinite(Number(shape.fontSize))
+            ? Number(shape.fontSize)
+            : 16;
+
+        const fill =
+          typeof shape.fill === "string" ? shape.fill : "#000";
+
+        // 🔑 Estimate center safely (Konva recalculates real box internally)
+        const textWidth = Number(shape.width) || textValue.length * fontSize * 0.6;
+        const textHeight = fontSize;
+
         return (
           <Text
             {...commonProps}
-            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
+            text={textValue}
+            fontSize={fontSize}
+            fill={fill}
+            align={shape.align || "left"}
+            offsetX={textWidth / 2}
+            offsetY={textHeight / 2}
+            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : undefined}
             strokeWidth={isSelected ? 1 : isHovered ? 0.5 : 0}
           />
         );
+      }
       case "image":
       case "img":
           return <CanvasImage commonProps={commonProps} shape={shape} />;
 
       case "arrow":
+          const bbox = getArrowBBox(shape.points);
           return (
-            <CanvasArrow
-              commonProps={{
-                ...commonProps,
-                stroke: shape.stroke || selectionStroke,
-                strokeWidth: shape.strokeWidth ?? selectionStrokeWidth,
-              }}
-              shape={shape}
-            />
+              <CanvasArrow
+                  commonProps={{
+                    ...commonProps,
+                    offsetX: bbox.offsetX,
+                    offsetY: bbox.offsetY,
+                    rotation: shape.rotation || 0,
+                    stroke: shape.stroke || selectionStroke,
+                    strokeWidth: shape.strokeWidth ?? selectionStrokeWidth,
+                  }}
+                  shape={shape}
+                />
           );
 
       default:
@@ -748,6 +992,187 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
       reader.readAsText(file);
     };
 
+
+  const handleUpdateShape = (updates) => {
+    setFigure(prev => ({
+      ...prev,
+      layers: prev.layers.map(l => ({
+        ...l,
+        shapes: l.shapes.map(s =>
+          s.id === selectedShape.id ? { ...s, ...updates } : s
+        )
+      }))
+    }));
+  };
+  const handleArrange = (type) => {
+    setFigure(prev => {
+      const layers = [...prev.layers];
+      const layer = layers[0];
+
+      const idx = layer.shapes.findIndex(s => s.id === selectedShape.id);
+      if (idx === -1) return prev;
+
+      const [shape] = layer.shapes.splice(idx, 1);
+
+      if (type === "front") layer.shapes.push(shape);
+      if (type === "back") layer.shapes.unshift(shape);
+      if (type === "forward") layer.shapes.splice(idx + 1, 0, shape);
+      if (type === "backward") layer.shapes.splice(Math.max(idx - 1, 0), 0, shape);
+
+      return { ...prev, layers };
+    });
+  };
+
+const getShapeCenter = (shape) => {
+  if (shape.radius) {
+    // circle
+    return {
+      cx: shape.x,
+      cy: shape.y
+    };
+  }
+
+  return {
+    cx: shape.x + (shape.width || 0) / 2,
+    cy: shape.y + (shape.height || 0) / 2
+  };
+};
+
+  const handleFlip = (dir) => {
+    if (!selectedShape) return;
+
+    setFigure(prev => ({
+      ...prev,
+      layers: prev.layers.map(l => ({
+        ...l,
+        shapes: l.shapes.map(s => {
+          if (s.id !== selectedShape.id) return s;
+
+          // 🏹 Arrow flip
+          if (s.type === 'arrow') {
+            return {
+              ...s,
+              points: flipArrowPoints(s.points, dir)
+            };
+          }
+
+          // 🔵 Circle → do nothing
+          if (s.type === 'circle') {
+            return s;
+          }
+
+          // 📦 Rect / Image / Text
+          return {
+            ...s,
+            scaleX: dir === "horizontal" ? -(s.scaleX || 1) : s.scaleX,
+            scaleY: dir === "vertical" ? -(s.scaleY || 1) : s.scaleY
+          };
+        })
+      }))
+    }));
+  };
+
+const flipArrowPoints = (points, dir) => {
+  const xs = points.filter((_, i) => i % 2 === 0);
+  const ys = points.filter((_, i) => i % 2 === 1);
+
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+
+  return points.map((p, i) => {
+    if (dir === 'horizontal' && i % 2 === 0) {
+      return cx - (p - cx);
+    }
+    if (dir === 'vertical' && i % 2 === 1) {
+      return cy - (p - cy);
+    }
+    return p;
+  });
+};
+
+  const handleCrop = (action) => {
+    console.log('Crop:', action);
+  };
+
+    const updateLock = (predicate, locked) => {
+      setFigure(prev => ({
+        ...prev,
+        layers: prev.layers.map(l => ({
+          ...l,
+          shapes: l.shapes.map(s =>
+            predicate(s) ? { ...s, locked } : s
+          )
+        }))
+      }));
+    };
+
+const handleAction = (action) => {
+  if (!selectedShape && action !== 'lockAll' && action !== 'unlockAll') return;
+
+    switch (action) {
+      case 'editPanel':
+        setShowEditPanel(true);
+        setContextMenu(null);
+        break;
+
+    case 'lock':
+      updateLock(s => s.id === selectedShape.id, true);
+      break;
+
+    case 'unlock':
+      updateLock(s => s.id === selectedShape.id, false);
+      break;
+
+    case 'lockAll':
+      updateLock(() => true, true);
+      break;
+
+    case 'unlockAll':
+      updateLock(() => true, false);
+      break;
+
+    case 'lockOthers':
+      updateLock(
+        s => s.id !== selectedShape.id,
+        true
+      );
+      updateLock(
+        s => s.id === selectedShape.id,
+        false
+      );
+      break;
+
+      case 'lockSelected':
+        updateLock(s => selectedIds.includes(s.id), true);
+        break;
+
+      case 'unlockSelected':
+        updateLock(s => selectedIds.includes(s.id), false);
+        break;
+
+    case 'delete':
+      setFigure(prev => ({
+        ...prev,
+        layers: prev.layers.map(l => ({
+          ...l,
+          shapes: l.shapes.filter(s => s.id !== selectedShape.id)
+        }))
+      }));
+      break;
+
+    case 'transform':
+      pendingTransformPanelRef.current = true;
+
+      transformerRef.current?.getLayer()?.batchDraw();
+      setTransformPanelTick(t => t + 1);
+      break;
+
+    default:
+      console.log(action);
+  }
+};
+
+
   const cameraKey = `${stagePosition.x},${stagePosition.y},${scaleRef.current}`;
   return (
     <div
@@ -757,7 +1182,7 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
     >
       {
         showRuler && containerRef.current && (
-          <Ruler 
+          <Ruler
             stageRef={stageRef}
             containerRef={containerRef}
             cameraKey={cameraKey}
@@ -798,9 +1223,9 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
             onTransformStart={(e) => handleCanvasTransformStart(e)}
             onTransform={(e) => handleCanvasTransform(e)}
           />
-          <Transformer 
+          <Transformer
             listening={true}
-            ref={canvaTransformerRef} 
+            ref={canvaTransformerRef}
             rotateEnabled={false}
             enabledAnchors={['top-left', 'top-center', 'top-right', 'middle-right', 'middle-left', 'bottom-left', 'bottom-center', 'bottom-right']}
             borderStroke="#6FCF97"
@@ -834,7 +1259,7 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
               anchor.width(26);
               anchor.height(5);
               anchor.offsetX(13);
-              anchor.offsetY(0); 
+              anchor.offsetY(0);
             }
             else if (anchor.hasName('middle-right')) {
               anchor.width(5);
@@ -878,7 +1303,7 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
             }}
           />
           <Transformer  // inactive transformer for L-shape corners
-            ref={canvaTransformerLRef} 
+            ref={canvaTransformerLRef}
             listening={false}
             rotateEnabled={false}
             enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right']}
@@ -889,10 +1314,10 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
             flipEnabled={false}
             anchorStyleFunc={(anchor) => {
               if (anchor.hasName('top-left')) {
-                anchor.width(26);  
-                anchor.height(5);  
+                anchor.width(26);
+                anchor.height(5);
                 anchor.offsetX(5);
-                anchor.offsetY(5); 
+                anchor.offsetY(5);
               }
               // Top-right corner
               else if (anchor.hasName('top-right')) {
@@ -903,17 +1328,17 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
               }
               // Bottom-left corner
               else if (anchor.hasName('bottom-left')) {
-                anchor.width(26); 
-                anchor.height(5);  
-                anchor.offsetX(5); 
-                anchor.offsetY(0); 
+                anchor.width(26);
+                anchor.height(5);
+                anchor.offsetX(5);
+                anchor.offsetY(0);
               }
               // Bottom-right corner
               else if (anchor.hasName('bottom-right')) {
-                anchor.width(26);  
-                anchor.height(5); 
+                anchor.width(26);
+                anchor.height(5);
                 anchor.offsetX(21);
-                anchor.offsetY(0); 
+                anchor.offsetY(0);
               }
             }}
           />
@@ -951,6 +1376,29 @@ const setCanvaSizeOnTransform = (node, newWidth, newHeight) => {
           <Rect ref={selectionRectRef} fill="rgba(0,161,255,0.2)" stroke="#00A1FF" visible={false} />
         </Layer>
       </Stage>
+      {contextMenu && selectedShape && (
+        <ShapeContextMenu
+          position={contextMenu}
+          onClose={() => setContextMenu(null)}
+          selectedShape={selectedShape}
+          onUpdateShape={handleUpdateShape}
+          onArrange={handleArrange}
+          onFlip={handleFlip}
+          onCrop={(a) => console.log("Crop", a)}
+          onAction={handleAction}
+        />
+      )}
+      {showTransformPanel && selectedShape && frozenTransformPosRef.current && (
+        <TransformPanel
+          shape={selectedShape}
+          position={{
+            x: frozenTransformPosRef.current.x,
+            y: frozenTransformPosRef.current.y + 44
+          }}
+          onUpdate={handleUpdateShape}
+          onClose={() => setShowTransformPanel(false)}
+        />
+      )}
     </div>
   );
 };
