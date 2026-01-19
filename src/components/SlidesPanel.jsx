@@ -48,13 +48,13 @@ export default function SlidesPanel({
               onClick={() => onSelect(slide.id)}
               className={`relative rounded-lg border overflow-hidden cursor-pointer transition ${
                 isActive
-                  ? "border-blue-500 bg-blue-50"
+                  ? "border-[#4CAF8E] bg-[#2F8F6A]/10"
                   : "border-gray-300 hover:bg-gray-50"
               }`}
             >
               {/* Active accent strip */}
               {isActive && (
-                <div className="absolute left-0 top-0 h-full w-1 bg-blue-500" />
+                <div className="absolute left-0 top-0 h-full w-1 bg-[#4CAF8E]" />
               )}
 
               {/* Slide header */}
