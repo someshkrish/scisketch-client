@@ -133,6 +133,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
   const stageRef = useRef();
   const canvaRef = useRef();
   const transformerRef = useRef();
+  const hoverTransformerRef = useRef();
   const canvaTransformerRef = useRef();
   const canvaTransformerLRef = useRef();
   const selectionRectRef = useRef();
@@ -759,6 +760,7 @@ const getNodeBox = (node, shape) => {
       if (!isMulti) return [id];
       return prev.includes(id) ? prev.filter((sid) => sid !== id) : [...prev, id];
     });
+    hoverTransformerRef.current.nodes([]);
   };
 
   const renderShape = (shape) => {
@@ -828,14 +830,22 @@ const getNodeBox = (node, shape) => {
 
       onClick: (e) => handleSelect(e, shape.id),
 
-      onMouseEnter: () => {
+      onMouseEnter: (e) => {
         setHoveredId(shape.id);
         document.body.style.cursor = shape.locked ? 'not-allowed' : 'move';
+        const node = e.target;
+        
+        if(selectedIds == null || selectedIds.length == 0 || (selectedIds.length == 1 && !selectedIds.includes(shape.id)) || selectedIds.length > 1) {
+          hoverTransformerRef.current.nodes([node]);
+          hoverTransformerRef.current.getLayer().batchDraw();
+        }
       },
 
       onMouseLeave: () => {
         setHoveredId(null);
         document.body.style.cursor = 'default';
+        hoverTransformerRef.current.nodes([]);
+        hoverTransformerRef.current.getLayer().batchDraw();
       },
 
       shadowForStrokeEnabled: false,
@@ -850,31 +860,29 @@ const getNodeBox = (node, shape) => {
       }
     };
 
-const getArrowBBox = (points) => {
-  const xs = points.filter((_, i) => i % 2 === 0);
-  const ys = points.filter((_, i) => i % 2 === 1);
+    const getArrowBBox = (points) => {
+      const xs = points.filter((_, i) => i % 2 === 0);
+      const ys = points.filter((_, i) => i % 2 === 1);
 
-  const minX = Math.min(...xs);
-  const maxX = Math.max(...xs);
-  const minY = Math.min(...ys);
-  const maxY = Math.max(...ys);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
 
-  return {
-    width: maxX - minX,
-    height: maxY - minY,
-    offsetX: (minX + maxX) / 2,
-    offsetY: (minY + maxY) / 2,
-  };
-};
+      return {
+        width: maxX - minX,
+        height: maxY - minY,
+        offsetX: (minX + maxX) / 2,
+        offsetY: (minY + maxY) / 2,
+      };
+    };
 
     switch (shape.type) {
       case "rect":
         return (
             <Rect
               {...commonProps}
-              stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
-              strokeWidth={isSelected ? 2 : isHovered ? 1.5 : 0}
-              opacity={isHovered && !isSelected ? 0.9 : 1}
+              stroke={"transparent"}
             />
         );
 
@@ -888,8 +896,7 @@ const getArrowBBox = (points) => {
             {...commonProps}
             radius={radius}
             fill={typeof shape.fill === "string" ? shape.fill : "#000"}
-            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : "transparent"}
-            strokeWidth={isSelected ? 2 : isHovered ? 1.5 : 0}
+            stroke={"transparent"}
           />
         );
 
@@ -918,8 +925,7 @@ const getArrowBBox = (points) => {
             align={shape.align || "left"}
             offsetX={textWidth / 2}
             offsetY={textHeight / 2}
-            stroke={isSelected ? "#4A90E2" : isHovered ? "#4A90E2" : undefined}
-            strokeWidth={isSelected ? 1 : isHovered ? 0.5 : 0}
+            stroke={undefined}
           />
         );
       }
@@ -1346,7 +1352,82 @@ const handleAction = (action) => {
 
         <Layer>
           {shapes.map((shape) => renderShape(shape))}
-          <Transformer ref={transformerRef} rotateEnabled={true} borderStroke="#4A90E2" borderStrokeWidth={1.5} anchorStroke="#4A90E2" anchorFill="#4A90E2" anchorSize={6} anchorCornerRadius={3} />
+          <Transformer
+            ref={transformerRef}
+            rotateEnabled={true}
+
+            /* --- Border --- */
+            borderStroke="#4CAF8E"
+            borderStrokeWidth={1.5}
+            borderStrokeOpacity={0.9}
+
+            /* --- Default anchor styling (corners) --- */
+            anchorSize={7}
+            anchorFill="#4CAF8E"
+            anchorStroke="#ffffff"
+            anchorStrokeWidth={1}
+            anchorCornerRadius={4}
+            innerStroke="rgba(255,255,255,0.6)"
+
+            /* --- Rotation handle --- */
+            rotateAnchorOffset={18}
+            rotateAnchorStroke="#2F8F6A"
+            rotateAnchorFill="#2F8F6A"
+
+            anchorStyleFunc={(anchor) => {
+              // ---- EDGE RESIZE HANDLES (white pills) ----
+              if (anchor.hasName('top-center') || anchor.hasName('bottom-center')) {
+                anchor.width(16);
+                anchor.height(4);
+                anchor.offsetX(8);
+                anchor.offsetY(2);
+                anchor.fill('#ffffff');
+                anchor.stroke('#4CAF8E');
+                anchor.strokeWidth(1);
+                anchor.cornerRadius(2);
+              }
+
+              if (anchor.hasName('middle-left') || anchor.hasName('middle-right')) {
+                anchor.width(4);
+                anchor.height(16);
+                anchor.offsetX(2);
+                anchor.offsetY(8);
+                anchor.fill('#ffffff');
+                anchor.stroke('#4CAF8E');
+                anchor.strokeWidth(1);
+                anchor.cornerRadius(2);
+              }
+
+              // ---- CORNER HANDLES (smaller dots) ----
+              if (
+                anchor.hasName('top-left') ||
+                anchor.hasName('top-right') ||
+                anchor.hasName('bottom-left') ||
+                anchor.hasName('bottom-right')
+              ) {
+                anchor.width(7);
+                anchor.height(7);
+                anchor.offsetX(3.5);
+                anchor.offsetY(3.5);
+                anchor.fill('#4CAF8E');
+                anchor.stroke('#ffffff');
+                anchor.strokeWidth(1);
+                anchor.cornerRadius(3.5);
+              }
+            }}
+          />
+          <Transformer
+            ref={hoverTransformerRef}
+            rotateEnabled={false}
+            enabledAnchors={[]}
+            borderEnabled={true}
+            borderStroke="#356BFF"
+            borderStrokeWidth={1.5}
+            borderStrokeOpacity={0.9}
+            borderDash={[]}
+            listening={false}
+            shouldOverdrawWholeArea={false}
+          />
         </Layer>
 
         {
