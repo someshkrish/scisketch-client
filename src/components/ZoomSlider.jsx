@@ -95,13 +95,13 @@ export default function ZoomSlider({
   return (
     <div
       ref={ref}
-      className="fixed bottom-4 right-6 flex items-center gap-2 bg-white/70 backdrop-blur-md shadow-[0_0_12px_0_rgba(0,0,0,0.15)] border border-gray-300 rounded-xl shadow-md px-3 py-1 z-40"
+      className="fixed bottom-4 right-6 flex items-center gap-2 bg-white/70 backdrop-blur-md shadow-[0_4px_10px_rgba(0,0,0,0.12)]border border-gray-200 rounded-xl shadow-md px-3 py-1 z-40"
     >
       {/* Zoom Out */}
       <Tooltip label="Zoom Out">
         <button
             onClick={zoomOut}
-            className="p-1 hover:bg-gray-100 rounded"
+            className="p-1 rounded text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition"
         >
             <ZoomOut size={16} />
         </button>
@@ -115,11 +115,13 @@ export default function ZoomSlider({
         step={0.1}
         value={percentValue}
         onChange={handleSliderChange}
-        className="range w-25"
+        className="range w-24"
         style={{
           "--percent": percentCSS,
-          "--fill-color": "#2ACC8B",
-          "--track-color": "#EBFFF7",
+          "--range-fill": "rgba(47, 143, 106, 0.45)",
+          "--range-track": "#d1d5db",
+          "--range-height": "4px",
+          "--range-thumb": "14px",
         }}
       />
 
@@ -127,7 +129,7 @@ export default function ZoomSlider({
       <Tooltip label="Zoom In">
         <button
             onClick={zoomIn}
-            className="p-1 hover:bg-gray-100 rounded"
+            className="p-1 rounded text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition"
             aria-label="zoom in"
         >
             <ZoomIn size={16} />
@@ -135,7 +137,7 @@ export default function ZoomSlider({
       </Tooltip>
 
       {/* Zoom label */}
-      <span className="text-sm font-medium w-12 text-center">
+      <span className="text-sm font-medium text-gray-600 w-12 text-center select-none">
         {Math.round(zoom)}%
       </span>
 
@@ -143,7 +145,7 @@ export default function ZoomSlider({
       <Tooltip label="Reset Zoom">
         <button
             onClick={resetZoom}
-            className="p-1 hover:bg-gray-100 rounded"
+            className="p-1 rounded text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition"
             aria-label="reset zoom"
         >
             <Maximize size={16} />
@@ -155,7 +157,7 @@ export default function ZoomSlider({
             e.stopPropagation();
             setMenuOpen((v) => !v);
         }}
-        className="p-1 hover:bg-gray-100 rounded"
+        className="p-1 rounded text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition"
         aria-label="View options"
         >
         <MoreVertical size={16} />
@@ -167,7 +169,7 @@ export default function ZoomSlider({
             absolute bottom-full right-0 mb-2
             w-56
             bg-white border border-gray-200
-            rounded-lg shadow-lg
+            rounded-lg shadow-[0_8px_20px_rgba(0,0,0,0.12)]
             py-1 z-50
             "
         >
