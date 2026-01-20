@@ -13,7 +13,7 @@ export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler
   const scaleRef = useRef(1);
   const pivotWorldRef = useRef(null);
 
-  const [viewport, setViewport] = useState({ w: 0, h: 0 });
+  const [viewport, setViewport] = useState({ w: 1, h: 1 });
   const viewportOffsetRef = useRef({ offsetX: 0, offsetY: 0 });
 
 
