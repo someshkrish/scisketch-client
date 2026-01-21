@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState, useEffect } from "react";
 import { ZoomIn, ZoomOut, Maximize, MoreVertical } from "lucide-react";
-import { Tooltip } from "./ui/ToolTip.jsx";
-import { MenuItem } from "./MenuItem.jsx";
+import { Tooltip } from "../ui/ToolTip";
+import { MenuItem } from "../ui/MenuItem";
 
 /**
  * - 100% zoom is always at the center of the slider

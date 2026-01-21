@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Line } from "react-konva";
 
 const Grid = ({ stageRef, gridSize, canvasOffsetX, canvasOffsetY}) => {

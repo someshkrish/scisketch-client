@@ -1,16 +1,14 @@
-// /mnt/data/CanvasArea.jsx
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import Konva from "konva";
 import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arrow as KonvaArrow} from "react-konva";
-import initialShapes from "./shapes.json";
-import Grid from "./Grid";
+import { formatNumber, fromPx} from "./CanvasSettings";
+import { ShapeContextMenu } from "../Toolbar/ShapeToolbar";
+import { ResizeTooltip } from "../ui/ResizeTooltip";
 import useImage from "use-image";
-import Ruler from "./Ruler";
-import AlignmentGuides from "./AlignmentGuides";
-import { CanvasSettings, formatNumber, fromPx, toPx } from "./CanvasSettings";
-import {ShapeContextMenu, EditPanel} from "./Toolbar/ShapeToolbar";
-import TransformPanel from "./Toolbar/TransformPanel";
-import { ResizeTooltip } from "./ui/ResizeTooltip";
+import Ruler from "../tools/Ruler";
+import Grid from "../tools/Grid";
+import AlignmentGuides from "../tools/AlignmentGuides";
+import TransformPanel from "../Toolbar/TransformPanel";
 
 export const recalculateShapePositions = (layers, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
   // Calculate the delta (difference in canvas size)

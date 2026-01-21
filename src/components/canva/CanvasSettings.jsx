@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { PiFrameCornersBold } from "react-icons/pi";
 import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
-import { NumericInput } from "./ui/NumericInput"
-import { Tooltip } from "./ui/ToolTip";
+import { Tooltip } from '../ui/ToolTip';
+import { NumericInput } from '../ui/NumericInput';
 
 /* Unit helpers (keep DPI consistent across app) */
 const DPI = 96;

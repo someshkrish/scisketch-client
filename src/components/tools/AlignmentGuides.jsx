@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Layer, Line, Group, Rect } from 'react-konva';
 
 const AlignmentGuides = ({ 

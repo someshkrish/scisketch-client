@@ -1,21 +1,37 @@
-import React, { useState, useRef, useLayoutEffect, useEffect } from "react";
-import CanvasArea from "./CanvasArea.jsx";
-import ZoomSlider from "./ZoomSlider.jsx";
+import { useState, useRef, useLayoutEffect, useEffect } from "react";
+import CanvasArea from "./canva/CanvasArea";
+import ZoomSlider from "./canva/ZoomSlider";
+import { CanvasSettings } from "./canva/CanvasSettings";
 
-export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler, canvasSize, setCanvasSize, isCanvasSizeEditing, setCanvaSettingInputState}) {
+export default function Canvas({
+  figure, 
+  setFigure, 
+  showRuler, 
+  setShowRuler}) {
+
   const MIN_SCALE = 0.1;
   const [gridSize, setGridSize] = useState(50);
   const [zoom, setZoom] = useState(100);
   const [showGrid, setShowGrid] = useState(false);
   const [showGuidelines, setShowGuidelines] = useState(false);
   const [stagePosition, setStagePosition] = useState({ x: 0, y: 0 });
+  const [isCanvasSizeEditing, setIsCanvasSizeEditing] = useState(false);
+  const [canvasSize, setCanvasSize] = useState({
+      widthPx: 960,
+      heightPx: 672,
+      unit: "px",
+      lockAspect: true
+  });
+  const [canvaSettingInputState, setCanvaSettingInputState] = useState({
+      widthPx: 960,
+      heightPx: 672
+  });
+  const [viewport, setViewport] = useState({ w: 1, h: 1 });
+
+  const viewportOffsetRef = useRef({ offsetX: 0, offsetY: 0 });
   const containerRef = useRef(null);
   const scaleRef = useRef(1);
   const pivotWorldRef = useRef(null);
-
-  const [viewport, setViewport] = useState({ w: 1, h: 1 });
-  const viewportOffsetRef = useRef({ offsetX: 0, offsetY: 0 });
-
 
   const resize = () => {
       setViewport({
@@ -54,6 +70,7 @@ export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler
 
   return (
     <>
+      {/* Canvas Area */}
       <CanvasArea
         figure={figure}
         setFigure={setFigure}
@@ -76,6 +93,7 @@ export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler
         stagePosition={stagePosition}
         setCanvaSettingInputState={setCanvaSettingInputState}
       />
+      {/* Zoom Slider*/}
       <ZoomSlider
         zoom={zoom}
         setZoom={setZoom}
@@ -88,6 +106,14 @@ export default function CanvaAndZoom({figure, setFigure, showRuler, setShowRuler
         showGuidelines={showGuidelines}
         gridSize={gridSize}
         setGridSize={setGridSize}
+      />
+      {/* Canvas Settings */}
+      <CanvasSettings
+        canvasSize={canvasSize} 
+        setCanvasSize={setCanvasSize}
+        isCanvasSizeEditing={isCanvasSizeEditing}
+        setIsCanvasSizeEditing={setIsCanvasSizeEditing} 
+        canvaSettingInputState={canvaSettingInputState}
       />
     </>
   );

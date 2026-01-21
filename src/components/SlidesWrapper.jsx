@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import SlidesInfo from "./SlidesInfo";
 import SlidesPanel from "./SlidesPanel";
-import CanvaAndZoom from "./CanvaAndZoom";
+import Canvas from "./Canvas";
 import initialFigure from "./shapes.json";
 
 const LS_KEY = "slidesState";
@@ -55,7 +55,8 @@ const loadFromLocalStorage = () => {
 };
 // --------------------------------
 
-export function SlidesWrapper({showRuler, setShowRuler, canvasSize, setCanvasSize, isCanvasSizeEditing, setCanvaSettingInputState}) {
+export function SlidesWrapper({showRuler, setShowRuler}) {
+  
   const savedState = loadFromLocalStorage();
 
   const [slides, setSlides] = useState(
@@ -128,15 +129,11 @@ export function SlidesWrapper({showRuler, setShowRuler, canvasSize, setCanvasSiz
         onSelect={setSelectedSlideId}
       />
 
-      <CanvaAndZoom
+      <Canvas
         figure={selectedSlide?.figure}
         setFigure={handleSetFigureForSelected}
         showRuler={showRuler}
         setShowRuler={setShowRuler}
-        canvasSize={canvasSize}
-        setCanvasSize={setCanvasSize}
-        isCanvasSizeEditing={isCanvasSizeEditing}
-        setCanvaSettingInputState={setCanvaSettingInputState}
       />
     </>
   );
