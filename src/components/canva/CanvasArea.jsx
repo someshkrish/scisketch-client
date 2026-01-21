@@ -2,13 +2,13 @@ import { useState, useEffect, useRef } from "react";
 import Konva from "konva";
 import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arrow as KonvaArrow} from "react-konva";
 import { formatNumber, fromPx} from "./CanvasSettings";
-import { ShapeContextMenu } from "../Toolbar/ShapeToolbar";
+import { ShapeContextMenu } from "../toolbar/ShapeToolbar";
 import { ResizeTooltip } from "../ui/ResizeTooltip";
 import useImage from "use-image";
-import Ruler from "../tools/Ruler";
-import Grid from "../tools/Grid";
-import AlignmentGuides from "../tools/AlignmentGuides";
-import TransformPanel from "../Toolbar/TransformPanel";
+import Ruler from "./tools/Ruler";
+import Grid from "./tools/Grid";
+import AlignmentGuides from "./tools/AlignmentGuides";
+import TransformPanel from "../toolbar/TransformPanel";
 
 export const recalculateShapePositions = (layers, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
   // Calculate the delta (difference in canvas size)
