@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Layer, Line, Group, Rect } from 'react-konva';
+import { Layer, Line, Circle, Group, Rect } from 'react-konva';
 
 const AlignmentGuides = ({ 
   stageRef, 
@@ -31,9 +31,10 @@ const AlignmentGuides = ({
     };
 
     animationFrameId = requestAnimationFrame(updateGuides);
-
+    console.log("ani", animationFrameId);
     return () => {
       if (animationFrameId) {
+        console.log("cancelling");
         cancelAnimationFrame(animationFrameId);
       }
     };
@@ -54,6 +55,8 @@ const AlignmentGuides = ({
     const selectedNodes = selectedIds
       .map(id => stage.findOne(`#${id}`))
       .filter(node => node && node.isDragging && node.isDragging());
+
+    console.log("isDragging: ", selectedNodes);
 
     if (selectedNodes.length === 0) {
       setGuides([]);
@@ -89,10 +92,14 @@ const AlignmentGuides = ({
       height: maxY - minY
     };
 
+    console.log(stage.x())
+    console.log(selectionBounds)
+
     const newGuides = [];
     const newHighlightedObjects = [];
     const threshold = snapThreshold / scale;
 
+    console.log(canvasOffsetX, canvasOffsetY)
     // Canvas bounds
     const canvasCenterX = canvasOffsetX + canvasWidth / 2;
     const canvasCenterY = canvasOffsetY + canvasHeight / 2;
@@ -104,7 +111,7 @@ const AlignmentGuides = ({
     let canvasAligned = false;
 
     // Check canvas center alignment (horizontal)
-    if (Math.abs(selectionBounds.centerX - canvasCenterX) < threshold) {
+    if (Math.abs(selectionBounds.centerX - canvasCenterX) < threshold || Math.abs(selectionBounds.right - canvasCenterX) < threshold || Math.abs(selectionBounds.left - canvasCenterX) < threshold) {
       newGuides.push({
         type: 'vertical-solid',
         position: canvasCenterX,
@@ -114,7 +121,7 @@ const AlignmentGuides = ({
     }
 
     // Check canvas center alignment (vertical)
-    if (Math.abs(selectionBounds.centerY - canvasCenterY) < threshold) {
+    if (Math.abs(selectionBounds.centerY - canvasCenterY) < threshold || Math.abs(selectionBounds.top - canvasCenterY) < threshold || Math.abs(selectionBounds.bottom - canvasCenterY) < threshold) {
       newGuides.push({
         type: 'horizontal-solid',
         position: canvasCenterY,
@@ -230,8 +237,9 @@ const AlignmentGuides = ({
 
       // Draw single vertical alignment line
       if (isVerticallyAligned) {
-        const minY = Math.min(selectionBounds.top, worldY1);
-        const maxY = Math.max(selectionBounds.bottom, worldY2);
+        let minY = Math.min(selectionBounds.top, worldY1);
+        let maxY = Math.max(selectionBounds.bottom, worldY2);
+        let centreAlign = false;
         
         let position;
         if (alignments.vertical.includes('left')) {
@@ -240,11 +248,14 @@ const AlignmentGuides = ({
           position = worldX2;
         } else if (alignments.vertical.includes('center')) {
           position = shapeCenterX;
+          minY = Math.min(selectionBounds.centerY, shapeCenterY);
+          maxY = Math.max(selectionBounds.centerY, shapeCenterY);
+          centreAlign = true;
         }
         
         if (position !== undefined) {
           newGuides.push({
-            type: 'vertical-line',
+            type: centreAlign ? 'vertical-line-centre' : 'vertical-line',
             position: position,
             y1: minY,
             y2: maxY,
@@ -255,8 +266,9 @@ const AlignmentGuides = ({
 
       // Draw single horizontal alignment line
       if (isHorizontallyAligned) {
-        const minX = Math.min(selectionBounds.left, worldX1);
-        const maxX = Math.max(selectionBounds.right, worldX2);
+        let minX = Math.min(selectionBounds.left, worldX1);
+        let maxX = Math.max(selectionBounds.right, worldX2);
+        let centreAlign = false;
         
         let position;
         if (alignments.horizontal.includes('top')) {
@@ -265,11 +277,14 @@ const AlignmentGuides = ({
           position = worldY2;
         } else if (alignments.horizontal.includes('center')) {
           position = shapeCenterY;
+          minX = Math.min(selectionBounds.centerX, shapeCenterX);
+          maxX = Math.max(selectionBounds.centerX, shapeCenterX);
+          centreAlign = true;
         }
         
         if (position !== undefined) {
           newGuides.push({
-            type: 'horizontal-line',
+            type: centreAlign ? 'horizontal-line-centre' : 'horizontal-line',
             position: position,
             x1: minX,
             x2: maxX,
@@ -278,35 +293,35 @@ const AlignmentGuides = ({
         }
       }
 
-      // Equal spacing indicators
-      const horizontalGap = worldX1 - selectionBounds.right;
-      const verticalGap = worldY1 - selectionBounds.bottom;
+      // // Equal spacing indicators
+      // const horizontalGap = worldX1 - selectionBounds.right;
+      // const verticalGap = worldY1 - selectionBounds.bottom;
       
-      // Show horizontal spacing
-      if (horizontalGap > 5 / scale && horizontalGap < 150 / scale) {
-        newGuides.push({
-          type: 'spacing',
-          orientation: 'horizontal',
-          x1: selectionBounds.right,
-          x2: worldX1,
-          y: (selectionBounds.centerY + shapeCenterY) / 2,
-          color: '#FF00FF',
-          distance: Math.round(horizontalGap)
-        });
-      }
+      // // Show horizontal spacing
+      // if (horizontalGap > 5 / scale && horizontalGap < 150 / scale) {
+      //   newGuides.push({
+      //     type: 'spacing',
+      //     orientation: 'horizontal',
+      //     x1: selectionBounds.right,
+      //     x2: worldX1,
+      //     y: (selectionBounds.centerY + shapeCenterY) / 2,
+      //     color: '#FF00FF',
+      //     distance: Math.round(horizontalGap)
+      //   });
+      // }
       
-      // Show vertical spacing
-      if (verticalGap > 5 / scale && verticalGap < 150 / scale) {
-        newGuides.push({
-          type: 'spacing',
-          orientation: 'vertical',
-          y1: selectionBounds.bottom,
-          y2: worldY1,
-          x: (selectionBounds.centerX + shapeCenterX) / 2,
-          color: '#FF00FF',
-          distance: Math.round(verticalGap)
-        });
-      }
+      // // Show vertical spacing
+      // if (verticalGap > 5 / scale && verticalGap < 150 / scale) {
+      //   newGuides.push({
+      //     type: 'spacing',
+      //     orientation: 'vertical',
+      //     y1: selectionBounds.bottom,
+      //     y2: worldY1,
+      //     x: (selectionBounds.centerX + shapeCenterX) / 2,
+      //     color: '#FF00FF',
+      //     distance: Math.round(verticalGap)
+      //   });
+      // }
     });
 
     setGuides(newGuides);
@@ -362,28 +377,88 @@ const AlignmentGuides = ({
                 opacity={0.85}
               />
             );
-          } else if (guide.type === 'vertical-line') {
+          } else if (guide.type === 'vertical-line' || guide.type === 'vertical-line-centre') {
             // Single vertical line between aligned objects
-            return (
-              <Line
-                key={`vline-${idx}`}
-                points={[guide.position, guide.y1, guide.position, guide.y2]}
-                stroke={guide.color}
-                strokeWidth={1.5 / scale}
-                opacity={0.85}
-              />
-            );
-          } else if (guide.type === 'horizontal-line') {
+            if(guide.type === 'vertical-line') {
+              return (
+                <Line
+                  key={`vline-${idx}`}
+                  points={[guide.position, guide.y1, guide.position, guide.y2]}
+                  stroke={guide.color}
+                  strokeWidth={1.5 / scale}
+                  opacity={0.85}
+                />
+              );
+            } else if(guide.type === 'vertical-line-centre') {
+              return (
+                <Group key={`vline-centre-${idx}`}>
+                  {/* Vertical line */}
+                  <Line
+                    points={[guide.position, guide.y1, guide.position, guide.y2]}
+                    stroke={guide.color}
+                    strokeWidth={1.5 / scale}
+                    opacity={0.85}
+                  />
+                  {/* Dot at start position */}
+                  <Circle
+                    x={guide.position}
+                    y={guide.y1}
+                    radius={2}
+                    fill={guide.color}
+                    opacity={0.85}
+                  />
+                  {/* Dot at end position */}
+                  <Circle
+                    x={guide.position}
+                    y={guide.y2}
+                    radius={2}
+                    fill={guide.color}
+                    opacity={0.85}
+                  />
+                </Group>
+              ); 
+            }
+          } else if (guide.type === 'horizontal-line' || guide.type === 'horizontal-line-centre') {
             // Single horizontal line between aligned objects
-            return (
-              <Line
-                key={`hline-${idx}`}
-                points={[guide.x1, guide.position, guide.x2, guide.position]}
-                stroke={guide.color}
-                strokeWidth={1.5 / scale}
-                opacity={0.85}
-              />
-            );
+            if(guide.type === 'horizontal-line') {
+              return (
+                <Line
+                  key={`hline-${idx}`}
+                  points={[guide.x1, guide.position, guide.x2, guide.position]}
+                  stroke={guide.color}
+                  strokeWidth={1.5 / scale}
+                  opacity={0.85}
+                />
+              );
+            } else if(guide.type === 'horizontal-line-centre') {
+              return (
+                <Group key={`hline-centre-${idx}`}>
+                  {/* horizontal line */}
+                  <Line
+                    points={[guide.x1, guide.position, guide.x2, guide.position]}
+                    stroke={guide.color}
+                    strokeWidth={1.5 / scale}
+                    opacity={0.85}
+                  />
+                  {/* Dot at start position */}
+                  <Circle
+                    x={guide.x1}
+                    y={guide.position}
+                    radius={2}
+                    fill={guide.color}
+                    opacity={0.85}
+                  />
+                  {/* Dot at end position */}
+                  <Circle
+                    x={guide.x2}
+                    y={guide.position}
+                    radius={2}
+                    fill={guide.color}
+                    opacity={0.85}
+                  />
+                </Group>
+              ); 
+            }
           } else if (guide.type === 'spacing') {
             if (guide.orientation === 'horizontal') {
               const midY = guide.y;

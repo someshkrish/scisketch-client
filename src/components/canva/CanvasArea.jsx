@@ -1398,7 +1398,7 @@ const handleAction = (action) => {
               canvasHeight={canvaDimensionsRef?.current.height}
               canvasOffsetX={offsetX}
               canvasOffsetY={offsetY}
-              snapThreshold={8}
+              snapThreshold={0.5}
               enabled={showGuidelines}
             />
           )
