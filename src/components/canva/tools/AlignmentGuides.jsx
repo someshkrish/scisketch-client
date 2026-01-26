@@ -405,27 +405,31 @@ const AlignmentGuides = ({
     // Add horizontal spacing guides only for equal spacing (2+ objects at same distance)
     horizontalSpacingGroups.forEach((group, distance) => {
       if (group.length >= 2) {
-        // Multiple objects at same distance - show all
-        group.forEach(spacing => {
-          newGuides.push({
-            type: 'spacing',
-            orientation: 'horizontal',
-            x1: spacing.x1,
-            x2: spacing.x2,
-            y: spacing.y,
-            color: '#FF00FF',
-            distance: Math.round(spacing.gap)
+        const leftNode = group.filter(node => node.side === 'left')[0];
+        const rightNode = group.filter(node => node.side === 'right')[0];
+
+        if(leftNode != undefined && rightNode != undefined) {
+          [leftNode, rightNode].forEach(spacing => {
+            newGuides.push({
+              type: 'spacing',
+              orientation: 'horizontal',
+              x1: spacing.x1,
+              x2: spacing.x2,
+              y: spacing.y,
+              color: '#FF00FF',
+              distance: Math.round(spacing.gap)
+            });
+            
+            newHighlightedObjects.push({
+              id: `spacing-${spacing.shape.id}`,
+              x: spacing.shapeX,
+              y: spacing.shapeY,
+              width: spacing.shapeWidth,
+              height: spacing.shapeHeight,
+              color: '#FF00FF'
+            });
           });
-          
-          newHighlightedObjects.push({
-            id: `spacing-${spacing.shape.id}`,
-            x: spacing.shapeX,
-            y: spacing.shapeY,
-            width: spacing.shapeWidth,
-            height: spacing.shapeHeight,
-            color: '#FF00FF'
-          });
-        });
+        }
       } else if (group.length === 1) {
         // Single object - check if selection is between two objects with equal spacing
         const candidate = group[0];
@@ -433,7 +437,7 @@ const AlignmentGuides = ({
         // Find if there's another object on the opposite side with same distance
         const oppositeSide = candidate.side === 'right' ? 'left' : 'right';
         const hasEqualOpposite = spacingCandidates.horizontal.some(other => 
-          other.side === oppositeSide && Math.abs(other.gap - candidate.gap) === 0
+          other.side === oppositeSide && Math.abs(other.gap - candidate.gap) < 2 // There might be offset of 1px in distance
         );
 
         if (hasEqualOpposite) {
@@ -472,27 +476,32 @@ const AlignmentGuides = ({
     // Add vertical spacing guides only for equal spacing (2+ objects at same distance)
     verticalSpacingGroups.forEach((group, distance) => {
       if (group.length >= 2) {
-        // Multiple objects at same distance - show all
-        group.forEach(spacing => {
-          newGuides.push({
-            type: 'spacing',
-            orientation: 'vertical',
-            y1: spacing.y1,
-            y2: spacing.y2,
-            x: spacing.x,
-            color: '#FF00FF',
-            distance: Math.round(spacing.gap)
+        const belowNode = group.filter(node => node.side === 'below')[0];
+        const aboveNode = group.filter(node => node.side === 'above')[0];
+
+        if(belowNode != null && aboveNode != null) {
+          // Multiple objects at same distance - show all
+          [belowNode, aboveNode].forEach(spacing => {
+            newGuides.push({
+              type: 'spacing',
+              orientation: 'vertical',
+              y1: spacing.y1,
+              y2: spacing.y2,
+              x: spacing.x,
+              color: '#FF00FF',
+              distance: Math.round(spacing.gap)
+            });
+            
+            newHighlightedObjects.push({
+              id: `spacing-${spacing.shape.id}`,
+              x: spacing.shapeX,
+              y: spacing.shapeY,
+              width: spacing.shapeWidth,
+              height: spacing.shapeHeight,
+              color: '#FF00FF'
+            });
           });
-          
-          newHighlightedObjects.push({
-            id: `spacing-${spacing.shape.id}`,
-            x: spacing.shapeX,
-            y: spacing.shapeY,
-            width: spacing.shapeWidth,
-            height: spacing.shapeHeight,
-            color: '#FF00FF'
-          });
-        });
+        }
       } else if (group.length === 1) {
         // Single object - check if selection is between two objects with equal spacing
         const candidate = group[0];
@@ -500,7 +509,7 @@ const AlignmentGuides = ({
         // Find if there's another object on the opposite side with same distance
         const oppositeSide = candidate.side === 'below' ? 'above' : 'below';
         const hasEqualOpposite = spacingCandidates.vertical.some(other => 
-          other.side === oppositeSide && Math.abs(other.gap - candidate.gap) === 0
+          other.side === oppositeSide && Math.abs(other.gap - candidate.gap) < 2 // There might be offset of 1px in distance
         );
 
         if (hasEqualOpposite) {
