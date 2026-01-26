@@ -446,6 +446,96 @@ const AlignmentGuides = ({
               color: '#FF00FF'
             });
           });
+        } else if(leftNode == undefined && rightNode != undefined) {
+          // Only right node exists - check if there's another object further right with same spacing pattern
+          // Pattern: (Selection) --gap--> [rightNode] --gap--> [nextRightNode?]
+          const rightNodeWidth = rightNode.shapeWidth;
+          const expectedNextGap = Math.round(rightNode.gap + rightNodeWidth + rightNode.gap);
+          
+          // Look for objects at the expected distance
+          if(horizontalSpacingGroups.has(expectedNextGap)) {
+            const nextRightCandidates = horizontalSpacingGroups.get(expectedNextGap);
+            const nextRightNode = nextRightCandidates.find(node => (node.side === 'right' && node.y >= rightNode.shapeY && node.y <= (rightNode.shapeY + rightNode.shapeHeight)));
+            
+            if(nextRightNode != undefined) {
+              // Found matching pattern - show spacing for both right nodes
+              newGuides.push({
+                type: 'spacing',
+                orientation: 'horizontal',
+                x1: rightNode.x1,
+                x2: rightNode.x2,
+                y: rightNode.y,
+                color: '#FF00FF',
+                distance: Math.round(rightNode.gap)
+              });
+
+              newGuides.push({
+                type: 'spacing',
+                orientation: 'horizontal',
+                x1: rightNode.x2 + rightNodeWidth,
+                x2: nextRightNode.x2,
+                y: nextRightNode.y,
+                color: '#FF00FF',
+                distance: Math.round(nextRightNode.gap)
+              });
+
+              [rightNode, nextRightNode].forEach(spacing => {
+                newHighlightedObjects.push({
+                  id: `spacing-${spacing.shape.id}`,
+                  x: spacing.shapeX,
+                  y: spacing.shapeY,
+                  width: spacing.shapeWidth,
+                  height: spacing.shapeHeight,
+                  color: '#FF00FF'
+                });
+              });
+            }
+          }
+        } else if(rightNode == undefined && leftNode != undefined) {
+          // Only left node exists - check if there's another object further left with same spacing pattern
+          // Pattern: [nextLeftNode?] --gap--> [leftNode] --gap--> (Selection)
+          const leftNodeWidth = leftNode.shapeWidth;
+          const expectedNextGap = Math.round(leftNode.gap + leftNodeWidth + leftNode.gap);
+          
+          // Look for objects at the expected distance
+          if(horizontalSpacingGroups.has(expectedNextGap)) {
+            const nextLeftCandidates = horizontalSpacingGroups.get(expectedNextGap);
+            const nextLeftNode = nextLeftCandidates.find(node => (node.side === 'left' && node.y >= leftNode.shapeY && node.y <= (leftNode.shapeY + leftNode.shapeHeight)));
+            
+            if(nextLeftNode != undefined) {
+              // Found matching pattern - show spacing for both left nodes
+              newGuides.push({
+                type: 'spacing',
+                orientation: 'horizontal',
+                x1: leftNode.x1,
+                x2: leftNode.x2,
+                y: leftNode.y,
+                color: '#FF00FF',
+                distance: Math.round(leftNode.gap)
+              });
+
+              newGuides.push({
+                type: 'spacing',
+                orientation: 'horizontal',
+                x1: nextLeftNode.x1,
+                x2: leftNode.x1-leftNodeWidth,
+                y: nextLeftNode.y,
+                color: '#FF00FF',
+                distance: Math.round(nextLeftNode.gap)
+              });
+
+              [leftNode, nextLeftNode].forEach(spacing => {
+                newHighlightedObjects.push({
+                  id: `spacing-${spacing.shape.id}`,
+                  x: spacing.shapeX,
+                  y: spacing.shapeY,
+                  width: spacing.shapeWidth,
+                  height: spacing.shapeHeight,
+                  color: '#FF00FF'
+                });
+              });
+            }
+          }
         }
       } else if (group.length === 1) {
         // Single object - check if selection is between two objects with equal spacing
