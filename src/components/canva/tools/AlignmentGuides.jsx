@@ -1,6 +1,16 @@
 import { useState, useEffect } from 'react';
 import { Layer, Line, Circle, Group, Rect } from 'react-konva';
 
+/* ======================================================
+   THEME COLORS (single source of truth)
+   ====================================================== */
+
+const CANVAS_GUIDE_COLOR = '#4CAF8E';     // primary green (canvas center / edges)
+const OBJECT_ALIGN_COLOR = '#2F8F6A';     // darker teal (object alignment)
+const SPACING_GUIDE_COLOR = '#356BFF';    // blue (spacing hints)
+const HIGHLIGHT_BOX_COLOR = '#6FCF97';    // light green (aligned objects)
+const ROTATION_BOUND_COLOR = '#4CAF8E';   // dashed rotation bounds
+
 const AlignmentGuides = ({ 
   stageRef, 
   selectedIds,
@@ -124,7 +134,7 @@ const AlignmentGuides = ({
       newGuides.push({
         type: 'vertical-solid',
         position: canvasCenterX,
-        color: '#FF00FF'
+        color: CANVAS_GUIDE_COLOR
       });
       canvasAligned = true;
     }
@@ -134,7 +144,7 @@ const AlignmentGuides = ({
       newGuides.push({
         type: 'horizontal-solid',
         position: canvasCenterY,
-        color: '#FF00FF'
+        color: CANVAS_GUIDE_COLOR
       });
       canvasAligned = true;
     }
@@ -147,7 +157,7 @@ const AlignmentGuides = ({
         y: canvasTop,
         width: canvasWidth,
         height: canvasHeight,
-        color: '#FF0000'
+        color: CANVAS_GUIDE_COLOR
       });
     }
 
@@ -156,7 +166,7 @@ const AlignmentGuides = ({
       newGuides.push({
         type: 'vertical-solid',
         position: canvasLeft,
-        color: '#FF00FF'
+        color: CANVAS_GUIDE_COLOR
       });
     }
 
@@ -164,7 +174,7 @@ const AlignmentGuides = ({
       newGuides.push({
         type: 'vertical-solid',
         position: canvasRight,
-        color: '#FF00FF'
+        color: CANVAS_GUIDE_COLOR
       });
     }
 
@@ -172,7 +182,7 @@ const AlignmentGuides = ({
       newGuides.push({
         type: 'horizontal-solid',
         position: canvasTop,
-        color: '#FF00FF'
+        color: CANVAS_GUIDE_COLOR
       });
     }
 
@@ -180,7 +190,7 @@ const AlignmentGuides = ({
       newGuides.push({
         type: 'horizontal-solid',
         position: canvasBottom,
-        color: '#FF00FF'
+        color: CANVAS_GUIDE_COLOR
       });
     }
 
@@ -246,7 +256,7 @@ const AlignmentGuides = ({
           y: worldY1,
           width: shapeWidth,
           height: shapeHeight,
-          color: '#FF0000'
+          color: HIGHLIGHT_BOX_COLOR
         });
       }
 
@@ -274,7 +284,7 @@ const AlignmentGuides = ({
             position: position,
             y1: minY,
             y2: maxY,
-            color: '#FF00FF'
+            color: OBJECT_ALIGN_COLOR
           });
         }
       }
@@ -303,7 +313,7 @@ const AlignmentGuides = ({
             position: position,
             x1: minX,
             x2: maxX,
-            color: '#FF00FF'
+            color: OBJECT_ALIGN_COLOR
           });
         }
       }
@@ -438,7 +448,7 @@ const AlignmentGuides = ({
               x1: spacing.x1,
               x2: spacing.x2,
               y: spacing.y,
-              color: '#FF00FF',
+              color: SPACING_GUIDE_COLOR,
               distance: Math.round(spacing.gap)
             });
             
@@ -448,7 +458,7 @@ const AlignmentGuides = ({
               y: spacing.shapeY,
               width: spacing.shapeWidth,
               height: spacing.shapeHeight,
-              color: '#FF00FF'
+              color: SPACING_GUIDE_COLOR
             });
           });
         } 
@@ -469,7 +479,7 @@ const AlignmentGuides = ({
             x1: candidate.x1,
             x2: candidate.x2,
             y: candidate.y,
-            color: '#FF00FF',
+            color: SPACING_GUIDE_COLOR,
             distance: Math.round(candidate.gap)
           });
           
@@ -479,7 +489,7 @@ const AlignmentGuides = ({
             y: candidate.shapeY,
             width: candidate.shapeWidth,
             height: candidate.shapeHeight,
-            color: '#FF00FF'
+            color: SPACING_GUIDE_COLOR
           });
         } else {
           if(candidate.side === 'right') {
@@ -510,7 +520,7 @@ const AlignmentGuides = ({
                 x1: rightNode.x1,
                 x2: rightNode.x2,
                 y: rightNode.y,
-                color: '#FF00FF',
+                color: SPACING_GUIDE_COLOR,
                 distance: Math.round(rightNode.gap)
               });
 
@@ -520,7 +530,7 @@ const AlignmentGuides = ({
                 x1: rightNode.x2 + rightNodeWidth,
                 x2: nextRightNode.x2,
                 y: nextRightNode.y,
-                color: '#FF00FF',
+                color: SPACING_GUIDE_COLOR,
                 distance: Math.round(nextRightNode.gap)
               });
 
@@ -531,7 +541,7 @@ const AlignmentGuides = ({
                   y: spacing.shapeY,
                   width: spacing.shapeWidth,
                   height: spacing.shapeHeight,
-                  color: '#FF00FF'
+                  color: SPACING_GUIDE_COLOR
                 });
               });
             }
@@ -555,7 +565,7 @@ const AlignmentGuides = ({
                 x1: leftNode.x1,
                 x2: leftNode.x2,
                 y: leftNode.y,
-                color: '#FF00FF',
+                color: SPACING_GUIDE_COLOR,
                 distance: Math.round(leftNode.gap)
               });
               newGuides.push({
@@ -564,7 +574,7 @@ const AlignmentGuides = ({
                 x1: nextLeftNode.x1,
                 x2: leftNode.x1-leftNodeWidth,
                 y: nextLeftNode.y,
-                color: '#FF00FF',
+                color: SPACING_GUIDE_COLOR,
                 distance: Math.round(nextLeftNode.gap)
               });
               [leftNode, nextLeftNode].forEach(spacing => {
@@ -574,7 +584,7 @@ const AlignmentGuides = ({
                   y: spacing.shapeY,
                   width: spacing.shapeWidth,
                   height: spacing.shapeHeight,
-                  color: '#FF00FF'
+                  color: SPACING_GUIDE_COLOR
                 });
               });
             }
@@ -612,7 +622,7 @@ const AlignmentGuides = ({
               y1: spacing.y1,
               y2: spacing.y2,
               x: spacing.x,
-              color: '#FF00FF',
+              color: SPACING_GUIDE_COLOR,
               distance: Math.round(spacing.gap)
             });
             
@@ -622,7 +632,7 @@ const AlignmentGuides = ({
               y: spacing.shapeY,
               width: spacing.shapeWidth,
               height: spacing.shapeHeight,
-              color: '#FF00FF'
+              color: SPACING_GUIDE_COLOR
             });
           });
         }
@@ -644,7 +654,7 @@ const AlignmentGuides = ({
             y1: candidate.y1,
             y2: candidate.y2,
             x: candidate.x,
-            color: '#FF00FF',
+            color: SPACING_GUIDE_COLOR,
             distance: Math.round(candidate.gap)
           });
           
@@ -654,7 +664,7 @@ const AlignmentGuides = ({
             y: candidate.shapeY,
             width: candidate.shapeWidth,
             height: candidate.shapeHeight,
-            color: '#FF00FF'
+            color: SPACING_GUIDE_COLOR
           });
         } else {
           if(candidate.side === 'below') {
@@ -685,7 +695,7 @@ const AlignmentGuides = ({
                 y1: belowNode.y1,
                 y2: belowNode.y2,
                 x: belowNode.x,
-                color: '#FF00FF',
+                color: SPACING_GUIDE_COLOR,
                 distance: Math.round(belowNode.gap)
               });
 
@@ -695,7 +705,7 @@ const AlignmentGuides = ({
                 y1: belowNode.y2 + belowNodeHeight,
                 y2: nextBelowNode.y2,
                 x: nextBelowNode.x,
-                color: '#FF00FF',
+                color: SPACING_GUIDE_COLOR,
                 distance: Math.round(nextBelowNode.gap)
               });
 
@@ -706,7 +716,7 @@ const AlignmentGuides = ({
                   y: spacing.shapeY,
                   width: spacing.shapeWidth,
                   height: spacing.shapeHeight,
-                  color: '#FF00FF'
+                  color: SPACING_GUIDE_COLOR
                 });
               });
             }
@@ -730,7 +740,7 @@ const AlignmentGuides = ({
                 y1: aboveNode.y1,
                 y2: aboveNode.y2,
                 x: aboveNode.x,
-                color: '#FF00FF',
+                color: SPACING_GUIDE_COLOR,
                 distance: Math.round(aboveNode.gap)
               });
               
@@ -740,7 +750,7 @@ const AlignmentGuides = ({
                 y1: nextAboveNode.y1,
                 y2: aboveNode.y1 - aboveNodeHeight,
                 x: nextAboveNode.x,
-                color: '#FF00FF',
+                color: SPACING_GUIDE_COLOR,
                 distance: Math.round(nextAboveNode.gap)
               });
               
@@ -751,7 +761,7 @@ const AlignmentGuides = ({
                   y: spacing.shapeY,
                   width: spacing.shapeWidth,
                   height: spacing.shapeHeight,
-                  color: '#FF00FF'
+                  color: SPACING_GUIDE_COLOR
                 });
               });
             }
@@ -787,11 +797,11 @@ const AlignmentGuides = ({
               y={bound.y}
               width={bound.width}
               height={bound.height}
-              stroke="#00CED1"
-              strokeWidth={1.5 / scale}
+              stroke={ROTATION_BOUND_COLOR}
+              strokeWidth={1 / scale}
               dash={[4 / scale, 4 / scale]}
               fill="transparent"
-              opacity={0.6}
+              opacity={0.45}
             />
           ))
         }
@@ -805,9 +815,9 @@ const AlignmentGuides = ({
             width={obj.width}
             height={obj.height}
             stroke={obj.color}
-            strokeWidth={2 / scale}
+            strokeWidth={1.5 / scale}
             fill="transparent"
-            opacity={0.8}
+            opacity={0.6}
           />
         ))}
 
@@ -819,8 +829,8 @@ const AlignmentGuides = ({
                 key={`guide-v-${idx}-${guide.position}`}
                 points={[guide.position, -stageHeight * 2, guide.position, stageHeight * 3]}
                 stroke={guide.color}
-                strokeWidth={1.5 / scale}
-                opacity={0.85}
+                strokeWidth={1.2 / scale}
+                opacity={0.75}
               />
             );
           } else if (guide.type === 'horizontal-solid') {
@@ -829,8 +839,8 @@ const AlignmentGuides = ({
                 key={`guide-h-${idx}-${guide.position}`}
                 points={[-stageWidth * 2, guide.position, stageWidth * 3, guide.position]}
                 stroke={guide.color}
-                strokeWidth={1.5 / scale}
-                opacity={0.85}
+                strokeWidth={1.2 / scale}
+                opacity={0.75}
               />
             );
           } else if (guide.type === 'vertical-line' || guide.type === 'vertical-line-centre') {
@@ -841,8 +851,8 @@ const AlignmentGuides = ({
                   key={`vline-${idx}`}
                   points={[guide.position, guide.y1, guide.position, guide.y2]}
                   stroke={guide.color}
-                  strokeWidth={1.5 / scale}
-                  opacity={0.85}
+                  strokeWidth={1.6 / scale}
+                  opacity={0.9}
                 />
               );
             } else if(guide.type === 'vertical-line-centre') {
@@ -852,24 +862,24 @@ const AlignmentGuides = ({
                   <Line
                     points={[guide.position, guide.y1, guide.position, guide.y2]}
                     stroke={guide.color}
-                    strokeWidth={1.5 / scale}
-                    opacity={0.85}
+                    strokeWidth={1.6 / scale}
+                    opacity={0.9}
                   />
                   {/* Dot at start position */}
                   <Circle
                     x={guide.position}
                     y={guide.y1}
-                    radius={2}
+                    radius={2.2 / scale}
                     fill={guide.color}
-                    opacity={0.85}
+                    opacity={0.9}
                   />
                   {/* Dot at end position */}
                   <Circle
                     x={guide.position}
                     y={guide.y2}
-                    radius={2}
+                    radius={2.2 / scale}
                     fill={guide.color}
-                    opacity={0.85}
+                    opacity={0.9}
                   />
                 </Group>
               ); 
@@ -900,17 +910,17 @@ const AlignmentGuides = ({
                   <Circle
                     x={guide.x1}
                     y={guide.position}
-                    radius={2}
+                    radius={2.2 / scale}
                     fill={guide.color}
-                    opacity={0.85}
+                    opacity={0.9}
                   />
                   {/* Dot at end position */}
                   <Circle
                     x={guide.x2}
                     y={guide.position}
-                    radius={2}
+                    radius={2.2 / scale}
                     fill={guide.color}
-                    opacity={0.85}
+                    opacity={0.9}
                   />
                 </Group>
               ); 
@@ -924,20 +934,20 @@ const AlignmentGuides = ({
                   <Line
                     points={[guide.x1, midY, guide.x2, midY]}
                     stroke={guide.color}
-                    strokeWidth={1.2 / scale}
-                    opacity={0.7}
+                    strokeWidth={1 / scale}
+                    opacity={0.6}
                   />
                   <Line
                     points={[guide.x1, midY - arrowSize, guide.x1, midY + arrowSize]}
                     stroke={guide.color}
-                    strokeWidth={1.2 / scale}
-                    opacity={0.7}
+                    strokeWidth={1 / scale}
+                    opacity={0.6}
                   />
                   <Line
                     points={[guide.x2, midY - arrowSize, guide.x2, midY + arrowSize]}
                     stroke={guide.color}
-                    strokeWidth={1.2 / scale}
-                    opacity={0.7}
+                    strokeWidth={1 / scale}
+                    opacity={0.6}
                   />
                 </Group>
               );
@@ -949,20 +959,20 @@ const AlignmentGuides = ({
                   <Line
                     points={[midX, guide.y1, midX, guide.y2]}
                     stroke={guide.color}
-                    strokeWidth={1.2 / scale}
-                    opacity={0.7}
+                    strokeWidth={1 / scale}
+                    opacity={0.6}
                   />
                   <Line
                     points={[midX - arrowSize, guide.y1, midX + arrowSize, guide.y1]}
                     stroke={guide.color}
-                    strokeWidth={1.2 / scale}
-                    opacity={0.7}
+                    strokeWidth={1 / scale}
+                    opacity={0.6}
                   />
                   <Line
                     points={[midX - arrowSize, guide.y2, midX + arrowSize, guide.y2]}
                     stroke={guide.color}
-                    strokeWidth={1.2 / scale}
-                    opacity={0.7}
+                    strokeWidth={1 / scale}
+                    opacity={0.6}
                   />
                 </Group>
               );
