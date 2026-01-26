@@ -15,12 +15,14 @@ const AlignmentGuides = ({
   const [guides, setGuides] = useState([]);
   const [highlightedObjects, setHighlightedObjects] = useState([]);
   const [updateTrigger, setUpdateTrigger] = useState(0);
+  const [selectedNodesBounds, setSelectedNodesBounds] = useState([]);
 
   // Force update on every animation frame while dragging
   useEffect(() => {
     if (!enabled || selectedIds.length === 0) {
       setGuides([]);
       setHighlightedObjects([]);
+      setSelectedNodesBounds([]);
       return;
     }
 
@@ -43,6 +45,7 @@ const AlignmentGuides = ({
     if (!enabled || !stageRef.current || selectedIds.length === 0) {
       setGuides([]);
       setHighlightedObjects([]);
+      setSelectedNodesBounds([]);
       return;
     }
 
@@ -57,12 +60,14 @@ const AlignmentGuides = ({
     if (selectedNodes.length === 0) {
       setGuides([]);
       setHighlightedObjects([]);
+      setSelectedNodesBounds([]);
       return;
     }
 
     // Get bounding box of all selected nodes
     let minX = Infinity, minY = Infinity;
     let maxX = -Infinity, maxY = -Infinity;
+    const selectedNodesBounds = []; // Store individual bounds for rotation detection
     
     selectedNodes.forEach(node => {
       const box = node.getClientRect();
@@ -70,6 +75,18 @@ const AlignmentGuides = ({
       const worldY1 = (box.y - stage.y()) / scale;
       const worldX2 = worldX1 + box.width / scale;
       const worldY2 = worldY1 + box.height / scale;
+      
+      // Check if node is rotated
+      const rotation = node.rotation() % 360;
+      const isRotated = Math.abs(rotation) > 1 && Math.abs(rotation) < 359; // Not 0 or 360
+      
+      selectedNodesBounds.push({
+        x: worldX1,
+        y: worldY1,
+        width: box.width / scale,
+        height: box.height / scale,
+        isRotated
+      });
       
       minX = Math.min(minX, worldX1);
       minY = Math.min(minY, worldY1);
@@ -537,6 +554,7 @@ const AlignmentGuides = ({
 
     setGuides(newGuides);
     setHighlightedObjects(newHighlightedObjects);
+    setSelectedNodesBounds(selectedNodesBounds);
   }, [updateTrigger, selectedIds, allShapes, enabled, stageRef, canvasWidth, canvasHeight, canvasOffsetX, canvasOffsetY, snapThreshold]);
 
   if (!enabled || !stageRef.current) {
@@ -551,6 +569,25 @@ const AlignmentGuides = ({
   return (
     <Layer listening={false}>
       <Group>
+        {/* Bounding boxes for rotated selected objects */}
+        {selectedNodesBounds && selectedNodesBounds
+          .filter(bound => bound.isRotated)
+          .map((bound, idx) => (
+            <Rect
+              key={`rotated-bound-${idx}`}
+              x={bound.x}
+              y={bound.y}
+              width={bound.width}
+              height={bound.height}
+              stroke="#00CED1"
+              strokeWidth={1.5 / scale}
+              dash={[4 / scale, 4 / scale]}
+              fill="transparent"
+              opacity={0.6}
+            />
+          ))
+        }
+
         {/* Highlight boxes for aligned objects - RED BORDERS */}
         {highlightedObjects.map((obj, idx) => (
           <Rect
