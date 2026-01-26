@@ -421,11 +421,16 @@ const AlignmentGuides = ({
 
     // Add horizontal spacing guides only for equal spacing (2+ objects at same distance)
     horizontalSpacingGroups.forEach((group, distance) => {
+      let spacingFound = false;
+      let leftNode = null;
+      let rightNode = null;
+
       if (group.length >= 2) {
-        const leftNode = group.filter(node => node.side === 'left')[0];
-        const rightNode = group.filter(node => node.side === 'right')[0];
+        leftNode = group.filter(node => node.side === 'left')[0];
+        rightNode = group.filter(node => node.side === 'right')[0];
 
         if(leftNode != undefined && rightNode != undefined) {
+          spacingFound = true;
           [leftNode, rightNode].forEach(spacing => {
             newGuides.push({
               type: 'spacing',
@@ -446,7 +451,47 @@ const AlignmentGuides = ({
               color: '#FF00FF'
             });
           });
-        } else if(leftNode == undefined && rightNode != undefined) {
+        } 
+      } else if (group.length === 1) {
+        // Single object - check if selection is between two objects with equal spacing
+        const candidate = group[0];
+        
+        // Find if there's another object on the opposite side with same distance
+        const oppositeSide = candidate.side === 'right' ? 'left' : 'right';
+        const hasEqualOpposite = spacingCandidates.horizontal.some(other => 
+          other.side === oppositeSide && Math.abs(other.gap - candidate.gap) < 2 // There might be offset of 1px in distance
+        );
+        if (hasEqualOpposite) {
+          spacingFound = true;
+          newGuides.push({
+            type: 'spacing',
+            orientation: 'horizontal',
+            x1: candidate.x1,
+            x2: candidate.x2,
+            y: candidate.y,
+            color: '#FF00FF',
+            distance: Math.round(candidate.gap)
+          });
+          
+          newHighlightedObjects.push({
+            id: `spacing-${candidate.shape.id}`,
+            x: candidate.shapeX,
+            y: candidate.shapeY,
+            width: candidate.shapeWidth,
+            height: candidate.shapeHeight,
+            color: '#FF00FF'
+          });
+        } else {
+          if(candidate.side === 'right') {
+            rightNode = candidate;
+          } else {
+            leftNode = candidate;
+          }
+        }
+      }
+        
+      if(!spacingFound && group.length >= 1) {
+        if(leftNode == undefined && rightNode != undefined) {
           // Only right node exists - check if there's another object further right with same spacing pattern
           // Pattern: (Selection) --gap--> [rightNode] --gap--> [nextRightNode?]
           const rightNodeWidth = rightNode.shapeWidth;
@@ -513,7 +558,6 @@ const AlignmentGuides = ({
                 color: '#FF00FF',
                 distance: Math.round(leftNode.gap)
               });
-
               newGuides.push({
                 type: 'spacing',
                 orientation: 'horizontal',
@@ -523,7 +567,6 @@ const AlignmentGuides = ({
                 color: '#FF00FF',
                 distance: Math.round(nextLeftNode.gap)
               });
-
               [leftNode, nextLeftNode].forEach(spacing => {
                 newHighlightedObjects.push({
                   id: `spacing-${spacing.shape.id}`,
@@ -537,37 +580,7 @@ const AlignmentGuides = ({
             }
           }
         }
-      } else if (group.length === 1) {
-        // Single object - check if selection is between two objects with equal spacing
-        const candidate = group[0];
-        
-        // Find if there's another object on the opposite side with same distance
-        const oppositeSide = candidate.side === 'right' ? 'left' : 'right';
-        const hasEqualOpposite = spacingCandidates.horizontal.some(other => 
-          other.side === oppositeSide && Math.abs(other.gap - candidate.gap) < 2 // There might be offset of 1px in distance
-        );
-
-        if (hasEqualOpposite) {
-          newGuides.push({
-            type: 'spacing',
-            orientation: 'horizontal',
-            x1: candidate.x1,
-            x2: candidate.x2,
-            y: candidate.y,
-            color: '#FF00FF',
-            distance: Math.round(candidate.gap)
-          });
-          
-          newHighlightedObjects.push({
-            id: `spacing-${candidate.shape.id}`,
-            x: candidate.shapeX,
-            y: candidate.shapeY,
-            width: candidate.shapeWidth,
-            height: candidate.shapeHeight,
-            color: '#FF00FF'
-          });
         }
-      }
     });
 
     // Find equal spacing groups (vertical)
