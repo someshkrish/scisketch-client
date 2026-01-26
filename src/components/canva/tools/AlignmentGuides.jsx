@@ -580,7 +580,7 @@ const AlignmentGuides = ({
             }
           }
         }
-        }
+      }
     });
 
     // Find equal spacing groups (vertical)
@@ -595,13 +595,17 @@ const AlignmentGuides = ({
 
     // Add vertical spacing guides only for equal spacing (2+ objects at same distance)
     verticalSpacingGroups.forEach((group, distance) => {
-      if (group.length >= 2) {
-        const belowNode = group.filter(node => node.side === 'below')[0];
-        const aboveNode = group.filter(node => node.side === 'above')[0];
+      let spacingFound = false;
+      let aboveNode = null;
+      let belowNode = null;
 
-        if(belowNode != null && aboveNode != null) {
-          // Multiple objects at same distance - show all
-          [belowNode, aboveNode].forEach(spacing => {
+      if (group.length >= 2) {
+        aboveNode = group.filter(node => node.side === 'above')[0];
+        belowNode = group.filter(node => node.side === 'below')[0];
+
+        if(aboveNode != undefined && belowNode != undefined) {
+          spacingFound = true;
+          [aboveNode, belowNode].forEach(spacing => {
             newGuides.push({
               type: 'spacing',
               orientation: 'vertical',
@@ -633,6 +637,7 @@ const AlignmentGuides = ({
         );
 
         if (hasEqualOpposite) {
+          spacingFound = true;
           newGuides.push({
             type: 'spacing',
             orientation: 'vertical',
@@ -651,6 +656,106 @@ const AlignmentGuides = ({
             height: candidate.shapeHeight,
             color: '#FF00FF'
           });
+        } else {
+          if(candidate.side === 'below') {
+            belowNode = candidate;
+          } else {
+            aboveNode = candidate;
+          }
+        }
+      }
+        
+      if(!spacingFound && group.length >= 1) {
+        if(aboveNode == undefined && belowNode != undefined) {
+          // Only below node exists - check if there's another object further below with same spacing pattern
+          // Pattern: (Selection) --gap--> [belowNode] --gap--> [nextBelowNode?]
+          const belowNodeHeight = belowNode.shapeHeight;
+          const expectedNextGap = Math.round(belowNode.gap + belowNodeHeight + belowNode.gap);
+          
+          // Look for objects at the expected distance
+          if(verticalSpacingGroups.has(expectedNextGap)) {
+            const nextBelowCandidates = verticalSpacingGroups.get(expectedNextGap);
+            const nextBelowNode = nextBelowCandidates.find(node => (node.side === 'below' && node.x >= belowNode.shapeX && node.x <= (belowNode.shapeX + belowNode.shapeWidth)));
+            
+            if(nextBelowNode != undefined) {
+              // Found matching pattern - show spacing for both below nodes
+              newGuides.push({
+                type: 'spacing',
+                orientation: 'vertical',
+                y1: belowNode.y1,
+                y2: belowNode.y2,
+                x: belowNode.x,
+                color: '#FF00FF',
+                distance: Math.round(belowNode.gap)
+              });
+
+              newGuides.push({
+                type: 'spacing',
+                orientation: 'vertical',
+                y1: belowNode.y2 + belowNodeHeight,
+                y2: nextBelowNode.y2,
+                x: nextBelowNode.x,
+                color: '#FF00FF',
+                distance: Math.round(nextBelowNode.gap)
+              });
+
+              [belowNode, nextBelowNode].forEach(spacing => {
+                newHighlightedObjects.push({
+                  id: `spacing-${spacing.shape.id}`,
+                  x: spacing.shapeX,
+                  y: spacing.shapeY,
+                  width: spacing.shapeWidth,
+                  height: spacing.shapeHeight,
+                  color: '#FF00FF'
+                });
+              });
+            }
+          }
+        } else if(belowNode == undefined && aboveNode != undefined) {
+          // Only above node exists - check if there's another object further above with same spacing pattern
+          // Pattern: [nextAboveNode?] --gap--> [aboveNode] --gap--> (Selection)
+          const aboveNodeHeight = aboveNode.shapeHeight;
+          const expectedNextGap = Math.round(aboveNode.gap + aboveNodeHeight + aboveNode.gap);
+          
+          // Look for objects at the expected distance
+          if(verticalSpacingGroups.has(expectedNextGap)) {
+            const nextAboveCandidates = verticalSpacingGroups.get(expectedNextGap);
+            const nextAboveNode = nextAboveCandidates.find(node => (node.side === 'above' && node.x >= aboveNode.shapeX && node.x <= (aboveNode.shapeX + aboveNode.shapeWidth)));
+            
+            if(nextAboveNode != undefined) {
+              // Found matching pattern - show spacing for both above nodes
+              newGuides.push({
+                type: 'spacing',
+                orientation: 'vertical',
+                y1: aboveNode.y1,
+                y2: aboveNode.y2,
+                x: aboveNode.x,
+                color: '#FF00FF',
+                distance: Math.round(aboveNode.gap)
+              });
+              
+              newGuides.push({
+                type: 'spacing',
+                orientation: 'vertical',
+                y1: nextAboveNode.y1,
+                y2: aboveNode.y1 - aboveNodeHeight,
+                x: nextAboveNode.x,
+                color: '#FF00FF',
+                distance: Math.round(nextAboveNode.gap)
+              });
+              
+              [aboveNode, nextAboveNode].forEach(spacing => {
+                newHighlightedObjects.push({
+                  id: `spacing-${spacing.shape.id}`,
+                  x: spacing.shapeX,
+                  y: spacing.shapeY,
+                  width: spacing.shapeWidth,
+                  height: spacing.shapeHeight,
+                  color: '#FF00FF'
+                });
+              });
+            }
+          }
         }
       }
     });
