@@ -175,6 +175,12 @@ const AlignmentGuides = ({
       });
     }
 
+    // Equal spacing indicators - Build distance map
+    const spacingMap = {
+      horizontal: new Map(), // Map<distance, Array<{shape, gap, ...}>>
+      vertical: new Map()
+    };
+
     // Object-to-object alignment
     const otherShapes = allShapes.filter(s => !selectedIds.includes(s.id));
 
@@ -293,35 +299,98 @@ const AlignmentGuides = ({
         }
       }
 
-      // // Equal spacing indicators
-      // const horizontalGap = worldX1 - selectionBounds.right;
-      // const verticalGap = worldY1 - selectionBounds.bottom;
-      
-      // // Show horizontal spacing
-      // if (horizontalGap > 5 / scale && horizontalGap < 150 / scale) {
-      //   newGuides.push({
-      //     type: 'spacing',
-      //     orientation: 'horizontal',
-      //     x1: selectionBounds.right,
-      //     x2: worldX1,
-      //     y: (selectionBounds.centerY + shapeCenterY) / 2,
-      //     color: '#FF00FF',
-      //     distance: Math.round(horizontalGap)
-      //   });
-      // }
-      
-      // // Show vertical spacing
-      // if (verticalGap > 5 / scale && verticalGap < 150 / scale) {
-      //   newGuides.push({
-      //     type: 'spacing',
-      //     orientation: 'vertical',
-      //     y1: selectionBounds.bottom,
-      //     y2: worldY1,
-      //     x: (selectionBounds.centerX + shapeCenterX) / 2,
-      //     color: '#FF00FF',
-      //     distance: Math.round(verticalGap)
-      //   });
-      // }
+      // Horizontal spacing (object to the right of selection)
+      const horizontalGap = worldX1 - selectionBounds.right;
+      if (horizontalGap > 5 / scale && horizontalGap < 150 / scale) {
+        // Check if vertical bounds have any overlap
+        const selectionTop = selectionBounds.top;
+        const selectionBottom = selectionBounds.bottom;
+        const shapeTop = worldY1;
+        const shapeBottom = worldY2;
+
+        // Check if there's any overlap in vertical direction
+        const hasOverlap = !(selectionBottom < shapeTop || selectionTop > shapeBottom);
+
+        if (hasOverlap) {
+          // Calculate overlapping Y range
+          const overlapTop = Math.max(selectionTop, shapeTop);
+          const overlapBottom = Math.min(selectionBottom, shapeBottom);
+          const overlapY = (overlapTop + overlapBottom) / 2;
+
+          const roundedGap = Math.round(horizontalGap);
+          if (!spacingMap.horizontal.has(roundedGap)) {
+            spacingMap.horizontal.set(roundedGap, []);
+          }
+          spacingMap.horizontal.get(roundedGap).push({
+            shape,
+            x1: selectionBounds.right,
+            x2: worldX1,
+            y: overlapY,
+            distance: roundedGap
+          });
+        }
+      }
+
+      // Vertical spacing (object below selection)
+      const verticalGap = worldY1 - selectionBounds.bottom;
+      if (verticalGap > 5 / scale && verticalGap < 150 / scale) {
+        // Check if horizontal bounds have any overlap
+        const selectionLeft = selectionBounds.left;
+        const selectionRight = selectionBounds.right;
+        const shapeLeft = worldX1;
+        const shapeRight = worldX2;
+
+        // Check if there's any overlap in horizontal direction
+        const hasOverlap = !(selectionRight < shapeLeft || selectionLeft > shapeRight);
+
+        if (hasOverlap) {
+          // Calculate overlapping X range
+          const overlapLeft = Math.max(selectionLeft, shapeLeft);
+          const overlapRight = Math.min(selectionRight, shapeRight);
+          const overlapX = (overlapLeft + overlapRight) / 2;
+
+          const roundedGap = Math.round(verticalGap);
+          if (!spacingMap.vertical.has(roundedGap)) {
+            spacingMap.vertical.set(roundedGap, []);
+          }
+          spacingMap.vertical.get(roundedGap).push({
+            shape,
+            y1: selectionBounds.bottom,
+            y2: worldY1,
+            x: overlapX,
+            distance: roundedGap
+          });
+        }
+      }
+    });
+
+    // Add spacing guides from the map
+    spacingMap.horizontal.forEach((spacings, distance) => {
+      spacings.forEach(spacing => {
+        newGuides.push({
+          type: 'spacing',
+          orientation: 'horizontal',
+          x1: spacing.x1,
+          x2: spacing.x2,
+          y: spacing.y,
+          color: '#FF00FF',
+          distance: spacing.distance
+        });
+      });
+    });
+
+    spacingMap.vertical.forEach((spacings, distance) => {
+      spacings.forEach(spacing => {
+        newGuides.push({
+          type: 'spacing',
+          orientation: 'vertical',
+          y1: spacing.y1,
+          y2: spacing.y2,
+          x: spacing.x,
+          color: '#FF00FF',
+          distance: spacing.distance
+        });
+      });
     });
 
     setGuides(newGuides);
