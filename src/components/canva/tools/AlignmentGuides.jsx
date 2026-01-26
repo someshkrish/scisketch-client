@@ -31,10 +31,8 @@ const AlignmentGuides = ({
     };
 
     animationFrameId = requestAnimationFrame(updateGuides);
-    console.log("ani", animationFrameId);
     return () => {
       if (animationFrameId) {
-        console.log("cancelling");
         cancelAnimationFrame(animationFrameId);
       }
     };
@@ -55,8 +53,6 @@ const AlignmentGuides = ({
     const selectedNodes = selectedIds
       .map(id => stage.findOne(`#${id}`))
       .filter(node => node && node.isDragging && node.isDragging());
-
-    console.log("isDragging: ", selectedNodes);
 
     if (selectedNodes.length === 0) {
       setGuides([]);
@@ -92,14 +88,10 @@ const AlignmentGuides = ({
       height: maxY - minY
     };
 
-    console.log(stage.x())
-    console.log(selectionBounds)
-
     const newGuides = [];
     const newHighlightedObjects = [];
     const threshold = snapThreshold / scale;
 
-    console.log(canvasOffsetX, canvasOffsetY)
     // Canvas bounds
     const canvasCenterX = canvasOffsetX + canvasWidth / 2;
     const canvasCenterY = canvasOffsetY + canvasHeight / 2;
@@ -176,9 +168,9 @@ const AlignmentGuides = ({
     }
 
     // Equal spacing indicators - Build distance map
-    const spacingMap = {
-      horizontal: new Map(), // Map<distance, Array<{shape, gap, ...}>>
-      vertical: new Map()
+    const spacingCandidates = {
+      horizontal: [],
+      vertical: []
     };
 
     // Object-to-object alignment
@@ -205,10 +197,10 @@ const AlignmentGuides = ({
       };
 
       // Check all vertical alignments
-      if (Math.abs(selectionBounds.left - worldX1) < threshold) {
+      if (Math.abs(selectionBounds.left - worldX1) < threshold || Math.abs(selectionBounds.right - worldX1) < threshold) {
         alignments.vertical.push('left');
       }
-      if (Math.abs(selectionBounds.right - worldX2) < threshold) {
+      if (Math.abs(selectionBounds.right - worldX2) < threshold || Math.abs(selectionBounds.left - worldX2) < threshold) {
         alignments.vertical.push('right');
       }
       if (Math.abs(selectionBounds.centerX - shapeCenterX) < threshold) {
@@ -216,10 +208,10 @@ const AlignmentGuides = ({
       }
 
       // Check all horizontal alignments
-      if (Math.abs(selectionBounds.top - worldY1) < threshold) {
+      if (Math.abs(selectionBounds.top - worldY1) < threshold || Math.abs(selectionBounds.bottom - worldY1) < threshold) {
         alignments.horizontal.push('top');
       }
-      if (Math.abs(selectionBounds.bottom - worldY2) < threshold) {
+      if (Math.abs(selectionBounds.bottom - worldY2) < threshold || Math.abs(selectionBounds.top - worldY2) < threshold) {
         alignments.horizontal.push('bottom');
       }
       if (Math.abs(selectionBounds.centerY - shapeCenterY) < threshold) {
@@ -299,98 +291,239 @@ const AlignmentGuides = ({
         }
       }
 
-      // Horizontal spacing (object to the right of selection)
-      const horizontalGap = worldX1 - selectionBounds.right;
-      if (horizontalGap > 5 / scale && horizontalGap < 150 / scale) {
-        // Check if vertical bounds have any overlap
-        const selectionTop = selectionBounds.top;
-        const selectionBottom = selectionBounds.bottom;
-        const shapeTop = worldY1;
-        const shapeBottom = worldY2;
-
-        // Check if there's any overlap in vertical direction
-        const hasOverlap = !(selectionBottom < shapeTop || selectionTop > shapeBottom);
-
+      // Horizontal spacing candidates (objects to the right)
+      const horizontalGapRight = worldX1 - selectionBounds.right;
+      if (horizontalGapRight > 0) {
+        const hasOverlap = !(selectionBounds.bottom < worldY1 || selectionBounds.top > worldY2);
         if (hasOverlap) {
-          // Calculate overlapping Y range
-          const overlapTop = Math.max(selectionTop, shapeTop);
-          const overlapBottom = Math.min(selectionBottom, shapeBottom);
+          const overlapTop = Math.max(selectionBounds.top, worldY1);
+          const overlapBottom = Math.min(selectionBounds.bottom, worldY2);
           const overlapY = (overlapTop + overlapBottom) / 2;
 
-          const roundedGap = Math.round(horizontalGap);
-          if (!spacingMap.horizontal.has(roundedGap)) {
-            spacingMap.horizontal.set(roundedGap, []);
-          }
-          spacingMap.horizontal.get(roundedGap).push({
+          spacingCandidates.horizontal.push({
             shape,
+            side: 'right',
+            gap: horizontalGapRight,
             x1: selectionBounds.right,
             x2: worldX1,
             y: overlapY,
-            distance: roundedGap
+            shapeX: worldX1,
+            shapeY: worldY1,
+            shapeWidth: worldX2 - worldX1,
+            shapeHeight: worldY2 - worldY1,
+            shapeRight: worldX2
           });
         }
       }
 
-      // Vertical spacing (object below selection)
-      const verticalGap = worldY1 - selectionBounds.bottom;
-      if (verticalGap > 5 / scale && verticalGap < 150 / scale) {
-        // Check if horizontal bounds have any overlap
-        const selectionLeft = selectionBounds.left;
-        const selectionRight = selectionBounds.right;
-        const shapeLeft = worldX1;
-        const shapeRight = worldX2;
-
-        // Check if there's any overlap in horizontal direction
-        const hasOverlap = !(selectionRight < shapeLeft || selectionLeft > shapeRight);
-
+      // Objects to the left
+      const horizontalGapLeft = selectionBounds.left - worldX2;
+      if (horizontalGapLeft > 0) {
+        const hasOverlap = !(selectionBounds.bottom < worldY1 || selectionBounds.top > worldY2);
         if (hasOverlap) {
-          // Calculate overlapping X range
-          const overlapLeft = Math.max(selectionLeft, shapeLeft);
-          const overlapRight = Math.min(selectionRight, shapeRight);
+          const overlapTop = Math.max(selectionBounds.top, worldY1);
+          const overlapBottom = Math.min(selectionBounds.bottom, worldY2);
+          const overlapY = (overlapTop + overlapBottom) / 2;
+
+          spacingCandidates.horizontal.push({
+            shape,
+            side: 'left',
+            gap: horizontalGapLeft,
+            x1: worldX2,
+            x2: selectionBounds.left,
+            y: overlapY,
+            shapeX: worldX1,
+            shapeY: worldY1,
+            shapeWidth: worldX2 - worldX1,
+            shapeHeight: worldY2 - worldY1,
+            shapeRight: worldX2
+          });
+        }
+      }
+
+      // Vertical spacing candidates (objects below)
+      const verticalGapBelow = worldY1 - selectionBounds.bottom;
+      if (verticalGapBelow > 0) {
+        const hasOverlap = !(selectionBounds.right < worldX1 || selectionBounds.left > worldX2);
+        if (hasOverlap) {
+          const overlapLeft = Math.max(selectionBounds.left, worldX1);
+          const overlapRight = Math.min(selectionBounds.right, worldX2);
           const overlapX = (overlapLeft + overlapRight) / 2;
 
-          const roundedGap = Math.round(verticalGap);
-          if (!spacingMap.vertical.has(roundedGap)) {
-            spacingMap.vertical.set(roundedGap, []);
-          }
-          spacingMap.vertical.get(roundedGap).push({
+          spacingCandidates.vertical.push({
             shape,
+            side: 'below',
+            gap: verticalGapBelow,
             y1: selectionBounds.bottom,
             y2: worldY1,
             x: overlapX,
-            distance: roundedGap
+            shapeX: worldX1,
+            shapeY: worldY1,
+            shapeWidth: worldX2 - worldX1,
+            shapeHeight: worldY2 - worldY1,
+            shapeBottom: worldY2
+          });
+        }
+      }
+
+      // Objects above
+      const verticalGapAbove = selectionBounds.top - worldY2;
+      if (verticalGapAbove > 0) {
+        const hasOverlap = !(selectionBounds.right < worldX1 || selectionBounds.left > worldX2);
+        if (hasOverlap) {
+          const overlapLeft = Math.max(selectionBounds.left, worldX1);
+          const overlapRight = Math.min(selectionBounds.right, worldX2);
+          const overlapX = (overlapLeft + overlapRight) / 2;
+
+          spacingCandidates.vertical.push({
+            shape,
+            side: 'above',
+            gap: verticalGapAbove,
+            y1: worldY2,
+            y2: selectionBounds.top,
+            x: overlapX,
+            shapeX: worldX1,
+            shapeY: worldY1,
+            shapeWidth: worldX2 - worldX1,
+            shapeHeight: worldY2 - worldY1,
+            shapeBottom: worldY2
           });
         }
       }
     });
 
-    // Add spacing guides from the map
-    spacingMap.horizontal.forEach((spacings, distance) => {
-      spacings.forEach(spacing => {
-        newGuides.push({
-          type: 'spacing',
-          orientation: 'horizontal',
-          x1: spacing.x1,
-          x2: spacing.x2,
-          y: spacing.y,
-          color: '#FF00FF',
-          distance: spacing.distance
-        });
-      });
+    // Find equal spacing groups (horizontal)
+    const horizontalSpacingGroups = new Map();
+    spacingCandidates.horizontal.forEach(candidate => {
+      const roundedGap = Math.round(candidate.gap);
+      if (!horizontalSpacingGroups.has(roundedGap)) {
+        horizontalSpacingGroups.set(roundedGap, []);
+      }
+      horizontalSpacingGroups.get(roundedGap).push(candidate);
     });
 
-    spacingMap.vertical.forEach((spacings, distance) => {
-      spacings.forEach(spacing => {
-        newGuides.push({
-          type: 'spacing',
-          orientation: 'vertical',
-          y1: spacing.y1,
-          y2: spacing.y2,
-          x: spacing.x,
-          color: '#FF00FF',
-          distance: spacing.distance
+    // Add horizontal spacing guides only for equal spacing (2+ objects at same distance)
+    horizontalSpacingGroups.forEach((group, distance) => {
+      if (group.length >= 2) {
+        // Multiple objects at same distance - show all
+        group.forEach(spacing => {
+          newGuides.push({
+            type: 'spacing',
+            orientation: 'horizontal',
+            x1: spacing.x1,
+            x2: spacing.x2,
+            y: spacing.y,
+            color: '#FF00FF',
+            distance: Math.round(spacing.gap)
+          });
+          
+          newHighlightedObjects.push({
+            id: `spacing-${spacing.shape.id}`,
+            x: spacing.shapeX,
+            y: spacing.shapeY,
+            width: spacing.shapeWidth,
+            height: spacing.shapeHeight,
+            color: '#FF00FF'
+          });
         });
-      });
+      } else if (group.length === 1) {
+        // Single object - check if selection is between two objects with equal spacing
+        const candidate = group[0];
+        
+        // Find if there's another object on the opposite side with same distance
+        const oppositeSide = candidate.side === 'right' ? 'left' : 'right';
+        const hasEqualOpposite = spacingCandidates.horizontal.some(other => 
+          other.side === oppositeSide && Math.abs(other.gap - candidate.gap) === 0
+        );
+
+        if (hasEqualOpposite) {
+          newGuides.push({
+            type: 'spacing',
+            orientation: 'horizontal',
+            x1: candidate.x1,
+            x2: candidate.x2,
+            y: candidate.y,
+            color: '#FF00FF',
+            distance: Math.round(candidate.gap)
+          });
+          
+          newHighlightedObjects.push({
+            id: `spacing-${candidate.shape.id}`,
+            x: candidate.shapeX,
+            y: candidate.shapeY,
+            width: candidate.shapeWidth,
+            height: candidate.shapeHeight,
+            color: '#FF00FF'
+          });
+        }
+      }
+    });
+
+    // Find equal spacing groups (vertical)
+    const verticalSpacingGroups = new Map();
+    spacingCandidates.vertical.forEach(candidate => {
+      const roundedGap = Math.round(candidate.gap);
+      if (!verticalSpacingGroups.has(roundedGap)) {
+        verticalSpacingGroups.set(roundedGap, []);
+      }
+      verticalSpacingGroups.get(roundedGap).push(candidate);
+    });
+
+    // Add vertical spacing guides only for equal spacing (2+ objects at same distance)
+    verticalSpacingGroups.forEach((group, distance) => {
+      if (group.length >= 2) {
+        // Multiple objects at same distance - show all
+        group.forEach(spacing => {
+          newGuides.push({
+            type: 'spacing',
+            orientation: 'vertical',
+            y1: spacing.y1,
+            y2: spacing.y2,
+            x: spacing.x,
+            color: '#FF00FF',
+            distance: Math.round(spacing.gap)
+          });
+          
+          newHighlightedObjects.push({
+            id: `spacing-${spacing.shape.id}`,
+            x: spacing.shapeX,
+            y: spacing.shapeY,
+            width: spacing.shapeWidth,
+            height: spacing.shapeHeight,
+            color: '#FF00FF'
+          });
+        });
+      } else if (group.length === 1) {
+        // Single object - check if selection is between two objects with equal spacing
+        const candidate = group[0];
+        
+        // Find if there's another object on the opposite side with same distance
+        const oppositeSide = candidate.side === 'below' ? 'above' : 'below';
+        const hasEqualOpposite = spacingCandidates.vertical.some(other => 
+          other.side === oppositeSide && Math.abs(other.gap - candidate.gap) === 0
+        );
+
+        if (hasEqualOpposite) {
+          newGuides.push({
+            type: 'spacing',
+            orientation: 'vertical',
+            y1: candidate.y1,
+            y2: candidate.y2,
+            x: candidate.x,
+            color: '#FF00FF',
+            distance: Math.round(candidate.gap)
+          });
+          
+          newHighlightedObjects.push({
+            id: `spacing-${candidate.shape.id}`,
+            x: candidate.shapeX,
+            y: candidate.shapeY,
+            width: candidate.shapeWidth,
+            height: candidate.shapeHeight,
+            color: '#FF00FF'
+          });
+        }
+      }
     });
 
     setGuides(newGuides);
