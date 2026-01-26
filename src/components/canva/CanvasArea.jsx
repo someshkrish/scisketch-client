@@ -88,6 +88,7 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
   const canvaDimensionsUnitRef = useRef("px");
   const rulerPrevStateRef = useRef(false);
   const activeTransformerRef = useRef(null);
+  const draggingTransformerRef = useRef(null);
 
   const [toolbarPos, setToolbarPos] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
@@ -597,7 +598,21 @@ const activeAnchorRef = useRef(null);
          : null;
 
  const handleDragStart = (e, id) => {
+    if (!selectedIds.includes(id)) {
+      setSelectedIds([id]);
+    }
     setIsDragging(true);
+    // Attach ALL selected nodes to dragging transformer
+    if (draggingTransformerRef.current && stageRef.current) {
+      const selectedNodes = selectedIds
+        .map(nodeId => stageRef.current.findOne(`#${nodeId}`))
+        .filter(node => node);
+      
+      if (selectedNodes.length > 0) {
+        draggingTransformerRef.current.nodes(selectedNodes);
+        draggingTransformerRef.current.getLayer().batchDraw();
+      }
+    }
   };
 
  // Update shape position inside figure
@@ -693,6 +708,7 @@ useEffect(() => {
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage || !transformerRef.current) return;
+    if (isDragging) return;
 
     const nodes = selectedIds
       .map(id => stage.findOne(`#${id}`))
@@ -700,7 +716,7 @@ useEffect(() => {
 
     transformerRef.current.nodes(nodes);
     transformerRef.current.getLayer()?.batchDraw();
-  }, [selectedIds]);
+  }, [selectedIds, isDragging]);
 
 const getNodeBox = (node, shape) => {
   if (shape.type === 'text') {
@@ -738,25 +754,43 @@ const getNodeBox = (node, shape) => {
       id: shape.id,
       name: "selectable",
 
-      // ⬅️ spread FIRST
       ...shape,
 
       ...(supportsBox &&{
           x: shape.x + width / 2,
-            y: shape.y + height / 2,
+          y: shape.y + height / 2,
 
-            offsetX: width / 2,
-            offsetY: height / 2,
+          offsetX: width / 2,
+          offsetY: height / 2,
       }),
 
       draggable: !shape.locked,
 
       onDragStart: (e) => handleDragStart(e, shape.id),
 
+      onDragMove: (e) => {
+        // Update dragging transformer position
+        if (draggingTransformerRef.current && isDragging && selectedIds.includes(shape.id)) {
+          const selectedNodes = selectedIds
+            .map(nodeId => stageRef.current.findOne(`#${nodeId}`))
+            .filter(node => node);
+          
+          if (selectedNodes.length > 0) {
+            draggingTransformerRef.current.nodes(selectedNodes);
+            draggingTransformerRef.current.getLayer().batchDraw();
+          }
+        }
+      },
+
       onDragEnd: (e) => {
         const node = e.target;
+        setIsDragging(false);
+        hoverTransformerRef.current.nodes([]);
+        hoverTransformerRef.current.getLayer().batchDraw();
+        if (draggingTransformerRef.current) {
+          draggingTransformerRef.current.nodes([]);
+        }
 
-        // 🟢 TEXT: already top-left, no conversion
         if (shape.type === "text") {
           handleDragEnd(
             {
@@ -772,7 +806,6 @@ const getNodeBox = (node, shape) => {
           return;
         }
 
-        // 🔵 RECT / IMAGE / BOX SHAPES: convert center → top-left
         const { width, height } = getNodeBox(node, shape);
 
         handleDragEnd(
@@ -874,7 +907,6 @@ const getNodeBox = (node, shape) => {
         const fill =
           typeof shape.fill === "string" ? shape.fill : "#000";
 
-        // 🔑 Estimate center safely (Konva recalculates real box internally)
         const textWidth = Number(shape.width) || textValue.length * fontSize * 0.6;
         const textHeight = fontSize;
 
@@ -1312,6 +1344,7 @@ const handleAction = (action) => {
           {shapes.map((shape) => renderShape(shape))}
           <Transformer
             ref={transformerRef}
+            visible={!isDragging}
             rotateEnabled={true}
 
             /* --- Border --- */
@@ -1374,6 +1407,20 @@ const handleAction = (action) => {
               }
             }}
           />
+          {/* Dragging transformer - shown only during dragging */}
+          <Transformer
+            ref={draggingTransformerRef}
+            visible={isDragging}
+            rotateEnabled={false}
+            enabledAnchors={[]}
+            borderEnabled={true}
+            borderStroke="#356BFF"
+            borderStrokeWidth={2}
+            borderStrokeOpacity={0.7}
+            borderDash={[]}
+            listening={false}
+          />
+          {/* Hover transformer - unchanged */}
           <Transformer
             ref={hoverTransformerRef}
             rotateEnabled={false}
