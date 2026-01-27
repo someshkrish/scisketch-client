@@ -1,27 +1,18 @@
 import './App.css'
-import TopNav from "./components/TopBar.jsx";
-import {SlidesWrapper} from "./components/SlidesWrapper.jsx";
-import SideBar from "./components/SideBar.jsx";
-import {useState} from "react";
+import { Routes, Route } from 'react-router-dom'
+import IllustrationPage from './IllustrationPage.jsx';
+import GraphPage from './components/DatasetUploadPage.jsx';
+import DatasetAndGraphIllustrationPage from './components/DatasetAndGraphIllustrationPage.jsx';
 
 function App() {
-    const [showRuler, setShowRuler] = useState(false);
-
     return (
-        <div className="relative w-screen h-screen bg-gray-100 overflow-hidden">
-            {/* Top Navigation */}
-            <TopNav showRuler={showRuler}/>
-
-            {/* Slides & Canva*/}
-            <SlidesWrapper 
-                showRuler={showRuler} 
-                setShowRuler={setShowRuler}
-            />
-
-            {/* Sidebar with Tools */}
-            <SideBar showRuler={showRuler}/>
-
-        </div>
+        <>
+            <Routes>
+                <Route path="/" element={<IllustrationPage />} />
+                <Route path="/upload" element={<GraphPage />} />
+                <Route path="/analysis" element={<DatasetAndGraphIllustrationPage />} />
+            </Routes>
+        </>
     );
 }
 
