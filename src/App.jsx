@@ -9,7 +9,8 @@ function App() {
         <>
             <Routes>
                 <Route path="/" element={<IllustrationPage />} />
-                <Route path="/upload" element={<DatasetAndGraphIllustrationPage />} />
+                <Route path="/upload" element={<GraphPage />} />
+                <Route path="/analysis" element={<DatasetAndGraphIllustrationPage />} />
             </Routes>
         </>
     );

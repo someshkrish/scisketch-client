@@ -1,12 +1,120 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { IoArrowBack, IoDocumentText } from 'react-icons/io5';
 import { FaFileExcel, FaFileCsv } from 'react-icons/fa';
+import { useNavigate } from 'react-router-dom';
+import * as XLSX from 'xlsx';
+import Papa from 'papaparse';
+
+const DataProcessingBackground = ({ isUploading }) => {
+    const canvasRef = useRef(null);
+    const particlesRef = useRef([]);
+    const isUploadingRef = useRef(isUploading);
+
+    useEffect(() => {
+        isUploadingRef.current = isUploading;
+    }, [isUploading]);
+
+    useEffect(() => {
+        const canvas = canvasRef.current;
+        const ctx = canvas.getContext('2d');
+        let animationFrameId;
+
+        const handleResize = () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            
+            // Initialize or re-initialize particles if needed
+            if (particlesRef.current.length === 0) {
+                 const count = 80;
+                 for (let i = 0; i < count; i++) {
+                     particlesRef.current.push({
+                         x: Math.random() * canvas.width,
+                         y: Math.random() * canvas.height,
+                         vx: (Math.random() - 0.5) * 0.5,
+                         vy: (Math.random() - 0.5) * 0.5,
+                         size: Math.random() * 2 + 1
+                     });
+                 }
+            }
+        };
+        window.addEventListener('resize', handleResize);
+        handleResize();
+
+        const render = () => {
+            const width = canvas.width;
+            const height = canvas.height;
+            const processing = isUploadingRef.current;
+            
+            ctx.clearRect(0, 0, width, height);
+            
+            // Draw connections
+            if (processing) {
+                 ctx.strokeStyle = '#2D4A3E'; // Faint green lines
+                 ctx.lineWidth = 0.5;
+                 
+                 const particles = particlesRef.current;
+                 // Connect particles that are close enough
+                 for (let i = 0; i < particles.length; i++) {
+                     for (let j = i + 1; j < particles.length; j++) {
+                         const dx = particles[i].x - particles[j].x;
+                         const dy = particles[i].y - particles[j].y;
+                         const distSq = dx * dx + dy * dy;
+                         
+                         // Connection threshold (250px) - use squared distance first for performance
+                         if (distSq < 62500) { // 250 * 250 = 62500
+                             const dist = Math.sqrt(distSq);
+                             ctx.globalAlpha = 0.40 * (1 - dist / 250);
+                             ctx.beginPath();
+                             ctx.moveTo(particles[i].x, particles[i].y);
+                             ctx.lineTo(particles[j].x, particles[j].y);
+                             ctx.stroke();
+                         }
+                     }
+                 }
+            }
+
+            // Draw dots
+            particlesRef.current.forEach(p => {
+                // Update position
+                const speedMult = processing ? 4 : 0.5; // Fast when uploading, slow when idle
+                
+                p.x += p.vx * speedMult;
+                p.y += p.vy * speedMult;
+                
+                // Wrap around screen
+                if (p.x < 0) p.x = width;
+                if (p.x > width) p.x = 0;
+                if (p.y < 0) p.y = height;
+                if (p.y > height) p.y = 0;
+                
+                // Draw
+                ctx.fillStyle = '#2D4A3E'; // Muted green dots
+                ctx.globalAlpha = processing ? 0.6 : 0.2; // Stronger when processing
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            animationFrameId = requestAnimationFrame(render);
+        };
+        
+        render();
+        
+        return () => {
+            window.removeEventListener('resize', handleResize);
+            cancelAnimationFrame(animationFrameId);
+        };
+    }, []);
+
+    return <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" />;
+};
 
 const GraphPage = () => {
         const [uploadedFile, setUploadedFile] = useState(null);
         const [isDragOver, setIsDragOver] = useState(false);
         const [uploadProgress, setUploadProgress] = useState(0);
         const fileInputRef = useRef(null);
+        const navigate = useNavigate();
 
         const getFileIcon = (fileName) => {
                 const extension = fileName.split('.').pop().toLowerCase();
@@ -15,7 +123,7 @@ const GraphPage = () => {
                 } else if (extension === 'xlsx' || extension === 'xls') {
                         return <FaFileExcel className="text-green-600" />;
                 }
-                return <IoDocumentText className="text-blue-500" />;
+                return <IoDocumentText className="text-[#2D4A3E]" />;
         };
 
         const handleDragOver = (e) => {
@@ -85,40 +193,107 @@ const GraphPage = () => {
 
         const handleNext = () => {
                 if (uploadedFile) {
-                        console.log('Processing file:', uploadedFile.name);
-                        // Add your file processing logic here
+                        const fileExtension = uploadedFile.name.split('.').pop().toLowerCase();
+                        
+                        const processData = (data, meta = {}) => {
+                                // Extract headers to create items (columns) for the sidebar
+                                
+                                const items =[ {
+                                        subdatasetcolumnname: [],
+                                        subdatasetdata: [],
+                                        expanded: false,
+                                        graphs: [],
+                                        analyses: []
+                                }];
+
+                                // Determine column types based on data
+                                const columns = meta.fields || (data.length > 0 ? Object.keys(data[0]) : []);
+                                const columnTypes = columns.map(column => {
+                                        // Sample first few non-null values to determine type
+                                        const sampleValues = data.slice(0, Math.min(100, data.length))
+                                                .map(row => row[column])
+                                                .filter(val => val !== null && val !== undefined && val !== '');
+                                        
+                                        if (sampleValues.length === 0) {
+                                                return { name: column, type: 'category' };
+                                        }
+                                        
+                                        // Check if values are numeric
+                                        const numericValues = sampleValues.filter(val => !isNaN(parseFloat(val)) && isFinite(val));
+                                        const numericRatio = numericValues.length / sampleValues.length;
+                                        
+                                        // If more than 80% are numeric, consider it continuous
+                                        if (numericRatio > 0.8) {
+                                                return { name: column, type: 'continuous' };
+                                        } else {
+                                                return { name: column, type: 'category' };
+                                        }
+                                });
+
+                                const newDataset = {
+                                                name: uploadedFile.name,
+                                                expanded: true, // Auto-expand the new dataset
+                                                data: data,
+                                                columns: columnTypes,
+                                                items: items
+                                };
+                                navigate('/analysis', { state: { newDataset } });
+                        };
+
+                        if (fileExtension === 'csv') {
+                                Papa.parse(uploadedFile, {
+                                        header: true,
+                                        skipEmptyLines: true,
+                                        complete: (results) => {
+                                                processData(results.data, results.meta);
+                                        }
+                                });
+                        } else if (['xlsx', 'xls'].includes(fileExtension)) {
+                                const reader = new FileReader();
+                                reader.onload = (e) => {
+                                        const data = new Uint8Array(e.target.result);
+                                        const workbook = XLSX.read(data, { type: 'array' });
+                                        const firstSheet = workbook.SheetNames[0];
+                                        const worksheet = workbook.Sheets[firstSheet];
+                                        const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 }); // get as array of arrays first to check headers
+                                        
+                                        if (jsonData.length > 0) {
+                                            const headers = jsonData[0];
+                                            const rows = XLSX.utils.sheet_to_json(worksheet, { header: 0 }); // get as objects
+                                            processData(rows, { fields: headers });
+                                        }
+                                };
+                                reader.readAsArrayBuffer(uploadedFile);
+                        }
                 }
         };
 
         return (
-                <div className="relative w-screen h-screen overflow-hidden shift-background-container">
-                        {/* Animated Shift Background */}
-                        <div className="absolute inset-0 w-full h-full animate-gradient-shift"></div>
-                        
-                        {/* Overlay pattern for depth */}
-                        <div className="absolute inset-0 w-full h-full opacity-30 bg-[radial-gradient(circle_at_1px_1px,_rgba(0,0,0,0.1)_1px,_transparent_0)] bg-[length:20px_20px]"></div>
+                <div className="relative w-screen h-screen overflow-hidden bg-[#EFF1E9] bg-opacity-30">
+                        {/* Background Animation */}
+                        <DataProcessingBackground isUploading={uploadProgress > 0} />
                         
                         {/* Content */}
                         <div className="relative z-10 flex items-center justify-center min-h-screen p-8">
                                 <div className="max-w-6xl w-full">
-                                        <div className="bg-white rounded-3xl shadow-xl p-12">
+                                        <div className="bg-white rounded-3xl shadow-xl p-8">
                                                 {/* Back Arrow */}
-                                                <div className="mb-8">
-                                                        <button className="text-gray-600 hover:text-gray-800 text-3xl flex items-center">
+                                                <div className="mb-6">
+                                                        <button className="text-gray-600 hover:text-gray-800 text-2xl flex items-center">
                                                                 <IoArrowBack />
                                                         </button>
                                                 </div>
 
                                                 {/* Main Content with Vertical Divider */}
-                                                <div className="flex gap-12">
+                                                <div className="flex gap-8">
                                                         {/* Upload Section */}
                                                         <div className="flex-1">
                                                                 {/* Upload Area */}
                                                                 <div 
-                                                                        className={`border-2 border-dashed rounded-3xl p-16 text-center transition-all duration-300 ${
+                                                                        className={`border-2 border-dashed rounded-2xl p-12 text-center transition-all duration-300 ${
                                                                                 isDragOver 
-                                                                                        ? 'border-blue-400 bg-blue-50' 
-                                                                                        : 'border-blue-300 bg-blue-50'
+                                                                                        ? 'border-[#2D4A3E] bg-[#EFF1E9]' 
+                                                                                        : 'border-[#2D4A3E] bg-[#EFF1E9]'
                                                                         }`}
                                                                         onDragOver={handleDragOver}
                                                                         onDragLeave={handleDragLeave}
@@ -126,15 +301,15 @@ const GraphPage = () => {
                                                                 >
                                                                         {!uploadedFile ? (
                                                                                 <>
-                                                                                        <div className="text-8xl mb-8 text-blue-400">
+                                                                                        <div className="text-6xl mb-6 text-[#2D4A3E]">
                                                                                                 <IoDocumentText className="mx-auto" />
                                                                                         </div>
-                                                                                        <h3 className="text-2xl font-medium text-gray-700 mb-8">
+                                                                                        <h3 className="text-xl font-medium text-gray-700 mb-6">
                                                                                                 Choose a file or drag & drop it here
                                                                                         </h3>
                                                                                         <button
                                                                                                 onClick={() => fileInputRef.current?.click()}
-                                                                                                className="bg-white border-2 border-gray-300 hover:border-gray-400 text-gray-700 font-medium py-4 px-10 rounded-xl text-lg transition-colors duration-200"
+                                                                                                className="bg-white border-2 border-gray-300 hover:border-gray-400 text-gray-700 font-medium py-3 px-8 rounded-xl text-base transition-colors duration-200"
                                                                                         >
                                                                                                 Browse File
                                                                                         </button>
@@ -147,16 +322,16 @@ const GraphPage = () => {
                                                                                         />
                                                                                 </>
                                                                         ) : (
-                                                                                <div className="space-y-6">
+                                                                                <div className="space-y-4">
                                                                                         {/* File Info */}
-                                                                                        <div className="flex items-center justify-between p-6 bg-white rounded-xl border-2">
-                                                                                                <div className="flex items-center space-x-4">
-                                                                                                        <div className="text-3xl">
+                                                                                        <div className="flex items-center justify-between p-4 bg-white rounded-lg border-2">
+                                                                                                <div className="flex items-center space-x-3">
+                                                                                                        <div className="text-2xl">
                                                                                                                 {getFileIcon(uploadedFile.name)}
                                                                                                         </div>
                                                                                                         <div className="text-left">
-                                                                                                                <p className="font-semibold text-gray-800 text-lg">{uploadedFile.name}</p>
-                                                                                                                <p className="text-base text-gray-500">
+                                                                                                                <p className="font-semibold text-gray-800 text-base">{uploadedFile.name}</p>
+                                                                                                                <p className="text-sm text-gray-500">
                                                                                                                         {(uploadedFile.size / 1024).toFixed(0)} KB of {(uploadedFile.size / 1024).toFixed(0)} KB
                                                                                                                 </p>
                                                                                                         </div>
@@ -172,16 +347,16 @@ const GraphPage = () => {
                                                                                         </div>
                                                                                         
                                                                                         {/* Progress Bar */}
-                                                                                        <div className="w-full bg-gray-200 rounded-full h-3">
+                                                                                        <div className="w-full bg-gray-200 rounded-full h-2">
                                                                                                 <div 
-                                                                                                        className="bg-blue-500 h-3 rounded-full transition-all duration-300 ease-out"
+                                                                                                        className="bg-[#2D4A3E] h-2 rounded-full transition-all duration-300 ease-out"
                                                                                                         style={{ width: `${uploadProgress}%` }}
                                                                                                 ></div>
                                                                                         </div>
                                                                                         
                                                                                         {/* Upload Status */}
-                                                                                        <div className="flex items-center justify-between text-base">
-                                                                                                <span className="text-blue-600 font-medium">
+                                                                                        <div className="flex items-center justify-between text-sm">
+                                                                                                <span className="text-[#2D4A3E] font-medium">
                                                                                                         {uploadProgress < 100 ? 'Uploading...' : 'Upload Complete'}
                                                                                                 </span>
                                                                                                 <span className="text-gray-500">{uploadProgress}%</span>
@@ -192,10 +367,10 @@ const GraphPage = () => {
 
                                                         {/* Next Button - Shows when upload is complete */}
                                                         {uploadedFile && uploadProgress === 100 && (
-                                                                <div className="mt-8 text-center">
+                                                                <div className="mt-6 text-center">
                                                                         <button
                                                                                 onClick={handleNext}
-                                                                                className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-12 rounded-xl text-lg transition-colors duration-200 shadow-lg hover:shadow-xl"
+                                                                                className="bg-[#2D4A3E] hover:bg-opacity-90 text-white font-semibold py-3 px-10 rounded-xl text-base transition-colors duration-200 shadow-lg hover:shadow-xl"
                                                                         >
                                                                                 Next
                                                                         </button>
@@ -205,23 +380,23 @@ const GraphPage = () => {
                                                         <div className="w-px bg-gray-300 self-stretch"></div>
 
                                                         {/* Instructions Section */}
-                                                        <div className="w-96">
-                                                                <h3 className="font-bold text-gray-800 mb-6 text-xl">Instructions :</h3>
-                                                                <div className="space-y-5 text-base text-gray-600">
-                                                                        <div className="p-4 ">
-                                                                                <p className="font-semibold text-gray-700 mb-2 text-lg">1. Supported Formats</p>
+                                                        <div className="w-80">
+                                                                <h3 className="font-bold text-gray-800 mb-4 text-lg">Instructions :</h3>
+                                                                <div className="space-y-4 text-sm text-gray-600">
+                                                                        <div className="p-3 ">
+                                                                                <p className="font-semibold text-gray-700 mb-1 text-base">1. Supported Formats</p>
                                                                                 <p>CSV (.csv), Excel (.xlsx, .xls)</p>
                                                                         </div>
-                                                                        <div className="p-4 ">
-                                                                                <p className="font-semibold text-gray-700 mb-2 text-lg">2. File Size Limit</p>
+                                                                        <div className="p-3 ">
+                                                                                <p className="font-semibold text-gray-700 mb-1 text-base">2. File Size Limit</p>
                                                                                 <p>Maximum 10MB per file</p>
                                                                         </div>
-                                                                        <div className="p-4 ">
-                                                                                <p className="font-semibold text-gray-700 mb-2 text-lg">3. Upload Methods</p>
+                                                                        <div className="p-3 ">
+                                                                                <p className="font-semibold text-gray-700 mb-1 text-base">3. Upload Methods</p>
                                                                                 <p>Drag & drop or click browse button</p>
                                                                         </div>
-                                                                        <div className="p-4">
-                                                                                <p className="font-semibold text-gray-700 mb-2 text-lg">4. Data Requirements</p>
+                                                                        <div className="p-3">
+                                                                                <p className="font-semibold text-gray-700 mb-1 text-base">4. Data Requirements</p>
                                                                                 <p>Ensure proper column headers are included</p>
                                                                         </div>
                                                                 </div>
