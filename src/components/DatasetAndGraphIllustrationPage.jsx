@@ -315,13 +315,25 @@ const DatasetAndGraphIllustrationPage = () => {
         title: {
             text: `${selectedGraphType.charAt(0).toUpperCase() + selectedGraphType.slice(1)} Chart`,
             font: { family: 'Inter, system-ui, sans-serif', size: 20, color: '#1e293b' }, // Modern Title
-            x: 0.05
+            xref: 'paper', // Center relative to plot area (0-1)
+            x: 0.5,
+            xanchor: 'center',
+            yanchor: 'bottom'
         },
         autosize: true,
         font: { family: 'Inter, system-ui, sans-serif', size: 12, color: '#475569' },
         plot_bgcolor: "white",
         paper_bgcolor: "white",
         margin: { t: 80, l: 80, r: 40, b: 80 },
+        legend: {
+            x: 1.02, // Just outside top-right
+            y: 1,
+            xanchor: 'left',
+            yanchor: 'top',
+            bgcolor: 'rgba(255,255,255,0.8)',
+            bordercolor: '#E2E8F0',
+            borderwidth: 1
+        },
         colorway: modernColors, // Use modern palette
         hoverlabel: { bgcolor: "#FFF", bordercolor: "#E2E8F0", font: { family: 'Inter, system-ui, sans-serif' } },
         images: [], // Placeholder for user-added graphics/logos
@@ -369,20 +381,32 @@ const DatasetAndGraphIllustrationPage = () => {
             const markerSymbol = markerSymbols[index % markerSymbols.length];
 
             if (['bar', 'column'].includes(selectedGraphType)) {
-                 const x = groupData.map(d => d[graphConfig.xAxis]);
-                 const y = groupData.map(d => d[graphConfig.yAxis]);
+                 const xRaw = groupData.map(d => d[graphConfig.xAxis]);
+                 const yRaw = groupData.map(d => d[graphConfig.yAxis]);
                  
-                 let type = 'bar';
-                 if (selectedGraphType === 'column') type = 'bar';
+                 let x, y, orientation;
+                 
+                 if (selectedGraphType === 'bar') {
+                     // Horizontal Bar: Categories on Y, Values on X
+                     x = yRaw;
+                     y = xRaw;
+                     orientation = 'h';
+                 } else {
+                     // Vertical Column: Categories on X, Values on Y
+                     x = xRaw;
+                     y = yRaw;
+                     orientation = 'v';
+                 }
 
                  plotData.push({
                      x, y, 
                      name: traceName,
-                     type: type, 
+                     type: 'bar',
+                     orientation: orientation,
                      text: hoverText,
                  });
                  
-                 if (hasGrouping && type === 'bar') layout.barmode = 'group';
+                 if (hasGrouping) layout.barmode = 'group';
 
             } else if (['mean_point', 'mean_line'].includes(selectedGraphType)) {
                  // Scientific "Dot Plot" / "Line Plot" with manually grouped Stacking
@@ -569,13 +593,30 @@ const DatasetAndGraphIllustrationPage = () => {
                     x: x,
                     y: y,
                     name: traceName,
-                    points: 'all',
-                    jitter: 0.3,
-                    pointpos: -1.8,
-                    box: { visible: true },
-                    meanline: { visible: true },
+                    points: 'all',   
+                    jitter: 0.5,     
+                    pointpos: 0,     // Points inside the violin
+                    box: { 
+                        visible: true, 
+                        width: 0.25, // Wider box for visibility
+                        line: { color: '#334155', width: 2 }, // Dark border for the box (Median line is inside this box)
+                        fillcolor: 'rgba(255,255,255,0.3)' // Semi-transparent white fill for the box to pop against the violin
+                    },
+                    meanline: { 
+                        visible: true, 
+                        color: '#000', // Black line for Mean
+                        width: 2
+                    },
                     text: hoverText,
-                    marker: { opacity: 0.6 }
+                    marker: { 
+                        size: 3,     
+                        color: '#1e293b', // Dark Slate-800 for high contrast points
+                        opacity: 0.8,
+                        line: { width: 0 }
+                    },
+                    fillcolor: modernColors[index % modernColors.length],
+                    line: { color: modernColors[index % modernColors.length], width: 1 }, 
+                    opacity: 0.6
                 });
                 
                 if (hasGrouping) layout.violinmode = 'group';
@@ -704,10 +745,19 @@ const DatasetAndGraphIllustrationPage = () => {
         
         // Add axis titles (Merging with existing config to preserve styles)
         if (!['pie', 'donut'].includes(selectedGraphType)) {
-            layout.xaxis = { ...(layout.xaxis || {}), title: graphConfig.xAxis };
-            layout.yaxis = { ...(layout.yaxis || {}), title: graphConfig.yAxis };
+            if (selectedGraphType === 'bar') {
+                // For Horizontal Bar: Visual X-axis displays Values, Visual Y-axis displays Categories
+                layout.xaxis = { ...(layout.xaxis || {}), title: graphConfig.yAxis };
+                layout.yaxis = { ...(layout.yaxis || {}), title: graphConfig.xAxis };
+            } else {
+                // Standard Orientation (Column, Line, Scatter, etc.)
+                layout.xaxis = { ...(layout.xaxis || {}), title: graphConfig.xAxis };
+                layout.yaxis = { ...(layout.yaxis || {}), title: graphConfig.yAxis };
+            }
+            
             if (hasGrouping) {
-                layout.legend = { title: { text: graphConfig.grouping } };
+                // Merge with existing legend styles defined in layout initialization
+                layout.legend = { ...(layout.legend || {}), title: { text: graphConfig.grouping } };
                 layout.showlegend = true;
             }
         }
