@@ -120,6 +120,10 @@
   width: var(--range-thumb);
   height: var(--range-thumb);
   border-radius: 50%;
+  background: var(--range-fill);
+  border: none;
+  cursor: pointer;
+}
 
 /* For IE/Edge (old) - optional best-effort */
 .range::-ms-track {

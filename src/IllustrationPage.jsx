@@ -1,7 +1,7 @@
 import './App.css'
 import TopNav from "./components/TopBar.jsx";
 import {SlidesWrapper} from "./components/SlidesWrapper.jsx";
-import {CanvasSettings} from "./components/CanvasSettings.jsx";
+import {CanvasSettings} from "./components/canva/CanvasSettings.jsx";
 import SideBar from "./components/SideBar.jsx";
 import {useState, useRef} from "react";
 import {Sidebar} from "lucide-react";
