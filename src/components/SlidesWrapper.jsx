@@ -1,142 +1,67 @@
-import { useEffect, useState } from "react";
-import SlidesInfo from "./SlidesInfo";
-import SlidesPanel from "./SlidesPanel";
+import { useEffect, useReducer } from "react";
 import Canvas from "./Canvas";
+import SlidesConsole from "./slides/SlidesConsole";
 import initialFigure from "./shapes.json";
+import { slidesReducer } from "./slides/slidesReducer";
 
 const LS_KEY = "slidesState";
 
-// ---------- helpers ----------
-const createInitialSlide = (id = 1) => ({
+const createInitialSlide = (id) => ({
   id,
   title: `Slide ${id}`,
-  figure: JSON.parse(JSON.stringify(initialFigure)),
+  figure: JSON.parse(JSON.stringify(initialFigure))
 });
 
-// Split initial figure layers into multiple slides
-const createSlidesFromInitialFigure = () => {
-  if (!initialFigure?.layers || initialFigure.layers.length === 0) {
-    return [createInitialSlide(1)];
-  }
-
-  return initialFigure.layers.map((layer, index) => {
-    const slideFigure = {
-      ...initialFigure,
-      layers: [
-        {
-          ...layer,
-          id: `slide-${index + 1}-layer`
-        }
-      ]
-    };
-
-    return {
-      id: index + 1,
-      title: `Slide ${index + 1}`,
-      figure: JSON.parse(JSON.stringify(slideFigure))
-    };
-  });
-};
-
-const loadFromLocalStorage = () => {
+const loadState = () => {
   try {
     const raw = localStorage.getItem(LS_KEY);
-    if (!raw) return null;
-
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed.slides) || !parsed.slides.length) {
-      return null;
-    }
-
-    return parsed;
+    return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 };
-// --------------------------------
 
-export function SlidesWrapper({showRuler, setShowRuler}) {
-  
-  const savedState = loadFromLocalStorage();
-
-  const [slides, setSlides] = useState(
-    savedState?.slides ?? createSlidesFromInitialFigure()
+export function SlidesWrapper({ showRuler, setShowRuler }) {
+  const saved = loadState();
+  const [state, dispatch] = useReducer(
+    slidesReducer,
+    saved ?? {
+      slides: [createInitialSlide(1)],
+      activeSlideId: 1
+    }
   );
 
-  const [selectedSlideId, setSelectedSlideId] = useState(
-    savedState?.selectedSlideId ??
-      (savedState?.slides?.[0]?.id ?? 1)
-  );
+  const { slides, activeSlideId } = state;
+  const activeSlide = slides.find(s => s.id === activeSlideId);
 
-  // Persist to localStorage
   useEffect(() => {
-    localStorage.setItem(
-      LS_KEY,
-      JSON.stringify({ slides, selectedSlideId })
-    );
-  }, [slides, selectedSlideId]);
-
-  /**
-   * ✅ FIXED: addSlide
-   * - Compute nextId once
-   * - Update slides and selectedSlideId in sync
-   */
-  const addSlide = () => {
-    setSlides((prev) => {
-      const nextId = prev.length + 1;
-      setSelectedSlideId(nextId);
-      return [...prev, createInitialSlide(nextId)];
-    });
-  };
-
-  /**
-   * ✅ SAFE selection fallback
-   */
-  const selectedSlide =
-    slides.find((s) => s.id === selectedSlideId) ?? slides[0];
-
-  /**
-   * Canvas setter (unchanged behavior)
-   */
-  const handleSetFigureForSelected = (newFigOrUpdater) => {
-    setSlides((prevSlides) =>
-      prevSlides.map((s) => {
-        if (s.id !== selectedSlideId) return s;
-
-        const nextFigure =
-          typeof newFigOrUpdater === "function"
-            ? newFigOrUpdater(s.figure)
-            : newFigOrUpdater;
-
-        return nextFigure ? { ...s, figure: nextFigure } : s;
-      })
-    );
-  };
+    localStorage.setItem(LS_KEY, JSON.stringify(state));
+  }, [state]);
 
   return (
     <>
-      <SlidesInfo
-        current={selectedSlideId}
-        total={slides.length}
-        onAdd={addSlide}
-        showRuler={showRuler}
-      />
-
-      <SlidesPanel
+      <SlidesConsole
         slides={slides}
-        activeSlideId={selectedSlideId}
-        onAdd={addSlide}
-        onSelect={setSelectedSlideId}
+        activeSlideId={activeSlideId}
+        onAdd={() => dispatch({ type: "ADD_SLIDE" })}
+        onSelect={(id) => dispatch({ type: "SELECT_SLIDE", id })}
+        onDelete={(id) => dispatch({ type: "REMOVE_SLIDE", id })}
+        onMove={(from, to) =>
+          dispatch({ type: "REORDER_SLIDES", from, to })
+        }
+        onRename={(id, title) =>
+          dispatch({ type: "RENAME_SLIDE", id, title })
+        }
       />
 
       <Canvas
-        figure={selectedSlide?.figure}
-        setFigure={handleSetFigureForSelected}
+        figure={activeSlide?.figure}
+        setFigure={(figure) =>
+          dispatch({ type: "UPDATE_FIGURE", figure })
+        }
         showRuler={showRuler}
         setShowRuler={setShowRuler}
       />
     </>
   );
 }
-
-export default SlidesWrapper;

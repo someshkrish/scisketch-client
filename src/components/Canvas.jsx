@@ -8,7 +8,7 @@ export default function Canvas({
   setFigure, 
   showRuler, 
   setShowRuler}) {
-
+  console.log(figure);
   const MIN_SCALE = 0.1;
   const [gridSize, setGridSize] = useState(50);
   const [zoom, setZoom] = useState(100);
