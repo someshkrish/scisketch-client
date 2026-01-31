@@ -19,28 +19,31 @@ export default function SlideMenu({
         left: rect.left - 180
       }}
     >
-      <MenuItem label="Rename" onClick={onRename} />
+      <MenuItem label="Rename" onClick={() => {
+        onRename();
+        onClose();
+      }} />
 
       <div className="h-px bg-gray-200 my-1" />
 
       <MenuItem
         label="Move up"
-        onClick={() => onMove(index, index - 1)}
+        onClick={() => { onMove(index, index - 1); onClose(); }}
       />
       <MenuItem
         label="Move down"
-        onClick={() => onMove(index, index + 1)}
+        onClick={() => { onMove(index, index + 1); onClose(); }}
       />
 
       <div className="h-px bg-gray-200 my-1" />
 
       <MenuItem
         label="Move to beginning"
-        onClick={() => onMove(index, 0)}
+        onClick={() => { onMove(index, 0); onClose(); }}
       />
       <MenuItem
         label="Move to end"
-        onClick={() => onMove(index, Infinity)}
+        onClick={() => { onMove(index, Infinity); onClose(); }}
       />
     </div>,
     document.body

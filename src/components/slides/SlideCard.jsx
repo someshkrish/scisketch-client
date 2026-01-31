@@ -6,13 +6,15 @@ export default function SlideCard({
   slide,
   index,
   active,
+  isMenuOpen,
+  onMenuOpen,
+  onMenuClose,
   onSelect,
   onRename,
   onMove
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(slide.title);
-  const [menuOpen, setMenuOpen] = useState(false);
   const btnRef = useRef();
 
   const commitRename = () => {
@@ -25,7 +27,7 @@ export default function SlideCard({
   return (
     <div
       onClick={() => onSelect(slide.id)}
-      className={"relative rounded-xl border cursor-pointer border-gray-200 bg-gray-50 hover:bg-gray-100"}
+      className={"relative rounded-xl cursor-pointer group"}
     >
       {/* HEADER */}
       <div className="flex items-center gap-2 px-3 pt-2">
@@ -59,34 +61,40 @@ export default function SlideCard({
           </span>
         )}
 
-        {/* Three dots */}
+        {/* Three dots - Positioned Absolute Top-Right */}
         <button
           ref={btnRef}
           onClick={(e) => {
             e.stopPropagation();
-            setMenuOpen(!menuOpen);
+            onMenuOpen();
           }}
-          className="text-gray-400 hover:text-gray-600"
+          /* 1. absolute top-2 right-2: sticks it to the top right corner 
+             2. opacity-0 group-hover:opacity-100: hides it until the parent 'group' is hovered
+             3. transition-opacity: makes the appearance smooth
+          */
+          className={`absolute top-2 right-2 p-1 rounded-md text-gray-1000
+            cursor-pointer
+            ${isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
         >
           <MoreHorizontal size={16} />
         </button>
       </div>
 
       {/* THUMBNAIL */}
-      <div className={`m-3 h-24 rounded-lg bg-white
-      ${
-          active
-            ? "border-[#2ACC8B] border-2 bg-gray-50"
-            : "border-gray-200 bg-gray-50"
-        }`} />
+      <div className={`m-3 h-24 rounded-lg bg-white border 
+        ${active 
+            ? "border-[#2ACC8B] border-2" 
+            : "border-gray-200"
+        }`} 
+      />
 
       {/* MENU */}
-      {menuOpen && (
+      {isMenuOpen && (
         <SlideMenu
           anchorRef={btnRef}
-          onClose={() => setMenuOpen(false)}
+          onClose={onMenuClose}
           onRename={() => {
-            setMenuOpen(false);
+            onMenuClose();
             setEditing(true);
           }}
           onMove={onMove}

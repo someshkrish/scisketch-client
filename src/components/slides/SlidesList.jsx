@@ -1,4 +1,5 @@
 import SlideCard from "./SlideCard";
+import { useState } from "react";
 
 export default function SlidesList({
   slides,
@@ -7,6 +8,8 @@ export default function SlidesList({
   onRename,
   onMove
 }) {
+  const [openMenuSlideId, setOpenMenuSlideId] = useState(null);
+
   return (
     <div className="px-2 pb-2 space-y-3 max-h-[60vh] overflow-y-auto">
       {slides.map((slide, index) => (
@@ -15,6 +18,9 @@ export default function SlidesList({
           slide={slide}
           index={index}
           active={slide.id === activeSlideId}
+          isMenuOpen={openMenuSlideId === slide.id}
+          onMenuOpen={() => openMenuSlideId === slide.id ? setOpenMenuSlideId(null) : setOpenMenuSlideId(slide.id)}
+          onMenuClose={() => setOpenMenuSlideId(null)}
           onSelect={onSelect}
           onRename={onRename}
           onMove={onMove}
