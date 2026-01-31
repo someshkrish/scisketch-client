@@ -1,6 +1,6 @@
 import './App.css'
 import TopNav from "./components/TopBar.jsx";
-import {SlidesWrapper} from "./components/SlidesWrapper.jsx";
+import {CanvaSlide} from "./components/CanvaSlide.jsx";
 import {CanvasSettings} from "./components/canva/CanvasSettings.jsx";
 import SideBar from "./components/SideBar.jsx";
 import {useState, useRef} from "react";
@@ -43,7 +43,7 @@ function IllustrationPage() {
             />
 
             {/* Slides Info */}
-            <SlidesWrapper 
+            <CanvaSlide 
                 showRuler={showRuler} 
                 setShowRuler={setShowRuler} 
                 canvasSize={canvasSize} 

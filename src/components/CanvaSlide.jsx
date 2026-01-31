@@ -21,7 +21,7 @@ const loadState = () => {
   }
 };
 
-export function SlidesWrapper({ showRuler, setShowRuler }) {
+export function CanvaSlide ({ showRuler, setShowRuler }) {
   const saved = loadState();
   const [state, dispatch] = useReducer(
     slidesReducer,

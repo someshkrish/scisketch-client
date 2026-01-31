@@ -22,26 +22,24 @@ export default function SlidesConsole({
                  z-40 overflow-hidden"
     >
       {/* HEADER : slides + + play + toggle */}
-      <div className="flex items-center justify-between px-4 h-12 select-none">
-        <div className="text-sm font-medium text-gray-800">
-          Slides {activeSlideId}/{total}
+      <div className="flex items-center justify-between px-4 h-10 select-none overflow-hidden w-full">
+  
+        {/* 1. THE WINDOW: This stays fixed and hides whatever overflows */}
+        <div className="flex-1 min-w-0 overflow-hidden mr-2 revolving-window"> 
+          
+          {/* 2. THE TEXT: This is the element that actually moves/scrolls */}
+          <div className="text-sm font-dark text-gray-800 whitespace-nowrap revolving-text inline-block">
+            {activeSlideId} / {total} Slides
+          </div>
+          
         </div>
 
-        <div className="flex items-center gap-1">
-          <IconButton onClick={onAdd}>
-            <Plus size={16} />
-          </IconButton>
-
-          <IconButton>
-            <Play size={16} />
-          </IconButton>
-
+        {/* 3. THE ICONS: shrink-0 ensures they never get squashed */}
+        <div className="flex items-center gap-1 shrink-0">
+          <IconButton onClick={onAdd}><Plus size={16} /></IconButton>
+          <IconButton><Play size={14} /></IconButton>
           <IconButton onClick={() => setExpanded(v => !v)}>
-            {expanded ? (
-              <ChevronUp size={16} />
-            ) : (
-              <ChevronDown size={16} />
-            )}
+            {expanded ? <ChevronUp size={21} /> : <ChevronDown size={21} />}
           </IconButton>
         </div>
       </div>
@@ -69,9 +67,8 @@ function IconButton({ children, onClick }) {
   return (
     <button
       onClick={onClick}
-      className="p-1.5 rounded-md text-gray-600
-                 hover:bg-[#EBFFF7] hover:text-[#2ACC8B]
-                 transition"
+      className="p-1 rounded-md text-gray-600
+                 hover:text-[#2ACC8B]"
     >
       {children}
     </button>

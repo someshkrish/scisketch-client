@@ -25,17 +25,12 @@ export default function SlideCard({
   return (
     <div
       onClick={() => onSelect(slide.id)}
-      className={`relative rounded-xl border cursor-pointer
-        ${
-          active
-            ? "border-[#2ACC8B] bg-[#EBFFF7]"
-            : "border-gray-200 hover:bg-gray-50"
-        }`}
+      className={"relative rounded-xl border cursor-pointer border-gray-200 bg-gray-50 hover:bg-gray-100"}
     >
       {/* HEADER */}
       <div className="flex items-center gap-2 px-3 pt-2">
         {/* Slide number */}
-        <span className="text-xs font-medium text-gray-500">
+        <span className="text-sm font-medium text-gray-800">
           {index + 1}
         </span>
 
@@ -49,12 +44,12 @@ export default function SlideCard({
             onKeyDown={(e) => e.key === "Enter" && commitRename()}
             className="text-sm font-medium text-gray-800
                        border-b border-[#2ACC8B]
-                       outline-none bg-transparent flex-1"
+                       outline-none bg-transparent flex-1 w-25"
             onClick={(e) => e.stopPropagation()}
           />
         ) : (
           <span
-            className="text-sm font-medium text-gray-800 truncate flex-1"
+            className="text-sm font-normal text-gray-500 truncate flex-1"
             onDoubleClick={(e) => {
               e.stopPropagation();
               setEditing(true);
@@ -78,7 +73,12 @@ export default function SlideCard({
       </div>
 
       {/* THUMBNAIL */}
-      <div className="m-3 h-24 rounded-lg bg-white shadow-inner" />
+      <div className={`m-3 h-24 rounded-lg bg-white
+      ${
+          active
+            ? "border-[#2ACC8B] border-2 bg-gray-50"
+            : "border-gray-200 bg-gray-50"
+        }`} />
 
       {/* MENU */}
       {menuOpen && (
