@@ -1,116 +1,79 @@
 import { useState, useEffect, useRef } from "react";
 import Konva from "konva";
-import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arrow as KonvaArrow} from "react-konva";
-import { formatNumber, fromPx} from "./CanvasSettings";
+import {
+  Stage,
+  Layer,
+  Rect,
+  Circle,
+  Text,
+  Transformer,
+  Image as KonvaImage,
+  Arrow as KonvaArrow,
+} from "react-konva";
+import { formatNumber, fromPx } from "./CanvasSettings";
 import { ShapeContextMenu } from "../toolbar/ShapeToolbar";
 import { ResizeTooltip } from "../ui/ResizeTooltip";
-import useImage from "use-image";
+import { recalculateShapePositions } from "./Shapes";
+import Shapes from "./Shapes";
 import Ruler from "./tools/Ruler";
 import Grid from "./tools/Grid";
 import AlignmentGuides from "./tools/AlignmentGuides";
 import TransformPanel from "../toolbar/TransformPanel";
 
-export const recalculateShapePositions = (layers, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
-  // Calculate the delta (difference in canvas size)
-  const deltaX = newWidth - oldWidth;
-  const deltaY = newHeight - oldHeight;
-
-  // Determine if shapes should shift based on anchor
-  const shouldShiftX = anchor && (
-    anchor === 'top-left' ||
-    anchor === 'middle-left' ||
-    anchor === 'bottom-left'
-  );
-
-  const shouldShiftY = anchor && (
-    anchor === 'top-left' ||
-    anchor === 'top-center' ||
-    anchor === 'top-right'
-  );
-
-  // If anchor doesn't require shifting, return unchanged layers
-  if (!shouldShiftX && !shouldShiftY) {
-    return layers;
-  }
-
-  // Deep clone and update layers
-  return layers.map(layer => ({
-    ...layer,
-    shapes: layer.shapes.map(shape => {
-      const updatedShape = { ...shape };
-
-        // For arrows/lines with points array - shift points directly (no x,y shift needed)
-        if (shape.points && Array.isArray(shape.points)) {
-          updatedShape.points = shape.points.map((point, idx) =>
-            idx % 2 === 0 ? point + (shouldShiftX ? deltaX : 0) : point + (shouldShiftY ? deltaY : 0)
-          );
-          // Don't shift x,y for arrows/lines since points are absolute
-        } else {
-          // For other shapes, update x and y positions
-          updatedShape.x = shape.x + (shouldShiftX ? deltaX : 0);
-          updatedShape.y = shape.y + (shouldShiftY ? deltaY : 0);
-        }
-
-      return updatedShape;
-    })
-  }));
-};
-
-const CanvasImage = ({ shape, commonProps }) => {
-  const [img] = useImage(shape.url, "anonymous");
-  // pass width/height via props if present
-  return (
-    <KonvaImage
-      {...commonProps}
-      image={img}
-      width={shape.width}
-      height={shape.height}
-    />
-  );
-};
-
-const CanvasArrow = ({ shape, commonProps }) => {
-  return <KonvaArrow {...commonProps} points={shape.points} pointerLength={shape.pointerLength} pointerWidth={shape.pointerWidth} />;
-};
-
-const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, setShowRuler, showGuidelines, gridSize, setCanvasSize, canvasSize, isCanvasSizeEditing, setStagePosition, stagePosition, setCanvaSettingInputState}) => {
+const CanvasArea = ({
+  figure,
+  setFigure,
+  viewport,
+  viewportOffsetRef,
+  zoom,
+  setZoom,
+  containerRef,
+  scaleRef,
+  pivotWorldRef,
+  showGrid,
+  showRuler,
+  setShowRuler,
+  showGuidelines,
+  gridSize,
+  setCanvasSize,
+  canvasSize,
+  isCanvasSizeEditing,
+  setStagePosition,
+  stagePosition,
+  setCanvaSettingInputState,
+}) => {
   const stageRef = useRef();
   const canvaRef = useRef();
   const transformerRef = useRef();
-  const hoverTransformerRef = useRef();
   const canvaTransformerRef = useRef();
   const canvaTransformerLRef = useRef();
   const selectionRectRef = useRef();
   const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
   const viewportRef = useRef(viewport);
-  const canvaDimensionsRef = useRef({ width: canvasSize.widthPx, height: canvasSize.heightPx });
+  const canvaDimensionsRef = useRef({
+    width: canvasSize.widthPx,
+    height: canvasSize.heightPx,
+  });
   const lockAspectRatioRef = useRef(false);
   const canvaDimensionsUnitRef = useRef("px");
   const rulerPrevStateRef = useRef(false);
   const activeTransformerRef = useRef(null);
-  const draggingTransformerRef = useRef(null);
 
-  const [toolbarPos, setToolbarPos] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
-  const [showEditPanel, setShowEditPanel] = useState(false);
   const [showTransformPanel, setShowTransformPanel] = useState(false);
-  const pendingTransformPanelRef = useRef(false);
-  const frozenTransformPosRef = useRef(null);
-  const [transformPanelTick, setTransformPanelTick] = useState(0);
-  const [hoveredId, setHoveredId] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [isSelecting, setIsSelecting] = useState(false);
   const [guides, setGuides] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
-  const [aspectRatio, setAspectRatio] = useState(10/7);
+  const [aspectRatio, setAspectRatio] = useState(10 / 7);
   const [resizeTooltip, setResizeTooltip] = useState(null);
-
+  const [shapes, setShapes] = useState([]);
 
   /************************************************************************************************************************/
   /*******************************           CANVA CORE UTILS                 *********************************************/
   const offsetX = 0;
   const offsetY = 0;
-  
+
   /* -------------------------------
    * Center world initially
    * ------------------------------- */
@@ -140,16 +103,18 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
       const pivot = pivotWorldRef.current;
       if (!pivot) {
         return {
-          x: (viewport.w / 2) - ((canvaDimensionsRef?.current.width / 2) * newScale),
-          y: (viewport.h / 2) - ((canvaDimensionsRef?.current.height / 2) * newScale),
+          x:
+            viewport.w / 2 - (canvaDimensionsRef?.current.width / 2) * newScale,
+          y:
+            viewport.h / 2 -
+            (canvaDimensionsRef?.current.height / 2) * newScale,
         };
       }
 
       return clampStagePosition({
-          x: pivot.screenX - pivot.worldX * newScale,
-          y: pivot.screenY - pivot.worldY * newScale
-        });
-
+        x: pivot.screenX - pivot.worldX * newScale,
+        y: pivot.screenY - pivot.worldY * newScale,
+      });
     });
   }, [zoom]);
 
@@ -178,20 +143,22 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
 
       if (e.ctrlKey || e.metaKey) {
         setZoom((z) =>
-          Math.min(1000, Math.max(10, z * (e.deltaY > 0 ? 0.92 : 1.08)))
+          Math.min(1000, Math.max(10, z * (e.deltaY > 0 ? 0.92 : 1.08))),
         );
       } else {
-        setStagePosition((p) => clampStagePosition({
-          x: p.x - e.deltaX,
-          y: p.y - e.deltaY
-        }));
+        setStagePosition((p) =>
+          clampStagePosition({
+            x: p.x - e.deltaX,
+            y: p.y - e.deltaY,
+          }),
+        );
       }
     };
 
     container.addEventListener("wheel", handleWheel, { passive: false });
     return () => container.removeEventListener("wheel", handleWheel);
   }, []);
-  
+
   const clampStagePosition = (pos) => {
     const scale = scaleRef.current || 1;
     const scaledOffsetX = viewportOffsetRef.current.offsetX * scale;
@@ -199,26 +166,29 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     const scaledCanvasWidth = canvaDimensionsRef?.current.width * scale;
     const scaledCanvasHeight = canvaDimensionsRef?.current.height * scale;
 
-    const minXOffsetbound = viewportRef.current.w - scaledOffsetX - scaledCanvasWidth;
+    const minXOffsetbound =
+      viewportRef.current.w - scaledOffsetX - scaledCanvasWidth;
     const maxXOffsetbound = scaledOffsetX;
 
-    const minYOffsetbound = viewportRef.current.h - scaledOffsetY - scaledCanvasHeight;
+    const minYOffsetbound =
+      viewportRef.current.h - scaledOffsetY - scaledCanvasHeight;
     const maxYOffsetbound = scaledOffsetY;
 
     return {
       x: Math.max(minXOffsetbound, Math.min(maxXOffsetbound, pos.x)),
-      y: Math.max(minYOffsetbound, Math.min(maxYOffsetbound, pos.y))
+      y: Math.max(minYOffsetbound, Math.min(maxYOffsetbound, pos.y)),
     };
-  }
-
+  };
 
   /************************************************************************************************************************/
-
 
   /************************************************************************************************************************/
   /*******************************           CANVA RESIZE UTILS                 *********************************************/
   useEffect(() => {
-    canvaDimensionsRef.current = { width: canvasSize.widthPx, height: canvasSize.heightPx };
+    canvaDimensionsRef.current = {
+      width: canvasSize.widthPx,
+      height: canvasSize.heightPx,
+    };
   }, [canvasSize.widthPx, canvasSize.heightPx]);
 
   useEffect(() => {
@@ -230,8 +200,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
   }, [canvasSize.unit]);
 
   useEffect(() => {
-    if(isCanvasSizeEditing) {
-      if(!canvaRef.current) return;
+    if (isCanvasSizeEditing) {
+      if (!canvaRef.current) return;
       canvaTransformerRef.current?.nodes([canvaRef.current]);
       canvaTransformerRef.current?.getLayer()?.batchDraw();
 
@@ -246,14 +216,20 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     }
   }, [isCanvasSizeEditing]);
 
-  const boundBoxFunc= (oldBox, newBox) => {
-    const {x , y} = stageRef.current.getPointerPosition();
+  const boundBoxFunc = (oldBox, newBox) => {
+    const { x, y } = stageRef.current.getPointerPosition();
     const isOut = x < 0 || y < 0;
     const node = canvaTransformerRef.current.nodes()[0];
 
     // minimum validation, out of the screen validation and flipping validation (width / height becomes negative) is done
-    if (isOut || (newBox.width/scaleRef.current).toFixed(5) < 90 || (newBox.height/scaleRef.current).toFixed(5) < 90 || node.height() < 0 || node.width() < 0) {
-      stageRef.current.container().style.cursor = 'default';
+    if (
+      isOut ||
+      (newBox.width / scaleRef.current).toFixed(5) < 90 ||
+      (newBox.height / scaleRef.current).toFixed(5) < 90 ||
+      node.height() < 0 ||
+      node.width() < 0
+    ) {
+      stageRef.current.container().style.cursor = "default";
       // removes the active transformer state, this prevents the active curson picking the opposite transformer like
       // when moving from middle right to middle left, when middle right stops some when the cursor would grab middle left and resize the node
       requestAnimationFrame(() => {
@@ -273,8 +249,14 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
 
     const activeAnchor = activeTransformerRef.current;
 
-    const xShiftNeeded = activeAnchor == 'middle-left' || activeAnchor == 'top-left' || activeAnchor == 'bottom-left';
-    const yShiftNeeded = activeAnchor == 'top-center' || activeAnchor == 'top-left' || activeAnchor == 'top-right';
+    const xShiftNeeded =
+      activeAnchor == "middle-left" ||
+      activeAnchor == "top-left" ||
+      activeAnchor == "bottom-left";
+    const yShiftNeeded =
+      activeAnchor == "top-center" ||
+      activeAnchor == "top-left" ||
+      activeAnchor == "top-right";
 
     if (xShiftNeeded) {
       node.x(node.x() + deltaWidth);
@@ -294,20 +276,20 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     const oldHeight = canvasSize.heightPx;
 
     // Update stage position
-    setStagePosition(prev => ({
-      x : xShiftNeeded ? prev.x - (deltaWidth * scaleRef.current) : prev.x,
-      y : yShiftNeeded ? prev.y - (deltaHeight * scaleRef.current) : prev.y
+    setStagePosition((prev) => ({
+      x: xShiftNeeded ? prev.x - deltaWidth * scaleRef.current : prev.x,
+      y: yShiftNeeded ? prev.y - deltaHeight * scaleRef.current : prev.y,
     }));
 
     // Update canvas size AND recalculate shape positions immediately
-    setCanvasSize(prev => ({
+    setCanvasSize((prev) => ({
       ...prev,
       widthPx: newWidth,
-      heightPx: newHeight
+      heightPx: newHeight,
     }));
 
     // Update shapes based on anchor
-    setFigure(prevFigure => {
+    setFigure((prevFigure) => {
       if (!prevFigure?.layers) return prevFigure;
 
       const updatedLayers = recalculateShapePositions(
@@ -316,69 +298,93 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
         oldHeight,
         newWidth,
         newHeight,
-        activeAnchor  // Pass the anchor here!
+        activeAnchor, // Pass the anchor here!
       );
 
       return {
         ...prevFigure,
-        layers: updatedLayers
+        layers: updatedLayers,
       };
     });
 
     setResizeTooltip({
-      width: Number(formatNumber(fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2))),
-      height: Number(formatNumber(fromPx(newHeight, canvaDimensionsUnitRef.current).toFixed(2))),
+      width: Number(
+        formatNumber(
+          fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2),
+        ),
+      ),
+      height: Number(
+        formatNumber(
+          fromPx(newHeight, canvaDimensionsUnitRef.current).toFixed(2),
+        ),
+      ),
       unit: canvaDimensionsUnitRef.current,
-      x: Math.max(0,stageRef.current.getPointerPosition().x),
-      y: Math.max(0,stageRef.current.getPointerPosition().y)
+      x: Math.max(0, stageRef.current.getPointerPosition().x),
+      y: Math.max(0, stageRef.current.getPointerPosition().y),
     });
-  }
+  };
 
   const handleCanvasTransform = (e) => {
     const node = e.target;
     const newWidth = node.width() * node.scaleX();
     const newHeight = node.height() * node.scaleY();
-    
+
     // Needed to update the width and height input fields in canvasetting panel
-    setCanvaSettingInputState(prev => ({
-        widthPx: newWidth,
-        heightPx: newHeight
+    setCanvaSettingInputState((prev) => ({
+      widthPx: newWidth,
+      heightPx: newHeight,
     }));
 
-    // Ruler would be hidden during transform 
-    if(showRuler) {
+    // Ruler would be hidden during transform
+    if (showRuler) {
       rulerPrevStateRef.current = true;
       setShowRuler(false);
     }
 
     setResizeTooltip({
-      width: Number(formatNumber(fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2))),
-      height: Number(formatNumber(fromPx(newHeight, canvaDimensionsUnitRef.current).toFixed(2))),
+      width: Number(
+        formatNumber(
+          fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2),
+        ),
+      ),
+      height: Number(
+        formatNumber(
+          fromPx(newHeight, canvaDimensionsUnitRef.current).toFixed(2),
+        ),
+      ),
       unit: canvaDimensionsUnitRef.current,
       x: Math.max(0, stageRef.current.getPointerPosition().x),
-      y: Math.max(0, stageRef.current.getPointerPosition().y)
+      y: Math.max(0, stageRef.current.getPointerPosition().y),
     });
-  }
+  };
 
   const handleCanvasTransformStart = (e) => {
     const node = e.target;
 
     const transformer = canvaTransformerRef.current;
     const activeAnchor = transformer.getActiveAnchor();
-    activeTransformerRef.current=activeAnchor; // to prevent stage offset mis calculation
+    activeTransformerRef.current = activeAnchor; // to prevent stage offset mis calculation
 
-    if(lockAspectRatioRef.current) {
-        setAspectRatio(node.width() / node.height());
+    if (lockAspectRatioRef.current) {
+      setAspectRatio(node.width() / node.height());
     }
 
     setResizeTooltip({
-      width: Number(formatNumber(fromPx(node.width(), canvaDimensionsUnitRef.current).toFixed(2))),
-      height: Number(formatNumber(fromPx(node.height(), canvaDimensionsUnitRef.current).toFixed(2))),
+      width: Number(
+        formatNumber(
+          fromPx(node.width(), canvaDimensionsUnitRef.current).toFixed(2),
+        ),
+      ),
+      height: Number(
+        formatNumber(
+          fromPx(node.height(), canvaDimensionsUnitRef.current).toFixed(2),
+        ),
+      ),
       unit: canvaDimensionsUnitRef.current,
       x: Math.max(0, stageRef.current.getPointerPosition().x),
-      y: Math.max(0, stageRef.current.getPointerPosition().y)
+      y: Math.max(0, stageRef.current.getPointerPosition().y),
     });
-  }
+  };
 
   const handleCanvasTransformEnd = (e) => {
     const node = e.target;
@@ -387,33 +393,43 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     const transformer = canvaTransformerRef.current;
     const activeAnchor = transformer.getActiveAnchor();
 
-    if(activeAnchor === 'top-right' || activeAnchor === 'top-left' || activeAnchor === 'bottom-left' || activeAnchor === 'bottom-right') {
-      setCanvasSize(prev => ({
+    if (
+      activeAnchor === "top-right" ||
+      activeAnchor === "top-left" ||
+      activeAnchor === "bottom-left" ||
+      activeAnchor === "bottom-right"
+    ) {
+      setCanvasSize((prev) => ({
         ...prev,
-        lockAspect: false
+        lockAspect: false,
       }));
       lockAspectRatioRef.current = false;
     }
 
     if (lockAspectRatioRef.current) {
-      if (activeAnchor === 'middle-left' || activeAnchor === 'middle-right') {
+      if (activeAnchor === "middle-left" || activeAnchor === "middle-right") {
         newHeight = newWidth / aspectRatio;
-        if(newHeight < 90) {
+        if (newHeight < 90) {
           newHeight = 90;
           newWidth = newHeight * aspectRatio;
         }
-      } else if (activeAnchor === 'top-center' || activeAnchor === 'bottom-center') {
+      } else if (
+        activeAnchor === "top-center" ||
+        activeAnchor === "bottom-center"
+      ) {
         newWidth = newHeight * aspectRatio;
-        if(newWidth < 90) {
+        if (newWidth < 90) {
           newWidth = 90;
-            newHeight = newWidth / aspectRatio;
+          newHeight = newWidth / aspectRatio;
         }
       }
     }
 
     setCanvaSizeOnTransform(node, newWidth, newHeight);
     setResizeTooltip(null);
-    setShowRuler(rulerPrevStateRef.current == null ? showRuler : rulerPrevStateRef.current);
+    setShowRuler(
+      rulerPrevStateRef.current == null ? showRuler : rulerPrevStateRef.current,
+    );
 
     // ruler renders origin point (0,0) based on stage position
     // on transforming from top-left, top-middle, top-right, middle-left or bottom-left when stage position get's adjusted resize won't happen, so disabling ruler during transform
@@ -424,38 +440,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
   };
   /************************************************************************************************************************/
 
-  const handleTransform = (e, id) => {
-    const node = e.target;
-
-    setFigure(prev => ({
-      ...prev,
-      layers: prev.layers.map(l => ({
-        ...l,
-        shapes: l.shapes.map(s => {
-          if (s.id !== id) return s;
-
-          return {
-            ...s,
-            x: node.x() - (s.width || 0) / 2,
-            y: node.y() - (s.height || 0) / 2,
-            rotation: node.rotation(),
-            scaleX: node.scaleX(),
-            scaleY: node.scaleY(),
-          };
-        })
-      }))
-    }));
-  };
-
-  // Track previous canvas size for shape position recalculation
-  const prevCanvasSizeForShapesRef = useRef({
-    widthPx: canvasSize.widthPx,
-    heightPx: canvasSize.heightPx
-  });
-
-// Track the active anchor during canvas resize
-const activeAnchorRef = useRef(null);
-
+  /************************************************************************************************************************/
+  /*******************************           CANVA MOUSE EVENTS                 *********************************************/
   const pointerToWorld = (stage, pointer) => {
     if (!pointer) return null;
     const scaleX = stage.scaleX() || 1;
@@ -466,11 +452,8 @@ const activeAnchorRef = useRef(null);
     };
   };
 
-  const handleMouseEnter = (id) => setHoveredId(id);
-  const handleMouseLeave = () => setHoveredId(null);
-
   const handleMouseDown = (e) => {
-      setContextMenu(null);
+    setContextMenu(null);
     const stage = stageRef.current;
     if (!stage) return;
     const clickedOnEmpty = e.target === stage || e.target === canvaRef.current;
@@ -484,7 +467,12 @@ const activeAnchorRef = useRef(null);
     const world = pointerToWorld(stage, pointer);
     if (!world) return;
 
-    selectionAreaRef.current = { x1: world.x, y1: world.y, x2: world.x, y2: world.y };
+    selectionAreaRef.current = {
+      x1: world.x,
+      y1: world.y,
+      x2: world.x,
+      y2: world.y,
+    };
     setIsSelecting(true);
 
     const rect = selectionRectRef.current;
@@ -507,10 +495,20 @@ const activeAnchorRef = useRef(null);
     selectionAreaRef.current.x2 = world.x;
     selectionAreaRef.current.y2 = world.y;
 
-    const sx = Math.min(selectionAreaRef.current.x1, selectionAreaRef.current.x2);
-    const sy = Math.min(selectionAreaRef.current.y1, selectionAreaRef.current.y2);
-    const sw = Math.abs(selectionAreaRef.current.x2 - selectionAreaRef.current.x1);
-    const sh = Math.abs(selectionAreaRef.current.y2 - selectionAreaRef.current.y1);
+    const sx = Math.min(
+      selectionAreaRef.current.x1,
+      selectionAreaRef.current.x2,
+    );
+    const sy = Math.min(
+      selectionAreaRef.current.y1,
+      selectionAreaRef.current.y2,
+    );
+    const sw = Math.abs(
+      selectionAreaRef.current.x2 - selectionAreaRef.current.x1,
+    );
+    const sh = Math.abs(
+      selectionAreaRef.current.y2 - selectionAreaRef.current.y1,
+    );
 
     const selectionRect = selectionRectRef.current;
     if (!selectionRect) return;
@@ -538,7 +536,7 @@ const activeAnchorRef = useRef(null);
     const selectionBox = rect.getClientRect();
     const stage = stageRef.current;
 
-    const selected = stage.find('.selectable').filter((node) => {
+    const selected = stage.find(".selectable").filter((node) => {
       const box = node.getClientRect();
       return Konva.Util.haveIntersection(selectionBox, box);
     });
@@ -549,625 +547,7 @@ const activeAnchorRef = useRef(null);
     rect.setAttrs({ x: 0, y: 0, width: 0, height: 0 });
     rect.getLayer() && rect.getLayer().batchDraw();
   };
-
-    useEffect(() => {
-      const onMouseDown = (e) => {
-        if (!e.target.closest(".transform-panel")) {
-          setShowTransformPanel(false);
-        }
-      };
-
-      if (showTransformPanel) {
-        window.addEventListener("mousedown", onMouseDown);
-      }
-
-      return () => window.removeEventListener("mousedown", onMouseDown);
-    }, [showTransformPanel]);
-
-    useEffect(() => {
-      const onKeyDown = (e) => {
-        if (e.key === "Escape") {
-          setSelectedIds([]);
-          setShowTransformPanel(false);
-          setContextMenu(null);
-        }
-      };
-
-      window.addEventListener("keydown", onKeyDown);
-      return () => window.removeEventListener("keydown", onKeyDown);
-    }, []);
-
- // Guard: prevent crashes if figure is missing
- if (!figure) {
-   return <div style={{ color: "red" }}>Canvas error: missing figure data</div>;
- }
-
- const layerIndex = 0;
-
- // Always derive shapes safely
- const shapes =
-   (Array.isArray(figure?.layers?.[layerIndex]?.shapes)
-     ? figure.layers[layerIndex].shapes
-     : Array.isArray(figure?.shapes)
-     ? figure.shapes
-     : []) || [];
-
-     const selectedShape =
-       selectedIds.length === 1
-         ? shapes.find(s => s.id === selectedIds[0])
-         : null;
-
- const handleDragStart = (e, id) => {
-    if (!selectedIds.includes(id)) {
-      setSelectedIds([id]);
-    }
-    setIsDragging(true);
-    // Attach ALL selected nodes to dragging transformer
-    if (draggingTransformerRef.current && stageRef.current) {
-      const selectedNodes = selectedIds
-        .map(nodeId => stageRef.current.findOne(`#${nodeId}`))
-        .filter(node => node);
-      
-      if (selectedNodes.length > 0) {
-        draggingTransformerRef.current.nodes(selectedNodes);
-        draggingTransformerRef.current.getLayer().batchDraw();
-      }
-    }
-  };
-
- // Update shape position inside figure
- const handleDragEnd = (e, id) => {
-  setIsDragging(false);
-  const { x, y } = e.target.position();
-
-  setFigure((prevFigure) => {
-    const layers = prevFigure.layers ?? [];
-
-    if (layers[layerIndex]?.shapes) {
-      const updatedLayers = [...layers];
-      updatedLayers[layerIndex] = {
-        ...updatedLayers[layerIndex],
-        shapes: updatedLayers[layerIndex].shapes.map((shape) =>
-          shape.id === id ? { ...shape, x, y } : shape
-        ),
-      };
-      return { ...prevFigure, layers: updatedLayers };
-    }
-
-    if (Array.isArray(prevFigure.shapes)) {
-      return {
-        ...prevFigure,
-        shapes: prevFigure.shapes.map((shape) =>
-          shape.id === id ? { ...shape, x, y } : shape
-        ),
-      };
-    }
-
-    return prevFigure;
-  });
- };
-
-const clampToViewport = (pos, panelWidth = 320, panelHeight = 260) => {
-  const padding = 8;
-
-  return {
-    x: Math.max(
-      panelWidth / 2 + padding,
-      Math.min(viewport.w - panelWidth / 2 - padding, pos.x)
-    ),
-    y: Math.max(
-      padding,
-      Math.min(viewport.h - panelHeight - padding, pos.y)
-    )
-  };
-};
-
-useEffect(() => {
-  const stage = stageRef.current;
-  const transformer = transformerRef.current;
-  const container = containerRef.current;
-
-  if (!stage || !transformer || !container || selectedIds.length === 0) {
-    setToolbarPos(null);
-    return;
-  }
-
-  const box = transformer.getClientRect();
-  if (!box || box.width === 0 || box.height === 0) return;
-
-  const scale = scaleRef.current;
-
-  const centerX =
-    stage.x() + (box.x + box.width / 2) * scale;
-
-  const aboveY =
-    stage.y() + box.y * scale - 56;
-
-  const belowY =
-    stage.y() + (box.y + box.height) * scale + 12;
-
-  const containerRect = container.getBoundingClientRect();
-
-  let finalY = aboveY;
-  if (aboveY < containerRect.top + 8) {
-    finalY = belowY;
-  }
-
-  const pos = { x: centerX, y: finalY };
-  setToolbarPos(pos);
-
-  // ✅ open transform panel exactly once
-  if (pendingTransformPanelRef.current) {
-    pendingTransformPanelRef.current = false;
-    frozenTransformPosRef.current = clampToViewport(pos);
-    setShowTransformPanel(true);
-  }
-
-}, [selectedIds, zoom, stagePosition, transformPanelTick]);
-
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || !transformerRef.current) return;
-    if (isDragging) return;
-
-    const nodes = selectedIds
-      .map(id => stage.findOne(`#${id}`))
-      .filter(node => node && !node.attrs.locked); // 🔥 IMPORTANT
-
-    transformerRef.current.nodes(nodes);
-    transformerRef.current.getLayer()?.batchDraw();
-  }, [selectedIds, isDragging]);
-
-const getNodeBox = (node, shape) => {
-  if (shape.type === 'text') {
-    return {
-      width: node.width(),
-      height: node.height()
-    };
-  }
-
-  return {
-    width: shape.width || 0,
-    height: shape.height || 0
-  };
-};
-
-  const handleSelect = (e, id) => {
-    const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
-    setSelectedIds((prev) => {
-      if (!isMulti) return [id];
-      return prev.includes(id) ? prev.filter((sid) => sid !== id) : [...prev, id];
-    });
-    hoverTransformerRef.current.nodes([]);
-  };
-
-  const renderShape = (shape) => {
-    const isHovered = hoveredId === shape.id;
-    const isSelected = selectedIds.includes(shape.id);
-    const supportsBox = ['rect', 'image', 'img'].includes(shape.type);
-
-    const width = supportsBox ? Number(shape.width) || 0 : 0;
-    const height = supportsBox ? Number(shape.height) || 0 : 0;
-
-    const commonProps = {
-      key: shape.id,
-      id: shape.id,
-      name: "selectable",
-
-      ...shape,
-
-      ...(supportsBox &&{
-          x: shape.x + width / 2,
-          y: shape.y + height / 2,
-
-          offsetX: width / 2,
-          offsetY: height / 2,
-      }),
-
-      draggable: !shape.locked,
-
-      onDragStart: (e) => handleDragStart(e, shape.id),
-
-      onDragMove: (e) => {
-        // Update dragging transformer position
-        if (draggingTransformerRef.current && isDragging && selectedIds.includes(shape.id)) {
-          const selectedNodes = selectedIds
-            .map(nodeId => stageRef.current.findOne(`#${nodeId}`))
-            .filter(node => node);
-          
-          if (selectedNodes.length > 0) {
-            draggingTransformerRef.current.nodes(selectedNodes);
-            draggingTransformerRef.current.getLayer().batchDraw();
-          }
-        }
-      },
-
-      onDragEnd: (e) => {
-        const node = e.target;
-        setIsDragging(false);
-        hoverTransformerRef.current.nodes([]);
-        hoverTransformerRef.current.getLayer().batchDraw();
-        if (draggingTransformerRef.current) {
-          draggingTransformerRef.current.nodes([]);
-        }
-
-        if (shape.type === "text") {
-          handleDragEnd(
-            {
-              target: {
-                position: () => ({
-                  x: node.x(),
-                  y: node.y()
-                })
-              }
-            },
-            shape.id
-          );
-          return;
-        }
-
-        const { width, height } = getNodeBox(node, shape);
-
-        handleDragEnd(
-          {
-            target: {
-              position: () => ({
-                x: node.x() - width / 2,
-                y: node.y() - height / 2
-              })
-            }
-          },
-          shape.id
-        );
-      },
-
-      onTransformEnd: (e) => handleTransform(e, shape.id),
-
-      onClick: (e) => handleSelect(e, shape.id),
-
-      onMouseEnter: (e) => {
-        setHoveredId(shape.id);
-        document.body.style.cursor = shape.locked ? 'not-allowed' : 'move';
-        const node = e.target;
-        
-        if(selectedIds == null || selectedIds.length == 0 || (selectedIds.length == 1 && !selectedIds.includes(shape.id)) || selectedIds.length > 1) {
-          hoverTransformerRef.current.nodes([node]);
-          hoverTransformerRef.current.getLayer().batchDraw();
-        }
-      },
-
-      onMouseLeave: () => {
-        setHoveredId(null);
-        document.body.style.cursor = 'default';
-        hoverTransformerRef.current.nodes([]);
-        hoverTransformerRef.current.getLayer().batchDraw();
-      },
-
-      shadowForStrokeEnabled: false,
-
-      onContextMenu: (e) => {
-        e.evt.preventDefault();
-        setSelectedIds([shape.id]);
-        setContextMenu({
-          x: e.evt.clientX,
-          y: e.evt.clientY
-        });
-      }
-    };
-
-    const getArrowBBox = (points) => {
-      const xs = points.filter((_, i) => i % 2 === 0);
-      const ys = points.filter((_, i) => i % 2 === 1);
-
-      const minX = Math.min(...xs);
-      const maxX = Math.max(...xs);
-      const minY = Math.min(...ys);
-      const maxY = Math.max(...ys);
-
-      return {
-        width: maxX - minX,
-        height: maxY - minY,
-        offsetX: (minX + maxX) / 2,
-        offsetY: (minY + maxY) / 2,
-      };
-    };
-
-    switch (shape.type) {
-      case "rect":
-        return (
-            <Rect
-              {...commonProps}
-              stroke={"transparent"}
-            />
-        );
-
-      case "circle":
-      const radius = Number(shape.radius);
-
-        if (!Number.isFinite(radius)) return null;
-
-        return (
-          <Circle
-            {...commonProps}
-            radius={radius}
-            fill={typeof shape.fill === "string" ? shape.fill : "#000"}
-            stroke={"transparent"}
-          />
-        );
-
-      case "text": {
-        const textValue =
-          typeof shape.text === "string" ? shape.text : "";
-
-        const fontSize =
-          Number.isFinite(Number(shape.fontSize))
-            ? Number(shape.fontSize)
-            : 16;
-
-        const fill =
-          typeof shape.fill === "string" ? shape.fill : "#000";
-
-        const textWidth = Number(shape.width) || textValue.length * fontSize * 0.6;
-        const textHeight = fontSize;
-
-        return (
-          <Text
-            {...commonProps}
-            text={textValue}
-            fontSize={fontSize}
-            fill={fill}
-            align={shape.align || "left"}
-            offsetX={textWidth / 2}
-            offsetY={textHeight / 2}
-            stroke={undefined}
-          />
-        );
-      }
-      case "image":
-      case "img":
-          return <CanvasImage commonProps={commonProps} shape={shape} />;
-
-      case "arrow":
-          const bbox = getArrowBBox(shape.points);
-          return (
-              <CanvasArrow
-                  commonProps={{
-                    ...commonProps,
-                    offsetX: bbox.offsetX,
-                    offsetY: bbox.offsetY,
-                    rotation: shape.rotation || 0,
-                    stroke: shape.stroke || selectionStroke,
-                    strokeWidth: shape.strokeWidth ?? selectionStrokeWidth,
-                  }}
-                  shape={shape}
-                />
-          );
-
-      default:
-          return null;
-    }
-  };
-
-  // --- Export / Import figure JSON ---
-    const saveFigureToLocalStorage = () => {
-      localStorage.setItem("biorender-figure", JSON.stringify(figure));
-      alert("Figure saved to localStorage.");
-    };
-
-    const loadFigureFromLocalStorage = () => {
-      const saved = localStorage.getItem("biorender-figure");
-      if (saved) {
-        setFigure(JSON.parse(saved));
-        alert("Figure loaded from localStorage.");
-      } else {
-        alert("No saved figure found in localStorage.");
-      }
-    };
-
-    const exportFigureJSON = () => {
-      const data = JSON.stringify(figure, null, 2);
-      const blob = new Blob([data], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${figure.id || "figure"}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-    };
-
-    const importFigureJSON = (file) => {
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-        try {
-          const parsed = JSON.parse(evt.target.result);
-          setFigure(parsed);
-        } catch (err) {
-          alert("Invalid JSON file.");
-        }
-      };
-      reader.readAsText(file);
-    };
-
-
-  const handleUpdateShape = (updates) => {
-    setFigure(prev => ({
-      ...prev,
-      layers: prev.layers.map(l => ({
-        ...l,
-        shapes: l.shapes.map(s =>
-          s.id === selectedShape.id ? { ...s, ...updates } : s
-        )
-      }))
-    }));
-  };
-  const handleArrange = (type) => {
-    setFigure(prev => {
-      const layers = [...prev.layers];
-      const layer = layers[0];
-
-      const idx = layer.shapes.findIndex(s => s.id === selectedShape.id);
-      if (idx === -1) return prev;
-
-      const [shape] = layer.shapes.splice(idx, 1);
-
-      if (type === "front") layer.shapes.push(shape);
-      if (type === "back") layer.shapes.unshift(shape);
-      if (type === "forward") layer.shapes.splice(idx + 1, 0, shape);
-      if (type === "backward") layer.shapes.splice(Math.max(idx - 1, 0), 0, shape);
-
-      return { ...prev, layers };
-    });
-  };
-
-const getShapeCenter = (shape) => {
-  if (shape.radius) {
-    // circle
-    return {
-      cx: shape.x,
-      cy: shape.y
-    };
-  }
-
-  return {
-    cx: shape.x + (shape.width || 0) / 2,
-    cy: shape.y + (shape.height || 0) / 2
-  };
-};
-
-  const handleFlip = (dir) => {
-    if (!selectedShape) return;
-
-    setFigure(prev => ({
-      ...prev,
-      layers: prev.layers.map(l => ({
-        ...l,
-        shapes: l.shapes.map(s => {
-          if (s.id !== selectedShape.id) return s;
-
-          // 🏹 Arrow flip
-          if (s.type === 'arrow') {
-            return {
-              ...s,
-              points: flipArrowPoints(s.points, dir)
-            };
-          }
-
-          // 🔵 Circle → do nothing
-          if (s.type === 'circle') {
-            return s;
-          }
-
-          // 📦 Rect / Image / Text
-          return {
-            ...s,
-            scaleX: dir === "horizontal" ? -(s.scaleX || 1) : s.scaleX,
-            scaleY: dir === "vertical" ? -(s.scaleY || 1) : s.scaleY
-          };
-        })
-      }))
-    }));
-  };
-
-const flipArrowPoints = (points, dir) => {
-  const xs = points.filter((_, i) => i % 2 === 0);
-  const ys = points.filter((_, i) => i % 2 === 1);
-
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-
-  return points.map((p, i) => {
-    if (dir === 'horizontal' && i % 2 === 0) {
-      return cx - (p - cx);
-    }
-    if (dir === 'vertical' && i % 2 === 1) {
-      return cy - (p - cy);
-    }
-    return p;
-  });
-};
-
-  const handleCrop = (action) => {
-    console.log('Crop:', action);
-  };
-
-    const updateLock = (predicate, locked) => {
-      setFigure(prev => ({
-        ...prev,
-        layers: prev.layers.map(l => ({
-          ...l,
-          shapes: l.shapes.map(s =>
-            predicate(s) ? { ...s, locked } : s
-          )
-        }))
-      }));
-    };
-
-const handleAction = (action) => {
-  if (!selectedShape && action !== 'lockAll' && action !== 'unlockAll') return;
-
-    switch (action) {
-      case 'editPanel':
-        setShowEditPanel(true);
-        setContextMenu(null);
-        break;
-
-    case 'lock':
-      updateLock(s => s.id === selectedShape.id, true);
-      break;
-
-    case 'unlock':
-      updateLock(s => s.id === selectedShape.id, false);
-      break;
-
-    case 'lockAll':
-      updateLock(() => true, true);
-      break;
-
-    case 'unlockAll':
-      updateLock(() => true, false);
-      break;
-
-    case 'lockOthers':
-      updateLock(
-        s => s.id !== selectedShape.id,
-        true
-      );
-      updateLock(
-        s => s.id === selectedShape.id,
-        false
-      );
-      break;
-
-      case 'lockSelected':
-        updateLock(s => selectedIds.includes(s.id), true);
-        break;
-
-      case 'unlockSelected':
-        updateLock(s => selectedIds.includes(s.id), false);
-        break;
-
-    case 'delete':
-      setFigure(prev => ({
-        ...prev,
-        layers: prev.layers.map(l => ({
-          ...l,
-          shapes: l.shapes.filter(s => s.id !== selectedShape.id)
-        }))
-      }));
-      break;
-
-    case 'transform':
-      pendingTransformPanelRef.current = true;
-
-      transformerRef.current?.getLayer()?.batchDraw();
-      setTransformPanelTick(t => t + 1);
-      break;
-
-    default:
-      console.log(action);
-  }
-};
-
+  /************************************************************************************************************************/
 
   const cameraKey = `${stagePosition.x},${stagePosition.y},${scaleRef.current}`; // To re-render ruler so that origin in ruler shifts correctly
   return (
@@ -1176,23 +556,18 @@ const handleAction = (action) => {
       ref={containerRef}
       style={{ overflow: "hidden" }}
     >
-      {
-        showRuler && containerRef.current && (
-          <Ruler
-            stageRef={stageRef}
-            containerRef={containerRef}
-            cameraKey={cameraKey}
-            guides={guides}
-            setGuides={setGuides}
-          />
-        )
-      }
+      {showRuler && containerRef.current && (
+        <Ruler
+          stageRef={stageRef}
+          containerRef={containerRef}
+          cameraKey={cameraKey}
+          guides={guides}
+          setGuides={setGuides}
+        />
+      )}
 
       {resizeTooltip && (
-        <ResizeTooltip
-          data={resizeTooltip}
-          containerRef={containerRef}
-        />
+        <ResizeTooltip data={resizeTooltip} containerRef={containerRef} />
       )}
 
       <Stage
@@ -1223,114 +598,140 @@ const handleAction = (action) => {
             listening={true}
             ref={canvaTransformerRef}
             rotateEnabled={false}
-            enabledAnchors={['top-left', 'top-center', 'top-right', 'middle-right', 'middle-left', 'bottom-left', 'bottom-center', 'bottom-right']}
+            enabledAnchors={[
+              "top-left",
+              "top-center",
+              "top-right",
+              "middle-right",
+              "middle-left",
+              "bottom-left",
+              "bottom-center",
+              "bottom-right",
+            ]}
             borderStroke="#6FCF97"
             borderStrokeWidth={1}
             borderStrokeOpacity={0.8}
-            borderDash={activeTransformerRef.current!=null ? [4, 4] : null}
+            borderDash={activeTransformerRef.current != null ? [4, 4] : null}
             anchorFill="#2F8F6A"
             anchorCornerRadius={1}
             keepRatio={false}
             anchorStroke="transparent"
             flipEnabled={false}
-            onMouseOver={(e) => {setResizeTooltip(
-              {
-                width: Number(formatNumber(fromPx(canvaDimensionsRef?.current.width, canvaDimensionsUnitRef.current).toFixed(2))),
-                height: Number(formatNumber(fromPx(canvaDimensionsRef?.current.height, canvaDimensionsUnitRef.current).toFixed(2))),
+            onMouseOver={(e) => {
+              setResizeTooltip({
+                width: Number(
+                  formatNumber(
+                    fromPx(
+                      canvaDimensionsRef?.current.width,
+                      canvaDimensionsUnitRef.current,
+                    ).toFixed(2),
+                  ),
+                ),
+                height: Number(
+                  formatNumber(
+                    fromPx(
+                      canvaDimensionsRef?.current.height,
+                      canvaDimensionsUnitRef.current,
+                    ).toFixed(2),
+                  ),
+                ),
                 unit: canvaDimensionsUnitRef.current,
                 x: Math.max(0, stageRef.current.getPointerPosition().x),
-                y: Math.max(0, stageRef.current.getPointerPosition().y)
-              }
-            )}}
+                y: Math.max(0, stageRef.current.getPointerPosition().y),
+              });
+            }}
             boundBoxFunc={boundBoxFunc}
-            onMouseLeave={(e) => {setResizeTooltip(null)}}
+            onMouseLeave={(e) => {
+              setResizeTooltip(null);
+            }}
             anchorStyleFunc={(anchor) => {
-            if (anchor.hasName('top-center')) {
-              anchor.width(26);
-              anchor.height(5);
-              anchor.offsetX(13);
-              anchor.offsetY(5);
-            }
-            else if (anchor.hasName('bottom-center')) {
-              anchor.width(26);
-              anchor.height(5);
-              anchor.offsetX(13);
-              anchor.offsetY(0);
-            }
-            else if (anchor.hasName('middle-right')) {
-              anchor.width(5);
-              anchor.height(26);
-              anchor.offsetX(0);
-              anchor.offsetY(13);
-            }
-            else if(anchor.hasName('middle-left')) {
-              anchor.width(5);
-              anchor.height(26);
-              anchor.offsetX(5);
-              anchor.offsetY(13);
-            }
-            else if (anchor.hasName('top-left')) {
-              anchor.width(5);
-              anchor.height(26);
-              anchor.offsetX(5);
-              anchor.offsetY(5);
-            }
-            // Top-right corner (L-shape)
-            else if (anchor.hasName('top-right')) {
-              anchor.width(5);
-              anchor.height(26);
-              anchor.offsetX(0);
-              anchor.offsetY(5);
-            }
-            // Bottom-left corner (L-shape)
-            else if (anchor.hasName('bottom-left')) {
-              anchor.width(5);
-              anchor.height(26);
-              anchor.offsetX(5);
-              anchor.offsetY(21);
-            }
-            // Bottom-right corner (L-shape)
-            else if (anchor.hasName('bottom-right')) {
-              anchor.width(5);
-              anchor.height(26);
-              anchor.offsetX(0);
-              anchor.offsetY(21);
-            }
+              if (anchor.hasName("top-center")) {
+                anchor.width(26);
+                anchor.height(5);
+                anchor.offsetX(13);
+                anchor.offsetY(5);
+              } else if (anchor.hasName("bottom-center")) {
+                anchor.width(26);
+                anchor.height(5);
+                anchor.offsetX(13);
+                anchor.offsetY(0);
+              } else if (anchor.hasName("middle-right")) {
+                anchor.width(5);
+                anchor.height(26);
+                anchor.offsetX(0);
+                anchor.offsetY(13);
+              } else if (anchor.hasName("middle-left")) {
+                anchor.width(5);
+                anchor.height(26);
+                anchor.offsetX(5);
+                anchor.offsetY(13);
+              } else if (anchor.hasName("top-left")) {
+                anchor.width(5);
+                anchor.height(26);
+                anchor.offsetX(5);
+                anchor.offsetY(5);
+              }
+              // Top-right corner (L-shape)
+              else if (anchor.hasName("top-right")) {
+                anchor.width(5);
+                anchor.height(26);
+                anchor.offsetX(0);
+                anchor.offsetY(5);
+              }
+              // Bottom-left corner (L-shape)
+              else if (anchor.hasName("bottom-left")) {
+                anchor.width(5);
+                anchor.height(26);
+                anchor.offsetX(5);
+                anchor.offsetY(21);
+              }
+              // Bottom-right corner (L-shape)
+              else if (anchor.hasName("bottom-right")) {
+                anchor.width(5);
+                anchor.height(26);
+                anchor.offsetX(0);
+                anchor.offsetY(21);
+              }
             }}
           />
-          <Transformer  // inactive transformer for L-shape corners
+          <Transformer // inactive transformer for L-shape corners
             ref={canvaTransformerLRef}
             listening={false}
             rotateEnabled={false}
-            enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right']}
+            enabledAnchors={[
+              "top-left",
+              "top-right",
+              "bottom-left",
+              "bottom-right",
+            ]}
             borderEnabled={false}
             anchorFill="#2F8F6A"
             anchorCornerRadius={1}
             anchorStroke="transparent"
             flipEnabled={false}
             anchorStyleFunc={(anchor) => {
-              if (anchor.hasName('top-left')) {
+              if (anchor.hasName("top-left")) {
                 anchor.width(26);
                 anchor.height(5);
                 anchor.offsetX(5);
                 anchor.offsetY(5);
               }
               // Top-right corner
-              else if (anchor.hasName('top-right')) {
+              else if (anchor.hasName("top-right")) {
                 anchor.width(26);
                 anchor.height(5);
                 anchor.offsetX(21);
                 anchor.offsetY(5);
               }
               // Bottom-left corner
-              else if (anchor.hasName('bottom-left')) {
+              else if (anchor.hasName("bottom-left")) {
                 anchor.width(26);
                 anchor.height(5);
                 anchor.offsetX(5);
                 anchor.offsetY(0);
               }
               // Bottom-right corner
-              else if (anchor.hasName('bottom-right')) {
+              else if (anchor.hasName("bottom-right")) {
                 anchor.width(26);
                 anchor.height(5);
                 anchor.offsetX(21);
@@ -1340,151 +741,59 @@ const handleAction = (action) => {
           />
         </Layer>
 
-        <Layer>
-          {shapes.map((shape) => renderShape(shape))}
-          <Transformer
-            ref={transformerRef}
-            visible={!isDragging}
-            rotateEnabled={true}
+        <Shapes
+          shapes={shapes}
+          setShapes={setShapes}
+          figure={figure}
+          setFigure={setFigure}
+          stageRef={stageRef}
+          isDragging={isDragging}
+          setIsDragging={setIsDragging}
+          selectedIds={selectedIds}
+          setSelectedIds={setSelectedIds}
+          contextMenu={contextMenu}
+          setContextMenu={setContextMenu}
+          showTransformPanel={showTransformPanel}
+          setShowTransformPanel={setShowTransformPanel}
+          transformerRef={transformerRef}
+          containerRef={containerRef}
+          zoom={zoom}
+        />
 
-            /* --- Border --- */
-            borderStroke="#4CAF8E"
-            borderStrokeWidth={1.5}
-            borderStrokeOpacity={0.9}
-
-            /* --- Default anchor styling (corners) --- */
-            anchorSize={7}
-            anchorFill="#4CAF8E"
-            anchorStroke="#ffffff"
-            anchorStrokeWidth={1}
-            anchorCornerRadius={4}
-            innerStroke="rgba(255,255,255,0.6)"
-
-            /* --- Rotation handle --- */
-            rotateAnchorOffset={18}
-            rotateAnchorStroke="#2F8F6A"
-            rotateAnchorFill="#2F8F6A"
-
-            anchorStyleFunc={(anchor) => {
-              // ---- EDGE RESIZE HANDLES (white pills) ----
-              if (anchor.hasName('top-center') || anchor.hasName('bottom-center')) {
-                anchor.width(16);
-                anchor.height(4);
-                anchor.offsetX(8);
-                anchor.offsetY(2);
-                anchor.fill('#ffffff');
-                anchor.stroke('#4CAF8E');
-                anchor.strokeWidth(1);
-                anchor.cornerRadius(2);
-              }
-
-              if (anchor.hasName('middle-left') || anchor.hasName('middle-right')) {
-                anchor.width(4);
-                anchor.height(16);
-                anchor.offsetX(2);
-                anchor.offsetY(8);
-                anchor.fill('#ffffff');
-                anchor.stroke('#4CAF8E');
-                anchor.strokeWidth(1);
-                anchor.cornerRadius(2);
-              }
-
-              // ---- CORNER HANDLES (smaller dots) ----
-              if (
-                anchor.hasName('top-left') ||
-                anchor.hasName('top-right') ||
-                anchor.hasName('bottom-left') ||
-                anchor.hasName('bottom-right')
-              ) {
-                anchor.width(7);
-                anchor.height(7);
-                anchor.offsetX(3.5);
-                anchor.offsetY(3.5);
-                anchor.fill('#4CAF8E');
-                anchor.stroke('#ffffff');
-                anchor.strokeWidth(1);
-                anchor.cornerRadius(3.5);
-              }
-            }}
+        {showGuidelines && (
+          <AlignmentGuides
+            stageRef={stageRef}
+            selectedIds={selectedIds}
+            allShapes={shapes}
+            canvasWidth={canvaDimensionsRef?.current.width}
+            canvasHeight={canvaDimensionsRef?.current.height}
+            canvasOffsetX={offsetX}
+            canvasOffsetY={offsetY}
+            snapThreshold={0.5}
+            enabled={showGuidelines}
           />
-          {/* Dragging transformer - shown only during dragging */}
-          <Transformer
-            ref={draggingTransformerRef}
-            visible={isDragging}
-            rotateEnabled={false}
-            enabledAnchors={[]}
-            borderEnabled={true}
-            borderStroke="#356BFF"
-            borderStrokeWidth={2}
-            borderStrokeOpacity={0.7}
-            borderDash={[]}
-            listening={false}
-          />
-          {/* Hover transformer - unchanged */}
-          <Transformer
-            ref={hoverTransformerRef}
-            rotateEnabled={false}
-            enabledAnchors={[]}
-            borderEnabled={true}
-            borderStroke="#356BFF"
-            borderStrokeWidth={1.5}
-            borderStrokeOpacity={0.9}
-            borderDash={[]}
-            listening={false}
-            shouldOverdrawWholeArea={false}
-          />
-        </Layer>
+        )}
 
-        {
-          showGuidelines && (
-            <AlignmentGuides
+        {showGrid && (
+          <Layer listening={false}>
+            <Grid
               stageRef={stageRef}
-              selectedIds={selectedIds}
-              allShapes={shapes}
-              canvasWidth={canvaDimensionsRef?.current.width}
-              canvasHeight={canvaDimensionsRef?.current.height}
+              gridSize={gridSize}
               canvasOffsetX={offsetX}
               canvasOffsetY={offsetY}
-              snapThreshold={0.5}
-              enabled={showGuidelines}
             />
-          )
-        }
-
-        {
-          showGrid &&
-          <Layer listening={false}>
-            <Grid stageRef={stageRef} gridSize={gridSize} canvasOffsetX={offsetX} canvasOffsetY={offsetY}/>
           </Layer>
-        }
+        )}
 
         <Layer>
-          <Rect ref={selectionRectRef} fill="rgba(0,161,255,0.2)" stroke="#00A1FF" visible={false} />
+          <Rect
+            ref={selectionRectRef}
+            fill="rgba(0,161,255,0.2)"
+            stroke="#00A1FF"
+            visible={false}
+          />
         </Layer>
       </Stage>
-      {contextMenu && selectedShape && (
-        <ShapeContextMenu
-          position={contextMenu}
-          onClose={() => setContextMenu(null)}
-          selectedShape={selectedShape}
-          onUpdateShape={handleUpdateShape}
-          onArrange={handleArrange}
-          onFlip={handleFlip}
-          onCrop={(a) => console.log("Crop", a)}
-          onAction={handleAction}
-        />
-      )}
-      {showTransformPanel && selectedShape && frozenTransformPosRef.current && (
-        <TransformPanel
-          shape={selectedShape}
-          position={{
-            x: frozenTransformPosRef.current.x,
-            y: frozenTransformPosRef.current.y + 44
-          }}
-          onUpdate={handleUpdateShape}
-          onClose={() => setShowTransformPanel(false)}
-        />
-      )}
     </div>
   );
 };
