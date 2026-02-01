@@ -6,7 +6,9 @@ export default function SlideMenu({
   onClose,
   onRename,
   onMove,
-  index
+  index,
+  id,
+  onDelete
 }) {
   const rect = anchorRef.current?.getBoundingClientRect();
   if (!rect) return null;
@@ -44,6 +46,13 @@ export default function SlideMenu({
       <MenuItem
         label="Move to end"
         onClick={() => { onMove(index, Infinity); onClose(); }}
+      />
+
+      <div className="h-px bg-gray-200 my-1" />
+
+      <MenuItem
+        label="Remove Slide"
+        onClick={() => { onDelete(id); }}
       />
     </div>,
     document.body

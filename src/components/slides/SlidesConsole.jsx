@@ -5,6 +5,7 @@ import SlidesList from "./SlidesList";
 export default function SlidesConsole({
   slides = [],
   activeSlideId = 0,
+  order,
   onAdd,
   onSelect,
   onDelete,
@@ -14,7 +15,7 @@ export default function SlidesConsole({
   const [expanded, setExpanded] = useState(true);
 
   const total = slides.length;
-
+  console.log(activeSlideId);
   return (
     <div
       className="fixed right-4 top-4 w-50 bg-white border border-gray-200
@@ -29,7 +30,7 @@ export default function SlidesConsole({
           
           {/* 2. THE TEXT: This is the element that actually moves/scrolls */}
           <div className="text-sm font-dark text-gray-800 whitespace-nowrap revolving-text inline-block">
-            {activeSlideId} / {total} Slides
+            {order+1} / {total} Slides
           </div>
           
         </div>

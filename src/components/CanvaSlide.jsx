@@ -6,12 +6,6 @@ import { slidesReducer } from "./slides/slidesReducer";
 
 const LS_KEY = "slidesState";
 
-const createInitialSlide = (id) => ({
-  id,
-  title: `Slide ${id}`,
-  figure: JSON.parse(JSON.stringify(initialFigure))
-});
-
 const loadState = () => {
   try {
     const raw = localStorage.getItem(LS_KEY);
@@ -22,15 +16,34 @@ const loadState = () => {
 };
 
 export function CanvaSlide ({ showRuler, setShowRuler }) {
-  const saved = loadState();
-  const [state, dispatch] = useReducer(
-    slidesReducer,
-    saved ?? {
-      slides: [createInitialSlide(1)],
-      activeSlideId: 1
+  const initializer = () => {
+    console.log("initializer...")
+    const saved = loadState();
+    if (saved && saved.slides?.length) {
+      return saved;
     }
-  );
+    const id = crypto.randomUUID();
+    return {
+      slides: [
+        {
+          id,
+          order: 0,
+          title: "Slide 1",
+          figure: JSON.parse(JSON.stringify(initialFigure))
+        }
+      ],
+      activeSlideId: id
+    };
+  };
 
+  const [state, dispatch] = useReducer(slidesReducer, null, initializer);
+
+  useEffect(() => {
+    console.log('Active slide changed:', state.activeSlideId);
+    // Force any side effects here
+  }, [state]);
+
+  // console.log("main slides: ", state);
   const { slides, activeSlideId } = state;
   const activeSlide = slides.find(s => s.id === activeSlideId);
 
@@ -43,7 +56,8 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
       <SlidesConsole
         slides={slides}
         activeSlideId={activeSlideId}
-        onAdd={() => dispatch({ type: "ADD_SLIDE" })}
+        order={activeSlide?.order}
+        onAdd={() => dispatch({ type: "ADD_SLIDE"})}
         onSelect={(id) => dispatch({ type: "SELECT_SLIDE", id })}
         onDelete={(id) => dispatch({ type: "REMOVE_SLIDE", id })}
         onMove={(from, to) =>

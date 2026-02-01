@@ -11,7 +11,8 @@ export default function SlideCard({
   onMenuClose,
   onSelect,
   onRename,
-  onMove
+  onMove,
+  onDelete
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(slide.title);
@@ -23,7 +24,8 @@ export default function SlideCard({
       onRename(slide.id, title.trim());
     }
   };
-
+ 
+//   console.log(slide, index, active, isMenuOpen);
   return (
     <div
       onClick={() => onSelect(slide.id)}
@@ -99,6 +101,8 @@ export default function SlideCard({
           }}
           onMove={onMove}
           index={index}
+          id={slide.id}
+          onDelete={onDelete}
         />
       )}
     </div>

@@ -1,18 +1,25 @@
 export const slidesReducer = (state, action) => {
+
+  const normalizeOrder = (slides) =>
+    slides.map((slide, index) => ({
+      ...slide,
+      order: index
+    }));
+
   switch (action.type) {
     case "ADD_SLIDE": {
-      const id = state.slides.length + 1;
+      const canvaId = crypto.randomUUID();
+      const length = state.slides.length;
+      const slides = [...state.slides, {
+            id: canvaId,
+            order: length,
+            title: `Slide ${length+1}`,
+            figure: {}
+          }]
       return {
         ...state,
-        slides: [
-          ...state.slides,
-          {
-            id,
-            title: `Slide ${id}`,
-            figure: {}
-          }
-        ],
-        activeSlideId: id
+        slides: normalizeOrder(slides),
+        activeSlideId: canvaId
       };
     }
 
@@ -20,10 +27,27 @@ export const slidesReducer = (state, action) => {
       return { ...state, activeSlideId: action.id };
 
     case "REMOVE_SLIDE": {
-      const slides = state.slides.filter(s => s.id !== action.id);
+      if (state.slides.length <= 1) return state;
+
+      const removedIndex = state.slides.findIndex(
+        s => s.id === action.id
+      );
+
+      if (removedIndex === -1) return state;
+
+      const slides = normalizeOrder(
+        state.slides.filter(s => s.id !== action.id)
+      );
+
+      const nextIndex =
+        removedIndex >= slides.length
+          ? slides.length - 1
+          : removedIndex;
+      
       return {
+        ...state,
         slides,
-        activeSlideId: slides[0]?.id ?? null
+        activeSlideId: slides[nextIndex]?.id ?? null
       };
     }
 
@@ -41,7 +65,7 @@ export const slidesReducer = (state, action) => {
       const slides = [...state.slides];
       const [moved] = slides.splice(action.from, 1);
       slides.splice(action.to, 0, moved);
-      return { ...state, slides };
+      return { ...state, slides: normalizeOrder(slides) };
     }
 
     case "RENAME_SLIDE": {

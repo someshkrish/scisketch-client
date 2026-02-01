@@ -5,11 +5,13 @@ export default function SlidesList({
   slides,
   activeSlideId,
   onSelect,
+  onDelete,
   onRename,
   onMove
 }) {
   const [openMenuSlideId, setOpenMenuSlideId] = useState(null);
-
+  console.log("active: ", activeSlideId);
+  console.log(slides);
   return (
     <div className="px-2 pb-2 space-y-3 max-h-[60vh] overflow-y-auto">
       {slides.map((slide, index) => (
@@ -24,6 +26,7 @@ export default function SlidesList({
           onSelect={onSelect}
           onRename={onRename}
           onMove={onMove}
+          onDelete={onDelete}
         />
       ))}
     </div>
