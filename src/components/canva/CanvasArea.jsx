@@ -853,19 +853,33 @@ const getNodeBox = (node, shape) => {
             />
         );
 
-      case "circle":
-      const radius = Number(shape.radius);
+      case "circle": {
+        const radius = Number(shape.radius);
 
         if (!Number.isFinite(radius)) return null;
+
+        // Handle gradient fill
+        const fillProps = {};
+        if (shape.fill && typeof shape.fill === "object" && shape.fill.type === "linear-gradient") {
+          // Use simple vertical gradient from top to bottom of circle
+          fillProps.fillLinearGradientStartPoint = { x: 0, y: -radius };
+          fillProps.fillLinearGradientEndPoint = { x: 0, y: radius };
+          fillProps.fillLinearGradientColorStops = shape.fill.colorStops || [];
+        } else if (typeof shape.fill === "string") {
+          fillProps.fill = shape.fill;
+        } else {
+          fillProps.fill = "#000";
+        }
 
         return (
           <Circle
             {...commonProps}
             radius={radius}
-            fill={typeof shape.fill === "string" ? shape.fill : "#000"}
+            {...fillProps}
             stroke={"transparent"}
           />
         );
+      }
 
       case "text": {
         const textValue =
