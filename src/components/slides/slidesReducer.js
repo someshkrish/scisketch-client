@@ -1,5 +1,10 @@
-export const slidesReducer = (state, action) => {
+// Utility function to generate consistent IDs across all browsers
+const generateId = () => {
+  return `slide-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+};
 
+export const slidesReducer = (state, action) => {
+  console.log("reducer execution: ", action)
   const normalizeOrder = (slides) =>
     slides.map((slide, index) => ({
       ...slide,
@@ -8,23 +13,30 @@ export const slidesReducer = (state, action) => {
 
   switch (action.type) {
     case "ADD_SLIDE": {
-      const canvaId = crypto.randomUUID();
+      const canvaId = generateId();
       const length = state.slides.length;
-      const slides = [...state.slides, {
+      const slides = normalizeOrder([...state.slides, {
             id: canvaId,
             order: length,
             title: `Slide ${length+1}`,
-            figure: {}
-          }]
+            figure: {},
+            active: false
+          }]);
       return {
         ...state,
-        slides: normalizeOrder(slides),
-        activeSlideId: canvaId
+        slides: slides.map(slide => ({
+          ...slide,
+          active: slide.id ===canvaId
+        }))
       };
     }
 
     case "SELECT_SLIDE":
-      return { ...state, activeSlideId: action.id };
+      return { ...state, 
+        slides: state.slides.map(slide => ({
+          ...slide,
+          active: slide.id === action.id
+        }))};
 
     case "REMOVE_SLIDE": {
       if (state.slides.length <= 1) return state;
@@ -44,10 +56,13 @@ export const slidesReducer = (state, action) => {
           ? slides.length - 1
           : removedIndex;
       
+      console.log("selected id: ", slides[nextIndex]?.id ?? null);
       return {
         ...state,
-        slides,
-        activeSlideId: slides[nextIndex]?.id ?? null
+        slides : slides.map(slide => ({
+          ...slide,
+          active: slide.order === nextIndex
+        }))
       };
     }
 
@@ -55,7 +70,7 @@ export const slidesReducer = (state, action) => {
       return {
         ...state,
         slides: state.slides.map(s =>
-          s.id === state.activeSlideId
+          s.active
             ? { ...s, figure: action.figure }
             : s
         )

@@ -21,7 +21,8 @@ export default function SlideMenu({
         left: rect.left - 180
       }}
     >
-      <MenuItem label="Rename" onClick={() => {
+      <MenuItem label="Rename" onClick={(e) => {
+        e.stopPropagation();
         onRename();
         onClose();
       }} />
@@ -30,29 +31,44 @@ export default function SlideMenu({
 
       <MenuItem
         label="Move up"
-        onClick={() => { onMove(index, index - 1); onClose(); }}
+        onClick={(e) => { 
+            e.stopPropagation();
+            onMove(index, index - 1); 
+            onClose(); }}
       />
       <MenuItem
         label="Move down"
-        onClick={() => { onMove(index, index + 1); onClose(); }}
+        onClick={(e) => { 
+            e.stopPropagation();
+            onMove(index, index + 1); 
+            onClose(); }}
       />
 
       <div className="h-px bg-gray-200 my-1" />
 
       <MenuItem
         label="Move to beginning"
-        onClick={() => { onMove(index, 0); onClose(); }}
+        onClick={(e) => { 
+            e.stopPropagation(); 
+            onMove(index, 0); 
+            onClose(); }}
       />
       <MenuItem
         label="Move to end"
-        onClick={() => { onMove(index, Infinity); onClose(); }}
+        onClick={(e) => { 
+            e.stopPropagation();
+            onMove(index, Infinity); 
+            onClose(); }}
       />
 
       <div className="h-px bg-gray-200 my-1" />
 
       <MenuItem
         label="Remove Slide"
-        onClick={() => { onDelete(id); }}
+        onClick={(e) => { 
+            e.stopPropagation();
+            onDelete(id);
+            onClose(); }}
       />
     </div>,
     document.body

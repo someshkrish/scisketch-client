@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { Plus, Play, ChevronUp, ChevronDown } from "lucide-react";
 import SlidesList from "./SlidesList";
 
@@ -13,14 +13,27 @@ export default function SlidesConsole({
   onRename
 }) {
   const [expanded, setExpanded] = useState(true);
+  const [openMenuSlideId, setOpenMenuSlideId] = useState(null);
+    
+  // Memoize handlers to prevent unnecessary re-renders of SlideCard
+  const handleMenuOpen = useCallback((slideId) => {
+    setOpenMenuSlideId(prev => prev === slideId ? null : slideId);
+  }, []);
+
+  const handleMenuClose = useCallback(() => {
+    setOpenMenuSlideId(null);
+  }, []);
 
   const total = slides.length;
-  console.log(activeSlideId);
   return (
     <div
       className="fixed right-4 top-4 w-50 bg-white border border-gray-200
                  rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.08)]
                  z-40 overflow-hidden"
+      onClick={(e) => {
+        e.stopPropagation();
+        handleMenuClose();
+      }}           
     >
       {/* HEADER : slides + + play + toggle */}
       <div className="flex items-center justify-between px-4 h-10 select-none overflow-hidden w-full">
@@ -58,6 +71,9 @@ export default function SlidesConsole({
           onDelete={onDelete}
           onMove={onMove}
           onRename={onRename}
+          openMenuSlideId={openMenuSlideId}
+          handleMenuOpen={handleMenuOpen}
+          handleMenuClose={handleMenuClose}
         />
       </div>
     </div>

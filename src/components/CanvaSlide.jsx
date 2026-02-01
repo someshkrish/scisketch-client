@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useMemo, useState } from "react";
 import Canvas from "./Canvas";
 import SlidesConsole from "./slides/SlidesConsole";
 import initialFigure from "./shapes.json";
@@ -15,37 +15,36 @@ const loadState = () => {
   }
 };
 
+// Utility function to generate consistent IDs
+const generateId = () => {
+  return `slide-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+};
+
 export function CanvaSlide ({ showRuler, setShowRuler }) {
   const initializer = () => {
-    console.log("initializer...")
     const saved = loadState();
     if (saved && saved.slides?.length) {
       return saved;
     }
-    const id = crypto.randomUUID();
+    const id = generateId();
     return {
       slides: [
         {
           id,
           order: 0,
           title: "Slide 1",
-          figure: JSON.parse(JSON.stringify(initialFigure))
+          figure: JSON.parse(JSON.stringify(initialFigure)),
+          active: true
         }
-      ],
-      activeSlideId: id
+      ]
     };
   };
 
   const [state, dispatch] = useReducer(slidesReducer, null, initializer);
-
-  useEffect(() => {
-    console.log('Active slide changed:', state.activeSlideId);
-    // Force any side effects here
-  }, [state]);
-
-  // console.log("main slides: ", state);
-  const { slides, activeSlideId } = state;
-  const activeSlide = slides.find(s => s.id === activeSlideId);
+  
+  const activeSlide = useMemo(() => {
+    return state.slides.find(s => s.active);
+  }, [state.slides]);
 
   useEffect(() => {
     localStorage.setItem(LS_KEY, JSON.stringify(state));
@@ -54,9 +53,9 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
   return (
     <>
       <SlidesConsole
-        slides={slides}
-        activeSlideId={activeSlideId}
-        order={activeSlide?.order}
+        slides={state.slides}
+        activeSlideId={activeSlide.id}
+        order={activeSlide.order}
         onAdd={() => dispatch({ type: "ADD_SLIDE"})}
         onSelect={(id) => dispatch({ type: "SELECT_SLIDE", id })}
         onDelete={(id) => dispatch({ type: "REMOVE_SLIDE", id })}
