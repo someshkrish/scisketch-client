@@ -11,6 +11,7 @@ import AlignmentGuides from "./tools/AlignmentGuides";
 import TransformPanel from "../toolbar/TransformPanel";
 
 export const recalculateShapePositions = (layers, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
+  console.log("layers: ", layers);
   // Calculate the delta (difference in canvas size)
   const deltaX = newWidth - oldWidth;
   const deltaY = newHeight - oldHeight;
@@ -36,7 +37,7 @@ export const recalculateShapePositions = (layers, oldWidth, oldHeight, newWidth,
   // Deep clone and update layers
   return layers.map(layer => ({
     ...layer,
-    shapes: layer.shapes.map(shape => {
+    shapes: layer.map(shape => {
       const updatedShape = { ...shape };
 
         // For arrows/lines with points array - shift points directly (no x,y shift needed)
@@ -73,7 +74,7 @@ const CanvasArrow = ({ shape, commonProps }) => {
   return <KonvaArrow {...commonProps} points={shape.points} pointerLength={shape.pointerLength} pointerWidth={shape.pointerWidth} />;
 };
 
-const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, setShowRuler, showGuidelines, gridSize, setCanvasSize, canvasSize, isCanvasSizeEditing, setStagePosition, stagePosition, setCanvaSettingInputState}) => {
+const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, canvaColour, activeSlide, setDimensions, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, setShowRuler, showGuidelines, gridSize, setCanvasSize, canvasSize, isCanvasSizeEditing, setStagePosition, stagePosition, setCanvaSettingInputState}) => {
   const stageRef = useRef();
   const canvaRef = useRef();
   const transformerRef = useRef();
@@ -307,23 +308,18 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     }));
 
     // Update shapes based on anchor
-    setFigure(prevFigure => {
-      if (!prevFigure?.layers) return prevFigure;
+    // if (figure != null && figure.length > 0){
+    //   const updatedLayers = recalculateShapePositions(
+    //     figure,
+    //     oldWidth,
+    //     oldHeight,
+    //     newWidth,
+    //     newHeight,
+    //     activeAnchor  // Pass the anchor here!
+    //   );
 
-      const updatedLayers = recalculateShapePositions(
-        prevFigure.layers,
-        oldWidth,
-        oldHeight,
-        newWidth,
-        newHeight,
-        activeAnchor  // Pass the anchor here!
-      );
-
-      return {
-        ...prevFigure,
-        layers: updatedLayers
-      };
-    });
+    //   setFigure(updatedLayers);
+    // }
 
     setResizeTooltip({
       width: Number(formatNumber(fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2))),
@@ -421,6 +417,8 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
 
     // on high speed cursor action for eg. from righ to left the active transformer getting changed to middle-right to middle-left which in turn changes stage position
     activeTransformerRef.current = null;
+
+    setDimensions(parseFloat(canvasSize.widthPx.toFixed(2)), parseFloat(canvasSize.heightPx.toFixed(2)));
   };
   /************************************************************************************************************************/
 
@@ -585,17 +583,12 @@ const activeAnchorRef = useRef(null);
  const layerIndex = 0;
 
  // Always derive shapes safely
- const shapes =
-   (Array.isArray(figure?.layers?.[layerIndex]?.shapes)
-     ? figure.layers[layerIndex].shapes
-     : Array.isArray(figure?.shapes)
-     ? figure.shapes
-     : []) || [];
+ const shapes = Array.isArray(figure) ? figure : [];
 
-     const selectedShape =
-       selectedIds.length === 1
-         ? shapes.find(s => s.id === selectedIds[0])
-         : null;
+  const selectedShape =
+    selectedIds.length === 1
+      ? shapes.find(s => s.id === selectedIds[0])
+      : null;
 
  const handleDragStart = (e, id) => {
     if (!selectedIds.includes(id)) {
@@ -619,32 +612,11 @@ const activeAnchorRef = useRef(null);
  const handleDragEnd = (e, id) => {
   setIsDragging(false);
   const { x, y } = e.target.position();
-
-  setFigure((prevFigure) => {
-    const layers = prevFigure.layers ?? [];
-
-    if (layers[layerIndex]?.shapes) {
-      const updatedLayers = [...layers];
-      updatedLayers[layerIndex] = {
-        ...updatedLayers[layerIndex],
-        shapes: updatedLayers[layerIndex].shapes.map((shape) =>
-          shape.id === id ? { ...shape, x, y } : shape
-        ),
-      };
-      return { ...prevFigure, layers: updatedLayers };
-    }
-
-    if (Array.isArray(prevFigure.shapes)) {
-      return {
-        ...prevFigure,
-        shapes: prevFigure.shapes.map((shape) =>
-          shape.id === id ? { ...shape, x, y } : shape
-        ),
-      };
-    }
-
-    return prevFigure;
-  });
+  setFigure(activeSlide.id, 
+    activeSlide.figure.map((shape) =>
+      shape.id === id ? { ...shape, x, y } : shape
+    )
+  );
  };
 
 const clampToViewport = (pos, panelWidth = 320, panelHeight = 260) => {
@@ -1213,7 +1185,7 @@ const handleAction = (action) => {
             y={offsetY}
             width={canvaDimensionsRef?.current.width}
             height={canvaDimensionsRef?.current.height}
-            fill="white"
+            fill={canvaColour}
             ref={canvaRef}
             onTransformEnd={(e) => handleCanvasTransformEnd(e)}
             onTransformStart={(e) => handleCanvasTransformStart(e)}
@@ -1341,7 +1313,7 @@ const handleAction = (action) => {
         </Layer>
 
         <Layer>
-          {shapes.map((shape) => renderShape(shape))}
+          {figure?.map((shape) => renderShape(shape))}
           <Transformer
             ref={transformerRef}
             visible={!isDragging}

@@ -6,6 +6,7 @@ export default function SlidesConsole({
   slides = [],
   activeSlideId = 0,
   order,
+  showRuler,
   onAdd,
   onSelect,
   onDelete,
@@ -27,9 +28,9 @@ export default function SlidesConsole({
   const total = slides.length;
   return (
     <div
-      className="fixed right-4 top-4 w-50 bg-white border border-gray-200
+      className={`fixed right-4 ${showRuler ? "top-6" : "top-3"} w-50 bg-white border border-gray-200
                  rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.08)]
-                 z-40 overflow-hidden"
+                 z-40 overflow-hidden`}
       onClick={(e) => {
         e.stopPropagation();
         handleMenuClose();

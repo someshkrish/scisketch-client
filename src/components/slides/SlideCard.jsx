@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { MoreHorizontal } from "lucide-react";
 import SlideMenu from "./SlideMenu";
+import SlideThumbnail from "./SlideThumbnail";
 
 export default function SlideCard({
   slide,
@@ -88,7 +89,9 @@ export default function SlideCard({
             ? "border-[#2ACC8B] border-2" 
             : "border-gray-200"
         }`} 
-      />
+      >
+        <SlideThumbnail figure={slide.figure} />
+      </div>  
 
       {/* MENU */}
       {isMenuOpen && (

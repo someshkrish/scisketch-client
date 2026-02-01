@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useMemo, useState } from "react";
+import { useEffect, useReducer, useMemo } from "react";
 import Canvas from "./Canvas";
 import SlidesConsole from "./slides/SlidesConsole";
 import initialFigure from "./shapes.json";
@@ -21,23 +21,61 @@ const generateId = () => {
 };
 
 export function CanvaSlide ({ showRuler, setShowRuler }) {
+  const BASE_SLIDE_WIDTH=960;
+  const BASE_SLIDE_HEIGHT=672;
+  const BASE_SLIDE_COLOUR="#FFFFFF";
+
+  function createSlidesFromJson(jsonData) {
+    if (!jsonData || !Array.isArray(jsonData.layers)) {
+      return {
+        slides: [{
+          id: generateId(),
+          order: 0,
+          title: "Slide 1",
+          active: true,
+          colour: BASE_SLIDE_COLOUR,
+          width: BASE_SLIDE_WIDTH,
+          height: BASE_SLIDE_HEIGHT,
+          figure: []
+        }],
+        colour: BASE_SLIDE_COLOUR,
+        width: BASE_SLIDE_WIDTH,
+        height: BASE_SLIDE_HEIGHT
+      };
+    }
+
+    const slides = jsonData.layers.map((layer, index) => {
+      return {
+        id: layer.id ?? generateId(),
+        order: index,
+        title: layer.title ?? `Slide ${index + 1}`,
+        active: index === 0,
+        colour: layer.colour ?? BASE_SLIDE_COLOUR,
+        width: jsonData.width ?? BASE_SLIDE_WIDTH,
+        height: jsonData.height ?? BASE_SLIDE_HEIGHT,
+        figure: JSON.parse(JSON.stringify(layer.figure ?? []))
+      };
+    });
+
+    return {
+      slides,
+      colour: jsonData.colour ?? BASE_SLIDE_COLOUR,
+      width: jsonData.width ?? BASE_SLIDE_WIDTH,
+      height: jsonData.height ?? BASE_SLIDE_HEIGHT
+    };
+  }
+
   const initializer = () => {
     const saved = loadState();
     if (saved && saved.slides?.length) {
       return saved;
     }
-    const id = generateId();
-    return {
-      slides: [
-        {
-          id,
-          order: 0,
-          title: "Slide 1",
-          figure: JSON.parse(JSON.stringify(initialFigure)),
-          active: true
-        }
-      ]
-    };
+
+    // TODO: Api needs to be hit to fetch cutomer data from server
+    const jsonData = JSON.parse(JSON.stringify(initialFigure));
+
+    const createdSlides = createSlidesFromJson(jsonData);
+    return createdSlides;
   };
 
   const [state, dispatch] = useReducer(slidesReducer, null, initializer);
@@ -56,6 +94,7 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
         slides={state.slides}
         activeSlideId={activeSlide.id}
         order={activeSlide.order}
+        showRuler={showRuler}
         onAdd={() => dispatch({ type: "ADD_SLIDE"})}
         onSelect={(id) => dispatch({ type: "SELECT_SLIDE", id })}
         onDelete={(id) => dispatch({ type: "REMOVE_SLIDE", id })}
@@ -68,12 +107,18 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
       />
 
       <Canvas
-        figure={activeSlide?.figure}
-        setFigure={(figure) =>
-          dispatch({ type: "UPDATE_FIGURE", figure })
-        }
         showRuler={showRuler}
         setShowRuler={setShowRuler}
+        activeSlide={activeSlide}
+        setFigure={(id, figure) =>
+          dispatch({ type: "UPDATE_FIGURE", id, figure })
+        }
+        setColour={(id, colour) => 
+          dispatch({ type: "CHANGE_SLIDE_COLOUR", id, colour})
+        }
+        setDimensions={(width, height) =>
+          dispatch({ type: "UPDATE_CANVA_SIZE", width, height})
+        }
       />
     </>
   );

@@ -4,10 +4,13 @@ import ZoomSlider from "./canva/ZoomSlider";
 import { CanvasSettings } from "./canva/CanvasSettings";
 
 export default function Canvas({
-  figure, 
-  setFigure, 
   showRuler, 
-  setShowRuler}) {
+  setShowRuler,
+  activeSlide,
+  setFigure, 
+  setColour,
+  setDimensions
+}) {
   const MIN_SCALE = 0.1;
   const [gridSize, setGridSize] = useState(50);
   const [zoom, setZoom] = useState(100);
@@ -16,14 +19,14 @@ export default function Canvas({
   const [stagePosition, setStagePosition] = useState({ x: 0, y: 0 });
   const [isCanvasSizeEditing, setIsCanvasSizeEditing] = useState(false);
   const [canvasSize, setCanvasSize] = useState({
-      widthPx: 960,
-      heightPx: 672,
+      widthPx: activeSlide.width,
+      heightPx: activeSlide.height,
       unit: "px",
       lockAspect: true
   });
   const [canvaSettingInputState, setCanvaSettingInputState] = useState({
-      widthPx: 960,
-      heightPx: 672
+      widthPx: activeSlide.width,
+      heightPx: activeSlide.height
   });
   const [viewport, setViewport] = useState({ w: 1, h: 1 });
 
@@ -34,12 +37,12 @@ export default function Canvas({
 
   const resize = () => {
       setViewport({
-        w: containerRef.current.clientWidth,
-        h: containerRef.current.clientHeight
+        w: containerRef.current?.clientWidth,
+        h: containerRef.current?.clientHeight
       });
       viewportOffsetRef.current = {
-        offsetX: ((containerRef.current.clientWidth - (canvasSize.widthPx * MIN_SCALE)) / 2) * 10,
-        offsetY: ((containerRef.current.clientHeight - (canvasSize.heightPx * MIN_SCALE)) / 2) * 10
+        offsetX: ((containerRef.current?.clientWidth - (canvasSize.widthPx * MIN_SCALE)) / 2) * 10,
+        offsetY: ((containerRef.current?.clientHeight - (canvasSize.heightPx * MIN_SCALE)) / 2) * 10
       }
     };
 
@@ -71,11 +74,14 @@ export default function Canvas({
     <>
       {/* Canvas Area */}
       <CanvasArea
-        figure={figure}
+        figure={activeSlide.figure}
         setFigure={setFigure}
         viewport={viewport}
         viewportOffsetRef={viewportOffsetRef}
         zoom={zoom}
+        canvaColour={activeSlide.colour}
+        activeSlide={activeSlide}
+        setDimensions={setDimensions}
         setZoom={setZoom}
         containerRef={containerRef}
         scaleRef={scaleRef}
@@ -113,6 +119,9 @@ export default function Canvas({
         isCanvasSizeEditing={isCanvasSizeEditing}
         setIsCanvasSizeEditing={setIsCanvasSizeEditing} 
         canvaSettingInputState={canvaSettingInputState}
+        setDimensions={setDimensions}
+        activeSlide={activeSlide}
+        setColour={setColour}
       />
     </>
   );

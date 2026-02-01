@@ -42,9 +42,11 @@ export function CanvasSettings({
   setCanvasSize, 
   isCanvasSizeEditing, 
   setIsCanvasSizeEditing,
-  canvaSettingInputState 
+  canvaSettingInputState,
+  setDimensions,
+  activeSlide,
+  setColour
 }) {
-  const [selectedColor, setSelectedColor] = useState(null);
   const [showAspectMenu, setShowAspectMenu] = useState(false);
   const [selectedAspect, setSelectedAspect] = useState("Custom");
   const [showUnitMenu, setShowUnitMenu] = useState(false);
@@ -184,25 +186,21 @@ export function CanvasSettings({
     setHeightInput("672");
     setSelectedAspect("Custom");
     setIsCanvasSizeEditing(false);
+    setDimensions(960, 672);
   };
 
   const handleDone = () => {
     setIsCanvasSizeEditing(false);
     setShowAspectMenu(false);
-  };
-
-  /* ---------- color picker ---------- */
-  const handleColorChange = (event) => {
-    setSelectedColor(event.target.value);
+    setDimensions(parseFloat(canvasSize.widthPx.toFixed(2)), parseFloat(canvasSize.heightPx.toFixed(2)));
   };
 
   const handleButtonClick = () => {
     colorInputRef.current.click();
-    if (selectedColor) setSelectedColor(null);
   };
 
-  const buttonBackground = selectedColor
-    ? `radial-gradient(circle at center, white 0%, white 25%, rgba(255,255,255,.7) 30%, ${selectedColor} 35%),
+  const buttonBackground = activeSlide.colour
+    ? `radial-gradient(circle at center, white 0%, white 25%, rgba(255,255,255,.7) 30%, ${activeSlide.colour} 35%),
        conic-gradient(#ff6f61,#e8932c,#fdfd96,#39e82c,#779ecb,#aa38e8,#ff6f61)`
     : `radial-gradient(circle at center, white 0%, white 25%, rgba(255,255,255,.7) 30%, transparent 35%),
        conic-gradient(#ff6f61,#e8932c,#fdfd96,#39e82c,#779ecb,#aa38e8,#ff6f61)`;
@@ -421,7 +419,7 @@ export function CanvasSettings({
             }}
           >
             <PiFrameCornersBold size={18} className="text-gray-600" />
-            <span className="text-sm font-medium text-gray-700">
+            <span className="text-sm font-medium text-gray-700 inline-block">
               {Math.round(parseFloat(widthUI))} × {Math.round(parseFloat(heightUI))} {unit}
             </span> 
           </div>
@@ -432,8 +430,11 @@ export function CanvasSettings({
           <div className="relative">
             <input
               type="color"
-              value={selectedColor || '#ff6f61'}
-              onChange={handleColorChange}
+              value={activeSlide.colour}
+              onChange={(e) => {
+                e.stopPropagation();
+                setColour(activeSlide.id, e.target.value); 
+              }}
               ref={colorInputRef}
               className="absolute w-0 h-0 opacity-0"
             />

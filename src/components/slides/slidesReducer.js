@@ -4,24 +4,49 @@ const generateId = () => {
 };
 
 export const slidesReducer = (state, action) => {
-  console.log("reducer execution: ", action)
-  const normalizeOrder = (slides) =>
-    slides.map((slide, index) => ({
-      ...slide,
-      order: index
-    }));
+  console.log("indside reducer, ", state, action);
+  const normalizeOrder = (slides) => slides.map((slide, index) => ({
+    ...slide,
+    order: index
+  }));
 
   switch (action.type) {
+    case "CHANGE_SLIDE_COLOUR": {
+      return {
+        ...state,
+        slides: state.slides.map(s =>
+          s.id === action.id
+            ? { ...s, colour: action.colour }
+            : s
+        ),
+        colour: action.colour
+      };
+    }
+
+    case "UPDATE_CANVA_SIZE": {
+      return {
+        ...state,
+        slides: state.slides.map(s => {
+          return {...s, width: action.width, height: action.height}
+        }),
+        width: action.width,
+        height: action.height
+      };
+    }
+
     case "ADD_SLIDE": {
       const canvaId = generateId();
       const length = state.slides.length;
       const slides = normalizeOrder([...state.slides, {
-            id: canvaId,
-            order: length,
-            title: `Slide ${length+1}`,
-            figure: {},
-            active: false
-          }]);
+        id: canvaId,
+        order: length,
+        title: `Slide ${length+1}`,
+        figure: [],
+        active: false,
+        colour: state.colour,
+        width: state.width,
+        height: state.height
+      }]);
       return {
         ...state,
         slides: slides.map(slide => ({
