@@ -9,6 +9,7 @@ import Ruler from "./tools/Ruler";
 import Grid from "./tools/Grid";
 import AlignmentGuides from "./tools/AlignmentGuides";
 import TransformPanel from "../toolbar/TransformPanel";
+import { KonvaShapeRenderer } from '../utils/ShapeUtils';
 
 export const recalculateShapePositions = (figures, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
   console.log("layers: ", figures);
@@ -708,10 +709,10 @@ const getNodeBox = (node, shape) => {
   const renderShape = (shape) => {
     const isHovered = hoveredId === shape.id;
     const isSelected = selectedIds.includes(shape.id);
-    const supportsBox = ['rect', 'image', 'img'].includes(shape.type);
+    // const supportsBox = ['rect', 'image', 'img'].includes(shape.type);
 
-    const width = supportsBox ? Number(shape.width) || 0 : 0;
-    const height = supportsBox ? Number(shape.height) || 0 : 0;
+    // const width = supportsBox ? Number(shape.width) || 0 : 0;
+    // const height = supportsBox ? Number(shape.height) || 0 : 0;
 
     const commonProps = {
       key: shape.id,
@@ -720,13 +721,13 @@ const getNodeBox = (node, shape) => {
 
       ...shape,
 
-      ...(supportsBox &&{
-          x: shape.x + width / 2,
-          y: shape.y + height / 2,
+      // ...(supportsBox &&{
+      //     x: shape.x + width / 2,
+      //     y: shape.y + height / 2,
 
-          offsetX: width / 2,
-          offsetY: height / 2,
-      }),
+      //     offsetX: width / 2,
+      //     offsetY: height / 2,
+      // }),
 
       draggable: !shape.locked,
 
@@ -819,112 +820,8 @@ const getNodeBox = (node, shape) => {
       }
     };
 
-    const getArrowBBox = (points) => {
-      const xs = points.filter((_, i) => i % 2 === 0);
-      const ys = points.filter((_, i) => i % 2 === 1);
-
-      const minX = Math.min(...xs);
-      const maxX = Math.max(...xs);
-      const minY = Math.min(...ys);
-      const maxY = Math.max(...ys);
-
-      return {
-        width: maxX - minX,
-        height: maxY - minY,
-        offsetX: (minX + maxX) / 2,
-        offsetY: (minY + maxY) / 2,
-      };
-    };
-
-    switch (shape.type) {
-      case "rect":
-        return (
-            <Rect
-              {...commonProps}
-              stroke={"transparent"}
-            />
-        );
-
-      case "circle": {
-        const radius = Number(shape.radius);
-
-        if (!Number.isFinite(radius)) return null;
-
-        // Handle gradient fill
-        const fillProps = {};
-        if (shape.fill && typeof shape.fill === "object" && shape.fill.type === "linear-gradient") {
-          // Use simple vertical gradient from top to bottom of circle
-          fillProps.fillLinearGradientStartPoint = { x: 0, y: -radius };
-          fillProps.fillLinearGradientEndPoint = { x: 0, y: radius };
-          fillProps.fillLinearGradientColorStops = shape.fill.colorStops || [];
-        } else if (typeof shape.fill === "string") {
-          fillProps.fill = shape.fill;
-        } else {
-          fillProps.fill = "#000";
-        }
-
-        return (
-          <Circle
-            {...commonProps}
-            radius={radius}
-            {...fillProps}
-            stroke={"transparent"}
-          />
-        );
-      }
-
-      case "text": {
-        const textValue =
-          typeof shape.text === "string" ? shape.text : "";
-
-        const fontSize =
-          Number.isFinite(Number(shape.fontSize))
-            ? Number(shape.fontSize)
-            : 16;
-
-        const fill =
-          typeof shape.fill === "string" ? shape.fill : "#000";
-
-        const textWidth = Number(shape.width) || textValue.length * fontSize * 0.6;
-        const textHeight = fontSize;
-
-        return (
-          <Text
-            {...commonProps}
-            text={textValue}
-            fontSize={fontSize}
-            fill={fill}
-            align={shape.align || "left"}
-            offsetX={textWidth / 2}
-            offsetY={textHeight / 2}
-            stroke={undefined}
-          />
-        );
-      }
-      case "image":
-      case "img":
-          return <CanvasImage commonProps={commonProps} shape={shape} />;
-
-      case "arrow": {
-          const bbox = getArrowBBox(shape.points);
-          return (
-              <CanvasArrow
-                  commonProps={{
-                    ...commonProps,
-                    offsetX: bbox.offsetX,
-                    offsetY: bbox.offsetY,
-                    rotation: shape.rotation || 0,
-                    stroke: shape.stroke || selectionStroke,
-                    strokeWidth: shape.strokeWidth ?? selectionStrokeWidth,
-                  }}
-                  shape={shape}
-                />
-          );
-        }
-
-      default:
-          return null;
-    }
+    // Use the shared renderer!
+  return KonvaShapeRenderer.render(shape, commonProps);
   };
 
   const handleUpdateShape = (updates) => {
