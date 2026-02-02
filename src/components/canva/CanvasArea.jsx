@@ -4,76 +4,13 @@ import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arr
 import { formatNumber, fromPx} from "./CanvasSettings";
 import { ShapeContextMenu } from "../toolbar/ShapeToolbar";
 import { ResizeTooltip } from "../ui/ResizeTooltip";
-import useImage from "use-image";
+import { KonvaShapeRenderer, recalculateShapePositions } from '../utils/ShapeUtils';
 import Ruler from "./tools/Ruler";
 import Grid from "./tools/Grid";
 import AlignmentGuides from "./tools/AlignmentGuides";
 import TransformPanel from "../toolbar/TransformPanel";
 
-export const recalculateShapePositions = (layers, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
-  // Calculate the delta (difference in canvas size)
-  const deltaX = newWidth - oldWidth;
-  const deltaY = newHeight - oldHeight;
-
-  // Determine if shapes should shift based on anchor
-  const shouldShiftX = anchor && (
-    anchor === 'top-left' ||
-    anchor === 'middle-left' ||
-    anchor === 'bottom-left'
-  );
-
-  const shouldShiftY = anchor && (
-    anchor === 'top-left' ||
-    anchor === 'top-center' ||
-    anchor === 'top-right'
-  );
-
-  // If anchor doesn't require shifting, return unchanged layers
-  if (!shouldShiftX && !shouldShiftY) {
-    return layers;
-  }
-
-  // Deep clone and update layers
-  return layers.map(layer => ({
-    ...layer,
-    shapes: layer.shapes.map(shape => {
-      const updatedShape = { ...shape };
-
-        // For arrows/lines with points array - shift points directly (no x,y shift needed)
-        if (shape.points && Array.isArray(shape.points)) {
-          updatedShape.points = shape.points.map((point, idx) =>
-            idx % 2 === 0 ? point + (shouldShiftX ? deltaX : 0) : point + (shouldShiftY ? deltaY : 0)
-          );
-          // Don't shift x,y for arrows/lines since points are absolute
-        } else {
-          // For other shapes, update x and y positions
-          updatedShape.x = shape.x + (shouldShiftX ? deltaX : 0);
-          updatedShape.y = shape.y + (shouldShiftY ? deltaY : 0);
-        }
-
-      return updatedShape;
-    })
-  }));
-};
-
-const CanvasImage = ({ shape, commonProps }) => {
-  const [img] = useImage(shape.url, "anonymous");
-  // pass width/height via props if present
-  return (
-    <KonvaImage
-      {...commonProps}
-      image={img}
-      width={shape.width}
-      height={shape.height}
-    />
-  );
-};
-
-const CanvasArrow = ({ shape, commonProps }) => {
-  return <KonvaArrow {...commonProps} points={shape.points} pointerLength={shape.pointerLength} pointerWidth={shape.pointerWidth} />;
-};
-
-const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, setShowRuler, showGuidelines, gridSize, setCanvasSize, canvasSize, isCanvasSizeEditing, setStagePosition, stagePosition, setCanvaSettingInputState}) => {
+const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, canvaColour, activeSlide, setDimensions, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, setShowRuler, showGuidelines, gridSize, setCanvasSize, canvasSize, isCanvasSizeEditing, setStagePosition, stagePosition, setCanvaSettingInputState}) => {
   const stageRef = useRef();
   const canvaRef = useRef();
   const transformerRef = useRef();
@@ -307,23 +244,16 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
     }));
 
     // Update shapes based on anchor
-    setFigure(prevFigure => {
-      if (!prevFigure?.layers) return prevFigure;
+    const updatedLayers = recalculateShapePositions(
+      figure,
+      oldWidth,
+      oldHeight,
+      newWidth,
+      newHeight,
+      activeAnchor  // Pass the anchor here!
+    );
 
-      const updatedLayers = recalculateShapePositions(
-        prevFigure.layers,
-        oldWidth,
-        oldHeight,
-        newWidth,
-        newHeight,
-        activeAnchor  // Pass the anchor here!
-      );
-
-      return {
-        ...prevFigure,
-        layers: updatedLayers
-      };
-    });
+    setFigure(activeSlide.id, updatedLayers);
 
     setResizeTooltip({
       width: Number(formatNumber(fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2))),
@@ -421,30 +351,29 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, setZ
 
     // on high speed cursor action for eg. from righ to left the active transformer getting changed to middle-right to middle-left which in turn changes stage position
     activeTransformerRef.current = null;
+
+    setDimensions(parseFloat(canvasSize.widthPx.toFixed(2)), parseFloat(canvasSize.heightPx.toFixed(2)));
   };
   /************************************************************************************************************************/
 
   const handleTransform = (e, id) => {
     const node = e.target;
 
-    setFigure(prev => ({
-      ...prev,
-      layers: prev.layers.map(l => ({
-        ...l,
-        shapes: l.shapes.map(s => {
-          if (s.id !== id) return s;
-
-          return {
-            ...s,
-            x: node.x() - (s.width || 0) / 2,
-            y: node.y() - (s.height || 0) / 2,
-            rotation: node.rotation(),
-            scaleX: node.scaleX(),
-            scaleY: node.scaleY(),
-          };
-        })
-      }))
-    }));
+    setFigure(
+      activeSlide.id,
+      activeSlide.figure.map(s => {
+        if (s.id !== id) return s;
+        
+        return {
+          ...s,
+          x: node.x() - (s.width || 0) / 2,
+          y: node.y() - (s.height || 0) / 2,
+          rotation: node.rotation(),
+          scaleX: node.scaleX(),
+          scaleY: node.scaleY(),
+        };
+      })
+    );
   };
 
   // Track previous canvas size for shape position recalculation
@@ -585,17 +514,12 @@ const activeAnchorRef = useRef(null);
  const layerIndex = 0;
 
  // Always derive shapes safely
- const shapes =
-   (Array.isArray(figure?.layers?.[layerIndex]?.shapes)
-     ? figure.layers[layerIndex].shapes
-     : Array.isArray(figure?.shapes)
-     ? figure.shapes
-     : []) || [];
+ const shapes = Array.isArray(figure) ? figure : [];
 
-     const selectedShape =
-       selectedIds.length === 1
-         ? shapes.find(s => s.id === selectedIds[0])
-         : null;
+  const selectedShape =
+    selectedIds.length === 1
+      ? shapes.find(s => s.id === selectedIds[0])
+      : null;
 
  const handleDragStart = (e, id) => {
     if (!selectedIds.includes(id)) {
@@ -619,32 +543,11 @@ const activeAnchorRef = useRef(null);
  const handleDragEnd = (e, id) => {
   setIsDragging(false);
   const { x, y } = e.target.position();
-
-  setFigure((prevFigure) => {
-    const layers = prevFigure.layers ?? [];
-
-    if (layers[layerIndex]?.shapes) {
-      const updatedLayers = [...layers];
-      updatedLayers[layerIndex] = {
-        ...updatedLayers[layerIndex],
-        shapes: updatedLayers[layerIndex].shapes.map((shape) =>
-          shape.id === id ? { ...shape, x, y } : shape
-        ),
-      };
-      return { ...prevFigure, layers: updatedLayers };
-    }
-
-    if (Array.isArray(prevFigure.shapes)) {
-      return {
-        ...prevFigure,
-        shapes: prevFigure.shapes.map((shape) =>
-          shape.id === id ? { ...shape, x, y } : shape
-        ),
-      };
-    }
-
-    return prevFigure;
-  });
+  setFigure(activeSlide.id, 
+    activeSlide.figure.map((shape) =>
+      shape.id === id ? { ...shape, x, y } : shape
+    )
+  );
  };
 
 const clampToViewport = (pos, panelWidth = 320, panelHeight = 260) => {
@@ -742,33 +645,17 @@ const getNodeBox = (node, shape) => {
   };
 
   const renderShape = (shape) => {
-    const isHovered = hoveredId === shape.id;
-    const isSelected = selectedIds.includes(shape.id);
-    const supportsBox = ['rect', 'image', 'img'].includes(shape.type);
-
-    const width = supportsBox ? Number(shape.width) || 0 : 0;
-    const height = supportsBox ? Number(shape.height) || 0 : 0;
-
     const commonProps = {
       key: shape.id,
       id: shape.id,
       name: "selectable",
-
       ...shape,
-
-      ...(supportsBox &&{
-          x: shape.x + width / 2,
-          y: shape.y + height / 2,
-
-          offsetX: width / 2,
-          offsetY: height / 2,
-      }),
-
       draggable: !shape.locked,
+      shadowForStrokeEnabled: false,
 
       onDragStart: (e) => handleDragStart(e, shape.id),
 
-      onDragMove: (e) => {
+      onDragMove: () => {
         // Update dragging transformer position
         if (draggingTransformerRef.current && isDragging && selectedIds.includes(shape.id)) {
           const selectedNodes = selectedIds
@@ -843,8 +730,6 @@ const getNodeBox = (node, shape) => {
         hoverTransformerRef.current.getLayer().batchDraw();
       },
 
-      shadowForStrokeEnabled: false,
-
       onContextMenu: (e) => {
         e.evt.preventDefault();
         setSelectedIds([shape.id]);
@@ -855,168 +740,33 @@ const getNodeBox = (node, shape) => {
       }
     };
 
-    const getArrowBBox = (points) => {
-      const xs = points.filter((_, i) => i % 2 === 0);
-      const ys = points.filter((_, i) => i % 2 === 1);
-
-      const minX = Math.min(...xs);
-      const maxX = Math.max(...xs);
-      const minY = Math.min(...ys);
-      const maxY = Math.max(...ys);
-
-      return {
-        width: maxX - minX,
-        height: maxY - minY,
-        offsetX: (minX + maxX) / 2,
-        offsetY: (minY + maxY) / 2,
-      };
-    };
-
-    switch (shape.type) {
-      case "rect":
-        return (
-            <Rect
-              {...commonProps}
-              stroke={"transparent"}
-            />
-        );
-
-      case "circle":
-      const radius = Number(shape.radius);
-
-        if (!Number.isFinite(radius)) return null;
-
-        return (
-          <Circle
-            {...commonProps}
-            radius={radius}
-            fill={typeof shape.fill === "string" ? shape.fill : "#000"}
-            stroke={"transparent"}
-          />
-        );
-
-      case "text": {
-        const textValue =
-          typeof shape.text === "string" ? shape.text : "";
-
-        const fontSize =
-          Number.isFinite(Number(shape.fontSize))
-            ? Number(shape.fontSize)
-            : 16;
-
-        const fill =
-          typeof shape.fill === "string" ? shape.fill : "#000";
-
-        const textWidth = Number(shape.width) || textValue.length * fontSize * 0.6;
-        const textHeight = fontSize;
-
-        return (
-          <Text
-            {...commonProps}
-            text={textValue}
-            fontSize={fontSize}
-            fill={fill}
-            align={shape.align || "left"}
-            offsetX={textWidth / 2}
-            offsetY={textHeight / 2}
-            stroke={undefined}
-          />
-        );
-      }
-      case "image":
-      case "img":
-          return <CanvasImage commonProps={commonProps} shape={shape} />;
-
-      case "arrow":
-          const bbox = getArrowBBox(shape.points);
-          return (
-              <CanvasArrow
-                  commonProps={{
-                    ...commonProps,
-                    offsetX: bbox.offsetX,
-                    offsetY: bbox.offsetY,
-                    rotation: shape.rotation || 0,
-                    stroke: shape.stroke || selectionStroke,
-                    strokeWidth: shape.strokeWidth ?? selectionStrokeWidth,
-                  }}
-                  shape={shape}
-                />
-          );
-
-      default:
-          return null;
-    }
+    // Use the shared renderer!
+    return KonvaShapeRenderer.render(shape, commonProps);
   };
-
-  // --- Export / Import figure JSON ---
-    const saveFigureToLocalStorage = () => {
-      localStorage.setItem("biorender-figure", JSON.stringify(figure));
-      alert("Figure saved to localStorage.");
-    };
-
-    const loadFigureFromLocalStorage = () => {
-      const saved = localStorage.getItem("biorender-figure");
-      if (saved) {
-        setFigure(JSON.parse(saved));
-        alert("Figure loaded from localStorage.");
-      } else {
-        alert("No saved figure found in localStorage.");
-      }
-    };
-
-    const exportFigureJSON = () => {
-      const data = JSON.stringify(figure, null, 2);
-      const blob = new Blob([data], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${figure.id || "figure"}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-    };
-
-    const importFigureJSON = (file) => {
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-        try {
-          const parsed = JSON.parse(evt.target.result);
-          setFigure(parsed);
-        } catch (err) {
-          alert("Invalid JSON file.");
-        }
-      };
-      reader.readAsText(file);
-    };
-
 
   const handleUpdateShape = (updates) => {
-    setFigure(prev => ({
-      ...prev,
-      layers: prev.layers.map(l => ({
-        ...l,
-        shapes: l.shapes.map(s =>
-          s.id === selectedShape.id ? { ...s, ...updates } : s
-        )
-      }))
-    }));
+    setFigure(
+      activeSlide.id,
+      activeSlide.figure.map(s =>
+        s.id === selectedShape.id ? { ...s, ...updates } : s
+      )
+    );
   };
+
   const handleArrange = (type) => {
-    setFigure(prev => {
-      const layers = [...prev.layers];
-      const layer = layers[0];
+    const shapes = [...activeSlide.figure];
+    const idx = shapes.findIndex(s => s.id === selectedShape.id);
+    
+    if (idx === -1) return;
 
-      const idx = layer.shapes.findIndex(s => s.id === selectedShape.id);
-      if (idx === -1) return prev;
+    const [shape] = shapes.splice(idx, 1);
 
-      const [shape] = layer.shapes.splice(idx, 1);
+    if (type === "front") shapes.push(shape);
+    if (type === "back") shapes.unshift(shape);
+    if (type === "forward") shapes.splice(idx + 1, 0, shape);
+    if (type === "backward") shapes.splice(Math.max(idx - 1, 0), 0, shape);
 
-      if (type === "front") layer.shapes.push(shape);
-      if (type === "back") layer.shapes.unshift(shape);
-      if (type === "forward") layer.shapes.splice(idx + 1, 0, shape);
-      if (type === "backward") layer.shapes.splice(Math.max(idx - 1, 0), 0, shape);
-
-      return { ...prev, layers };
-    });
+    setFigure(activeSlide.id, shapes);
   };
 
 const getShapeCenter = (shape) => {
@@ -1037,35 +787,32 @@ const getShapeCenter = (shape) => {
   const handleFlip = (dir) => {
     if (!selectedShape) return;
 
-    setFigure(prev => ({
-      ...prev,
-      layers: prev.layers.map(l => ({
-        ...l,
-        shapes: l.shapes.map(s => {
-          if (s.id !== selectedShape.id) return s;
+    setFigure(
+      activeSlide.id,
+      activeSlide.figure.map(s => {
+        if (s.id !== selectedShape.id) return s;
 
-          // 🏹 Arrow flip
-          if (s.type === 'arrow') {
-            return {
-              ...s,
-              points: flipArrowPoints(s.points, dir)
-            };
-          }
-
-          // 🔵 Circle → do nothing
-          if (s.type === 'circle') {
-            return s;
-          }
-
-          // 📦 Rect / Image / Text
+        // 🏹 Arrow flip
+        if (s.type === 'arrow') {
           return {
             ...s,
-            scaleX: dir === "horizontal" ? -(s.scaleX || 1) : s.scaleX,
-            scaleY: dir === "vertical" ? -(s.scaleY || 1) : s.scaleY
+            points: flipArrowPoints(s.points, dir)
           };
-        })
-      }))
-    }));
+        }
+
+        // 🔵 Circle → do nothing
+        if (s.type === 'circle') {
+          return s;
+        }
+
+        // 📦 Rect / Image / Text
+        return {
+          ...s,
+          scaleX: dir === "horizontal" ? -(s.scaleX || 1) : s.scaleX,
+          scaleY: dir === "vertical" ? -(s.scaleY || 1) : s.scaleY
+        };
+      })
+    );
   };
 
 const flipArrowPoints = (points, dir) => {
@@ -1091,15 +838,7 @@ const flipArrowPoints = (points, dir) => {
   };
 
     const updateLock = (predicate, locked) => {
-      setFigure(prev => ({
-        ...prev,
-        layers: prev.layers.map(l => ({
-          ...l,
-          shapes: l.shapes.map(s =>
-            predicate(s) ? { ...s, locked } : s
-          )
-        }))
-      }));
+      setFigure(activeSlide.id, figure.map(shape => predicate(shape) ? { ...shape, locked } : shape));
     };
 
 const handleAction = (action) => {
@@ -1147,13 +886,7 @@ const handleAction = (action) => {
         break;
 
     case 'delete':
-      setFigure(prev => ({
-        ...prev,
-        layers: prev.layers.map(l => ({
-          ...l,
-          shapes: l.shapes.filter(s => s.id !== selectedShape.id)
-        }))
-      }));
+      setFigure(activeSlide.id, figure.map(shape => shape.id !== selectedShape.id));
       break;
 
     case 'transform':
@@ -1213,7 +946,7 @@ const handleAction = (action) => {
             y={offsetY}
             width={canvaDimensionsRef?.current.width}
             height={canvaDimensionsRef?.current.height}
-            fill="white"
+            fill={canvaColour}
             ref={canvaRef}
             onTransformEnd={(e) => handleCanvasTransformEnd(e)}
             onTransformStart={(e) => handleCanvasTransformStart(e)}
@@ -1341,7 +1074,7 @@ const handleAction = (action) => {
         </Layer>
 
         <Layer>
-          {shapes.map((shape) => renderShape(shape))}
+          {figure?.map((shape) => renderShape(shape))}
           <Transformer
             ref={transformerRef}
             visible={!isDragging}
