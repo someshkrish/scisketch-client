@@ -10,8 +10,8 @@ import Grid from "./tools/Grid";
 import AlignmentGuides from "./tools/AlignmentGuides";
 import TransformPanel from "../toolbar/TransformPanel";
 
-export const recalculateShapePositions = (layers, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
-  console.log("layers: ", layers);
+export const recalculateShapePositions = (figures, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
+  console.log("layers: ", figures);
   // Calculate the delta (difference in canvas size)
   const deltaX = newWidth - oldWidth;
   const deltaY = newHeight - oldHeight;
@@ -31,30 +31,27 @@ export const recalculateShapePositions = (layers, oldWidth, oldHeight, newWidth,
 
   // If anchor doesn't require shifting, return unchanged layers
   if (!shouldShiftX && !shouldShiftY) {
-    return layers;
+    return figures;
   }
 
   // Deep clone and update layers
-  return layers.map(layer => ({
-    ...layer,
-    shapes: layer.map(shape => {
-      const updatedShape = { ...shape };
+  return figures.map(figure => {
+        const updatedShape = { ...figure };
 
         // For arrows/lines with points array - shift points directly (no x,y shift needed)
-        if (shape.points && Array.isArray(shape.points)) {
-          updatedShape.points = shape.points.map((point, idx) =>
+        if (figure.points && Array.isArray(figure.points)) {
+          updatedShape.points = figure.points.map((point, idx) =>
             idx % 2 === 0 ? point + (shouldShiftX ? deltaX : 0) : point + (shouldShiftY ? deltaY : 0)
           );
           // Don't shift x,y for arrows/lines since points are absolute
         } else {
           // For other shapes, update x and y positions
-          updatedShape.x = shape.x + (shouldShiftX ? deltaX : 0);
-          updatedShape.y = shape.y + (shouldShiftY ? deltaY : 0);
+          updatedShape.x = figure.x + (shouldShiftX ? deltaX : 0);
+          updatedShape.y = figure.y + (shouldShiftY ? deltaY : 0);
         }
 
       return updatedShape;
-    })
-  }));
+    });
 };
 
 const CanvasImage = ({ shape, commonProps }) => {
@@ -308,18 +305,16 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, canv
     }));
 
     // Update shapes based on anchor
-    // if (figure != null && figure.length > 0){
-    //   const updatedLayers = recalculateShapePositions(
-    //     figure,
-    //     oldWidth,
-    //     oldHeight,
-    //     newWidth,
-    //     newHeight,
-    //     activeAnchor  // Pass the anchor here!
-    //   );
+    const updatedLayers = recalculateShapePositions(
+      figure,
+      oldWidth,
+      oldHeight,
+      newWidth,
+      newHeight,
+      activeAnchor  // Pass the anchor here!
+    );
 
-    //   setFigure(updatedLayers);
-    // }
+    setFigure(activeSlide.id, updatedLayers);
 
     setResizeTooltip({
       width: Number(formatNumber(fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2))),
@@ -425,24 +420,21 @@ const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, canv
   const handleTransform = (e, id) => {
     const node = e.target;
 
-    setFigure(prev => ({
-      ...prev,
-      layers: prev.layers.map(l => ({
-        ...l,
-        shapes: l.shapes.map(s => {
-          if (s.id !== id) return s;
-
-          return {
-            ...s,
-            x: node.x() - (s.width || 0) / 2,
-            y: node.y() - (s.height || 0) / 2,
-            rotation: node.rotation(),
-            scaleX: node.scaleX(),
-            scaleY: node.scaleY(),
-          };
-        })
-      }))
-    }));
+    setFigure(
+      activeSlide.id,
+      activeSlide.figure.map(s => {
+        if (s.id !== id) return s;
+        
+        return {
+          ...s,
+          x: node.x() - (s.width || 0) / 2,
+          y: node.y() - (s.height || 0) / 2,
+          rotation: node.rotation(),
+          scaleX: node.scaleX(),
+          scaleY: node.scaleY(),
+        };
+      })
+    );
   };
 
   // Track previous canvas size for shape position recalculation
@@ -913,7 +905,7 @@ const getNodeBox = (node, shape) => {
       case "img":
           return <CanvasImage commonProps={commonProps} shape={shape} />;
 
-      case "arrow":
+      case "arrow": {
           const bbox = getArrowBBox(shape.points);
           return (
               <CanvasArrow
@@ -928,81 +920,36 @@ const getNodeBox = (node, shape) => {
                   shape={shape}
                 />
           );
+        }
 
       default:
           return null;
     }
   };
 
-  // --- Export / Import figure JSON ---
-    const saveFigureToLocalStorage = () => {
-      localStorage.setItem("biorender-figure", JSON.stringify(figure));
-      alert("Figure saved to localStorage.");
-    };
-
-    const loadFigureFromLocalStorage = () => {
-      const saved = localStorage.getItem("biorender-figure");
-      if (saved) {
-        setFigure(JSON.parse(saved));
-        alert("Figure loaded from localStorage.");
-      } else {
-        alert("No saved figure found in localStorage.");
-      }
-    };
-
-    const exportFigureJSON = () => {
-      const data = JSON.stringify(figure, null, 2);
-      const blob = new Blob([data], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${figure.id || "figure"}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-    };
-
-    const importFigureJSON = (file) => {
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-        try {
-          const parsed = JSON.parse(evt.target.result);
-          setFigure(parsed);
-        } catch (err) {
-          alert("Invalid JSON file.");
-        }
-      };
-      reader.readAsText(file);
-    };
-
-
   const handleUpdateShape = (updates) => {
-    setFigure(prev => ({
-      ...prev,
-      layers: prev.layers.map(l => ({
-        ...l,
-        shapes: l.shapes.map(s =>
-          s.id === selectedShape.id ? { ...s, ...updates } : s
-        )
-      }))
-    }));
+    setFigure(
+      activeSlide.id,
+      activeSlide.figure.map(s =>
+        s.id === selectedShape.id ? { ...s, ...updates } : s
+      )
+    );
   };
+
   const handleArrange = (type) => {
-    setFigure(prev => {
-      const layers = [...prev.layers];
-      const layer = layers[0];
+    const shapes = [...activeSlide.figure];
+    const idx = shapes.findIndex(s => s.id === selectedShape.id);
+    
+    if (idx === -1) return;
 
-      const idx = layer.shapes.findIndex(s => s.id === selectedShape.id);
-      if (idx === -1) return prev;
+    const [shape] = shapes.splice(idx, 1);
 
-      const [shape] = layer.shapes.splice(idx, 1);
+    if (type === "front") shapes.push(shape);
+    if (type === "back") shapes.unshift(shape);
+    if (type === "forward") shapes.splice(idx + 1, 0, shape);
+    if (type === "backward") shapes.splice(Math.max(idx - 1, 0), 0, shape);
 
-      if (type === "front") layer.shapes.push(shape);
-      if (type === "back") layer.shapes.unshift(shape);
-      if (type === "forward") layer.shapes.splice(idx + 1, 0, shape);
-      if (type === "backward") layer.shapes.splice(Math.max(idx - 1, 0), 0, shape);
-
-      return { ...prev, layers };
-    });
+    setFigure(activeSlide.id, shapes);
   };
 
 const getShapeCenter = (shape) => {
@@ -1023,35 +970,32 @@ const getShapeCenter = (shape) => {
   const handleFlip = (dir) => {
     if (!selectedShape) return;
 
-    setFigure(prev => ({
-      ...prev,
-      layers: prev.layers.map(l => ({
-        ...l,
-        shapes: l.shapes.map(s => {
-          if (s.id !== selectedShape.id) return s;
+    setFigure(
+      activeSlide.id,
+      activeSlide.figure.map(s => {
+        if (s.id !== selectedShape.id) return s;
 
-          // 🏹 Arrow flip
-          if (s.type === 'arrow') {
-            return {
-              ...s,
-              points: flipArrowPoints(s.points, dir)
-            };
-          }
-
-          // 🔵 Circle → do nothing
-          if (s.type === 'circle') {
-            return s;
-          }
-
-          // 📦 Rect / Image / Text
+        // 🏹 Arrow flip
+        if (s.type === 'arrow') {
           return {
             ...s,
-            scaleX: dir === "horizontal" ? -(s.scaleX || 1) : s.scaleX,
-            scaleY: dir === "vertical" ? -(s.scaleY || 1) : s.scaleY
+            points: flipArrowPoints(s.points, dir)
           };
-        })
-      }))
-    }));
+        }
+
+        // 🔵 Circle → do nothing
+        if (s.type === 'circle') {
+          return s;
+        }
+
+        // 📦 Rect / Image / Text
+        return {
+          ...s,
+          scaleX: dir === "horizontal" ? -(s.scaleX || 1) : s.scaleX,
+          scaleY: dir === "vertical" ? -(s.scaleY || 1) : s.scaleY
+        };
+      })
+    );
   };
 
 const flipArrowPoints = (points, dir) => {
@@ -1077,15 +1021,7 @@ const flipArrowPoints = (points, dir) => {
   };
 
     const updateLock = (predicate, locked) => {
-      setFigure(prev => ({
-        ...prev,
-        layers: prev.layers.map(l => ({
-          ...l,
-          shapes: l.shapes.map(s =>
-            predicate(s) ? { ...s, locked } : s
-          )
-        }))
-      }));
+      setFigure(activeSlide.id, figure.map(shape => predicate(shape) ? { ...shape, locked } : shape));
     };
 
 const handleAction = (action) => {
@@ -1133,13 +1069,7 @@ const handleAction = (action) => {
         break;
 
     case 'delete':
-      setFigure(prev => ({
-        ...prev,
-        layers: prev.layers.map(l => ({
-          ...l,
-          shapes: l.shapes.filter(s => s.id !== selectedShape.id)
-        }))
-      }));
+      setFigure(activeSlide.id, figure.map(shape => shape.id !== selectedShape.id));
       break;
 
     case 'transform':

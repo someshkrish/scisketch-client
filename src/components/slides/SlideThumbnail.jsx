@@ -1,3 +1,5 @@
+import { Arrow as KonvaArrow} from "react-konva";
+
 // Shared utility to handle gradient fills for both SVG and Konva
 export const GradientUtils = {
   // Check if fill is a gradient object
@@ -55,19 +57,29 @@ export const GradientUtils = {
   }
 };
 
+export const getArrowBox = (points) => {
+      const xs = points.filter((_, i) => i % 2 === 0);
+      const ys = points.filter((_, i) => i % 2 === 1);
+
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+
+      return {
+        width: maxX - minX,
+        height: maxY - minY,
+        offsetX: (minX + maxX) / 2,
+        offsetY: (minY + maxY) / 2,
+      };
+    };
+
+const CanvasArrow = ({ shape, commonProps }) => {
+  return <KonvaArrow {...commonProps} points={shape.points} pointerLength={shape.pointerLength} pointerWidth={shape.pointerWidth} />;
+};
+
 // Mini canvas renderer component for thumbnails
-export default function SlideThumbnail({ figure }) {
-  if (!figure || figure.length === 0) {
-    return (
-      <div className="w-full h-full flex items-center justify-center text-gray-300 text-xs">
-        Empty
-      </div>
-    );
-  }
-
-  const canvasWidth = 960;
-  const canvasHeight = 672;
-
+export default function SlideThumbnail({ figure, canvasWidth, canvasHeight, colour }) {
   // Collect all gradient definitions
   const gradientDefs = figure
     .map(shape => GradientUtils.getSVGGradient(shape))
@@ -189,27 +201,21 @@ export default function SlideThumbnail({ figure }) {
         );
       
       case 'arrow': {
-        if (!shape.points || shape.points.length < 4) return null;
-        
-        const markerId = `arrow-${shape.id}`;
-        const offsetX = shape.x || 0;
-        const offsetY = shape.y || 0;
-        
-        const pointsStr = [];
-        for (let i = 0; i < shape.points.length; i += 2) {
-          pointsStr.push(`${shape.points[i] + offsetX},${shape.points[i + 1] + offsetY}`);
-        }
-        
-        return (
-          <polyline
-            key={shape.id}
-            points={pointsStr.join(' ')}
-            stroke={shape.stroke || '#000'}
-            strokeWidth={shape.strokeWidth || 2}
-            fill="none"
-            markerEnd={`url(#${markerId})`}
-          />
-        );
+        console.log("inside thumbnail");
+        const bbox = getArrowBox(shape.points);
+          return (
+              <CanvasArrow
+                  commonProps={{
+                    ...commonProps,
+                    offsetX: bbox.offsetX,
+                    offsetY: bbox.offsetY,
+                    rotation: shape.rotation || 0,
+                    stroke: shape.stroke || selectionStroke,
+                    strokeWidth: shape.strokeWidth ?? selectionStrokeWidth,
+                  }}
+                  shape={shape}
+                />
+          );
       }
       
       case 'path':
@@ -269,6 +275,14 @@ export default function SlideThumbnail({ figure }) {
       className="w-full h-full"
       preserveAspectRatio="xMidYMid meet"
     >
+      {/* Background */}
+      <rect
+        x="0"
+        y="0"
+        width={canvasWidth}
+        height={canvasHeight}
+        fill={colour}
+      />
       <defs>
         {/* Gradient definitions */}
         {gradientDefs.map(({ def }) => (
