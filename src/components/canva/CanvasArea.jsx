@@ -645,11 +645,16 @@ const getNodeBox = (node, shape) => {
   };
 
   const renderShape = (shape) => {
+    // Extract fill separately to prevent gradient objects from being spread
+    const { fill, ...shapeWithoutFill } = shape;
+
     const commonProps = {
-      key: shape.id,
+      // key: shape.id,
       id: shape.id,
       name: "selectable",
-      ...shape,
+      ...shapeWithoutFill,  // Spread everything except fill
+      // Add fill back only if it's a string
+      ...(typeof fill === 'string' && { fill }),
       draggable: !shape.locked,
       shadowForStrokeEnabled: false,
 

@@ -46,9 +46,10 @@ export const GradientUtils = {
   // Get gradient props for Konva
   getKonvaGradientProps: (shape) => {
     if (!GradientUtils.isGradient(shape.fill)) {
-      return typeof shape.fill === 'string' 
-        ? { fill: shape.fill }
-        : { fill: '#000' };
+      // For solid colors, return the fill directly
+      return { 
+        fill: typeof shape.fill === 'string' ? shape.fill : '#000' 
+      };
     }
 
     const radius = shape.radius || (shape.width ? shape.width / 2 : 50);
@@ -149,7 +150,7 @@ export const SVGShapeRenderer = {
       : (typeof shape.fill === 'string' ? shape.fill : 'transparent');
 
     const commonProps = {
-      key: shape.id,
+      // key: shape.id,
       fill: fillValue,
       stroke: shape.stroke || 'transparent',
       strokeWidth: shape.strokeWidth || 1,
@@ -164,6 +165,7 @@ export const SVGShapeRenderer = {
         return (
           <rect
             {...commonProps}
+            key={shape.id}
             x={shape.x}
             y={shape.y}
             width={shape.width}
@@ -177,6 +179,7 @@ export const SVGShapeRenderer = {
         return (
           <circle
             {...commonProps}
+            key={shape.id}
             cx={shape.x}
             cy={shape.y}
             r={shape.radius || shape.r}
@@ -188,6 +191,7 @@ export const SVGShapeRenderer = {
         return (
           <ellipse
             {...commonProps}
+            key={shape.id}
             cx={shape.cx || shape.x}
             cy={shape.cy || shape.y}
             rx={shape.rx}
@@ -200,6 +204,7 @@ export const SVGShapeRenderer = {
         return (
           <line
             {...commonProps}
+            key={shape.id}
             x1={shape.x1}
             y1={shape.y1}
             x2={shape.x2}
@@ -212,12 +217,17 @@ export const SVGShapeRenderer = {
         if (!shape.points || shape.points.length < 4) return null;
         
         const markerId = `arrow-${shape.id}`;
-        const offsetX = shape.x || 0;
-        const offsetY = shape.y || 0;
+        // const offsetX = shape.x || 0;
+        // const offsetY = shape.y || 0;
         
+        // const pointsStr = [];
+        // for (let i = 0; i < shape.points.length; i += 2) {
+        //   pointsStr.push(`${shape.points[i] + offsetX},${shape.points[i + 1] + offsetY}`);
+        // }
+        // Don't add offset here - points should be absolute
         const pointsStr = [];
         for (let i = 0; i < shape.points.length; i += 2) {
-          pointsStr.push(`${shape.points[i] + offsetX},${shape.points[i + 1] + offsetY}`);
+          pointsStr.push(`${shape.points[i]},${shape.points[i + 1]}`);
         }
         
         return (
@@ -228,6 +238,7 @@ export const SVGShapeRenderer = {
             strokeWidth={shape.strokeWidth || 2}
             fill="none"
             markerEnd={`url(#${markerId})`}
+            opacity={shape.opacity ?? 1}
           />
         );
       }
@@ -236,6 +247,7 @@ export const SVGShapeRenderer = {
         return (
           <path
             {...commonProps}
+            key={shape.id}
             d={shape.d}
             transform={transform}
           />
@@ -246,6 +258,7 @@ export const SVGShapeRenderer = {
         return (
           <text
             {...commonProps}
+            key={shape.id}
             x={shape.x}
             y={shape.y + fontSize * 0.75}
             fontSize={fontSize}
@@ -293,6 +306,7 @@ const KonvaImageComponent = ({ shape, commonProps }) => {
   return (
     <KonvaImage
       {...commonProps}
+      key={shape.id}
       image={img}
       width={shape.width}
       height={shape.height}
@@ -304,6 +318,7 @@ const KonvaArrowComponent = ({ shape, commonProps }) => {
   return (
     <KonvaArrow 
       {...commonProps} 
+      key={shape.id}
       points={shape.points} 
       pointerLength={shape.pointerLength} 
       pointerWidth={shape.pointerWidth} 
@@ -336,6 +351,7 @@ export const KonvaShapeRenderer = {
         return (
           <Rect
             {...enhancedCommonProps}
+            key={shape.id}
             stroke={"transparent"}
           />
         );
@@ -349,6 +365,7 @@ export const KonvaShapeRenderer = {
         return (
           <Circle
             {...commonProps}
+            key={shape.id}
             radius={radius}
             {...fillProps}
             stroke={"transparent"}
@@ -366,6 +383,7 @@ export const KonvaShapeRenderer = {
         return (
           <Text
             {...commonProps}
+            key={shape.id}
             text={textValue}
             fontSize={fontSize}
             fill={fill}

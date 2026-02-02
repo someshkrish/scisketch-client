@@ -4,6 +4,7 @@ import { SVGShapeRenderer, getSVGDefinitions } from '../utils/ShapeUtils';
 export default function SlideThumbnail({ figure, canvasWidth, canvasHeight, colour }) {
   // Get gradient and arrow definitions
   const { gradientDefs, arrowMarkers } = getSVGDefinitions(figure);
+  console.log(gradientDefs, arrowMarkers);
 
   return (
     <svg 
@@ -51,7 +52,8 @@ export default function SlideThumbnail({ figure, canvasWidth, canvasHeight, colo
             refX={marker.pointerLength}
             refY={marker.pointerWidth / 2}
             orient="auto"
-            markerUnits="strokeWidth"
+            markerUnits="userSpaceOnUse"  // ← Changed from "strokeWidth"
+            viewBox={`0 0 ${marker.pointerLength} ${marker.pointerWidth}`}
           >
             <polygon
               points={`0 0, ${marker.pointerLength} ${marker.pointerWidth / 2}, 0 ${marker.pointerWidth}`}
