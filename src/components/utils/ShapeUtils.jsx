@@ -422,3 +422,51 @@ export const getSVGDefinitions = (figures) => {
 
   return { gradientDefs, arrowMarkers };
 };
+
+// ============================================================================
+// KONVA SHAPE POSITION HELPERS
+// ============================================================================
+
+export const recalculateShapePositions = (figures, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
+  console.log("layers: ", figures);
+  // Calculate the delta (difference in canvas size)
+  const deltaX = newWidth - oldWidth;
+  const deltaY = newHeight - oldHeight;
+
+  // Determine if shapes should shift based on anchor
+  const shouldShiftX = anchor && (
+    anchor === 'top-left' ||
+    anchor === 'middle-left' ||
+    anchor === 'bottom-left'
+  );
+
+  const shouldShiftY = anchor && (
+    anchor === 'top-left' ||
+    anchor === 'top-center' ||
+    anchor === 'top-right'
+  );
+
+  // If anchor doesn't require shifting, return unchanged layers
+  if (!shouldShiftX && !shouldShiftY) {
+    return figures;
+  }
+
+  // Deep clone and update layers
+  return figures.map(figure => {
+        const updatedShape = { ...figure };
+
+        // For arrows/lines with points array - shift points directly (no x,y shift needed)
+        if (figure.points && Array.isArray(figure.points)) {
+          updatedShape.points = figure.points.map((point, idx) =>
+            idx % 2 === 0 ? point + (shouldShiftX ? deltaX : 0) : point + (shouldShiftY ? deltaY : 0)
+          );
+          // Don't shift x,y for arrows/lines since points are absolute
+        } else {
+          // For other shapes, update x and y positions
+          updatedShape.x = figure.x + (shouldShiftX ? deltaX : 0);
+          updatedShape.y = figure.y + (shouldShiftY ? deltaY : 0);
+        }
+
+      return updatedShape;
+    });
+};

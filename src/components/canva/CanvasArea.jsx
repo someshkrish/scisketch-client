@@ -4,73 +4,11 @@ import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arr
 import { formatNumber, fromPx} from "./CanvasSettings";
 import { ShapeContextMenu } from "../toolbar/ShapeToolbar";
 import { ResizeTooltip } from "../ui/ResizeTooltip";
-import useImage from "use-image";
+import { KonvaShapeRenderer, recalculateShapePositions } from '../utils/ShapeUtils';
 import Ruler from "./tools/Ruler";
 import Grid from "./tools/Grid";
 import AlignmentGuides from "./tools/AlignmentGuides";
 import TransformPanel from "../toolbar/TransformPanel";
-import { KonvaShapeRenderer } from '../utils/ShapeUtils';
-
-export const recalculateShapePositions = (figures, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
-  console.log("layers: ", figures);
-  // Calculate the delta (difference in canvas size)
-  const deltaX = newWidth - oldWidth;
-  const deltaY = newHeight - oldHeight;
-
-  // Determine if shapes should shift based on anchor
-  const shouldShiftX = anchor && (
-    anchor === 'top-left' ||
-    anchor === 'middle-left' ||
-    anchor === 'bottom-left'
-  );
-
-  const shouldShiftY = anchor && (
-    anchor === 'top-left' ||
-    anchor === 'top-center' ||
-    anchor === 'top-right'
-  );
-
-  // If anchor doesn't require shifting, return unchanged layers
-  if (!shouldShiftX && !shouldShiftY) {
-    return figures;
-  }
-
-  // Deep clone and update layers
-  return figures.map(figure => {
-        const updatedShape = { ...figure };
-
-        // For arrows/lines with points array - shift points directly (no x,y shift needed)
-        if (figure.points && Array.isArray(figure.points)) {
-          updatedShape.points = figure.points.map((point, idx) =>
-            idx % 2 === 0 ? point + (shouldShiftX ? deltaX : 0) : point + (shouldShiftY ? deltaY : 0)
-          );
-          // Don't shift x,y for arrows/lines since points are absolute
-        } else {
-          // For other shapes, update x and y positions
-          updatedShape.x = figure.x + (shouldShiftX ? deltaX : 0);
-          updatedShape.y = figure.y + (shouldShiftY ? deltaY : 0);
-        }
-
-      return updatedShape;
-    });
-};
-
-const CanvasImage = ({ shape, commonProps }) => {
-  const [img] = useImage(shape.url, "anonymous");
-  // pass width/height via props if present
-  return (
-    <KonvaImage
-      {...commonProps}
-      image={img}
-      width={shape.width}
-      height={shape.height}
-    />
-  );
-};
-
-const CanvasArrow = ({ shape, commonProps }) => {
-  return <KonvaArrow {...commonProps} points={shape.points} pointerLength={shape.pointerLength} pointerWidth={shape.pointerWidth} />;
-};
 
 const CanvasArea = ({ figure, setFigure, viewport, viewportOffsetRef, zoom, canvaColour, activeSlide, setDimensions, setZoom, containerRef, scaleRef, pivotWorldRef, showGrid, showRuler, setShowRuler, showGuidelines, gridSize, setCanvasSize, canvasSize, isCanvasSizeEditing, setStagePosition, stagePosition, setCanvaSettingInputState}) => {
   const stageRef = useRef();
@@ -707,33 +645,17 @@ const getNodeBox = (node, shape) => {
   };
 
   const renderShape = (shape) => {
-    const isHovered = hoveredId === shape.id;
-    const isSelected = selectedIds.includes(shape.id);
-    // const supportsBox = ['rect', 'image', 'img'].includes(shape.type);
-
-    // const width = supportsBox ? Number(shape.width) || 0 : 0;
-    // const height = supportsBox ? Number(shape.height) || 0 : 0;
-
     const commonProps = {
       key: shape.id,
       id: shape.id,
       name: "selectable",
-
       ...shape,
-
-      // ...(supportsBox &&{
-      //     x: shape.x + width / 2,
-      //     y: shape.y + height / 2,
-
-      //     offsetX: width / 2,
-      //     offsetY: height / 2,
-      // }),
-
       draggable: !shape.locked,
+      shadowForStrokeEnabled: false,
 
       onDragStart: (e) => handleDragStart(e, shape.id),
 
-      onDragMove: (e) => {
+      onDragMove: () => {
         // Update dragging transformer position
         if (draggingTransformerRef.current && isDragging && selectedIds.includes(shape.id)) {
           const selectedNodes = selectedIds
@@ -808,8 +730,6 @@ const getNodeBox = (node, shape) => {
         hoverTransformerRef.current.getLayer().batchDraw();
       },
 
-      shadowForStrokeEnabled: false,
-
       onContextMenu: (e) => {
         e.evt.preventDefault();
         setSelectedIds([shape.id]);
@@ -821,7 +741,7 @@ const getNodeBox = (node, shape) => {
     };
 
     // Use the shared renderer!
-  return KonvaShapeRenderer.render(shape, commonProps);
+    return KonvaShapeRenderer.render(shape, commonProps);
   };
 
   const handleUpdateShape = (updates) => {
