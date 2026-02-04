@@ -4,7 +4,6 @@ import { SVGShapeRenderer, getSVGDefinitions } from '../utils/ShapeUtils';
 export default function SlideThumbnail({ figure, canvasWidth, canvasHeight, colour }) {
   // Get gradient and arrow definitions
   const { gradientDefs, arrowMarkers } = getSVGDefinitions(figure);
-  console.log(gradientDefs, arrowMarkers);
 
   return (
     <svg 

@@ -67,12 +67,12 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
 
   const initializer = () => {
     const saved = loadState();
-    if (saved && saved.slides?.length) {
-      return saved;
+    let localStorageDataAvailable = false;
+    if (saved && saved.layers?.length) {
+      localStorageDataAvailable = true;
     }
-
     // TODO: Api needs to be hit to fetch cutomer data from server
-    const jsonData = JSON.parse(JSON.stringify(initialFigure));
+    const jsonData = JSON.parse(JSON.stringify(localStorageDataAvailable ? saved : initialFigure));
 
     const createdSlides = createSlidesFromJson(jsonData);
     return createdSlides;
@@ -85,7 +85,12 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
   }, [state.slides]);
 
   useEffect(() => {
-    localStorage.setItem(LS_KEY, JSON.stringify(state));
+    const {slides, ...withOutLayers} = state;
+    const convertedState = {
+      ...withOutLayers,
+      layers : slides
+    }
+    localStorage.setItem(LS_KEY, JSON.stringify(convertedState));
   }, [state]);
 
   return (
