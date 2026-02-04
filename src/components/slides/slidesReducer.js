@@ -4,7 +4,6 @@ const generateId = () => {
 };
 
 export const slidesReducer = (state, action) => {
-  console.log("indside reducer, ", state, action);
   const normalizeOrder = (slides) => slides.map((slide, index) => ({
     ...slide,
     order: index
@@ -81,7 +80,6 @@ export const slidesReducer = (state, action) => {
           ? slides.length - 1
           : removedIndex;
       
-      console.log("selected id: ", slides[nextIndex]?.id ?? null);
       return {
         ...state,
         slides : slides.map(slide => ({

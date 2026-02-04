@@ -66,23 +66,6 @@ export const GradientUtils = {
 // SHARED SHAPE UTILITIES
 // ============================================================================
 
-export const getArrowBBox = (points) => {
-  const xs = points.filter((_, i) => i % 2 === 0);
-  const ys = points.filter((_, i) => i % 2 === 1);
-
-  const minX = Math.min(...xs);
-  const maxX = Math.max(...xs);
-  const minY = Math.min(...ys);
-  const maxY = Math.max(...ys);
-
-  return {
-    width: maxX - minX,
-    height: maxY - minY,
-    offsetX: (minX + maxX) / 2,
-    offsetY: (minY + maxY) / 2,
-  };
-};
-
 export const getNodeBox = (node, shape) => {
   if (shape.type === 'text') {
     return {
@@ -215,29 +198,20 @@ export const SVGShapeRenderer = {
       
       case 'arrow': {
         if (!shape.points || shape.points.length < 4) return null;
-        
+        const [x1, y1, x2, y2] = shape.points;
         const markerId = `arrow-${shape.id}`;
-        // const offsetX = shape.x || 0;
-        // const offsetY = shape.y || 0;
-        
-        // const pointsStr = [];
-        // for (let i = 0; i < shape.points.length; i += 2) {
-        //   pointsStr.push(`${shape.points[i] + offsetX},${shape.points[i + 1] + offsetY}`);
-        // }
-        // Don't add offset here - points should be absolute
-        const pointsStr = [];
-        for (let i = 0; i < shape.points.length; i += 2) {
-          pointsStr.push(`${shape.points[i]},${shape.points[i + 1]}`);
-        }
-        
-        return (
-          <polyline
+        return(
+          <line
+            {...commonProps}
             key={shape.id}
-            points={pointsStr.join(' ')}
-            stroke={shape.stroke || '#000'}
-            strokeWidth={shape.strokeWidth || 2}
-            fill="none"
+            x1={x1 + shape.x}
+            y1={y1 + shape.y}
+            x2={x2 + shape.x}
+            y2={y2 + shape.y}
+            transform={transform}
             markerEnd={`url(#${markerId})`}
+            stroke={shape.stroke}
+            strokeWidth={shape.strokeWidth}
             opacity={shape.opacity ?? 1}
           />
         );
@@ -319,9 +293,6 @@ const KonvaArrowComponent = ({ shape, commonProps }) => {
     <KonvaArrow 
       {...commonProps} 
       key={shape.id}
-      points={shape.points} 
-      pointerLength={shape.pointerLength} 
-      pointerWidth={shape.pointerWidth} 
     />
   );
 };
@@ -352,7 +323,6 @@ export const KonvaShapeRenderer = {
           <Rect
             {...enhancedCommonProps}
             key={shape.id}
-            stroke={"transparent"}
           />
         );
 
@@ -368,7 +338,6 @@ export const KonvaShapeRenderer = {
             key={shape.id}
             radius={radius}
             {...fillProps}
-            stroke={"transparent"}
           />
         );
       }
@@ -390,7 +359,7 @@ export const KonvaShapeRenderer = {
             align={shape.align || "left"}
             offsetX={textWidth / 2}
             offsetY={textHeight / 2}
-            stroke={undefined}
+            // stroke={undefined}
           />
         );
       }
@@ -400,13 +369,10 @@ export const KonvaShapeRenderer = {
         return <KonvaImageComponent commonProps={enhancedCommonProps} shape={shape} />;
 
       case "arrow": {
-        const bbox = getArrowBBox(shape.points);
         return (
           <KonvaArrowComponent
             commonProps={{
               ...commonProps,
-              offsetX: bbox.offsetX,
-              offsetY: bbox.offsetY,
               rotation: shape.rotation || 0,
             }}
             shape={shape}
@@ -435,7 +401,7 @@ export const getSVGDefinitions = (figures) => {
       id: `arrow-${shape.id}`,
       pointerLength: shape.pointerLength || 10,
       pointerWidth: shape.pointerWidth || 10,
-      fill: shape.stroke || '#000'
+      fill: shape.fill || '#000'
     }));
 
   return { gradientDefs, arrowMarkers };
@@ -446,7 +412,6 @@ export const getSVGDefinitions = (figures) => {
 // ============================================================================
 
 export const recalculateShapePositions = (figures, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
-  console.log("layers: ", figures);
   // Calculate the delta (difference in canvas size)
   const deltaX = newWidth - oldWidth;
   const deltaY = newHeight - oldHeight;
