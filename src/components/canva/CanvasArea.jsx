@@ -610,10 +610,8 @@ const CanvasArea = ({
     }
   };
 
-  // Update shape position inside figure for single select and multi select
-  const handleDragEnd = (e, id) => {
-    setIsDragging(false);
-
+  // Update shape position inside figure for single select and multi select, sync b/w canva and thumbnail
+  const syncShapePosition = (e, id) => {
     if (selectedIds.length > 1 && selectedIds.includes(id)) {
       // Multi-select drag - update all selected shapes
       setFigure(
@@ -632,9 +630,7 @@ const CanvasArea = ({
               y: node.y()
             };
           }
-
           const { width, height } = getNodeBox(node, shape);
-
           return {
             ...shape,
             x: node.x() - width / 2,
@@ -715,7 +711,7 @@ const CanvasArea = ({
 
       onDragStart: (e) => handleDragStart(e, shape.id),
 
-      onDragMove: () => {
+      onDragMove: (e) => {
         // Update dragging transformer position
         if (
           draggingTransformerRef.current &&
@@ -731,19 +727,10 @@ const CanvasArea = ({
             draggingTransformerRef.current.getLayer().batchDraw();
           }
         }
-      },
 
-      onDragEnd: (e) => {
         const node = e.target;
-        setIsDragging(false);
-        hoverTransformerRef.current.nodes([]);
-        hoverTransformerRef.current.getLayer().batchDraw();
-        if (draggingTransformerRef.current) {
-          draggingTransformerRef.current.nodes([]);
-        }
-
         if (shape.type === "text") {
-          handleDragEnd(
+          syncShapePosition(
             {
               target: {
                 position: () => ({
@@ -756,10 +743,8 @@ const CanvasArea = ({
           );
           return;
         }
-
         const { width, height } = getNodeBox(node, shape);
-
-        handleDragEnd(
+        syncShapePosition(
           {
             target: {
               position: () => ({
@@ -770,6 +755,15 @@ const CanvasArea = ({
           },
           shape.id,
         );
+      },
+
+      onDragEnd: () => {
+        setIsDragging(false);
+        hoverTransformerRef.current.nodes([]);
+        hoverTransformerRef.current.getLayer().batchDraw();
+        if (draggingTransformerRef.current) {
+          draggingTransformerRef.current.nodes([]);
+        }
       },
 
       onTransformEnd: (e) => handleTransform(e, shape.id),
