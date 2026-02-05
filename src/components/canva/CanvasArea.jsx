@@ -610,16 +610,48 @@ const CanvasArea = ({
     }
   };
 
-  // Update shape position inside figure
+  // Update shape position inside figure for single select and multi select
   const handleDragEnd = (e, id) => {
     setIsDragging(false);
-    const { x, y } = e.target.position();
-    setFigure(
-      activeSlide.id,
-      activeSlide.figure.map((shape) =>
-        shape.id === id ? { ...shape, x, y } : shape,
-      ),
-    );
+
+    if (selectedIds.length > 1 && selectedIds.includes(id)) {
+      // Multi-select drag - update all selected shapes
+      setFigure(
+        activeSlide.id,
+        activeSlide.figure.map((shape) => {
+          if (!selectedIds.includes(shape.id)) return shape;
+
+          const node = stageRef.current.findOne(`#${shape.id}`);
+          if (!node) return shape;
+
+          // Use the same logic as in renderShape's onDragEnd
+          if (shape.type === "text") {
+            return {
+              ...shape,
+              x: node.x(),
+              y: node.y()
+            };
+          }
+
+          const { width, height } = getNodeBox(node, shape);
+
+          return {
+            ...shape,
+            x: node.x() - width / 2,
+            y: node.y() - height / 2
+          };
+        })
+      );
+    } else {
+      // Single shape drag
+      const { x, y } = e.target.position();
+      setFigure(
+        activeSlide.id,
+        activeSlide.figure.map((shape) =>
+          shape.id === id ? { ...shape, x, y } : shape
+        )
+      );
+    }
   };
 
   const handleTransform = (e, id) => {
