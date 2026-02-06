@@ -9,7 +9,8 @@ export default function Canvas({
   activeSlide,
   setFigure, 
   setColour,
-  setDimensions
+  setDimensions,
+  setFigurePositionsOnAllSlides
 }) {
   const MIN_SCALE = 0.1;
   const [gridSize, setGridSize] = useState(50);
@@ -97,6 +98,7 @@ export default function Canvas({
         setStagePosition={setStagePosition}
         stagePosition={stagePosition}
         setCanvaSettingInputState={setCanvaSettingInputState}
+        setFigurePositionsOnAllSlides={setFigurePositionsOnAllSlides}
       />
       {/* Zoom Slider*/}
       <ZoomSlider

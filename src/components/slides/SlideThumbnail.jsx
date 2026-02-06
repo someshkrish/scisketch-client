@@ -1,25 +1,17 @@
 import { SVGShapeRenderer, getSVGDefinitions } from '../utils/ShapeUtils';
 
 // Mini canvas renderer component for thumbnails
-export default function SlideThumbnail({ figure, canvasWidth, canvasHeight, colour }) {
+export default function SlideThumbnail({ figure, canvasWidth, canvasHeight, colour, slideId }) {
   // Get gradient and arrow definitions
   const { gradientDefs, arrowMarkers } = getSVGDefinitions(figure);
+  const clipId = `canvas-clip-${slideId || 'default'}`;
 
   return (
     <svg 
       viewBox={`0 0 ${canvasWidth} ${canvasHeight}`}
       className="w-full h-full"
       preserveAspectRatio="xMidYMid meet"
-    >
-      {/* Background */}
-      <rect
-        x="0"
-        y="0"
-        width={canvasWidth}
-        height={canvasHeight}
-        fill={colour}
-      />
-      
+    > 
       <defs>
         {/* Gradient definitions */}
         {gradientDefs.map(({ def }) => (
@@ -60,10 +52,33 @@ export default function SlideThumbnail({ figure, canvasWidth, canvasHeight, colo
             />
           </marker>
         ))}
+
+        {/* Clip path for canvas bounds */}
+        <clipPath id={clipId}>
+          <rect
+            x="0"
+            y="0"
+            width={canvasWidth}
+            height={canvasHeight}
+          />
+        </clipPath>
       </defs>
 
-      {/* Render all shapes */}
-      {figure.map(shape => SVGShapeRenderer.render(shape))}
+      {/* Background */}
+      <rect
+        x="0"
+        y="0"
+        width={canvasWidth}
+        height={canvasHeight}
+        fill={colour}
+      />
+
+      {/* Group with clipping applied - this clips everything outside canvas bounds */}
+      <g clipPath={`url(#${clipId})`}>
+        {figure.map(shape => SVGShapeRenderer.render(shape))}
+      </g>
+      {/* Render all shapes - uncomment below and comment above for deb-purposes */}
+      {/* {figure.map(shape => SVGShapeRenderer.render(shape))} */}
     </svg>
   );
 }

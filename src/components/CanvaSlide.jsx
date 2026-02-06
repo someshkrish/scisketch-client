@@ -124,6 +124,9 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
         setDimensions={(width, height) =>
           dispatch({ type: "UPDATE_CANVA_SIZE", width, height})
         }
+        setFigurePositionsOnAllSlides={(width, height, activeAnchor) =>
+          dispatch({ type: "UPDATE_FIGURE_POS_ON_ALL_SLIDES", width, height, activeAnchor})
+        }
       />
     </>
   );
