@@ -34,6 +34,7 @@ const CanvasArea = ({
   setStagePosition,
   stagePosition,
   setCanvaSettingInputState,
+  setFigurePositionsOnAllSlides
 }) => {
   const stageRef = useRef();
   const canvaRef = useRef();
@@ -271,10 +272,6 @@ const CanvasArea = ({
     node.scaleX(1);
     node.scaleY(1);
 
-    // Store old dimensions before updating
-    const oldWidth = canvasSize.widthPx;
-    const oldHeight = canvasSize.heightPx;
-
     // Update stage position
     setStagePosition((prev) => ({
       x: xShiftNeeded ? prev.x - deltaWidth * scaleRef.current : prev.x,
@@ -288,17 +285,8 @@ const CanvasArea = ({
       heightPx: newHeight,
     }));
 
-    // Update shapes based on anchor
-    const updatedLayers = recalculateShapePositions(
-      figure,
-      oldWidth,
-      oldHeight,
-      newWidth,
-      newHeight,
-      activeAnchor, // Pass the anchor here!
-    );
-
-    setFigure(activeSlide.id, updatedLayers);
+    // Update figure position based on active anchor in all slides
+    setFigurePositionsOnAllSlides(newWidth, newHeight, activeAnchor);
 
     setResizeTooltip({
       width: Number(
@@ -430,11 +418,6 @@ const CanvasArea = ({
 
     // on high speed cursor action for eg. from righ to left the active transformer getting changed to middle-right to middle-left which in turn changes stage position
     activeTransformerRef.current = null;
-
-    setDimensions(
-      parseFloat(canvasSize.widthPx.toFixed(2)),
-      parseFloat(canvasSize.heightPx.toFixed(2)),
-    );
   };
   /************************************************************************************************************************/
 

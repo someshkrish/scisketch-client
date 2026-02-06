@@ -90,7 +90,7 @@ export default function SlideCard({
             : "border-gray-200"
         }`} 
       >
-        <SlideThumbnail figure={slide.figure} canvasWidth={slide.width} canvasHeight={slide.height} colour={slide.colour}/>
+        <SlideThumbnail figure={slide.figure} canvasWidth={slide.width} canvasHeight={slide.height} colour={slide.colour} slideId={slide.id}/>
       </div>  
 
       {/* MENU */}

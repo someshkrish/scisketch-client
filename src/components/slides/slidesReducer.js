@@ -1,3 +1,5 @@
+import { recalculateShapePositions } from "../utils/ShapeUtils";
+
 // Utility function to generate consistent IDs across all browsers
 const generateId = () => {
   return `slide-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -55,12 +57,13 @@ export const slidesReducer = (state, action) => {
       };
     }
 
-    case "SELECT_SLIDE":
+    case "SELECT_SLIDE": {
       return { ...state, 
         slides: state.slides.map(slide => ({
           ...slide,
           active: slide.id === action.id
-        }))};
+      }))};
+    }
 
     case "REMOVE_SLIDE": {
       if (state.slides.length <= 1) return state;
@@ -89,7 +92,7 @@ export const slidesReducer = (state, action) => {
       };
     }
 
-    case "UPDATE_FIGURE":
+    case "UPDATE_FIGURE": {
       return {
         ...state,
         slides: state.slides.map(s =>
@@ -98,6 +101,7 @@ export const slidesReducer = (state, action) => {
             : s
         )
       };
+    }
 
     case "REORDER_SLIDES": {
       const slides = [...state.slides];
@@ -112,6 +116,28 @@ export const slidesReducer = (state, action) => {
         slides: state.slides.map(s =>
           s.id === action.id ? { ...s, title: action.title } : s
         )
+      };
+    }
+
+    case "UPDATE_FIGURE_POS_ON_ALL_SLIDES": {
+      const { width, height, activeAnchor } = action;
+      return {
+        ...state,
+        width: width,
+        height: height,
+        slides: state.slides.map(slide => ({
+          ...slide,
+          width: width,
+          height: height,
+          figure: recalculateShapePositions(
+            slide.figure,
+            slide.width,
+            slide.height,
+            width,
+            height,
+            activeAnchor
+          )
+        }))
       };
     }
 
