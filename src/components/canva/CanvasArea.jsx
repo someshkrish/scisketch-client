@@ -1020,11 +1020,42 @@ const CanvasArea = ({
   /************************************************************************************************************************/
 
   const cameraKey = `${stagePosition.x},${stagePosition.y},${scaleRef.current}`; // To re-render ruler so that origin in ruler shifts correctly
+  
+  const handleDrop = (e) => {
+    e.preventDefault();
+    const data = e.dataTransfer.getData("application/json");
+    if (!data) return;
+
+    try {
+        const shape = JSON.parse(data);
+        const stage = stageRef.current;
+        if (stage) {
+            stage.setPointersPositions(e);
+            const pointer = stage.getPointerPosition();
+            
+            if (pointer) {
+                 const transform = stage.getAbsoluteTransform().copy();
+                 transform.invert();
+                 const pos = transform.point(pointer);
+                 
+                 shape.x = pos.x - (shape.width / 2);
+                 shape.y = pos.y - (shape.height / 2);
+            }
+        }
+
+        setFigure(activeSlide.id, [...figure, shape]);
+    } catch (err) {
+        console.error("Failed to drop shape", err);
+    }
+  };
+
   return (
     <div
       className="flex-1 flex items-center justify-center h-screen relative"
       ref={containerRef}
       style={{ overflow: "hidden" }}
+      onDrop={handleDrop}
+      onDragOver={(e) => e.preventDefault()}
     >
       {showRuler && containerRef.current && (
         <Ruler

@@ -9,7 +9,7 @@ import {
 import { LuShapes } from "react-icons/lu";
 import IconsTemplatesPanel from "./IconsTemplatesPanel"; // <-- your toolbar component
 
-const Sidebar = ({showRuler}) => {
+const Sidebar = ({showRuler, onAddShape}) => {
     const [activePanel, setActivePanel] = useState(null);
 
     const sidebarItems = [
@@ -48,7 +48,11 @@ const Sidebar = ({showRuler}) => {
 
             {/* Toolbar panel area */}
             {activePanel === "search" && (
-                <IconsTemplatesPanel isOpen={true} onClose={() => setActivePanel(null)} />
+                <IconsTemplatesPanel 
+                    isOpen={true} 
+                    onClose={() => setActivePanel(null)} 
+                    onAddShape={onAddShape} 
+                />
             )}
         </div>
     );

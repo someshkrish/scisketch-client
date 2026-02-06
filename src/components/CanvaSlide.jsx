@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useMemo } from "react";
 import Canvas from "./Canvas";
+import SideBar from "./SideBar";
 import SlidesConsole from "./slides/SlidesConsole";
 import initialFigure from "./shapes.json";
 import { slidesReducer } from "./slides/slidesReducer";
@@ -84,6 +85,13 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
     return state.slides.find(s => s.active);
   }, [state.slides]);
 
+  const handleAddShape = (shape) => {
+    if (!activeSlide) return;
+    const currentFigure = activeSlide.figure || [];
+    const updatedFigure = [...currentFigure, shape];
+    dispatch({ type: "UPDATE_FIGURE", id: activeSlide.id, figure: updatedFigure });
+  };
+
   useEffect(() => {
     const {slides, ...withOutLayers} = state;
     const convertedState = {
@@ -128,6 +136,7 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
           dispatch({ type: "UPDATE_FIGURE_POS_ON_ALL_SLIDES", width, height, activeAnchor})
         }
       />
+      <SideBar showRuler={showRuler} onAddShape={handleAddShape} />
     </>
   );
 }
