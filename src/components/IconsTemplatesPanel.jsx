@@ -1,15 +1,19 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Search, X, Star, Loader2 } from "lucide-react";
+import { SHAPES_DATA, LINES_DATA } from "../data/shapesAndLines.jsx";
 
 // Load all SVGs lazily (default behavior of import.meta.glob without eager: true)
 const iconLoaders = import.meta.glob('./icons/**/*.svg', { query: '?url', import: 'default' });
 
-const IconItem = ({ icon, onClick, onDragStart }) => {
+const AssetItem = ({ item, onClick, onDragStart }) => {
     const [src, setSrc] = useState(null);
     const [isVisible, setIsVisible] = useState(false);
     const elementRef = useRef(null);
 
+    // Only set up observer if we need to load something
     useEffect(() => {
+        if (!item.loader) return;
+
         const observer = new IntersectionObserver((entries) => {
             const entry = entries[0];
             if (entry.isIntersecting) {
@@ -23,56 +27,94 @@ const IconItem = ({ icon, onClick, onDragStart }) => {
         }
 
         return () => observer.disconnect();
-    }, []);
+    }, [item.loader]);
 
     useEffect(() => {
         let mounted = true;
-        if (isVisible && !src) {
-            const load = icon.loader;
+        // If it's an icon with a loader, load it when visible
+        if (item.loader && isVisible && !src) {
+            const load = item.loader;
             if (typeof load === 'function') {
                 load()
                     .then((url) => {
                         if (mounted) setSrc(url);
                     })
-                    .catch(err => console.error("Failed to load icon", icon.name, err));
+                    .catch(err => console.error("Failed to load icon", item.name, err));
             } else {
                  setSrc(load);
             }
         }
         return () => { mounted = false; };
-    }, [isVisible, icon, src]);
+    }, [isVisible, item, src]);
+
+    const handleDragStart = (e) => {
+        // Prepare the payload (either loaded src for icons, or config for shapes)
+        if (item.loader) {
+            if (src) onDragStart(e, { ...item, url: src });
+        } else {
+            onDragStart(e, item);
+        }
+    };
+
+    const handleClick = () => {
+         if (item.loader) {
+             if (src) onClick({ ...item, url: src });
+         } else {
+             onClick(item);
+         }
+    };
+
+    const isReady = item.preview || src;
 
     return (
         <div
             ref={elementRef}
             className={`aspect-square border border-gray-200 rounded-md
-                     hover:border-teal-300 hover:shadow-md cursor-pointer
+                     hover:border-[#2D4A3E] hover:shadow-md cursor-pointer
                      transition-all duration-150 bg-white flex flex-col items-center justify-center p-2 group relative
-                     ${!src ? 'bg-gray-50' : ''}`}
-            onClick={() => src && onClick(src)}
-            draggable={!!src}
-            onDragStart={(e) => src && onDragStart(e, src)}
-            title={icon.name}
+                     ${!isReady ? 'bg-gray-50' : ''}`}
+            onClick={handleClick}
+            draggable={!!isReady}
+            onDragStart={handleDragStart}
+            title={item.name}
         >
-            {src ? (
+            {item.preview ? (
+                <div className="w-full h-full flex items-center justify-center text-gray-600 transition-transform group-hover:scale-110">
+                    {item.preview}
+                </div>
+            ) : src ? (
                 <img 
                     src={src} 
-                    alt={icon.name} 
+                    alt={item.name} 
                     className="w-full h-full object-contain opacity-80 group-hover:opacity-100 transition-opacity"
                     loading="lazy"
                 />
             ) : (
-                isVisible && <Loader2 className="w-4 h-4 text-gray-400 animate-spin" />
+                item.loader && isVisible && <Loader2 className="w-4 h-4 text-gray-400 animate-spin" />
             )}
+            <span className="text-[10px] text-gray-500 mt-1 truncate w-full text-center hidden group-hover:block absolute bottom-1 bg-white/90 px-1 rounded shadow-sm">
+                {item.name}
+            </span>
         </div>
     );
 };
 
-const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape }) => {
-    const [activeTab, setActiveTab] = useState("Icons");
+const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape, category = 'icons' }) => {
+    const [activeTab, setActiveTab] = useState("All");
     const [searchTerm, setSearchTerm] = useState("");
 
-    const tabs = ["All", "Icons", "Templates"];
+    // Dynamic tabs based on category
+    const tabs = useMemo(() => {
+        if (category === 'icons') return ["All", "Icons", "Templates"];
+        if (category === 'shapes') return ["All"];
+        if (category === 'lines') return ["All", "Arrows", "Simple"];
+        return ["All"];
+    }, [category]);
+
+    // Reset tab when category changes
+    useEffect(() => {
+        setActiveTab("All");
+    }, [category]);
 
     const allIcons = useMemo(() => {
         return Object.keys(iconLoaders).map((path) => {
@@ -86,50 +128,88 @@ const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape }) => {
         });
     }, []);
 
+    const sourceData = useMemo(() => {
+        switch (category) {
+            case 'shapes': return SHAPES_DATA;
+            case 'lines': return LINES_DATA;
+            case 'icons': 
+            default: return allIcons;
+        }
+    }, [category, allIcons]);
+
     const filteredItems = useMemo(() => {
-        let items = allIcons;
+        let items = sourceData;
         
-        if (activeTab === "Templates") {
-            items = []; 
-        } else if (activeTab === "Icons") {
-            items = allIcons;
+        // Tab Filtering (Basic implementation)
+        if (activeTab !== "All") {
+            if (category === 'icons') {
+                 if (activeTab === "Templates") items = []; // Placeholder
+                 // "Icons" is default so no filter needed really if they are all icons
+            } else if (category === 'lines') {
+                 if (activeTab === "Arrows") items = items.filter(i => i.type === 'arrow');
+                 if (activeTab === "Simple") items = items.filter(i => i.type === 'line' && i.name !== 'Arrow');
+            }
         }
         
+        // Search Filtering
         if (searchTerm) {
             items = items.filter(item => 
                 item.name.toLowerCase().includes(searchTerm.toLowerCase())
             );
         }
         return items;
-    }, [activeTab, searchTerm, allIcons]);
+    }, [activeTab, searchTerm, sourceData, category]);
 
-    const handleIconClick = (url) => {
+    const title = category === 'icons' ? 'Icons and Templates' : 
+                  category === 'shapes' ? 'Shapes' : 'Lines';
+
+    const handleItemClick = (itemPayload) => {
         if (!onAddShape) return;
         
-        const shape = {
-            id: `icon-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-            type: 'image',
-            x: 100 + Math.random() * 50, // Slight offset so they don't stack perfectly
+        let shape = {
+            id: `${category}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            x: 100 + Math.random() * 50,
             y: 100 + Math.random() * 50,
-            width: 100,
-            height: 100,
-            url: url,
-            rotation: 0
+            rotation: 0,
         };
+
+        if (itemPayload.config) {
+            // Shape or Line
+            shape = { ...shape, ...itemPayload.config };
+        } else if (itemPayload.url) {
+            // Icon
+            shape = {
+                ...shape,
+                type: 'image',
+                width: 100,
+                height: 100,
+                url: itemPayload.url
+            };
+        }
+
         onAddShape(shape);
     };
 
-    const handleDragStart = (e, url) => {
-        const shape = {
-            id: `icon-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-            type: 'image',
+    const handleDragStart = (e, itemPayload) => {
+        let shape = {
+            id: `${category}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`, // Temp ID
             x: 0, 
             y: 0,
-            width: 100,
-            height: 100,
-            url: url,
             rotation: 0
         };
+
+        if (itemPayload.config) {
+            shape = { ...shape, ...itemPayload.config };
+        } else if (itemPayload.url) {
+            shape = {
+                ...shape,
+                type: 'image',
+                width: 100,
+                height: 100,
+                url: itemPayload.url
+            };
+        }
+
         e.dataTransfer.setData("application/json", JSON.stringify(shape));
         e.dataTransfer.effectAllowed = "copy";
     };
@@ -138,12 +218,12 @@ const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape }) => {
 
     return (
         <div className="absolute left-24 top-1/2 -translate-y-1/2
-                    bg-white rounded-lg shadow-xl w-80 h-[500px]
+                    bg-white/95 backdrop-blur-xl rounded-lg shadow-xl w-80 h-[500px]
                     flex flex-col overflow-hidden border border-gray-200 z-30">
             {/* Header */}
             <div className="flex justify-between items-center p-3 border-b border-gray-200">
-                <h2 className="text-sm font-semibold text-gray-900">
-                    Icons and Templates
+                <h2 className="text-sm font-semibold text-gray-900 capitalize">
+                    {title}
                 </h2>
                 <button
                     onClick={onClose}
@@ -162,29 +242,31 @@ const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape }) => {
                     />
                     <input
                         type="text"
-                        placeholder="Search icons..."
+                        placeholder={`Search ${category}...`}
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         className="w-full pl-9 pr-3 py-1.5 border border-gray-200 rounded-md
-                       focus:outline-none focus:ring-2 focus:ring-teal-500
+                       focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]
                        focus:border-transparent text-sm"
                     />
                 </div>
             </div>
 
             {/* Tabs */}
-            <div className="flex items-center space-x-1 p-3 border-b border-gray-200">
-                <button className="p-2 text-gray-400 hover:text-gray-600 transition-colors">
-                    <Star size={16} />
-                </button>
+            <div className="flex items-center space-x-1 p-3 border-b border-gray-200 overflow-x-auto scrollbar-hide">
+                {category === 'icons' && (
+                    <button className="p-2 text-gray-400 hover:text-gray-600 transition-colors">
+                        <Star size={16} />
+                    </button>
+                )}
                 {tabs.map((tab) => (
                     <button
                         key={tab}
                         onClick={() => setActiveTab(tab)}
-                        className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
+                        className={`px-3 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                             activeTab === tab
-                                ? "bg-teal-100 text-teal-700 border border-teal-200"
-                                : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
+                                ? "bg-[#2D4A3E] text-[#EFF1E9] border border-[#2D4A3E]"
+                                : "text-gray-600 hover:text-[#2D4A3E] hover:bg-[#EFF1E9] border border-transparent"
                         }`}
                     >
                         {tab}
@@ -193,23 +275,23 @@ const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape }) => {
             </div>
 
             {/* Grid */}
-            <div className="flex-1 p-3 overflow-y-auto bg-gray-50">
-                <div className="grid grid-cols-3 gap-2">
-                    {filteredItems.map((icon) => (
-                        <IconItem 
-                            key={icon.id}
-                            icon={icon}
-                            onClick={handleIconClick}
-                            onDragStart={handleDragStart}
-                        />
-                    ))}
-                    
-                    {filteredItems.length === 0 && (
-                        <div className="col-span-3 text-center text-gray-400 text-xs py-10">
-                            No icons found
-                        </div>
-                    )}
-                </div>
+            <div className="flex-1 p-3 overflow-y-auto bg-gray-50/50">
+                {filteredItems.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center h-full text-gray-400 text-sm">
+                        <p>No items found</p>
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-3 gap-2">
+                        {filteredItems.map((item) => (
+                            <AssetItem 
+                                key={item.id} 
+                                item={item}
+                                onClick={handleItemClick}
+                                onDragStart={handleDragStart}
+                            />
+                        ))}
+                    </div>
+                )}
             </div>
         </div>
     );

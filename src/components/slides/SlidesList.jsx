@@ -12,7 +12,7 @@ export default function SlidesList({
   handleMenuClose
 }) {
   return (
-    <div className="px-2 pb-2 space-y-3 max-h-[60vh] overflow-y-auto" onClick={(e) => {
+    <div className="px-2 pb-6 space-y-3 max-h-[60vh] overflow-y-auto scrollbar-hide" onClick={(e) => {
         e.stopPropagation();
         handleMenuClose()
     }}
@@ -20,6 +20,15 @@ export default function SlidesList({
         handleMenuClose();
     }}
     >
+      <style>{`
+          .scrollbar-hide::-webkit-scrollbar {
+              display: none;
+          }
+          .scrollbar-hide {
+              -ms-overflow-style: none;
+              scrollbar-width: none;
+          }
+      `}</style>
       {slides.map((slide, index) => (
         <SlideCard
           key={slide.id}

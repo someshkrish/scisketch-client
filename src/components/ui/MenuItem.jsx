@@ -12,7 +12,7 @@ export function MenuItem({ label, checked, onClick, hasSubmenu }) {
     >
       <span>{label}</span>
       <div className="flex items-center gap-2">
-        {checked && <Check size={14} className="text-green-600" />}
+        {checked && <Check size={14} className="text-[#2D4A3E]" />}
         {hasSubmenu && <ChevronRight size={14} className="text-gray-400" />}
       </div>
     </button>

@@ -14,7 +14,7 @@ export default function TopNav({showRuler}) {
 
     return (
         <div className={`absolute ${showRuler ? "top-6" : "top-3"} ${showRuler ? "left-6" : "left-3"} flex items-center
-                        bg-white/70 backdrop-blur-md shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
+                        bg-white/60 backdrop-blur-2xl shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
                         rounded-xl px-3 py-1 w-fit z-40`}>
             {/* Left side */}
             <div className="flex items-center space-x-2">

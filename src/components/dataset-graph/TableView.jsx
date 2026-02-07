@@ -23,8 +23,8 @@ const TableView = ({
     if (!datasets[activeDatasetIndex]?.data) {
         return (
             <div className="flex items-center justify-center h-full text-gray-400">
-                <div className="text-center">
-                    <MdTableChart size={48} className="mx-auto mb-2 opacity-20" />
+                <div className="text-center p-10">
+                    <MdTableChart size={48} className="mx-auto mb-4 opacity-20" />
                     <p>Select a dataset to view data</p>
                 </div>
             </div>

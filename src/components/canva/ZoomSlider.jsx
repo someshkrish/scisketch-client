@@ -95,7 +95,7 @@ export default function ZoomSlider({
   return (
     <div
       ref={ref}
-      className="fixed bottom-4 right-6 flex items-center gap-2 bg-white/70 backdrop-blur-md shadow-[0_4px_10px_rgba(0,0,0,0.12)]border border-gray-200 rounded-xl shadow-md px-3 py-1 z-40"
+      className="fixed bottom-4 right-6 flex items-center gap-2 bg-white/60 backdrop-blur-2xl border border-gray-200 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] px-3 py-1 z-40"
     >
       {/* Zoom Out */}
       <Tooltip label="Zoom Out">

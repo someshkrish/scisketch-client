@@ -311,7 +311,7 @@ export function CanvasSettings({
   return (
     <div
       className={`absolute bottom-3 left-1/2 -translate-x-1/2
-      flex items-center bg-white/70 backdrop-blur-md
+      flex items-center bg-white/60 backdrop-blur-2xl
       shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
       rounded-full px-4 py-1.5 space-x-3 z-40`}
     >
