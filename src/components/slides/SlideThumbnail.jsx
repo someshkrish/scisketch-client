@@ -1,9 +1,33 @@
 import { SVGShapeRenderer, getSVGDefinitions } from '../utils/ShapeUtils';
 
+function flattenFigure(figure) {
+  if (!Array.isArray(figure)) return [];
+  const out = [];
+  for (const item of figure) {
+    if (item.type === 'group' && item.children?.length) {
+      out.push(...flattenFigure(item.children));
+    } else {
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+function renderShapeForThumbnail(shape) {
+  if (shape.type === 'group' && shape.children?.length) {
+    return (
+      <g key={shape.id} transform={`translate(${shape.x}, ${shape.y})`}>
+        {shape.children.map(child => renderShapeForThumbnail(child))}
+      </g>
+    );
+  }
+  return SVGShapeRenderer.render(shape);
+}
+
 // Mini canvas renderer component for thumbnails
 export default function SlideThumbnail({ figure, canvasWidth, canvasHeight, colour, slideId }) {
-  // Get gradient and arrow definitions
-  const { gradientDefs, arrowMarkers } = getSVGDefinitions(figure);
+  const flatFigure = flattenFigure(figure || []);
+  const { gradientDefs, arrowMarkers } = getSVGDefinitions(flatFigure);
   const clipId = `canvas-clip-${slideId || 'default'}`;
 
   return (
@@ -75,7 +99,7 @@ export default function SlideThumbnail({ figure, canvasWidth, canvasHeight, colo
 
       {/* Group with clipping applied - this clips everything outside canvas bounds */}
       <g clipPath={`url(#${clipId})`}>
-        {figure.map(shape => SVGShapeRenderer.render(shape))}
+        {(figure || []).map(shape => renderShapeForThumbnail(shape))}
       </g>
       {/* Render all shapes - uncomment below and comment above for deb-purposes */}
       {/* {figure.map(shape => SVGShapeRenderer.render(shape))} */}

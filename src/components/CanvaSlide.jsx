@@ -135,6 +135,12 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
         setFigurePositionsOnAllSlides={(width, height, activeAnchor) =>
           dispatch({ type: "UPDATE_FIGURE_POS_ON_ALL_SLIDES", width, height, activeAnchor})
         }
+        createGroup={(itemIds, parentGroupId) =>
+          dispatch({ type: "CREATE_GROUP", itemIds, parentGroupId })
+        }
+        updateGroupChildren={(groupId, children) =>
+          dispatch({ type: "UPDATE_GROUP_CHILDREN", groupId, children })
+        }
       />
       <SideBar showRuler={showRuler} onAddShape={handleAddShape} />
     </>

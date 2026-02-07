@@ -1,8 +1,34 @@
-import { recalculateShapePositions } from "../utils/ShapeUtils";
+import { recalculateShapePositions, getShapeBounds, findInFigure } from "../utils/ShapeUtils";
 
 // Utility function to generate consistent IDs across all browsers
 const generateId = () => {
   return `slide-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+};
+
+const generateGroupId = () => {
+  return `group-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+};
+
+/** Get the array at "current level": root figure or a group's children. */
+const getItemsAtLevel = (figure, parentGroupId) => {
+  if (!parentGroupId) return figure;
+  const group = findInFigure(figure, parentGroupId);
+  return group?.type === "group" ? group.children || [] : figure;
+};
+
+/** Replace the array at current level with newItems (used for CREATE_GROUP and UPDATE_GROUP_CHILDREN). */
+const replaceAtLevel = (figure, parentGroupId, newItems) => {
+  if (!Array.isArray(figure)) return figure;
+  if (!parentGroupId) return newItems;
+  return figure.map((item) => {
+    if (item.id === parentGroupId && item.type === "group") {
+      return { ...item, children: newItems };
+    }
+    if (item.type === "group" && item.children) {
+      return { ...item, children: replaceAtLevel(item.children, parentGroupId, newItems) };
+    }
+    return item;
+  });
 };
 
 export const slidesReducer = (state, action) => {
@@ -138,6 +164,78 @@ export const slidesReducer = (state, action) => {
             activeAnchor
           )
         }))
+      };
+    }
+
+    case "CREATE_GROUP": {
+      const activeSlide = state.slides.find((s) => s.active);
+      if (!activeSlide) return state;
+      const { itemIds, parentGroupId } = action;
+      if (!itemIds || itemIds.length < 2) return state;
+
+      const currentItems = getItemsAtLevel(activeSlide.figure, parentGroupId);
+      const selected = currentItems.filter((s) => itemIds.includes(s.id));
+      if (selected.length < 2) return state;
+
+      const boundsList = selected.map((s) => getShapeBounds(s));
+      const minX = Math.min(...boundsList.map((b) => b.minX));
+      const minY = Math.min(...boundsList.map((b) => b.minY));
+
+      const children = selected.map((s) => ({
+        ...s,
+        x: s.x - minX,
+        y: s.y - minY,
+      }));
+
+      const groupId = generateGroupId();
+      const newGroup = {
+        id: groupId,
+        type: "group",
+        x: minX,
+        y: minY,
+        children,
+      };
+
+      const rest = currentItems.filter((s) => !itemIds.includes(s.id));
+      const insertIndex = currentItems.findIndex((s) => s.id === itemIds[0]);
+      const newItems = [...rest];
+      newItems.splice(insertIndex >= 0 ? Math.min(insertIndex, rest.length) : rest.length, 0, newGroup);
+      const newFigure = replaceAtLevel(activeSlide.figure, parentGroupId, newItems);
+
+      return {
+        ...state,
+        slides: state.slides.map((s) =>
+          s.active ? { ...s, figure: newFigure } : s
+        ),
+      };
+    }
+
+    case "UPDATE_GROUP_CHILDREN": {
+      const activeSlide = state.slides.find((s) => s.active);
+      if (!activeSlide) return state;
+      const { groupId, children } = action;
+      const group = findInFigure(activeSlide.figure, groupId);
+      if (!group || group.type !== "group") return state;
+
+      const updateGroupChildren = (figure, gid, newChildren) => {
+        if (!Array.isArray(figure)) return figure;
+        return figure.map((item) => {
+          if (item.id === gid && item.type === "group") {
+            return { ...item, children: newChildren };
+          }
+          if (item.type === "group" && item.children) {
+            return { ...item, children: updateGroupChildren(item.children, gid, newChildren) };
+          }
+          return item;
+        });
+      };
+
+      const newFigure = updateGroupChildren(activeSlide.figure, groupId, children);
+      return {
+        ...state,
+        slides: state.slides.map((s) =>
+          s.active ? { ...s, figure: newFigure } : s
+        ),
       };
     }
 

@@ -1,14 +1,17 @@
 import { useState, useEffect, useRef } from "react";
 import Konva from "konva";
-import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arrow as KonvaArrow} from "react-konva";
+import { Stage, Layer, Rect, Circle, Text, Transformer, Image as KonvaImage, Arrow as KonvaArrow, Group as KonvaGroup } from "react-konva";
 import { formatNumber, fromPx} from "./CanvasSettings";
 import { ShapeContextMenu } from "../toolbar/ShapeToolbar";
 import { ResizeTooltip } from "../ui/ResizeTooltip";
-import { KonvaShapeRenderer, recalculateShapePositions } from '../utils/ShapeUtils';
+import { KonvaShapeRenderer, findInFigure, updateShapeInFigure } from '../utils/ShapeUtils';
 import Ruler from "./tools/Ruler";
 import Grid from "./tools/Grid";
 import AlignmentGuides from "./tools/AlignmentGuides";
 import TransformPanel from "../toolbar/TransformPanel";
+
+const GROUP_TRANSFORMER_COLOR = "#5B8FD1";
+const GROUP_TRANSFORMER_ANCHOR = "#3B6FB1";
 
 const CanvasArea = ({
   figure,
@@ -34,7 +37,9 @@ const CanvasArea = ({
   setStagePosition,
   stagePosition,
   setCanvaSettingInputState,
-  setFigurePositionsOnAllSlides
+  setFigurePositionsOnAllSlides,
+  createGroup,
+  updateGroupChildren,
 }) => {
   const stageRef = useRef();
   const canvaRef = useRef();
@@ -69,6 +74,7 @@ const CanvasArea = ({
   const [isDragging, setIsDragging] = useState(false);
   const [aspectRatio, setAspectRatio] = useState(10 / 7);
   const [resizeTooltip, setResizeTooltip] = useState(null);
+  const [groupStack, setGroupStack] = useState([]);
 
   /************************************************************************************************************************/
   /*******************************           CANVA CORE UTILS                 *********************************************/
@@ -434,16 +440,38 @@ const CanvasArea = ({
     };
   };
 
+  const getCurrentLevelFigure = () => {
+    if (!figure || !Array.isArray(figure)) return [];
+    if (groupStack.length === 0) return figure;
+    const group = findInFigure(figure, groupStack[0]);
+    return group?.type === "group" ? (group.children || []) : [];
+  };
+
+  const setCurrentLevelFigure = (newItems) => {
+    if (groupStack.length === 0) {
+      setFigure(activeSlide.id, newItems);
+    } else {
+      updateGroupChildren(groupStack[0], newItems);
+    }
+  };
+
   const handleMouseDown = (e) => {
     setContextMenu(null);
     const stage = stageRef.current;
     if (!stage) return;
     const clickedOnEmpty = e.target === stage || e.target === canvaRef.current;
-    if (!clickedOnEmpty) return;
-    if (!(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey)) {
-      setSelectedIds([]);
-      setShowTransformPanel(false);
+    if (clickedOnEmpty) {
+      if (groupStack.length > 0) {
+        setGroupStack([]);
+        setSelectedIds([]);
+        setShowTransformPanel(false);
+      }
+      if (!(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey)) {
+        setSelectedIds([]);
+        setShowTransformPanel(false);
+      }
     }
+    if (!clickedOnEmpty) return;
 
     const pointer = stage.getPointerPosition();
     const world = pointerToWorld(stage, pointer);
@@ -518,10 +546,24 @@ const CanvasArea = ({
     const selectionBox = rect.getClientRect();
     const stage = stageRef.current;
 
-    const selected = stage.find(".selectable").filter((node) => {
+    let selected = stage.find(".selectable").filter((node) => {
       const box = node.getClientRect();
       return Konva.Util.haveIntersection(selectionBox, box);
     });
+
+    if (groupStack.length > 0) {
+      const groupNode = stage.findOne(`#${groupStack[0]}`);
+      if (groupNode) {
+        selected = selected.filter((node) => {
+          let p = node;
+          while (p) {
+            if (p.id() === groupStack[0]) return true;
+            p = p.getParent();
+          }
+          return false;
+        });
+      }
+    }
 
     setSelectedIds(selected.map((node) => node.id()));
 
@@ -547,15 +589,27 @@ const CanvasArea = ({
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
-        setSelectedIds([]);
-        setShowTransformPanel(false);
-        setContextMenu(null);
+        if (groupStack.length > 0) {
+          setGroupStack((prev) => prev.slice(0, -1));
+          setSelectedIds([]);
+        } else {
+          setSelectedIds([]);
+          setShowTransformPanel(false);
+          setContextMenu(null);
+        }
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === "g") {
+        e.preventDefault();
+        if (selectedIds.length >= 2 && createGroup) {
+          createGroup(selectedIds, groupStack.length > 0 ? groupStack[0] : null);
+          setSelectedIds([]);
+        }
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [groupStack, selectedIds, createGroup]);
 
   /************************************************************************************************************************/
 
@@ -595,62 +649,80 @@ const CanvasArea = ({
 
   // Update shape position inside figure for single select and multi select, sync b/w canva and thumbnail
   const syncShapePosition = (e, id) => {
-    if (selectedIds.length > 1 && selectedIds.includes(id)) {
-      // Multi-select drag - update all selected shapes
-      setFigure(
-        activeSlide.id,
-        activeSlide.figure.map((shape) => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const applyPositionToShape = (shape, node) => {
+      if (shape.type === "text") return { ...shape, x: node.x(), y: node.y() };
+      if (shape.type === "group") return { ...shape, x: node.x(), y: node.y() };
+      const { width, height } = getNodeBox(node, shape);
+      return { ...shape, x: node.x() - width / 2, y: node.y() - height / 2 };
+    };
+
+    if (groupStack.length > 0) {
+      const currentGroup = findInFigure(figure, groupStack[0]);
+      const children = currentGroup?.type === "group" ? (currentGroup.children || []) : [];
+      if (selectedIds.length > 1 && selectedIds.includes(id)) {
+        const newChildren = children.map((shape) => {
           if (!selectedIds.includes(shape.id)) return shape;
-
-          const node = stageRef.current.findOne(`#${shape.id}`);
+          const node = stage.findOne(`#${shape.id}`);
           if (!node) return shape;
+          return applyPositionToShape(shape, node);
+        });
+        updateGroupChildren(groupStack[0], newChildren);
+      } else {
+        const node = e.target;
+        const newChildren = children.map((shape) =>
+          shape.id === id ? applyPositionToShape(shape, node) : shape
+        );
+        updateGroupChildren(groupStack[0], newChildren);
+      }
+      return;
+    }
 
-          // Use the same logic as in renderShape's onDragEnd
-          if (shape.type === "text") {
-            return {
-              ...shape,
-              x: node.x(),
-              y: node.y()
-            };
-          }
-          const { width, height } = getNodeBox(node, shape);
-          return {
-            ...shape,
-            x: node.x() - width / 2,
-            y: node.y() - height / 2
-          };
-        })
-      );
+    if (selectedIds.length > 1 && selectedIds.includes(id)) {
+      let newFigure = activeSlide.figure;
+      for (const shapeId of selectedIds) {
+        const node = stage.findOne(`#${shapeId}`);
+        if (!node) continue;
+        const shape = findInFigure(activeSlide.figure, shapeId);
+        if (!shape) continue;
+        const updates = shape.type === "text" || shape.type === "group"
+          ? { x: node.x(), y: node.y() }
+          : { x: node.x() - (getNodeBox(node, shape).width / 2), y: node.y() - (getNodeBox(node, shape).height / 2) };
+        newFigure = updateShapeInFigure(newFigure, shapeId, updates);
+      }
+      setFigure(activeSlide.id, newFigure);
     } else {
-      // Single shape drag
-      const { x, y } = e.target.position();
-      setFigure(
-        activeSlide.id,
-        activeSlide.figure.map((shape) =>
-          shape.id === id ? { ...shape, x, y } : shape
-        )
-      );
+      const node = e.target;
+      const shape = findInFigure(activeSlide.figure, id);
+      let updates;
+      if (shape?.type === "text" || shape?.type === "group") {
+        updates = { x: node.x(), y: node.y() };
+      } else {
+        const { width, height } = getNodeBox(node, shape || {});
+        updates = { x: node.x() - width / 2, y: node.y() - height / 2 };
+      }
+      setFigure(activeSlide.id, updateShapeInFigure(activeSlide.figure, id, updates));
     }
   };
 
   const handleTransform = (e, id) => {
     const node = e.target;
-
-    setFigure(
-      activeSlide.id,
-      activeSlide.figure.map((s) => {
-        if (s.id !== id) return s;
-
-        return {
-          ...s,
-          x: node.x() - (s.width || 0) / 2,
-          y: node.y() - (s.height || 0) / 2,
-          rotation: node.rotation(),
-          scaleX: node.scaleX(),
-          scaleY: node.scaleY(),
-        };
-      }),
-    );
+    const currentLevel = getCurrentLevelFigure();
+    const shape = currentLevel.find((s) => s.id === id);
+    const { width, height } = getNodeBox(node, shape || {});
+    const updates = (shape?.type === "text" || shape?.type === "group")
+      ? { x: node.x(), y: node.y(), rotation: node.rotation(), scaleX: node.scaleX(), scaleY: node.scaleY() }
+      : { x: node.x() - width / 2, y: node.y() - height / 2, rotation: node.rotation(), scaleX: node.scaleX(), scaleY: node.scaleY() };
+    if (groupStack.length > 0) {
+      const currentGroup = findInFigure(figure, groupStack[0]);
+      const children = currentGroup?.type === "group" ? (currentGroup.children || []) : [];
+      const newChildren = children.map((s) => (s.id === id ? { ...s, ...updates } : s));
+      updateGroupChildren(groupStack[0], newChildren);
+    } else {
+      setFigure(activeSlide.id, updateShapeInFigure(activeSlide.figure, id, updates));
+    }
   };
 
   const getNodeBox = (node, shape) => {
@@ -668,6 +740,24 @@ const CanvasArea = ({
   };
 
   const handleSelect = (e, id) => {
+    const stage = stageRef.current;
+    if (groupStack.length > 0 && stage) {
+      const node = stage.findOne(`#${id}`);
+      let insideCurrentGroup = false;
+      if (node) {
+        let p = node;
+        while (p) {
+          if (p.id() === groupStack[0]) {
+            insideCurrentGroup = true;
+            break;
+          }
+          p = p.getParent();
+        }
+      }
+      if (!insideCurrentGroup) {
+        setGroupStack([]);
+      }
+    }
     const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
     setSelectedIds((prev) => {
       if (!isMulti) return [id];
@@ -678,7 +768,72 @@ const CanvasArea = ({
     hoverTransformerRef.current.nodes([]);
   };
 
+  const handleGroupDblClick = (e, groupId) => {
+    e.cancelBubble = true;
+    if (selectedIds.length === 1 && selectedIds[0] === groupId) {
+      setGroupStack((prev) => [...prev, groupId]);
+      setSelectedIds([]);
+    }
+  };
+
   const renderShape = (shape) => {
+    if (shape.type === "group") {
+      const groupCommonProps = {
+        id: shape.id,
+        name: "selectable",
+        x: shape.x,
+        y: shape.y,
+        draggable: !shape.locked,
+        listening: true,
+        onDragStart: (e) => handleDragStart(e, shape.id),
+        onDragMove: (e) => {
+          if (draggingTransformerRef.current && isDragging && selectedIds.includes(shape.id)) {
+            const selectedNodes = selectedIds
+              .map((nodeId) => stageRef.current.findOne(`#${nodeId}`))
+              .filter((n) => n);
+            if (selectedNodes.length > 0) {
+              draggingTransformerRef.current.nodes(selectedNodes);
+              draggingTransformerRef.current.getLayer().batchDraw();
+            }
+          }
+          syncShapePosition({ target: e.target }, shape.id);
+        },
+        onDragEnd: () => {
+          setIsDragging(false);
+          hoverTransformerRef.current.nodes([]);
+          hoverTransformerRef.current.getLayer().batchDraw();
+          if (draggingTransformerRef.current) draggingTransformerRef.current.nodes([]);
+        },
+        onClick: (e) => handleSelect(e, shape.id),
+        onDblClick: (e) => handleGroupDblClick(e, shape.id),
+        onMouseEnter: (e) => {
+          setHoveredId(shape.id);
+          document.body.style.cursor = shape.locked ? "not-allowed" : "move";
+          const node = e.target;
+          if (selectedIds?.length === 0 || (selectedIds?.length === 1 && !selectedIds.includes(shape.id)) || selectedIds?.length > 1) {
+            hoverTransformerRef.current.nodes([node]);
+            hoverTransformerRef.current.getLayer().batchDraw();
+          }
+        },
+        onMouseLeave: () => {
+          setHoveredId(null);
+          document.body.style.cursor = "default";
+          hoverTransformerRef.current.nodes([]);
+          hoverTransformerRef.current.getLayer().batchDraw();
+        },
+        onContextMenu: (e) => {
+          e.evt.preventDefault();
+          setSelectedIds([shape.id]);
+          setContextMenu({ x: e.evt.clientX, y: e.evt.clientY });
+        },
+      };
+      return (
+        <KonvaGroup key={shape.id} {...groupCommonProps}>
+          {(shape.children || []).map((child) => renderShape(child))}
+        </KonvaGroup>
+      );
+    }
+
     // Extract fill separately to prevent gradient objects from being spread
     const { fill, ...shapeWithoutFill } = shape;
 
@@ -801,13 +956,13 @@ const CanvasArea = ({
     );
   }
 
-  // Always derive shapes safely
-  const shapes = Array.isArray(figure) ? figure : [];
-
+  // Current level: root figure or group's children when editing inside a group
+  const shapes = getCurrentLevelFigure();
   const selectedShape =
     selectedIds.length === 1
       ? shapes.find((s) => s.id === selectedIds[0])
       : null;
+  const isSelectedGroup = selectedShape?.type === "group";
 
   const clampToViewport = (pos, panelWidth = 320, panelHeight = 260) => {
     const padding = 8;
@@ -861,28 +1016,35 @@ const CanvasArea = ({
   }, [selectedIds, zoom, stagePosition, transformPanelTick]);
 
   const handleUpdateShape = (updates) => {
-    setFigure(
-      activeSlide.id,
-      activeSlide.figure.map((s) =>
-        s.id === selectedShape.id ? { ...s, ...updates } : s,
-      ),
-    );
+    if (!selectedShape) return;
+    if (groupStack.length > 0) {
+      const currentGroup = findInFigure(figure, groupStack[0]);
+      const children = currentGroup?.type === "group" ? (currentGroup.children || []) : [];
+      const newChildren = children.map((s) =>
+        s.id === selectedShape.id ? { ...s, ...updates } : s
+      );
+      updateGroupChildren(groupStack[0], newChildren);
+    } else {
+      setFigure(
+        activeSlide.id,
+        updateShapeInFigure(activeSlide.figure, selectedShape.id, updates),
+      );
+    }
   };
 
   const handleArrange = (type) => {
-    const shapes = [...activeSlide.figure];
-    const idx = shapes.findIndex((s) => s.id === selectedShape.id);
-
+    if (!selectedShape) return;
+    const currentShapes = [...getCurrentLevelFigure()];
+    const idx = currentShapes.findIndex((s) => s.id === selectedShape.id);
     if (idx === -1) return;
 
-    const [shape] = shapes.splice(idx, 1);
+    const [shape] = currentShapes.splice(idx, 1);
+    if (type === "front") currentShapes.push(shape);
+    if (type === "back") currentShapes.unshift(shape);
+    if (type === "forward") currentShapes.splice(idx + 1, 0, shape);
+    if (type === "backward") currentShapes.splice(Math.max(idx - 1, 0), 0, shape);
 
-    if (type === "front") shapes.push(shape);
-    if (type === "back") shapes.unshift(shape);
-    if (type === "forward") shapes.splice(idx + 1, 0, shape);
-    if (type === "backward") shapes.splice(Math.max(idx - 1, 0), 0, shape);
-
-    setFigure(activeSlide.id, shapes);
+    setCurrentLevelFigure(currentShapes);
   };
 
   const getShapeCenter = (shape) => {
@@ -954,10 +1116,9 @@ const CanvasArea = ({
   };
 
   const updateLock = (predicate, locked) => {
-    setFigure(
-      activeSlide.id,
-      figure.map((shape) => (predicate(shape) ? { ...shape, locked } : shape)),
-    );
+    const currentShapes = getCurrentLevelFigure();
+    const newShapes = currentShapes.map((shape) => (predicate(shape) ? { ...shape, locked } : shape));
+    setCurrentLevelFigure(newShapes);
   };
 
   const handleAction = (action) => {
@@ -999,12 +1160,12 @@ const CanvasArea = ({
         updateLock((s) => selectedIds.includes(s.id), false);
         break;
 
-      case "delete":
-        setFigure(
-          activeSlide.id,
-          figure.map((shape) => shape.id !== selectedShape.id),
-        );
+      case "delete": {
+        const currentShapes = getCurrentLevelFigure();
+        setCurrentLevelFigure(currentShapes.filter((s) => s.id !== selectedShape.id));
+        setContextMenu(null);
         break;
+      }
 
       case "transform":
         pendingTransformPanelRef.current = true;
@@ -1248,63 +1409,47 @@ const CanvasArea = ({
             ref={transformerRef}
             visible={!isDragging}
             rotateEnabled={true}
-            /* --- Border --- */
-            borderStroke="#4CAF8E"
+            borderStroke={isSelectedGroup ? GROUP_TRANSFORMER_COLOR : "#4CAF8E"}
             borderStrokeWidth={1.5}
             borderStrokeOpacity={0.9}
-            /* --- Default anchor styling (corners) --- */
             anchorSize={7}
-            anchorFill="#4CAF8E"
+            anchorFill={isSelectedGroup ? GROUP_TRANSFORMER_ANCHOR : "#4CAF8E"}
             anchorStroke="#ffffff"
             anchorStrokeWidth={1}
             anchorCornerRadius={4}
             innerStroke="rgba(255,255,255,0.6)"
-            /* --- Rotation handle --- */
             rotateAnchorOffset={18}
-            rotateAnchorStroke="#2F8F6A"
-            rotateAnchorFill="#2F8F6A"
+            rotateAnchorStroke={isSelectedGroup ? GROUP_TRANSFORMER_ANCHOR : "#2F8F6A"}
+            rotateAnchorFill={isSelectedGroup ? GROUP_TRANSFORMER_ANCHOR : "#2F8F6A"}
             anchorStyleFunc={(anchor) => {
-              // ---- EDGE RESIZE HANDLES (white pills) ----
-              if (
-                anchor.hasName("top-center") ||
-                anchor.hasName("bottom-center")
-              ) {
+              const strokeColor = isSelectedGroup ? GROUP_TRANSFORMER_COLOR : "#4CAF8E";
+              const fillColor = isSelectedGroup ? GROUP_TRANSFORMER_ANCHOR : "#4CAF8E";
+              if (anchor.hasName("top-center") || anchor.hasName("bottom-center")) {
                 anchor.width(16);
                 anchor.height(4);
                 anchor.offsetX(8);
                 anchor.offsetY(2);
                 anchor.fill("#ffffff");
-                anchor.stroke("#4CAF8E");
+                anchor.stroke(strokeColor);
                 anchor.strokeWidth(1);
                 anchor.cornerRadius(2);
               }
-
-              if (
-                anchor.hasName("middle-left") ||
-                anchor.hasName("middle-right")
-              ) {
+              if (anchor.hasName("middle-left") || anchor.hasName("middle-right")) {
                 anchor.width(4);
                 anchor.height(16);
                 anchor.offsetX(2);
                 anchor.offsetY(8);
                 anchor.fill("#ffffff");
-                anchor.stroke("#4CAF8E");
+                anchor.stroke(strokeColor);
                 anchor.strokeWidth(1);
                 anchor.cornerRadius(2);
               }
-
-              // ---- CORNER HANDLES (smaller dots) ----
-              if (
-                anchor.hasName("top-left") ||
-                anchor.hasName("top-right") ||
-                anchor.hasName("bottom-left") ||
-                anchor.hasName("bottom-right")
-              ) {
+              if (anchor.hasName("top-left") || anchor.hasName("top-right") || anchor.hasName("bottom-left") || anchor.hasName("bottom-right")) {
                 anchor.width(7);
                 anchor.height(7);
                 anchor.offsetX(3.5);
                 anchor.offsetY(3.5);
-                anchor.fill("#4CAF8E");
+                anchor.fill(fillColor);
                 anchor.stroke("#ffffff");
                 anchor.strokeWidth(1);
                 anchor.cornerRadius(3.5);

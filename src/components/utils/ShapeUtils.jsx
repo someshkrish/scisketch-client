@@ -73,11 +73,104 @@ export const getNodeBox = (node, shape) => {
       height: node.height()
     };
   }
+  if (shape.type === 'group') {
+    const box = node.getClientRect();
+    return {
+      width: box.width || 0,
+      height: box.height || 0
+    };
+  }
 
   return {
     width: shape.width || 0,
     height: shape.height || 0
   };
+};
+
+/** Get bounding box { minX, minY, maxX, maxY } in the shape's stored coordinate system (for root shapes = world; for group children = relative to group). */
+export const getShapeBounds = (shape) => {
+  if (shape.type === 'group') {
+    if (!shape.children?.length) {
+      return { minX: shape.x, minY: shape.y, maxX: shape.x, maxY: shape.y };
+    }
+    const childBounds = shape.children.map((c) => getShapeBounds(c));
+    const minX = Math.min(...childBounds.map((b) => b.minX));
+    const minY = Math.min(...childBounds.map((b) => b.minY));
+    const maxX = Math.max(...childBounds.map((b) => b.maxX));
+    const maxY = Math.max(...childBounds.map((b) => b.maxY));
+    return {
+      minX: shape.x + minX,
+      minY: shape.y + minY,
+      maxX: shape.x + maxX,
+      maxY: shape.y + maxY,
+    };
+  }
+  if (shape.type === 'circle') {
+    const r = shape.radius || 0;
+    return {
+      minX: shape.x - r,
+      minY: shape.y - r,
+      maxX: shape.x + r,
+      maxY: shape.y + r,
+    };
+  }
+  if (shape.type === 'text') {
+    const w = shape.width || 0;
+    const h = shape.height || 0;
+    return {
+      minX: shape.x - w / 2,
+      minY: shape.y - h / 2,
+      maxX: shape.x + w / 2,
+      maxY: shape.y + h / 2,
+    };
+  }
+  if (shape.type === 'arrow' && shape.points && shape.points.length >= 4) {
+    const xs = shape.points.filter((_, i) => i % 2 === 0);
+    const ys = shape.points.filter((_, i) => i % 2 === 1);
+    const minX = shape.x + Math.min(...xs);
+    const minY = shape.y + Math.min(...ys);
+    const maxX = shape.x + Math.max(...xs);
+    const maxY = shape.y + Math.max(...ys);
+    return { minX, minY, maxX, maxY };
+  }
+  // rect, image, etc. (center-based with width/height)
+  const w = shape.width || 0;
+  const h = shape.height || 0;
+  return {
+    minX: shape.x - w / 2,
+    minY: shape.y - h / 2,
+    maxX: shape.x + w / 2,
+    maxY: shape.y + h / 2,
+  };
+};
+
+export const getShapeCenter = (shape) => {
+  return { cx: shape.x, cy: shape.y };
+};
+
+/** Find an item by id in figure (recursive). */
+export const findInFigure = (figure, id) => {
+  if (!Array.isArray(figure)) return null;
+  for (const item of figure) {
+    if (item.id === id) return item;
+    if (item.type === "group" && item.children?.length) {
+      const found = findInFigure(item.children, id);
+      if (found) return found;
+    }
+  }
+  return null;
+};
+
+/** Update a single shape by id anywhere in the figure tree. */
+export const updateShapeInFigure = (figure, shapeId, updates) => {
+  if (!Array.isArray(figure)) return figure;
+  return figure.map((item) => {
+    if (item.id === shapeId) return { ...item, ...updates };
+    if (item.type === "group" && item.children) {
+      return { ...item, children: updateShapeInFigure(item.children, shapeId, updates) };
+    }
+    return item;
+  });
 };
 
 // ============================================================================
