@@ -3,6 +3,7 @@ import { PiFrameCornersBold } from "react-icons/pi";
 import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
 import { Tooltip } from '../ui/ToolTip';
 import { NumericInput } from '../ui/NumericInput';
+import { HexColorPicker, RgbaColorPicker, HslaColorPicker } from "react-colorful";
 
 /* Unit helpers (keep DPI consistent across app) */
 const DPI = 96;
@@ -37,6 +38,40 @@ export const formatNumber = (value) => {
     }
   }
 
+// Modern Color Palette
+const PRESET_COLORS = [
+  "#FFFFFF", // White
+  "#F8F9FA", // Light Gray
+  "#E9ECEF", // Gray
+  "#DEE2E6", // Darker Gray
+  "#CED4DA",
+  "#ADB5BD",
+  "#6C757D",
+  "#343A40", // Dark
+  "#212529", // Black
+  
+  // Scientific / Modern Accents
+  "#2563EB", // Blue
+  "#3B82F6", 
+  "#60A5FA",
+  
+  "#059669", // Green (Emerald)
+  "#10B981",
+  "#34D399",
+
+  "#DC2626", // Red
+  "#EF4444",
+  "#F87171",
+
+  "#D97706", // Amber
+  "#F59E0B",
+  "#FBBF24",
+  
+  "#7C3AED", // Violet
+  "#8B5CF6",
+  "#A78BFA",
+];
+
 export function CanvasSettings({ 
   canvasSize, 
   setCanvasSize, 
@@ -50,6 +85,9 @@ export function CanvasSettings({
   const [showAspectMenu, setShowAspectMenu] = useState(false);
   const [selectedAspect, setSelectedAspect] = useState("Custom");
   const [showUnitMenu, setShowUnitMenu] = useState(false);
+  const [showColorPicker, setShowColorPicker] = useState(false);
+  const [showCustomPicker, setShowCustomPicker] = useState(false);
+  const [colorMode, setColorMode] = useState("hex"); // hex, rgba, hsla
   const colorInputRef = useRef(null);
   const widthInputRef = useRef(null);
 
@@ -195,20 +233,85 @@ export function CanvasSettings({
     setDimensions(parseFloat(canvasSize.widthPx.toFixed(2)), parseFloat(canvasSize.heightPx.toFixed(2)));
   };
 
-  const handleButtonClick = () => {
-    colorInputRef.current.click();
+  const handleButtonClick = (e) => {
+    e.stopPropagation();
+    setShowColorPicker(!showColorPicker);
+    setShowCustomPicker(false); // Reset to presets view
   };
 
+  const handlePresetColorSelect = (color) => {
+    setColour(activeSlide.id, color);
+    setShowColorPicker(false);
+  };
+
+  // Close when clicking outside - Handled by the backdrop div but adding explicit logic if needed for complex interactions
+  useEffect(() => {
+    const handleClickOutside = () => {
+        if (showColorPicker) setShowColorPicker(false);
+    }
+    if(showColorPicker) {
+        window.addEventListener('click', handleClickOutside);
+    }
+    return () => window.removeEventListener('click', handleClickOutside);
+  }, [showColorPicker]);
+
+  const handleCustomColorToggle = () => {
+      setShowCustomPicker(true);
+  };
+  
+  const handleCustomColorChange = (newColor) => {
+      // react-colorful returns objects for Rgba/Hsla, string for Hex
+      let colorString = newColor;
+      
+      if (typeof newColor === 'object') {
+          if ('r' in newColor) {
+               colorString = `rgba(${newColor.r}, ${newColor.g}, ${newColor.b}, ${newColor.a})`;
+          } else if ('h' in newColor) {
+               colorString = `hsla(${newColor.h}, ${newColor.s}%, ${newColor.l}%, ${newColor.a})`;
+          }
+      }
+      setColour(activeSlide.id, colorString);
+  }
+
+  // Helper to parse current color string to object for pickers
+  const getPickerColor = (colorStr, mode) => {
+     if (!colorStr) return mode === 'hex' ? "#ffffff" : { r: 255, g: 255, b: 255, a: 1 };
+     
+     // Very basic parsing fallback - libraries like 'colord' or 'tinycolor2' are better but trying to keep deps low
+     if (mode === 'rgba') {
+         if (colorStr.startsWith('rgba')) {
+             const [r,g,b,a] = colorStr.match(/[\d.]+/g).map(Number);
+             return { r, g, b, a };
+         } else if (colorStr.startsWith('rgb')) {
+             const [r,g,b] = colorStr.match(/[\d.]+/g).map(Number);
+             return { r, g, b, a: 1 };
+         }
+         return { r: 255, g: 255, b: 255, a: 1 }; // Fallback
+     }
+     
+     if (mode === 'hsla') {
+         if (colorStr.startsWith('hsla')) {
+             const [h,s,l,a] = colorStr.match(/[\d.]+/g).map(Number);
+             return { h, s, l, a };
+         } else if (colorStr.startsWith('hsl')) {
+             const [h,s,l] = colorStr.match(/[\d.]+/g).map(Number);
+             return { h, s, l, a: 1 };
+         }
+         return { h: 0, s: 0, l: 100, a: 1 }; // Fallback
+     }
+
+     return colorStr; // Hex
+  }
+
   const buttonBackground = activeSlide.colour
-    ? `radial-gradient(circle at center, white 0%, white 25%, rgba(255,255,255,.7) 30%, ${activeSlide.colour} 35%),
-       conic-gradient(#ff6f61,#e8932c,#fdfd96,#39e82c,#779ecb,#aa38e8,#ff6f61)`
-    : `radial-gradient(circle at center, white 0%, white 25%, rgba(255,255,255,.7) 30%, transparent 35%),
+    ? `radial-gradient(circle at center, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0) 25%, ${activeSlide.colour} 35%)`
+    : `radial-gradient(circle at center, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0) 25%, transparent 35%),
        conic-gradient(#ff6f61,#e8932c,#fdfd96,#39e82c,#779ecb,#aa38e8,#ff6f61)`;
 
   return (
     <div
       className={`absolute bottom-3 left-1/2 -translate-x-1/2
-      flex items-center bg-white/70 backdrop-blur-md
+      flex items-center bg-white/60 backdrop-blur-2xl
       shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
       rounded-full px-4 py-1.5 space-x-3 z-40`}
     >
@@ -428,21 +531,115 @@ export function CanvasSettings({
 
           {/* Color picker */}
           <div className="relative">
-            <input
-              type="color"
-              value={activeSlide.colour}
-              onChange={(e) => {
-                e.stopPropagation();
-                setColour(activeSlide.id, e.target.value); 
-              }}
-              ref={colorInputRef}
-              className="absolute w-0 h-0 opacity-0"
-            />
+            {/* Hidden Input Removed - using react-colorful */}
+            
             <button
               onClick={handleButtonClick}
-              className="w-6 h-6 rounded-full border border-gray-200 shadow-sm hover:scale-110 transition-transform"
+              className="w-6 h-6 rounded-full shadow-sm hover:scale-110 transition-transform relative"
               style={{ background: buttonBackground }}
-            />
+              title="Change Background Color"
+            >
+                {/* Active Indicator Ring */}
+                <div className="absolute inset-0 rounded-full border border-black/10"></div>
+            </button>
+
+             {/* Modern Popover Color Picker */}
+             {showColorPicker && (
+                <>
+                  <div 
+                    className="fixed inset-0 z-40" 
+                    onClick={(e) => {
+                        e.stopPropagation(); // Stop click from reaching window listener immediately
+                        setShowColorPicker(false);
+                    }}
+                  ></div>
+                  <div 
+                    className="absolute bottom-10 left-1/2 -translate-x-1/2 mb-2 w-72 bg-white rounded-xl shadow-[0_0_20px_rgba(0,0,0,0.15)] border border-gray-100 p-4 z-50 animate-fade-in-up"
+                    onClick={(e) => e.stopPropagation()} // Prevent clicks inside picker from closing it
+                  >
+                      
+                      {!showCustomPicker ? (
+                        <>
+                            <div className="text-xs font-semibold text-gray-500 mb-2 px-1">Scientific Presets</div>
+                            
+                            {/* Presets Grid */}
+                            <div className="grid grid-cols-6 gap-2 mb-3">
+                                {PRESET_COLORS.map((c) => (
+                                    <button
+                                        key={c}
+                                        onClick={() => handlePresetColorSelect(c)}
+                                        className={`
+                                            w-full aspect-square rounded-full border border-black/5 hover:scale-110 transition-transform relative
+                                            ${activeSlide.colour === c ? 'ring-2 ring-offset-1 ring-[#2D4A3E]' : ''}
+                                        `}
+                                        style={{ backgroundColor: c }}
+                                        title={c}
+                                    />
+                                ))}
+                            </div>
+
+                            <div className="h-px bg-gray-100 mb-3 mx-1"></div>
+
+                            {/* Custom Color Button */}
+                            <button 
+                                onClick={handleCustomColorToggle}
+                                className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-gray-50 hover:bg-gray-100 text-xs font-medium text-gray-700 transition-colors border border-gray-200"
+                            >
+                                <div className="w-4 h-4 rounded-full bg-gradient-to-br from-red-400 via-green-400 to-blue-400 border border-gray-300"></div>
+                                Custom Color...
+                            </button>
+                        </>
+                      ) : (
+                          <div className="flex flex-col gap-3">
+                              <div className="flex items-center justify-between">
+                                  <div className="text-xs font-semibold text-gray-500">Custom Color</div>
+                                  <button onClick={() => setShowCustomPicker(false)} className="text-xs text-blue-600 hover:text-blue-800 font-medium">
+                                      Back to Presets
+                                  </button>
+                              </div>
+
+                              {/* Mode Switcher */}
+                              <div className="flex bg-gray-100 p-1 rounded-lg">
+                                 {['hex', 'rgba', 'hsla'].map(mode => (
+                                     <button
+                                        key={mode}
+                                        onClick={() => setColorMode(mode)}
+                                        className={`flex-1 text-[10px] uppercase font-bold py-1 rounded-md transition-all ${
+                                            colorMode === mode ? 'bg-white shadow text-black' : 'text-gray-500 hover:text-gray-700'
+                                        }`}
+                                     >
+                                        {mode}
+                                     </button>
+                                 ))}
+                              </div>
+                              
+                              <div className="flex justify-center custom-picker-wrapper">
+                                {colorMode === 'hex' && <HexColorPicker color={getPickerColor(activeSlide.colour || "#ffffff", 'hex')} onChange={handleCustomColorChange} />}
+                                {colorMode === 'rgba' && <RgbaColorPicker color={getPickerColor(activeSlide.colour, 'rgba')} onChange={handleCustomColorChange} />}
+                                {colorMode === 'hsla' && <HslaColorPicker color={getPickerColor(activeSlide.colour, 'hsla')} onChange={handleCustomColorChange} />}
+                              </div>
+                              
+                              <style>{`
+                                .custom-picker-wrapper .react-colorful {
+                                    width: 100%;
+                                    height: 160px;
+                                }
+                              `}</style>
+                              
+                              <div className="flex items-center gap-2 mt-1">
+                                  <div className="text-xs text-gray-400 w-8 uppercase">{colorMode.replace('a','')}</div>
+                                  <input 
+                                    type="text" 
+                                    value={activeSlide.colour || ""}
+                                    onChange={(e) => handleCustomColorChange(e.target.value)}
+                                    className="flex-1 bg-gray-50 border border-gray-200 rounded px-2 py-1 text-xs font-mono focus:outline-none focus:border-blue-400"
+                                  />
+                              </div>
+                          </div>
+                      )}
+                  </div>
+                </>
+             )}
           </div>
         </>
       )}

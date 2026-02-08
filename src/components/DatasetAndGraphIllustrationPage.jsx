@@ -1,173 +1,15 @@
 import { useState, useEffect, useRef } from "react";
-import KebabMenu from "./KebabMenu";
 import TopNav from "./TopBar";
-import { HiDatabase } from "react-icons/hi";
-import { MdOutlineAutoGraph, MdTableChart, MdContentCopy, MdEdit, MdDelete } from "react-icons/md";
-import { BsFileEarmarkBarGraphFill } from "react-icons/bs";
-import { FiChevronDown, FiChevronRight, FiChevronsLeft, FiChevronsRight, FiPlus } from "react-icons/fi";
+import { MdContentCopy, MdEdit, MdDelete } from "react-icons/md";
 import { useLocation } from "react-router-dom";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
-import Plot from 'react-plotly.js';
+import Sidebar from "./dataset-graph/Sidebar";
+import GraphCreatorPanel from "./dataset-graph/GraphCreatorPanel";
+import TableView from "./dataset-graph/TableView";
+import GraphView from "./dataset-graph/GraphView";
 
-// Colors (Sage Green Theme)
-const THEME = {
-  panelBg: "bg-[#EFF1E9]",    // Sage Green Panel
-  surface: "bg-white",        // White cards
-  textMain: "text-[#2D4A3E]", // Lighter Dark Jungle Green
-  textMuted: "text-[#2D4A3E]",// Lighter Dark Jungle Green (more visible)
-  line: "border-[#D1D5D0]"    // Guide line color
-};
 
-const CustomDropdown = ({ label, options, value, onChange, placeholder = "Select..." }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  return (
-    <div className="flex flex-col gap-1 w-full relative" ref={dropdownRef}>
-      {label && <label className="text-xs font-semibold text-[#2D4A3E]">{label}</label>}
-      <button
-        onClick={(e) => { e.stopPropagation(); setIsOpen(!isOpen); }}
-        className={`w-full bg-white border rounded text-xs px-2 py-1.5 text-left focus:outline-none focus:ring-1 focus:ring-[#2D4A3E] font-medium transition-colors flex justify-between items-center ${value || isOpen ? 'border-[#2D4A3E]' : 'border-[#D1D5D0]'} ${value ? 'text-[#2D4A3E]' : 'text-gray-400'}`}
-      >
-        <span className="truncate">{options.find(o => o.value === value)?.label || placeholder}</span>
-        <FiChevronDown size={14} className={`transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
-      </button>
-      
-      {isOpen && (
-        <>
-          <style>{`
-            .custom-scrollbar::-webkit-scrollbar {
-              width: 4px;
-            }
-            .custom-scrollbar::-webkit-scrollbar-track {
-              background: transparent;
-              margin: 4px 0;
-            }
-            .custom-scrollbar::-webkit-scrollbar-thumb {
-              background: #D1D5D0;
-              border-radius: 4px;
-            }
-            .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-              background: #2D4A3E;
-            }
-          `}</style>
-          <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-white border border-[#D1D5D0] rounded shadow-md overflow-hidden animate-fade-in-down max-h-48 overflow-y-auto w-full custom-scrollbar">
-            <div 
-                onClick={() => { onChange(""); setIsOpen(false); }}
-                className={`px-3 py-2 text-xs text-gray-400 hover:bg-[#EFF1E9] cursor-pointer transition-colors border-b border-gray-100 italic`}
-            >
-                {placeholder}
-            </div>
-            {options.map((option) => (
-            <div
-                key={option.value}
-                onClick={(e) => {
-                    e.stopPropagation();
-                    if (!option.disabled) {
-                        onChange(option.value);
-                        setIsOpen(false);
-                    }
-                }}
-                className={`px-3 py-2 text-xs text-[#2D4A3E] hover:bg-[#EFF1E9] cursor-pointer transition-colors flex justify-between items-center ${option.disabled ? 'opacity-50 cursor-not-allowed bg-gray-50' : ''} ${value === option.value ? 'bg-[#EFF1E9] font-medium' : ''}`}
-            >
-                {option.label}
-                {option.subLabel && <span className="text-[10px] text-gray-500">{option.subLabel}</span>}
-            </div>
-            ))}
-          </div>
-        </>
-      )}
-    </div>
-  );
-};
-
-const MultiSelectDropdown = ({ label, options, value = [], onChange, placeholder = "Select..." }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const handleToggle = (optionValue) => {
-    const newValue = value.includes(optionValue)
-      ? value.filter(v => v !== optionValue)
-      : [...value, optionValue];
-    onChange(newValue);
-  };
-
-  const handleSelectAll = () => {
-    if (value.length === options.length) {
-      onChange([]);
-    } else {
-      onChange(options.map(o => o.value));
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-1 w-full relative" ref={dropdownRef}>
-      {label && <label className="text-xs font-semibold text-[#2D4A3E]">{label}</label>}
-      <button
-        onClick={(e) => { e.stopPropagation(); setIsOpen(!isOpen); }}
-        className={`w-full bg-white border rounded text-xs px-2 py-1.5 text-left focus:outline-none focus:ring-1 focus:ring-[#2D4A3E] font-medium transition-colors flex justify-between items-center ${value.length > 0 || isOpen ? 'border-[#2D4A3E]' : 'border-[#D1D5D0]'} ${value.length > 0 ? 'text-[#2D4A3E]' : 'text-gray-400'}`}
-      >
-        <span className="truncate">
-          {value.length === 0 
-            ? placeholder 
-            : `${value.length} selected`}
-        </span>
-        <FiChevronDown size={14} className={`transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
-      </button>
-      
-      {isOpen && (
-        <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-white border border-[#D1D5D0] rounded shadow-md overflow-hidden animate-fade-in-down max-h-48 overflow-y-auto w-full custom-scrollbar">
-            <div 
-                onClick={handleSelectAll}
-                className="px-3 py-2 text-xs font-semibold text-[#2D4A3E] hover:bg-[#EFF1E9] cursor-pointer border-b border-gray-100 flex items-center gap-2"
-            >
-                <div className={`w-3 h-3 border rounded flex items-center justify-center ${value.length === options.length ? 'bg-[#2D4A3E] border-[#2D4A3E]' : 'border-gray-300'}`}>
-                    {value.length === options.length && <div className="w-1.5 h-1.5 bg-white rounded-sm" />}
-                </div>
-                Select All
-            </div>
-            {options.map((option) => {
-              const isSelected = value.includes(option.value);
-              return (
-                <div
-                    key={option.value}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggle(option.value);
-                    }}
-                    className={`px-3 py-2 text-xs text-[#2D4A3E] hover:bg-[#EFF1E9] cursor-pointer transition-colors flex justify-between items-center ${isSelected ? 'bg-[#EFF1E9] font-medium' : ''}`}
-                >
-                    <span className="truncate flex-1">{option.label}</span>
-                    {isSelected && <div className="w-1.5 h-1.5 bg-[#2D4A3E] rounded-full flex-shrink-0 ml-2" />}
-                </div>
-              );
-            })}
-        </div>
-      )}
-    </div>
-  );
-};
 
 const DatasetAndGraphIllustrationPage = () => {
   const location = useLocation();
@@ -190,60 +32,7 @@ const DatasetAndGraphIllustrationPage = () => {
       dataColumns: []
   });
 
-  const CHART_CATEGORIES = {
-      categorical: {
-          label: "Categorical Graph",
-          types: [
-              { value: "column", label: "Column Chart" },
-              { value: "bar", label: "Bar Chart" },
-              { value: "violin", label: "Violin Plot" },
-              { value: "mean_point", label: "Mean/Median Point" },
-              { value: "mean_line", label: "Mean/Median Line" }
-          ],
-          requires: ["xAxis", "yAxis"] // Basic requirements, grouping/sample optional
-      },
-      continuous: {
-          label: "Continuous Graph",
-          types: [
-              { value: "scatter", label: "Scatter Plot" },
-              { value: "dose_response", label: "Dose Response Curve" },
-              { value: "line", label: "Line Plot" }
-          ],
-          requires: ["xAxis", "yAxis"]
-      },
-      matrix: {
-          label: "Matrix (2D)",
-          types: [
-              { value: "heatmap", label: "Heat Map" },
-              { value: "well_plate", label: "Well Plate Heatmap" }
-          ],
-          requires: ["xAxis", "yAxis", "value"]
-      },
-      other: {
-          label: "Other",
-          types: [
-              { value: "pie", label: "Pie Chart" },
-              { value: "donut", label: "Donut Chart" }
-          ],
-          requires: ["category", "value"]
-      }
-  };
 
-  const flattenChartTypes = () => {
-      const types = [];
-      Object.keys(CHART_CATEGORIES).forEach(key => {
-          types.push(...CHART_CATEGORIES[key].types.map(t => ({ ...t, category: key })));
-      });
-      return types;
-  };
-
-  const getSelectedCategory = () => {
-      if (!selectedGraphType) return null;
-      for (const [key, cat] of Object.entries(CHART_CATEGORIES)) {
-          if (cat.types.find(t => t.value === selectedGraphType)) return key;
-      }
-      return null;
-  };
 
   const getColumnsByType = (desiredType) => {
     if (!datasets[activeDatasetIndex]?.data) return [];
@@ -983,9 +772,12 @@ const DatasetAndGraphIllustrationPage = () => {
   const toggleColumn = (datasetIndex, itemIndex, itemName) => {
     // Prevent interaction when sidebar is closed
     if (!isSidebarOpen) return;
-    // Just select the item for Table View
+    
+    // Switch to the selected dataset and item
+    setActiveDatasetIndex(datasetIndex);
     setActiveItem(itemName);
     setViewMode('table');
+    setCurrentPage(1);
   };
 
   const toggleSubDatasetExpansion = (datasetIndex, itemIndex) => {
@@ -1002,9 +794,14 @@ const DatasetAndGraphIllustrationPage = () => {
     ));
   };
 
-  const showGraph = (graph, parentItemName = null) => {
+  const showGraph = (graph, parentItemName = null, datasetIndex = null) => {
       setViewMode('graph');
       setCurrentGraph(graph);
+      
+      if (datasetIndex !== null) {
+          setActiveDatasetIndex(datasetIndex);
+      }
+      
       if (parentItemName) {
           setActiveItem(parentItemName);
       }
@@ -1113,594 +910,74 @@ const DatasetAndGraphIllustrationPage = () => {
   }, [contextMenu.show]);
 
   return (
-    <div className="relative w-screen h-screen bg-white overflow-hidden font-sans">
+    <div className="relative w-screen h-screen bg-[#FAFAF8] overflow-hidden font-sans text-[#2D4A3E]">
       <TopNav />
-      
-      {/* Sidebar Container */}
-      <div 
-        className={`
-            absolute top-20 left-0 h-[calc(100vh-80px)] 
-            ${THEME.panelBg} shadow-lg 
-            rounded-tr-[20px] flex flex-col 
-            transition-all duration-300 ease-in-out
-            overflow-hidden
-            ${isSidebarOpen ? 'w-56' : 'w-12'} 
-        `}
-      >
-        
-        {/* Header with Toggle Button */}
-        <div className={`flex items-center px-4 py-4 min-w-[3rem] transition-all duration-300 ${isSidebarOpen ? 'justify-between' : 'justify-center'}`}>
 
-             {isSidebarOpen && (
-                 <>
-                    <input 
-                        type="file" 
-                        ref={fileInputRef}
-                        onChange={handleFileUpload} 
-                        accept=".csv, .xlsx, .xls" 
-                        className="hidden" 
-                    />
-                    <button 
-                        onClick={() => fileInputRef.current?.click()}
-                        className="text-[#2D4A3E] hover:bg-black/5 p-1.5 rounded-full transition-colors"
-                        title="Add Another Dataset"
-                    >
-                        <FiPlus size={20}/>
-                    </button>
-                 </>
+      <Sidebar 
+          isSidebarOpen={isSidebarOpen} 
+          setIsSidebarOpen={setIsSidebarOpen} 
+          datasets={datasets} 
+          setDatasets={setDatasets} 
+          activeDatasetIndex={activeDatasetIndex} 
+          selectDataset={selectDataset} 
+          activeItem={activeItem} 
+          toggleDatasetExpansion={toggleDatasetExpansion} 
+          toggleSubDatasetExpansion={toggleSubDatasetExpansion}
+          toggleColumn={toggleColumn}
+          currentGraph={currentGraph} 
+          viewMode={viewMode} 
+          showGraph={showGraph} 
+          handleFileUpload={handleFileUpload}
+          handleContextMenu={handleContextMenu}
+          showContent={isSidebarOpen}
+      />
+
+      <div className={`absolute top-20 right-0 bottom-0 transition-all duration-300 ${isSidebarOpen ? 'left-[230px]' : 'left-12'} flex flex-row overflow-hidden`}>
+        <div className="flex-1 p-4 flex flex-col overflow-hidden">
+            <div className="flex-1 overflow-auto relative bg-white rounded-lg shadow-sm border border-gray-200">
+             {viewMode === 'table' ? (
+                 <TableView 
+                    datasets={datasets}
+                    activeDatasetIndex={activeDatasetIndex}
+                    tableData={tableData}
+                    tableColumns={tableColumns}
+                    currentPage={currentPage}
+                    setCurrentPage={setCurrentPage}
+                    pageInput={pageInput}
+                    handlePageInputChange={(e) => setPageInput(e.target.value)}
+                    handlePageInputCommit={handlePageInputCommit}
+                    handlePageInputKeyDown={handlePageInputKeyDown}
+                    rowsPerPage={rowsPerPage}
+                    editingCell={editingCell}
+                    setEditingCell={setEditingCell}
+                    editValue={editValue}
+                    setEditValue={setEditValue}
+                    handleSaveCell={handleSaveCell}
+                 />
+             ) : (
+                 <GraphView currentGraph={currentGraph} />
              )}
-
-             <button 
-                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-                className="text-gray-400 hover:text-gray-600 focus:outline-none transition-transform duration-300"
-             >
-                 {isSidebarOpen ? <FiChevronsLeft size={20}/> : <FiChevronsRight size={20}/>}
-             </button>
-        </div>
-
-        {/* FIX: Removed "!isSidebarOpen && 'hidden'". 
-            Added 'opacity' transition and 'whitespace-nowrap'.
-            Added 'min-w-[14rem]' to force the inner content to stay wide even when parent shrinks.
-        */}
-        <div className={`
-            flex-1 overflow-y-auto overflow-x-hidden pr-1 
-            whitespace-nowrap 
-            transition-opacity duration-200 scrollbar-hide
-            ${showContent ? 'opacity-100' : 'opacity-0'}
-        `} style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-            {/* Inner Wrapper forces width to stay consistent so text doesn't wrap */}
-            <div className="flex flex-col gap-1 px-2 min-w-[14rem]">
-                
-                {datasets.map((dataset, datasetIndex) => (
-                <div key={datasetIndex} className="mb-2">
-                    
-                    {/* Level 1: Dataset Header */}
-                    <div
-                        className={`group flex justify-between items-center px-2 py-2 rounded-lg cursor-pointer transition-colors ${
-                            !dataset.expanded ? 'hover:bg-black/5' : ''
-                        }`}
-                        onContextMenu={(e) => handleContextMenu(e, 'dataset', datasetIndex)}
-                    >
-                        {/* Dataset Name -> Select Data */}
-                        <div 
-                            className="flex items-center gap-2 overflow-hidden flex-1"
-                            onClick={() => selectDataset(datasetIndex)}
-                        >
-                            <HiDatabase size={16} className={`flex-shrink-0 ${THEME.textMuted}`} />
-                            <div className={`font-semibold text-sm truncate ${THEME.textMain}`} title={dataset.name}>
-                                {dataset.name}
-                            </div>
-                        </div>
-
-                        {/* Chevron -> Toggle Expansion */}
-                        <div 
-                            className={`text-xs ${THEME.textMuted} p-1 hover:bg-black/10 rounded-full transition-colors`}
-                            onClick={(e) => { e.stopPropagation(); toggleDatasetExpansion(datasetIndex); }}
-                        >
-                            {dataset.expanded ? <FiChevronDown /> : <FiChevronRight />}
-                        </div>
-                    </div>
-
-                    {/* Level 1 Content (Columns) */}
-                    <div
-                    className={`relative ml-3 pl-3 border-l ${THEME.line} overflow-hidden transition-all duration-300 ease-in-out ${
-                        dataset.expanded ? 'max-h-[2000px] opacity-100 mt-1' : 'max-h-0 opacity-0'
-                    }`}
-                    >
-                        {dataset.items.map((item, itemIndex) => {
-                            const itemName = item.name || item.subdatasetname;
-                            if (!itemName || itemName.trim() === '') return null;
-
-                            const isActive = activeItem === itemName;
-                            
-                            return (
-                            <div key={itemIndex} className="mb-2">
-                                {/* Level 2: SubDataset Name */}
-                                <div
-                                    className={`
-                                        flex justify-between items-center px-2 py-2.5 rounded-lg cursor-pointer text-sm transition-all
-                                        ${isActive 
-                                            ? `${THEME.surface} shadow-sm border border-black/5`
-                                            : `hover:bg-black/5 text-[#555]`
-                                        }
-                                    `}
-                                    onContextMenu={(e) => handleContextMenu(e, 'column', datasetIndex, itemIndex)}
-                                >
-                                    {/* Name Click -> Select Data */}
-                                    <div 
-                                        className="flex items-center gap-2 overflow-hidden flex-1"
-                                        onClick={() => toggleColumn(datasetIndex, itemIndex, itemName)} 
-                                    >
-                                        <MdTableChart size={15} className={`flex-shrink-0 ${isActive ? THEME.textMain : THEME.textMuted}`} />
-                                        <span className={`font-medium text-xs truncate ${isActive ? THEME.textMain : THEME.textMuted}`} title={itemName}>
-                                            {itemName}
-                                        </span>
-                                    </div>
-
-                                    {/* Chevron Click -> Toggle Expansion */}
-                                    <div 
-                                        className="p-1 hover:bg-black/10 rounded-full transition-colors"
-                                        onClick={(e) => { e.stopPropagation(); toggleSubDatasetExpansion(datasetIndex, itemIndex); }}
-                                    >
-                                        {item.expanded ? <FiChevronDown size={14} className={THEME.textMuted}/> : <FiChevronRight size={14} className={THEME.textMuted}/>}
-                                    </div>
-                                </div>
-
-                                {/* Level 3: Graphs & Analyses */}
-                                <div
-                                    className={`ml-3 pl-3 mt-1 border-l ${THEME.line} overflow-hidden transition-all duration-300 ${
-                                        item.expanded ? 'max-h-[500px] opacity-100' : 'max-h-0 opacity-0'
-                                    }`}
-                                >
-                                    {item.graphs.length > 0 && (
-                                        <div className="pt-1 pb-1">
-                                            {item.graphs.map((graph, gIndex) => {
-                                                const isGraphActive = currentGraph?.name === graph.name && activeItem === itemName && viewMode === 'graph';
-                                                
-                                                return (
-                                                <div 
-                                                    key={gIndex} 
-                                                    className={`
-                                                        flex items-center justify-between px-2 py-1.5 rounded cursor-pointer group transition-colors mb-0.5
-                                                        ${isGraphActive 
-                                                            ? 'bg-white shadow-sm border border-black/5' 
-                                                            : 'hover:bg-black/5'
-                                                        }
-                                                    `}
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        showGraph(graph, itemName);
-                                                    }}
-                                                >
-                                                    <div className="flex items-center gap-2">
-                                                        <BsFileEarmarkBarGraphFill size={15} className={isGraphActive ? THEME.textMain : THEME.textMuted} />
-                                                        <span className={`text-xs ${isGraphActive ? THEME.textMain + ' font-bold' : THEME.textMuted + ' font-medium'} group-hover:text-black`}>{graph.name}</span>
-                                                    </div>
-                                                    <KebabMenu type="graph" color="text-black" />
-                                                </div>
-                                                );
-                                            })}
-
-                                            {/* FIX: Added key to fragment */}
-                                            <div className="h-1 w-full bg-gradient-to-b from-transparent to-[#EFF1E9]"></div>
-                                        </div>
-                                    )}
-
-                                    {item.analyses.length > 0 && (
-                                        <div className="pb-1">
-                                            {item.analyses.map((analysis, aIndex) => (
-                                                <div key={aIndex} className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-black/5 cursor-pointer group">
-                                                    <div className="flex items-center gap-2">
-                                                        <MdOutlineAutoGraph size={15} className={THEME.textMuted} />
-                                                        <span className={`text-xs ${THEME.textMuted} group-hover:text-black font-medium`}>{analysis.name}</span>
-                                                    </div>
-                                                    <KebabMenu type="analyse" color="text-black" />
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                            );
-                        })}
-                    </div>
-                </div>
-                ))}
-
-                {/* Spacer for last item in sidebar */}
-                <div className="h-4"></div>
             </div>
         </div>
-      </div>
-      
-      {/* Main Content Area - Table or Graph View */}
-      <div className={`absolute top-20 right-0 bottom-0 transition-all duration-300 ${isSidebarOpen ? 'left-60' : 'left-20'} flex gap-4 overflow-hidden`}>
-        {/* View Section */}
-        <div className="flex-1 bg-white rounded-tl-lg rounded-tr-lg shadow-sm border border-gray-200 overflow-hidden flex flex-col">
-        {viewMode === 'graph' && currentGraph ? (
-             <div className="flex-1 bg-white relative p-4 flex flex-col items-center justify-center">
-                 <div className="mb-4 text-center">
-                     <h2 className="text-xl font-semibold text-[#2D4A3E]">{currentGraph.name}</h2>
-                     <p className="text-sm text-gray-500">
-                         Type: {currentGraph.type} | X: {currentGraph.config.xAxis} | Y: {currentGraph.config.yAxis}
-                     </p>
-                 </div>
-                 <div className="w-full h-full flex items-center justify-center">
-                    <Plot
-                        data={currentGraph.plotData}
-                        layout={{
-                            ...currentGraph.layout,
-                            width: undefined, 
-                            height: undefined,
-                            autosize: true,
-                            dragmode: 'zoom'
-                        }}
-                        style={{ width: "100%", height: "100%" }}
-                        useResizeHandler={true}
-                        config={{ displayModeBar: 'hover', scrollZoom: true }}
-                    />
-                 </div>
-             </div>
-        ) : datasets[activeDatasetIndex]?.data ? (
-            <div className="bg-white w-full flex flex-col h-full relative">
-                {/* Pagination - Top */}
-                <div className="p-1.5 border-b border-gray-200 flex justify-between items-center bg-gray-50 rounded-t-lg">
-                    <button 
-                        onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                        disabled={currentPage === 1}
-                        className="px-3 py-1 bg-white border border-gray-300 rounded text-sm disabled:opacity-50 hover:bg-gray-100 transition-colors text-gray-700"
-                    >
-                        Previous
-                    </button>
-                    <div className="flex items-center gap-2">
-                        <span className="text-sm text-gray-600 font-medium">Page</span>
-                        <input 
-                            type="number" 
-                            value={pageInput} 
-                            onChange={handlePageInputChange}
-                            onBlur={handlePageInputCommit}
-                            onKeyDown={handlePageInputKeyDown}
-                            className="w-16 px-2 py-1 text-sm border border-gray-300 rounded text-center focus:outline-none focus:border-[#2D4A3E]"
-                            min={1}
-                            max={Math.ceil(datasets[activeDatasetIndex].data.length / rowsPerPage)}
-                        />
-                        <span className="text-sm text-gray-600 font-medium">
-                            of {Math.ceil(tableData.length / rowsPerPage)}
-                        </span>
-                    </div>
-                    <button 
-                        onClick={() => setCurrentPage(Math.min(Math.ceil(tableData.length / rowsPerPage), currentPage + 1))}
-                        disabled={currentPage === Math.ceil(tableData.length / rowsPerPage)}
-                        className="px-3 py-1 bg-white border border-gray-300 rounded text-sm disabled:opacity-50 hover:bg-gray-100 transition-colors text-gray-700"
-                    >
-                        Next
-                    </button>
-                </div>
 
-                <div 
-                    className="overflow-auto flex-1 relative"
-                    style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-                >
-                    <style>{`
-                        .overflow-auto::-webkit-scrollbar {
-                            display: none;
-                        }
-                    `}</style>
-                    <table className="min-w-full divide-y divide-gray-200 border-separate border-spacing-0">
-                        <thead className="bg-[#EFF1E9] sticky top-0 z-10 shadow-sm">
-                            <tr>
-                                {tableColumns.map((header) => (
-                                    <th key={header} className="px-3 py-2 text-left text-[10px] font-semibold text-[#2D4A3E] uppercase tracking-wider whitespace-nowrap border-b border-gray-300 border-r last:border-r-0 border-gray-300 bg-[#EFF1E9]">
-                                        {header}
-                                    </th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody className="bg-white divide-y divide-gray-200">
-                            {tableData
-                                .slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage)
-                                .map((row, i) => {
-                                    const rowIndex = (currentPage - 1) * rowsPerPage + i;
-                                    
-                                    return (
-                                        <tr key={i} className="hover:bg-gray-50 transition-colors">
-                                            {tableColumns.map((header, j) => {
-                                                const isEditing = editingCell?.rowIndex === rowIndex && editingCell?.colKey === header;
-                                                const value = row[header];
-                                                
-
-                                                return (
-                                                    <td 
-                                                        key={j} 
-                                                        className="px-3 py-1.5 whitespace-nowrap text-xs text-gray-600 border-r border-gray-200 last:border-r-0 cursor-text"
-                                                        onDoubleClick={() => {
-                                                            setEditingCell({ rowIndex, colKey: header });
-                                                            setEditValue(value !== null && value !== undefined ? String(value) : '');
-                                                        }}
-                                                    >
-                                                        {isEditing ? (
-                                                            <input
-                                                                type="text"
-                                                                value={editValue}
-                                                                onChange={(e) => setEditValue(e.target.value)}
-                                                                onBlur={() => handleSaveCell(rowIndex, header)}
-                                                                onKeyDown={(e) => {
-                                                                    if (e.key === 'Enter') handleSaveCell(rowIndex, header);
-                                                                    if (e.key === 'Escape') {
-                                                                        setEditingCell(null);
-                                                                        setEditValue("");
-                                                                    }
-                                                                }}
-                                                                autoFocus
-                                                                className="w-full h-full px-1 py-0.5 border-2 border-blue-500 rounded focus:outline-none text-xs"
-                                                            />
-                                                        ) : (
-                                                            value !== null && value !== undefined ? String(value) : ''
-                                                        )}
-                                                    </td>
-                                                );
-                                            })}
-                                        </tr>
-                                    );
-                                })}
-                        </tbody>
-                    </table>
-                    {/* Spacer to prevent last row from being hidden by blur */}
-                    <div className="h-8 w-full"></div>
-                </div>                  
-                
-                {/* Bottom Blur Overlay */}
-                <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-white to-transparent pointer-events-none"></div>
-            </div>
-        ) : (
-            <div className="flex items-center justify-center h-full text-gray-400">
-                <div className="text-center">
-                    <MdTableChart size={48} className="mx-auto mb-2 opacity-20" />
-                    <p>Select a dataset to view data</p>
-                </div>
-            </div>
-        )}
-        </div>
-
-        {/* Right Panel - Add Graph */}
-        {viewMode !== 'graph' && (
-        <div className="w-80 bg-[#EFF1E9] rounded-tl-[20px] shadow-sm border border-gray-200 p-4 flex flex-col overflow-y-auto">
-          <div className="text-[#2D4A3E] font-semibold text-lg text-center mb-4">Create Graph</div>
-          
-          <div className="relative mb-4">
-            <button 
-              onClick={(e) => { e.stopPropagation(); setIsGraphDropdownOpen(!isGraphDropdownOpen); }}
-              className={`w-full bg-white border rounded-md pl-3 pr-10 py-2 text-sm text-left focus:outline-none focus:ring-1 focus:ring-[#2D4A3E] font-medium transition-colors ${selectedGraphType || isGraphDropdownOpen ? 'border-[#2D4A3E]' : 'border-[#D1D5D0]'} ${selectedGraphType ? 'text-[#2D4A3E]' : 'text-gray-400'}`}
-            >
-              {selectedGraphType ? flattenChartTypes().find(t => t.value === selectedGraphType)?.label : "Select Chart Type"}
-            </button>
-            <div className="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-[#2D4A3E]">
-              <FiChevronDown size={16} className={`transition-transform duration-200 ${isGraphDropdownOpen ? 'rotate-180' : ''}`} />
-            </div>
-            
-            {isGraphDropdownOpen && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setIsGraphDropdownOpen(false)}></div>
-                <style>{`
-                  .custom-scrollbar::-webkit-scrollbar {
-                    width: 4px;
-                  }
-                  .custom-scrollbar::-webkit-scrollbar-track {
-                    background: transparent;
-                    margin: 4px 0;
-                  }
-                  .custom-scrollbar::-webkit-scrollbar-thumb {
-                    background: #D1D5D0;
-                    border-radius: 4px;
-                  }
-                  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-                    background: #2D4A3E;
-                  }
-                `}</style>
-                <div className="absolute z-50 w-full mt-1 bg-white border border-[#D1D5D0] rounded-md shadow-md overflow-hidden animate-fade-in-down max-h-60 overflow-y-auto custom-scrollbar">
-                    {Object.entries(CHART_CATEGORIES).map(([key, category]) => (
-                        <div key={key}>
-                            <div className="px-3 py-1.5 text-xs font-semibold text-gray-400 bg-gray-50 uppercase tracking-wider">
-                                {category.label}
-                            </div>
-                            {category.types.map((type) => (
-                                <div
-                                    key={type.value}
-                                    onClick={() => {
-                                        setSelectedGraphType(type.value);
-                                        setGraphConfig({ xAxis: "", yAxis: "", grouping: "", sample: "", category: "", value: "" }); // Reset config
-                                        setIsGraphDropdownOpen(false);
-                                    }}
-                                    className="px-3 py-2 text-sm text-[#2D4A3E] hover:bg-[#EFF1E9] cursor-pointer transition-colors pl-5"
-                                >
-                                    {type.label}
-                                </div>
-                            ))}
-                        </div>
-                    ))}
-                </div>
-              </>
+           <div className="flex flex-col h-full">
+            {/* Show Create Panel only when not in Graph View, or if user desires always visible. 
+                Preserving original logic: Only in Table View (since Graph View takes full focus usually) */}
+            {viewMode !== 'graph' && (
+               <GraphCreatorPanel 
+                    selectedGraphType={selectedGraphType}
+                    setSelectedGraphType={setSelectedGraphType}
+                    isGraphDropdownOpen={isGraphDropdownOpen}
+                    setIsGraphDropdownOpen={setIsGraphDropdownOpen}
+                    graphConfig={graphConfig}
+                    setGraphConfig={setGraphConfig}
+                    handleCreateGraph={handleCreateGraph}
+                    getColumnsByType={getColumnsByType}
+                    activeDatasetIndex={activeDatasetIndex}
+                    datasets={datasets}
+               />
             )}
-          </div>
-
-          {/* Graph Configuration Options */}
-          {selectedGraphType && (
-            <div className="flex flex-col gap-3 animate-fade-in-up">
-                
-                {getSelectedCategory() === 'categorical' && (
-                    <>
-                        <CustomDropdown
-                            label="X-Axis (Category)"
-                            value={graphConfig.xAxis}
-                            onChange={(val) => setGraphConfig({...graphConfig, xAxis: val})}
-                            placeholder="Select Category Column"
-                            options={getColumnsByType('categorical').map(col => ({ value: col, label: col }))}
-                        />
-                        <CustomDropdown
-                            label="Y-Axis (Continuous)"
-                            value={graphConfig.yAxis}
-                            onChange={(val) => setGraphConfig({...graphConfig, yAxis: val})}
-                            placeholder="Select Value Column"
-                            options={getColumnsByType('continuous').map(col => ({ value: col, label: col }))}
-                        />
-                        <CustomDropdown
-                            label="Grouping (Optional)"
-                            value={graphConfig.grouping}
-                            onChange={(val) => setGraphConfig({...graphConfig, grouping: val})}
-                            placeholder="None"
-                            options={getColumnsByType('categorical').map(col => ({ value: col, label: col }))}
-                        />
-                        <CustomDropdown
-                            label="Sample (Optional)"
-                            value={graphConfig.sample}
-                            onChange={(val) => setGraphConfig({...graphConfig, sample: val})}
-                            placeholder="None"
-                            options={getColumnsByType('categorical').map(col => ({ value: col, label: col }))}
-                        />
-                    </>
-                )}
-
-                {getSelectedCategory() === 'continuous' && (
-                    <>
-                        <CustomDropdown
-                            label="X-Axis (Continuous)"
-                            value={graphConfig.xAxis}
-                            onChange={(val) => setGraphConfig({...graphConfig, xAxis: val})}
-                            placeholder="Select Value Column"
-                            options={getColumnsByType('continuous').map(col => ({ 
-                                value: col, 
-                                label: col + (col === graphConfig.yAxis ? ' (Selected in Y)' : ''),
-                                disabled: col === graphConfig.yAxis 
-                            }))}
-                        />
-                        <CustomDropdown
-                            label="Y-Axis (Continuous)"
-                            value={graphConfig.yAxis}
-                            onChange={(val) => setGraphConfig({...graphConfig, yAxis: val})}
-                            placeholder="Select Value Column"
-                            options={getColumnsByType('continuous').map(col => ({ 
-                                value: col, 
-                                label: col + (col === graphConfig.xAxis ? ' (Selected in X)' : ''),
-                                disabled: col === graphConfig.xAxis 
-                            }))}
-                        />
-                        <CustomDropdown
-                            label="Grouping (Optional)"
-                            value={graphConfig.grouping}
-                            onChange={(val) => setGraphConfig({...graphConfig, grouping: val})}
-                            placeholder="None"
-                            options={getColumnsByType('categorical').map(col => ({ value: col, label: col }))}
-                        />
-                        <CustomDropdown
-                            label="Sample (Optional)"
-                            value={graphConfig.sample}
-                            onChange={(val) => setGraphConfig({...graphConfig, sample: val})}
-                            placeholder="None"
-                            options={getColumnsByType('categorical').map(col => ({ value: col, label: col }))}
-                        />
-                    </>
-                )}
-                
-                {getSelectedCategory() === 'matrix' && (
-                    <>
-                        <div className="flex items-center gap-2 mb-2 bg-gray-50 p-2 rounded border border-gray-200">
-                            <label className="text-xs font-semibold text-[#2D4A3E]">Data Layout:</label>
-                            <button
-                                onClick={() => setGraphConfig({ ...graphConfig, dataLayout: 'long' })}
-                                className={`px-2 py-1 text-xs rounded transition-colors ${graphConfig.dataLayout === 'long' ? 'bg-[#2D4A3E] text-white' : 'bg-white text-gray-600 border'}`}
-                            >
-                                XYZ (Tidy)
-                            </button>
-                            <button
-                                onClick={() => setGraphConfig({ ...graphConfig, dataLayout: 'wide' })}
-                                className={`px-2 py-1 text-xs rounded transition-colors ${graphConfig.dataLayout === 'wide' ? 'bg-[#2D4A3E] text-white' : 'bg-white text-gray-600 border'}`}
-                            >
-                                Matrix Table
-                            </button>
-                        </div>
-
-                        {graphConfig.dataLayout === 'long' ? (
-                            <>
-                                <CustomDropdown
-                                    label="X-Axis (Column)"
-                                    value={graphConfig.xAxis}
-                                    onChange={(val) => setGraphConfig({...graphConfig, xAxis: val})}
-                                    placeholder="Select X Axis"
-                                    options={Object.keys(datasets[activeDatasetIndex]?.data[0] || {}).map(col => ({ value: col, label: col }))}
-                                />
-                                <CustomDropdown
-                                    label="Y-Axis (Row)"
-                                    value={graphConfig.yAxis}
-                                    onChange={(val) => setGraphConfig({...graphConfig, yAxis: val})}
-                                    placeholder="Select Y Axis"
-                                    options={Object.keys(datasets[activeDatasetIndex]?.data[0] || {}).map(col => ({ value: col, label: col }))}
-                                />
-                                <CustomDropdown
-                                    label="Value (Intensity)"
-                                    value={graphConfig.value}
-                                    onChange={(val) => setGraphConfig({...graphConfig, value: val})}
-                                    placeholder="Select Value"
-                                    options={getColumnsByType('continuous').map(col => ({ value: col, label: col }))}
-                                />
-                            </>
-                        ) : (
-                            <>
-                                <CustomDropdown
-                                    label="Row Labels (Y-Axis)"
-                                    value={graphConfig.rowLabel}
-                                    onChange={(val) => setGraphConfig({...graphConfig, rowLabel: val})}
-                                    placeholder="Select Row Names Column"
-                                    options={Object.keys(datasets[activeDatasetIndex]?.data[0] || {}).map(col => ({ value: col, label: col }))}
-                                />
-                                <MultiSelectDropdown
-                                    label="Data Columns (X-Axis)"
-                                    value={graphConfig.dataColumns}
-                                    onChange={(val) => setGraphConfig({...graphConfig, dataColumns: val})}
-                                    placeholder="Select Data Columns"
-                                    options={getColumnsByType('continuous').map(col => ({ value: col, label: col }))}
-                                />
-                            </>
-                        )}
-                        
-                        <CustomDropdown
-                            label="Grouping (Optional)"
-                            value={graphConfig.grouping}
-                            onChange={(val) => setGraphConfig({...graphConfig, grouping: val})}
-                            placeholder="None"
-                            options={getColumnsByType('categorical').map(col => ({ value: col, label: col }))}
-                        />
-                    </>
-                )}
-
-                {getSelectedCategory() === 'other' && (
-                    <>
-                        <CustomDropdown
-                            label="Category Field"
-                            value={graphConfig.category}
-                            onChange={(val) => setGraphConfig({...graphConfig, category: val})}
-                            placeholder="Select Category"
-                            options={getColumnsByType('categorical').map(col => ({ value: col, label: col }))}
-                        />
-                        <CustomDropdown
-                            label="Value Field"
-                            value={graphConfig.value}
-                            onChange={(val) => setGraphConfig({...graphConfig, value: val})}
-                            placeholder="Select Value"
-                            options={getColumnsByType('continuous').map(col => ({ value: col, label: col }))}
-                        />
-                    </>
-                )}
-
-                <button 
-                  onClick={handleCreateGraph}
-                  className="mt-4 w-full bg-[#2D4A3E] text-white rounded-md py-2 text-sm font-semibold shadow-md hover:bg-[#1f352c] transition-colors"
-                >
-                  Generate Graph
-                </button>
-            </div>
-          )}
-        </div>
-        )}
+           </div>
       </div>
 
       {/* Context Menu */}

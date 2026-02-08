@@ -18,9 +18,6 @@ function IllustrationPage() {
                 setShowRuler={setShowRuler}
             />
 
-            {/* Sidebar with Tools */}
-            <SideBar showRuler={showRuler}/>
-
         </div>
     );
 }

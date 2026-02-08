@@ -28,8 +28,9 @@ export default function SlidesConsole({
   const total = slides.length;
   return (
     <div
-      className={`fixed right-4 ${showRuler ? "top-6" : "top-3"} w-50 bg-white border border-gray-200
-                 rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.08)]
+      className={`fixed right-0 ${showRuler ? "top-24" : "top-20"} w-52 bg-white/60 backdrop-blur-2xl 
+                 border-y border-l border-gray-200/50
+                 rounded-l-2xl shadow-[-8px_4px_30px_rgba(0,0,0,0.04)]
                  z-40 overflow-hidden`}
       onClick={(e) => {
         e.stopPropagation();
@@ -61,7 +62,7 @@ export default function SlidesConsole({
 
       {/* GLIDABLE SLIDES LIST */}
       <div
-        className={`overflow-hidden transition-all duration-300 ease-in-out
+        className={`relative transition-all duration-300 ease-in-out
           ${expanded ? "max-h-[65vh] opacity-100" : "max-h-0 opacity-0"}
         `}
       >
@@ -76,6 +77,8 @@ export default function SlidesConsole({
           handleMenuOpen={handleMenuOpen}
           handleMenuClose={handleMenuClose}
         />
+        {/* Gradient Overlay */}
+        <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-white to-transparent pointer-events-none" />
       </div>
     </div>
   );
