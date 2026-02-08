@@ -1,7 +1,13 @@
 import { SVGShapeRenderer, getSVGDefinitions } from '../utils/ShapeUtils';
+import { sceneGraphToFigure, hasSceneGraph } from '../utils/migration';
 
 // Mini canvas renderer component for thumbnails
-export default function SlideThumbnail({ figure, canvasWidth, canvasHeight, colour, slideId }) {
+export default function SlideThumbnail({ slide, canvasWidth, canvasHeight, colour, slideId }) {
+  // Get figure array - either from slide.figure or convert from sceneGraph
+  const figure = hasSceneGraph(slide) 
+    ? sceneGraphToFigure(slide.sceneGraph)
+    : (slide.figure || []);
+  
   // Get gradient and arrow definitions
   const { gradientDefs, arrowMarkers } = getSVGDefinitions(figure);
   const clipId = `canvas-clip-${slideId || 'default'}`;
@@ -43,7 +49,7 @@ export default function SlideThumbnail({ figure, canvasWidth, canvasHeight, colo
             refX={marker.pointerLength}
             refY={marker.pointerWidth / 2}
             orient="auto"
-            markerUnits="userSpaceOnUse"  // ← Changed from "strokeWidth"
+            markerUnits="userSpaceOnUse"
             viewBox={`0 0 ${marker.pointerLength} ${marker.pointerWidth}`}
           >
             <polygon
@@ -73,12 +79,10 @@ export default function SlideThumbnail({ figure, canvasWidth, canvasHeight, colo
         fill={colour}
       />
 
-      {/* Group with clipping applied - this clips everything outside canvas bounds */}
+      {/* Group with clipping applied */}
       <g clipPath={`url(#${clipId})`}>
         {figure.map(shape => SVGShapeRenderer.render(shape))}
       </g>
-      {/* Render all shapes - uncomment below and comment above for deb-purposes */}
-      {/* {figure.map(shape => SVGShapeRenderer.render(shape))} */}
     </svg>
   );
 }

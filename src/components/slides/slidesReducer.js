@@ -1,16 +1,18 @@
 import { recalculateShapePositions } from "../utils/ShapeUtils";
+import { SceneGraph } from "../utils/SceneGraph";
+import { migrateSlideToSceneGraph, sceneGraphToFigure, hasSceneGraph, ensureSceneGraph, syncFigureArray } from "../utils/Migration";
 
 // Utility function to generate consistent IDs across all browsers
 const generateId = () => {
   return `slide-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 };
 
-export const slidesReducer = (state, action) => {
-  const normalizeOrder = (slides) => slides.map((slide, index) => ({
-    ...slide,
-    order: index
-  }));
+const normalizeOrder = (slides) => slides.map((slide, index) => ({
+  ...slide,
+  order: index
+}));
 
+export const slidesReducer = (state, action) => {
   switch (action.type) {
     case "CHANGE_SLIDE_COLOUR": {
       return {
@@ -37,32 +39,56 @@ export const slidesReducer = (state, action) => {
 
     case "ADD_SLIDE": {
       const canvaId = generateId();
+      const rootId = `${canvaId}-root`;
       const length = state.slides.length;
-      const slides = normalizeOrder([...state.slides, {
+      
+      // Create new slide with sceneGraph structure
+      const newSlide = {
         id: canvaId,
         order: length,
         title: `Slide ${length+1}`,
-        figure: [],
+        figure: [], // Keep for backwards compat
         active: false,
         colour: state.colour,
         width: state.width,
-        height: state.height
-      }]);
+        height: state.height,
+        sceneGraph: {
+          root: rootId,
+          nodes: {
+            [rootId]: {
+              id: rootId,
+              type: 'root',
+              parent: null,
+              children: [],
+              transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 },
+              properties: {},
+              metadata: {
+                createdAt: new Date().toISOString(),
+                modifiedAt: new Date().toISOString()
+              }
+            }
+          }
+        }
+      };
+      
+      const slides = normalizeOrder([...state.slides, newSlide]);
       return {
         ...state,
         slides: slides.map(slide => ({
           ...slide,
-          active: slide.id ===canvaId
+          active: slide.id === canvaId
         }))
       };
     }
 
     case "SELECT_SLIDE": {
-      return { ...state, 
+      return { 
+        ...state, 
         slides: state.slides.map(slide => ({
           ...slide,
           active: slide.id === action.id
-      }))};
+        }))
+      };
     }
 
     case "REMOVE_SLIDE": {
@@ -85,7 +111,7 @@ export const slidesReducer = (state, action) => {
       
       return {
         ...state,
-        slides : slides.map(slide => ({
+        slides: slides.map(slide => ({
           ...slide,
           active: slide.order === nextIndex
         }))
@@ -95,11 +121,18 @@ export const slidesReducer = (state, action) => {
     case "UPDATE_FIGURE": {
       return {
         ...state,
-        slides: state.slides.map(s =>
-          s.active
-            ? { ...s, figure: action.figure }
-            : s
-        )
+        slides: state.slides.map(s => {
+          if (!s.active) return s;
+          
+          // Update the slide with new figure array
+          const updatedSlide = { ...s, figure: action.figure };
+          
+          // Migrate to sceneGraph
+          const migrated = ensureSceneGraph(updatedSlide);
+          
+          // Return with both figure and sceneGraph
+          return migrated;
+        })
       };
     }
 
@@ -125,19 +158,27 @@ export const slidesReducer = (state, action) => {
         ...state,
         width: width,
         height: height,
-        slides: state.slides.map(slide => ({
-          ...slide,
-          width: width,
-          height: height,
-          figure: recalculateShapePositions(
+        slides: state.slides.map(slide => {
+          // Recalculate positions on figure array
+          const updatedFigure = recalculateShapePositions(
             slide.figure,
             slide.width,
             slide.height,
             width,
             height,
             activeAnchor
-          )
-        }))
+          );
+          
+          const updatedSlide = {
+            ...slide,
+            width: width,
+            height: height,
+            figure: updatedFigure
+          };
+          
+          // Migrate to sceneGraph
+          return ensureSceneGraph(updatedSlide);
+        })
       };
     }
 

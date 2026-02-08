@@ -26,7 +26,6 @@ export default function SlideCard({
     }
   };
  
-//   console.log(slide, index, active, isMenuOpen);
   return (
     <div
       onClick={() => onSelect(slide.id)}
@@ -64,17 +63,13 @@ export default function SlideCard({
           </span>
         )}
 
-        {/* Three dots - Positioned Absolute Top-Right */}
+        {/* Three dots */}
         <button
           ref={btnRef}
           onClick={(e) => {
             e.stopPropagation();
             onMenuOpen();
           }}
-          /* 1. absolute top-2 right-2: sticks it to the top right corner 
-             2. opacity-0 group-hover:opacity-100: hides it until the parent 'group' is hovered
-             3. transition-opacity: makes the appearance smooth
-          */
           className={`absolute top-2 right-2 p-1 rounded-md text-gray-1000
             cursor-pointer
             ${isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
@@ -90,7 +85,14 @@ export default function SlideCard({
             : "border-gray-200"
         }`} 
       >
-        <SlideThumbnail figure={slide.figure} canvasWidth={slide.width} canvasHeight={slide.height} colour={slide.colour} slideId={slide.id}/>
+        {/* UPDATED: Pass slide object instead of figure */}
+        <SlideThumbnail 
+          slide={slide}
+          canvasWidth={slide.width} 
+          canvasHeight={slide.height} 
+          colour={slide.colour} 
+          slideId={slide.id}
+        />
       </div>  
 
       {/* MENU */}

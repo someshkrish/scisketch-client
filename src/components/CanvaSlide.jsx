@@ -4,6 +4,7 @@ import SideBar from "./SideBar";
 import SlidesConsole from "./slides/SlidesConsole";
 import initialFigure from "./shapes.json";
 import { slidesReducer } from "./slides/slidesReducer";
+import { migrateStateToSceneGraph } from "./utils/migration";
 
 const LS_KEY = "slidesState";
 
@@ -22,26 +23,47 @@ const generateId = () => {
 };
 
 export function CanvaSlide ({ showRuler, setShowRuler }) {
-  const BASE_SLIDE_WIDTH=960;
-  const BASE_SLIDE_HEIGHT=672;
-  const BASE_SLIDE_COLOUR="#FFFFFF";
+  const BASE_SLIDE_WIDTH = 960;
+  const BASE_SLIDE_HEIGHT = 672;
+  const BASE_SLIDE_COLOUR = "#FFFFFF";
 
   function createSlidesFromJson(jsonData) {
     if (!jsonData || !Array.isArray(jsonData.layers)) {
+      const slideId = generateId();
+      const rootId = `${slideId}-root`;
+      
       return {
         slides: [{
-          id: generateId(),
+          id: slideId,
           order: 0,
           title: "Slide 1",
           active: true,
           colour: BASE_SLIDE_COLOUR,
           width: BASE_SLIDE_WIDTH,
           height: BASE_SLIDE_HEIGHT,
-          figure: []
+          figure: [],
+          sceneGraph: {
+            root: rootId,
+            nodes: {
+              [rootId]: {
+                id: rootId,
+                type: 'root',
+                parent: null,
+                children: [],
+                transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 },
+                properties: {},
+                metadata: {
+                  createdAt: new Date().toISOString(),
+                  modifiedAt: new Date().toISOString()
+                }
+              }
+            }
+          }
         }],
         colour: BASE_SLIDE_COLOUR,
         width: BASE_SLIDE_WIDTH,
-        height: BASE_SLIDE_HEIGHT
+        height: BASE_SLIDE_HEIGHT,
+        version: '2.0'
       };
     }
 
@@ -54,7 +76,9 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
         colour: layer.colour ?? BASE_SLIDE_COLOUR,
         width: jsonData.width ?? BASE_SLIDE_WIDTH,
         height: jsonData.height ?? BASE_SLIDE_HEIGHT,
-        figure: JSON.parse(JSON.stringify(layer.figure ?? []))
+        figure: JSON.parse(JSON.stringify(layer.figure ?? [])),
+        // Keep sceneGraph if it exists
+        ...(layer.sceneGraph && { sceneGraph: layer.sceneGraph })
       };
     });
 
@@ -62,20 +86,31 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
       slides,
       colour: jsonData.colour ?? BASE_SLIDE_COLOUR,
       width: jsonData.width ?? BASE_SLIDE_WIDTH,
-      height: jsonData.height ?? BASE_SLIDE_HEIGHT
+      height: jsonData.height ?? BASE_SLIDE_HEIGHT,
+      version: jsonData.version
     };
   }
 
   const initializer = () => {
     const saved = loadState();
     let localStorageDataAvailable = false;
+    
     if (saved && saved.layers?.length) {
       localStorageDataAvailable = true;
     }
-    // TODO: Api needs to be hit to fetch cutomer data from server
-    const jsonData = JSON.parse(JSON.stringify(localStorageDataAvailable ? saved : initialFigure));
+    
+    const jsonData = JSON.parse(JSON.stringify(
+      localStorageDataAvailable ? saved : initialFigure
+    ));
 
     const createdSlides = createSlidesFromJson(jsonData);
+    
+    // Auto-migrate if version is not 2.0
+    if (!createdSlides.version || createdSlides.version !== '2.0') {
+      console.log('Migrating to scene graph format v2.0...');
+      return migrateStateToSceneGraph(createdSlides);
+    }
+    
     return createdSlides;
   };
 
@@ -93,11 +128,12 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
   };
 
   useEffect(() => {
-    const {slides, ...withOutLayers} = state;
+    const { slides, ...withOutLayers } = state;
     const convertedState = {
       ...withOutLayers,
-      layers : slides
-    }
+      version: '2.0',
+      layers: slides
+    };
     localStorage.setItem(LS_KEY, JSON.stringify(convertedState));
   }, [state]);
 

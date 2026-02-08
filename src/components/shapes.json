@@ -1,176 +1,447 @@
 {
-  "id": "figure-001",
-  "name": "Sample BioRender Figure",
   "colour": "#FFFFFF",
-  "width": 800,
-  "height": 600,
+  "width": 976,
+  "height": 683.2,
+  "version": "2.0",
+  "metadata": {
+      "createdAt": "2026-02-08T07:58:36.541Z",
+      "modifiedAt": "2026-02-08T07:58:36.541Z",
+      "version": "2.0"
+  },
   "layers": [
-    {
-      "id": "layer-1",
-      "order": 0,
-      "title": "Main Layer",
-      "active": true,
-      "colour": "#f2b0b0",
-      "width": 800,
-      "height": 600,
-      "figure": [
-        {
-          "id": "img-1",
-          "type": "image",
-          "x": 413.12884467249205,
-          "y": 56.81172615777132,
-          "width": 150,
-          "height": 100,
-          "draggable": true,
-          "rotation": 10,
-          "url": "https://cdn.rcsb.org/pdb101/learn/resources/guide-to-understanding-pdb-data/images/1hho_asr_r_500.jpg",
-          "isPremium": false
-        },
-        {
-          "id": "rect-1",
-          "type": "rect",
-          "x": 37.6059465024905,
-          "y": 54.324447363327636,
-          "width": 150,
-          "height": 100,
-          "fill": "lightblue",
-          "stroke": "black",
-          "strokeWidth": 2,
-          "cornerRadius": 10,
-          "opacity": 0.8,
-          "draggable": true,
-          "rotation": 5
-        },
-        {
-          "id": "circle-1",
-          "type": "circle",
-          "x": 298.7987010774891,
-          "y": 110.44372282082668,
-          "radius": 50,
-          "fill": {
-            "type": "linear-gradient",
-            "startPoint": [0, 0],
-            "endPoint": [0, 100],
-            "colorStops": [0, "yellow", 1, "orange"]
-          },
-          "stroke": "black",
-          "strokeWidth": 2,
-          "draggable": true,
-          "scaleX": 1.2,
-          "scaleY": 1.2
-        },
-        {
-          "id": "text-1",
-          "type": "text",
-          "x": 383.97394983943514,
-          "y": 286.0655425194386,
-          "text": "Hello Konva!",
-          "fontSize": 24,
-          "fontFamily": "Arial",
-          "fill": "green",
-          "fontStyle": "bold",
-          "align": "center",
-          "draggable": true
-        },
-        {
-          "id": "arrow-1",
-          "type": "arrow",
-          "points": [0, 0, 250, 0],
-          "stroke": "black",
-          "fill": "black",
-          "strokeWidth": 3,
-          "pointerLength": 15,
-          "pointerWidth": 15,
-          "draggable": true,
-          "x": 383.97394983943514,
-          "y": 400.0655425194386
-        }
-      ]
-    },
-    {
-      "id": "layer-2",
-      "order": 1,
-      "title": "2nd Layer",
-      "active": false,
-      "colour": "#b0d2f2",
-      "width": 800,
-      "height": 600,
-      "figure": [
-        {
-          "id": "img-1",
-          "type": "image",
-          "x": 337.60594650249095,
-          "y": 86.1644640480481,
-          "width": 150,
-          "height": 100,
-          "draggable": true,
-          "rotation": 10,
-          "url": "https://cdn.rcsb.org/pdb101/learn/resources/guide-to-understanding-pdb-data/images/1hho_asr_r_500.jpg",
-          "isPremium": false
-        },
-        {
-          "id": "rect-1",
-          "type": "rect",
-          "x": 59.59576953804526,
-          "y": 81.18990645916051,
-          "width": 150,
-          "height": 100,
-          "fill": "lightblue",
-          "stroke": "black",
-          "strokeWidth": 2,
-          "cornerRadius": 10,
-          "opacity": 0.8,
-          "draggable": true,
-          "rotation": 5
-        },
-        {
-          "id": "circle-1",
-          "type": "circle",
-          "x": 152.43069774054447,
-          "y": 342.08589644832773,
-          "radius": 50,
-          "fill": {
-            "type": "linear-gradient",
-            "startPoint": [0, 0],
-            "endPoint": [0, 100],
-            "colorStops": [0, "yellow", 1, "orange"]
-          },
-          "stroke": "black",
-          "strokeWidth": 2,
-          "draggable": true,
-          "scaleX": 1.2,
-          "scaleY": 1.2
-        },
-        {
-          "id": "text-1",
-          "type": "text",
-          "x": 608.3521301408196,
-          "y": 273.7280700758399,
-          "text": "Hello Konva!",
-          "fontSize": 24,
-          "fontFamily": "Arial",
-          "fill": "green",
-          "fontStyle": "bold",
-          "align": "center",
-          "draggable": true,
-          "rotation": 0,
-          "scaleX": 0.999999999999996,
-          "scaleY": 2.6252120200916953
-        },
-        {
-          "id": "arrow-1",
-          "type": "arrow",
-          "points": [0, 0, 250, 0],
-          "stroke": "black",
-          "fill": "black",
-          "strokeWidth": 3,
-          "pointerLength": 15,
-          "pointerWidth": 15,
-          "draggable": true,
-          "x": 383.97394983943514,
-          "y": 400.0655425194386
-        }
-      ]
-    }
+      {
+          "id": "layer-1",
+          "order": 0,
+          "title": "Main Layer",
+          "active": true,
+          "colour": "#f2b0b0",
+          "width": 976,
+          "height": 683.2,
+          "sceneGraph": {
+              "root": "layer-1-root",
+              "nodes": {
+                  "layer-1-root": {
+                      "id": "layer-1-root",
+                      "type": "root",
+                      "parent": null,
+                      "children": [
+                          "img-1",
+                          "rect-1",
+                          "circle-1",
+                          "text-1",
+                          "arrow-1"
+                      ],
+                      "transform": {
+                          "x": 0,
+                          "y": 0,
+                          "rotation": 0,
+                          "scaleX": 1,
+                          "scaleY": 1,
+                          "skewX": 0,
+                          "skewY": 0
+                      },
+                      "properties": {},
+                      "metadata": {
+                          "createdAt": "2026-02-08T07:58:36.540Z",
+                          "modifiedAt": "2026-02-08T07:58:36.541Z"
+                      }
+                  },
+                  "img-1": {
+                      "id": "img-1",
+                      "type": "image",
+                      "parent": "layer-1-root",
+                      "children": [],
+                      "transform": {
+                          "x": 429.1288446724879,
+                          "y": 56.811726157770906,
+                          "rotation": -0.9232004409510729,
+                          "scaleX": 0.9999999999999987,
+                          "scaleY": 1.000000000000011,
+                          "skewX": 0,
+                          "skewY": 0
+                      },
+                      "properties": {
+                          "width": 150,
+                          "height": 100,
+                          "draggable": true,
+                          "url": "https://cdn.rcsb.org/pdb101/learn/resources/guide-to-understanding-pdb-data/images/1hho_asr_r_500.jpg",
+                          "isPremium": false,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "name": "image-img-1"
+                      },
+                      "metadata": {
+                          "createdAt": "2026-02-08T07:58:36.541Z",
+                          "modifiedAt": "2026-02-08T07:58:36.541Z"
+                      }
+                  },
+                  "rect-1": {
+                      "id": "rect-1",
+                      "type": "rect",
+                      "parent": "layer-1-root",
+                      "children": [],
+                      "transform": {
+                          "x": 251.60594650248663,
+                          "y": 95.32444736332764,
+                          "rotation": 5,
+                          "scaleX": 1,
+                          "scaleY": 1,
+                          "skewX": 0,
+                          "skewY": 0
+                      },
+                      "properties": {
+                          "width": 150,
+                          "height": 100,
+                          "fill": "lightblue",
+                          "stroke": "black",
+                          "strokeWidth": 2,
+                          "cornerRadius": 10,
+                          "opacity": 0.8,
+                          "draggable": true,
+                          "visible": true,
+                          "locked": false,
+                          "name": "rect-rect-1"
+                      },
+                      "metadata": {
+                          "createdAt": "2026-02-08T07:58:36.541Z",
+                          "modifiedAt": "2026-02-08T07:58:36.541Z"
+                      }
+                  },
+                  "circle-1": {
+                      "id": "circle-1",
+                      "type": "circle",
+                      "parent": "layer-1-root",
+                      "children": [],
+                      "transform": {
+                          "x": 194.79870107748525,
+                          "y": 381.4437228208267,
+                          "rotation": 0,
+                          "scaleX": 1.2,
+                          "scaleY": 1.2,
+                          "skewX": 0,
+                          "skewY": 0
+                      },
+                      "properties": {
+                          "radius": 50,
+                          "fill": {
+                              "type": "linear-gradient",
+                              "startPoint": [
+                                  0,
+                                  0
+                              ],
+                              "endPoint": [
+                                  0,
+                                  100
+                              ],
+                              "colorStops": [
+                                  0,
+                                  "yellow",
+                                  1,
+                                  "orange"
+                              ]
+                          },
+                          "stroke": "black",
+                          "strokeWidth": 2,
+                          "draggable": true,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "name": "circle-circle-1"
+                      },
+                      "metadata": {
+                          "createdAt": "2026-02-08T07:58:36.541Z",
+                          "modifiedAt": "2026-02-08T07:58:36.541Z"
+                      }
+                  },
+                  "text-1": {
+                      "id": "text-1",
+                      "type": "text",
+                      "parent": "layer-1-root",
+                      "children": [],
+                      "transform": {
+                          "x": 399.97394983943127,
+                          "y": 286.0655425194386,
+                          "rotation": 0,
+                          "scaleX": 1,
+                          "scaleY": 1,
+                          "skewX": 0,
+                          "skewY": 0
+                      },
+                      "properties": {
+                          "text": "Hello Konva!",
+                          "fontSize": 24,
+                          "fontFamily": "Arial",
+                          "fill": "green",
+                          "fontStyle": "bold",
+                          "align": "center",
+                          "draggable": true,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "name": "text-text-1"
+                      },
+                      "metadata": {
+                          "createdAt": "2026-02-08T07:58:36.541Z",
+                          "modifiedAt": "2026-02-08T07:58:36.541Z"
+                      }
+                  },
+                  "arrow-1": {
+                      "id": "arrow-1",
+                      "type": "arrow",
+                      "parent": "layer-1-root",
+                      "children": [],
+                      "transform": {
+                          "x": 383.97394983943514,
+                          "y": 400.0655425194386,
+                          "rotation": 0,
+                          "scaleX": 1,
+                          "scaleY": 1,
+                          "skewX": 0,
+                          "skewY": 0
+                      },
+                      "properties": {
+                          "points": [
+                              15.999999999996135,
+                              0,
+                              265.99999999999613,
+                              0
+                          ],
+                          "stroke": "black",
+                          "fill": "black",
+                          "strokeWidth": 3,
+                          "pointerLength": 15,
+                          "pointerWidth": 15,
+                          "draggable": true,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "name": "arrow-arrow-1"
+                      },
+                      "metadata": {
+                          "createdAt": "2026-02-08T07:58:36.541Z",
+                          "modifiedAt": "2026-02-08T07:58:36.541Z"
+                      }
+                  }
+              }
+          }
+      },
+      {
+          "id": "layer-2",
+          "order": 1,
+          "title": "2nd Layer",
+          "active": false,
+          "colour": "#b0d2f2",
+          "width": 976,
+          "height": 683.2,
+          "sceneGraph": {
+              "root": "layer-2-root",
+              "nodes": {
+                  "layer-2-root": {
+                      "id": "layer-2-root",
+                      "type": "root",
+                      "parent": null,
+                      "children": [
+                          "img-1",
+                          "rect-1",
+                          "circle-1",
+                          "text-1",
+                          "arrow-1"
+                      ],
+                      "transform": {
+                          "x": 0,
+                          "y": 0,
+                          "rotation": 0,
+                          "scaleX": 1,
+                          "scaleY": 1,
+                          "skewX": 0,
+                          "skewY": 0
+                      },
+                      "properties": {},
+                      "metadata": {
+                          "createdAt": "2026-02-08T07:58:36.541Z",
+                          "modifiedAt": "2026-02-08T07:58:36.541Z"
+                      }
+                  },
+                  "img-1": {
+                      "id": "img-1",
+                      "type": "image",
+                      "parent": "layer-2-root",
+                      "children": [],
+                      "transform": {
+                          "x": 353.6059465024871,
+                          "y": 86.1644640480481,
+                          "rotation": 10,
+                          "scaleX": 1,
+                          "scaleY": 1,
+                          "skewX": 0,
+                          "skewY": 0
+                      },
+                      "properties": {
+                          "width": 150,
+                          "height": 100,
+                          "draggable": true,
+                          "url": "https://cdn.rcsb.org/pdb101/learn/resources/guide-to-understanding-pdb-data/images/1hho_asr_r_500.jpg",
+                          "isPremium": false,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "name": "image-img-1"
+                      },
+                      "metadata": {
+                          "createdAt": "2026-02-08T07:58:36.541Z",
+                          "modifiedAt": "2026-02-08T07:58:36.541Z"
+                      }
+                  },
+                  "rect-1": {
+                      "id": "rect-1",
+                      "type": "rect",
+                      "parent": "layer-2-root",
+                      "children": [],
+                      "transform": {
+                          "x": 75.5957695380414,
+                          "y": 81.18990645916051,
+                          "rotation": 5,
+                          "scaleX": 1,
+                          "scaleY": 1,
+                          "skewX": 0,
+                          "skewY": 0
+                      },
+                      "properties": {
+                          "width": 150,
+                          "height": 100,
+                          "fill": "lightblue",
+                          "stroke": "black",
+                          "strokeWidth": 2,
+                          "cornerRadius": 10,
+                          "opacity": 0.8,
+                          "draggable": true,
+                          "visible": true,
+                          "locked": false,
+                          "name": "rect-rect-1"
+                      },
+                      "metadata": {
+                          "createdAt": "2026-02-08T07:58:36.541Z",
+                          "modifiedAt": "2026-02-08T07:58:36.541Z"
+                      }
+                  },
+                  "circle-1": {
+                      "id": "circle-1",
+                      "type": "circle",
+                      "parent": "layer-2-root",
+                      "children": [],
+                      "transform": {
+                          "x": 168.4306977405406,
+                          "y": 342.08589644832773,
+                          "rotation": 0,
+                          "scaleX": 1.2,
+                          "scaleY": 1.2,
+                          "skewX": 0,
+                          "skewY": 0
+                      },
+                      "properties": {
+                          "radius": 50,
+                          "fill": {
+                              "type": "linear-gradient",
+                              "startPoint": [
+                                  0,
+                                  0
+                              ],
+                              "endPoint": [
+                                  0,
+                                  100
+                              ],
+                              "colorStops": [
+                                  0,
+                                  "yellow",
+                                  1,
+                                  "orange"
+                              ]
+                          },
+                          "stroke": "black",
+                          "strokeWidth": 2,
+                          "draggable": true,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "name": "circle-circle-1"
+                      },
+                      "metadata": {
+                          "createdAt": "2026-02-08T07:58:36.541Z",
+                          "modifiedAt": "2026-02-08T07:58:36.541Z"
+                      }
+                  },
+                  "text-1": {
+                      "id": "text-1",
+                      "type": "text",
+                      "parent": "layer-2-root",
+                      "children": [],
+                      "transform": {
+                          "x": 624.3521301408157,
+                          "y": 273.7280700758399,
+                          "rotation": 0,
+                          "scaleX": 0.999999999999996,
+                          "scaleY": 2.6252120200916953,
+                          "skewX": 0,
+                          "skewY": 0
+                      },
+                      "properties": {
+                          "text": "Hello Konva!",
+                          "fontSize": 24,
+                          "fontFamily": "Arial",
+                          "fill": "green",
+                          "fontStyle": "bold",
+                          "align": "center",
+                          "draggable": true,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "name": "text-text-1"
+                      },
+                      "metadata": {
+                          "createdAt": "2026-02-08T07:58:36.541Z",
+                          "modifiedAt": "2026-02-08T07:58:36.541Z"
+                      }
+                  },
+                  "arrow-1": {
+                      "id": "arrow-1",
+                      "type": "arrow",
+                      "parent": "layer-2-root",
+                      "children": [],
+                      "transform": {
+                          "x": 383.97394983943514,
+                          "y": 400.0655425194386,
+                          "rotation": 0,
+                          "scaleX": 1,
+                          "scaleY": 1,
+                          "skewX": 0,
+                          "skewY": 0
+                      },
+                      "properties": {
+                          "points": [
+                              15.999999999996135,
+                              0,
+                              265.99999999999613,
+                              0
+                          ],
+                          "stroke": "black",
+                          "fill": "black",
+                          "strokeWidth": 3,
+                          "pointerLength": 15,
+                          "pointerWidth": 15,
+                          "draggable": true,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "name": "arrow-arrow-1"
+                      },
+                      "metadata": {
+                          "createdAt": "2026-02-08T07:58:36.541Z",
+                          "modifiedAt": "2026-02-08T07:58:36.541Z"
+                      }
+                  }
+              }
+          }
+      }
   ]
 }
