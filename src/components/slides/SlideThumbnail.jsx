@@ -1,12 +1,9 @@
 import { SVGShapeRenderer, getSVGDefinitions } from '../utils/ShapeUtils';
-import { sceneGraphToFigure, hasSceneGraph } from '../utils/migration';
+import {sceneGraphToFigure} from '../utils/SceneGraphUtils';
 
 // Mini canvas renderer component for thumbnails
 export default function SlideThumbnail({ slide, canvasWidth, canvasHeight, colour, slideId }) {
-  // Get figure array - either from slide.figure or convert from sceneGraph
-  const figure = hasSceneGraph(slide) 
-    ? sceneGraphToFigure(slide.sceneGraph)
-    : (slide.figure || []);
+  const figure = slide.sceneGraph ? sceneGraphToFigure(slide.sceneGraph) : [];
   
   // Get gradient and arrow definitions
   const { gradientDefs, arrowMarkers } = getSVGDefinitions(figure);
