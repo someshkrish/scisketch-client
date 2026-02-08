@@ -61,6 +61,7 @@ const CanvasArea = ({
   const frozenTransformPosRef = useRef(null);
   const [transformPanelTick, setTransformPanelTick] = useState(0);
   const [hoveredId, setHoveredId] = useState(null);
+  const [hoveredGroupId, setHoveredGroupId] = useState(null); // Track if hovering over group
   const [selectedIds, setSelectedIds] = useState([]);
   const [selectedGroupId, setSelectedGroupId] = useState(null); // Track selected group
   const [isSelecting, setIsSelecting] = useState(false);
@@ -577,7 +578,6 @@ const CanvasArea = ({
     
     // Check if this node is in a group
     const groupId = getTopLevelGroup(activeSlide.sceneGraph, id);
-    console.log(groupId);
     
     if (groupId) {
       // Select the entire group
@@ -660,13 +660,35 @@ const CanvasArea = ({
           (selectedIds.length == 1 && !selectedIds.includes(shape.id)) ||
           selectedIds.length > 1
         ) {
-          hoverTransformerRef.current.nodes([node]);
-          hoverTransformerRef.current.getLayer().batchDraw();
+          // Check if this shape belongs to a group
+          const groupId = getTopLevelGroup(activeSlide.sceneGraph, shape.id);
+          
+          if(selectedGroupId == null || !selectedGroupId.includes(groupId)) {
+            if (groupId) {
+              // Hover over entire group
+              const groupNodeIds = getGroupNodes(activeSlide.sceneGraph, groupId);
+              const groupNodes = groupNodeIds
+                .map((id) => stageRef.current.findOne(`#${id}`))
+                .filter(Boolean);
+              
+              if (groupNodes.length > 0) {
+                setHoveredGroupId(groupId); // Track group hover
+                hoverTransformerRef.current.nodes(groupNodes);
+                hoverTransformerRef.current.getLayer().batchDraw();
+              }
+            } else {
+              // Hover over single shape
+              setHoveredGroupId(null);
+              hoverTransformerRef.current.nodes([node]);
+              hoverTransformerRef.current.getLayer().batchDraw();
+            }
+          }
         }
       },
 
       onMouseLeave: () => {
         setHoveredId(null);
+        setHoveredGroupId(null);
         document.body.style.cursor = "default";
         hoverTransformerRef.current.nodes([]);
         hoverTransformerRef.current.getLayer().batchDraw();
@@ -1124,7 +1146,7 @@ const CanvasArea = ({
             rotateEnabled={false}
             enabledAnchors={[]}
             borderEnabled={true}
-            borderStroke="#356BFF"
+            borderStroke={hoveredGroupId ? "#9B59B6" : "#356BFF"}
             borderStrokeWidth={1.5}
             borderStrokeOpacity={0.9}
             borderDash={[]}
