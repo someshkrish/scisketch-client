@@ -5,7 +5,7 @@ import { formatNumber, fromPx } from "./CanvasSettings";
 import { ShapeContextMenu } from "../toolbar/ShapeToolbar";
 import { ResizeTooltip } from "../ui/ResizeTooltip";
 import { KonvaShapeRenderer } from '../utils/ShapeUtils';
-import { sceneGraphToFigure, figureToSceneGraph } from '../utils/SceneGraphUtils';
+import { sceneGraphToFigure, figureToSceneGraph, getTopLevelGroup, getGroupNodes } from '../utils/SceneGraphUtils';
 import Ruler from "./tools/Ruler";
 import Grid from "./tools/Grid";
 import AlignmentGuides from "./tools/AlignmentGuides";
@@ -62,6 +62,7 @@ const CanvasArea = ({
   const [transformPanelTick, setTransformPanelTick] = useState(0);
   const [hoveredId, setHoveredId] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
+  const [selectedGroupId, setSelectedGroupId] = useState(null); // Track selected group
   const [isSelecting, setIsSelecting] = useState(false);
   const [guides, setGuides] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
@@ -372,6 +373,7 @@ const CanvasArea = ({
     if (!clickedOnEmpty) return;
     if (!(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey)) {
       setSelectedIds([]);
+      setSelectedGroupId(null);
       setShowTransformPanel(false);
     }
 
@@ -468,6 +470,7 @@ const CanvasArea = ({
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
         setSelectedIds([]);
+        setSelectedGroupId(null);
         setShowTransformPanel(false);
         setContextMenu(null);
       }
@@ -571,12 +574,28 @@ const CanvasArea = ({
 
   const handleSelect = (e, id) => {
     const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
-    setSelectedIds((prev) => {
-      if (!isMulti) return [id];
-      return prev.includes(id)
-        ? prev.filter((sid) => sid !== id)
-        : [...prev, id];
-    });
+    
+    // Check if this node is in a group
+    const groupId = getTopLevelGroup(activeSlide.sceneGraph, id);
+    console.log(groupId);
+    
+    if (groupId) {
+      // Select the entire group
+      const groupNodeIds = getGroupNodes(activeSlide.sceneGraph, groupId);
+      
+      setSelectedIds(groupNodeIds);
+      setSelectedGroupId(groupId);
+    } else {
+      // Normal selection
+      setSelectedIds((prev) => {
+        if (!isMulti) return [id];
+        return prev.includes(id)
+          ? prev.filter((sid) => sid !== id)
+          : [...prev, id];
+      });
+      setSelectedGroupId(null);
+    }
+    
     hoverTransformerRef.current.nodes([]);
   };
 
@@ -1031,26 +1050,30 @@ const CanvasArea = ({
             ref={transformerRef}
             visible={!isDragging}
             rotateEnabled={true}
-            borderStroke="#4CAF8E"
+            /* --- Border (purple for groups, green for normal) --- */
+            borderStroke={selectedGroupId ? "#9B59B6" : "#4CAF8E"}
             borderStrokeWidth={1.5}
             borderStrokeOpacity={0.9}
+            /* --- Default anchor styling (corners) --- */
             anchorSize={7}
-            anchorFill="#4CAF8E"
+            anchorFill={selectedGroupId ? "#9B59B6" : "#4CAF8E"}
             anchorStroke="#ffffff"
             anchorStrokeWidth={1}
             anchorCornerRadius={4}
             innerStroke="rgba(255,255,255,0.6)"
+            /* --- Rotation handle --- */
             rotateAnchorOffset={18}
-            rotateAnchorStroke="#2F8F6A"
-            rotateAnchorFill="#2F8F6A"
+            rotateAnchorStroke={selectedGroupId ? "#8E44AD" : "#2F8F6A"}
+            rotateAnchorFill={selectedGroupId ? "#8E44AD" : "#2F8F6A"}
             anchorStyleFunc={(anchor) => {
+              // ---- EDGE RESIZE HANDLES (white pills) ----
               if (anchor.hasName("top-center") || anchor.hasName("bottom-center")) {
                 anchor.width(16);
                 anchor.height(4);
                 anchor.offsetX(8);
                 anchor.offsetY(2);
                 anchor.fill("#ffffff");
-                anchor.stroke("#4CAF8E");
+                anchor.stroke(selectedGroupId ? "#9B59B6" : "#4CAF8E");
                 anchor.strokeWidth(1);
                 anchor.cornerRadius(2);
               }
@@ -1061,11 +1084,12 @@ const CanvasArea = ({
                 anchor.offsetX(2);
                 anchor.offsetY(8);
                 anchor.fill("#ffffff");
-                anchor.stroke("#4CAF8E");
+                anchor.stroke(selectedGroupId ? "#9B59B6" : "#4CAF8E");
                 anchor.strokeWidth(1);
                 anchor.cornerRadius(2);
               }
 
+              // ---- CORNER HANDLES (smaller dots) ----
               if (
                 anchor.hasName("top-left") ||
                 anchor.hasName("top-right") ||
@@ -1076,7 +1100,7 @@ const CanvasArea = ({
                 anchor.height(7);
                 anchor.offsetX(3.5);
                 anchor.offsetY(3.5);
-                anchor.fill("#4CAF8E");
+                anchor.fill(selectedGroupId ? "#9B59B6" : "#4CAF8E");
                 anchor.stroke("#ffffff");
                 anchor.strokeWidth(1);
                 anchor.cornerRadius(3.5);
