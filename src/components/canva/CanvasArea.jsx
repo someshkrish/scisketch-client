@@ -5,7 +5,8 @@ import { formatNumber, fromPx } from "./CanvasSettings";
 import { ShapeContextMenu } from "../toolbar/ShapeToolbar";
 import { ResizeTooltip } from "../ui/ResizeTooltip";
 import { KonvaShapeRenderer } from '../utils/ShapeUtils';
-import { sceneGraphToFigure, figureToSceneGraph, getTopLevelGroup, getGroupNodes, updateGroupTransform } from '../utils/SceneGraphUtils';
+import { sceneGraphToFigure, figureToSceneGraph, getTopLevelGroup, getGroupNodes, updateGroupTransform } from '../utils/sceneGraphUtils';
+import { useSelection } from './tools/Selection';
 import Ruler from "./tools/Ruler";
 import Grid from "./tools/Grid";
 import AlignmentGuides from "./tools/AlignmentGuides";
@@ -62,9 +63,12 @@ const CanvasArea = ({
   const frozenTransformPosRef = useRef(null);
   const [transformPanelTick, setTransformPanelTick] = useState(0);
   const [hoveredId, setHoveredId] = useState(null);
-  const [hoveredGroupId, setHoveredGroupId] = useState(null); // Track if hovering over group
-  const [selectedIds, setSelectedIds] = useState([]);
-  const [selectedGroupId, setSelectedGroupId] = useState(null); // Track selected group
+  const [hoveredGroupId, setHoveredGroupId] = useState(null);
+  
+  // Selection manager using custom hook
+  const selection = useSelection(activeSlide?.sceneGraph);
+  const [selectionTick, setSelectionTick] = useState(0);
+  
   const [isSelecting, setIsSelecting] = useState(false);
   const [guides, setGuides] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
@@ -75,6 +79,15 @@ const CanvasArea = ({
   const figure = activeSlide?.sceneGraph 
     ? sceneGraphToFigure(activeSlide.sceneGraph)
     : [];
+
+  // Helper functions for selection management
+  const selectedIds = selection.getNodeIds();
+  const selectedGroupId = selection.getPrimaryGroupId();
+  
+  const updateSelection = (callback) => {
+    callback(selection);
+    setSelectionTick(t => t + 1); // Force re-render
+  };
 
   /************************************************************************************************************************/
   /*******************************           CANVA CORE UTILS                 *********************************************/
@@ -374,8 +387,7 @@ const CanvasArea = ({
     const clickedOnEmpty = e.target === stage || e.target === canvaRef.current;
     if (!clickedOnEmpty) return;
     if (!(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey)) {
-      setSelectedIds([]);
-      setSelectedGroupId(null);
+      updateSelection(s => s.clear());
       setShowTransformPanel(false);
     }
 
@@ -447,7 +459,8 @@ const CanvasArea = ({
       return Konva.Util.haveIntersection(selectionBox, box);
     });
 
-    setSelectedIds(selected.map((node) => node.id()));
+    const selectedNodeIds = selected.map((node) => node.id());
+    updateSelection(s => s.set(selectedNodeIds));
 
     rect.visible(false);
     rect.setAttrs({ x: 0, y: 0, width: 0, height: 0 });
@@ -471,8 +484,7 @@ const CanvasArea = ({
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
-        setSelectedIds([]);
-        setSelectedGroupId(null);
+        updateSelection(s => s.clear());
         setShowTransformPanel(false);
         setContextMenu(null);
       }
@@ -496,11 +508,11 @@ const CanvasArea = ({
 
     transformerRef.current.nodes(nodes);
     transformerRef.current.getLayer()?.batchDraw();
-  }, [selectedIds, isDragging]);
+  }, [selectionTick, isDragging]);
 
   const handleDragStart = (e, id) => {
-    if (!selectedIds.includes(id)) {
-      setSelectedIds([id]);
+    if (!selection.hasNode(id)) {
+      updateSelection(s => s.set(id));
     }
     setIsDragging(true);
     
@@ -591,7 +603,6 @@ const CanvasArea = ({
 
   const handleTransform = (e, id) => {
     const node = e.target;
-    console.log("handleTransform", id);
     
     // If transforming a group, update group transform
     if (selectedGroupId) {
@@ -650,25 +661,15 @@ const CanvasArea = ({
   const handleSelect = (e, id) => {
     const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
     
-    // Check if this node is in a group
-    const groupId = getTopLevelGroup(activeSlide.sceneGraph, id);
-    
-    if (groupId) {
-      // Select the entire group
-      const groupNodeIds = getGroupNodes(activeSlide.sceneGraph, groupId);
-      
-      setSelectedIds(groupNodeIds);
-      setSelectedGroupId(groupId);
-    } else {
-      // Normal selection
-      setSelectedIds((prev) => {
-        if (!isMulti) return [id];
-        return prev.includes(id)
-          ? prev.filter((sid) => sid !== id)
-          : [...prev, id];
-      });
-      setSelectedGroupId(null);
-    }
+    updateSelection(s => {
+      if (!isMulti) {
+        // Single select - replace selection
+        s.set(id);
+      } else {
+        // Multi-select - toggle
+        s.toggle(id);
+      }
+    });
     
     hoverTransformerRef.current.nodes([]);
   };
@@ -688,7 +689,6 @@ const CanvasArea = ({
       onDragStart: (e) => handleDragStart(e, shape.id),
 
       onDragMove: (e) => {
-        console.log("Selected Nodes: ", selectedIds);
         if (draggingTransformerRef.current && isDragging && selectedIds.includes(shape.id)) {
           const selectedNodes = selectedIds
             .map((nodeId) => stageRef.current.findOne(`#${nodeId}`))
@@ -702,7 +702,7 @@ const CanvasArea = ({
 
         const node = e.target;
         if (shape.type === "text") {
-          syncShapePosition({ target: { position: () => ({ x: node.x(), y: node.y() }) } }, shape.id);
+         syncShapePosition({ target: { position: () => ({ x: node.x(), y: node.y() }) } }, shape.id);
           return;
         }
         const { width, height } = getNodeBox(node, shape);
@@ -739,7 +739,7 @@ const CanvasArea = ({
           // Check if this shape belongs to a group
           const groupId = getTopLevelGroup(activeSlide.sceneGraph, shape.id);
           
-          if(selectedGroupId == null || !selectedGroupId.includes(groupId)) {
+          if(!selection.hasGroups() || !selection.hasGroup(groupId)) {
             if (groupId) {
               // Hover over entire group
               const groupNodeIds = getGroupNodes(activeSlide.sceneGraph, groupId);
@@ -772,7 +772,7 @@ const CanvasArea = ({
 
       onContextMenu: (e) => {
         e.evt.preventDefault();
-        setSelectedIds([shape.id]);
+        updateSelection(s => s.set(shape.id));
         setContextMenu({ x: e.evt.clientX, y: e.evt.clientY });
       },
     };
@@ -803,7 +803,7 @@ const CanvasArea = ({
     const transformer = transformerRef.current;
     const container = containerRef.current;
 
-    if (!stage || !transformer || !container || selectedIds.length === 0) {
+    if (!stage || !transformer || !container || selection.isEmpty()) {
       return;
     }
 
@@ -828,7 +828,7 @@ const CanvasArea = ({
       frozenTransformPosRef.current = clampToViewport(pos);
       setShowTransformPanel(true);
     }
-  }, [selectedIds, zoom, stagePosition, transformPanelTick]);
+  }, [selectionTick, zoom, stagePosition, transformPanelTick]);
 
   const handleUpdateShape = (updates) => {
     setFigure(
