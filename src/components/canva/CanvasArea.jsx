@@ -511,27 +511,37 @@ const CanvasArea = ({
   }, [selectionTick, isDragging]);
 
   const handleDragStart = (e, id) => {
+    // Update selection first if needed
     if (!selection.hasNode(id)) {
       updateSelection(s => s.set(id));
     }
     setIsDragging(true);
     
+    // IMPORTANT: Get the CURRENT group ID from selection
+    // (Don't rely on selectedGroupId state which might be stale)
+    const currentGroupId = selection.getPrimaryGroupId();
+    
     // Capture initial position for group dragging
-    if (selectedGroupId) {
-      const group = activeSlide.sceneGraph.nodes[selectedGroupId];
+    if (currentGroupId) {
+      const group = activeSlide.sceneGraph.nodes[currentGroupId];
       if (group) {
         groupDragStartRef.current = {
+          groupId: currentGroupId, // Store group ID
           groupX: group.transform.x,
           groupY: group.transform.y,
           nodeX: e.target.x(),
           nodeY: e.target.y()
         };
       }
+    } else {
+      // Not a group - clear ref
+      groupDragStartRef.current = null;
     }
     
     // Attach ALL selected nodes to dragging transformer
     if (draggingTransformerRef.current && stageRef.current) {
-      const selectedNodes = selectedIds
+      const currentSelectedIds = selection.getNodeIds();
+      const selectedNodes = currentSelectedIds
         .map((nodeId) => stageRef.current.findOne(`#${nodeId}`))
         .filter((node) => node);
 
@@ -544,7 +554,7 @@ const CanvasArea = ({
 
   const syncShapePosition = (e, id) => {
     // If dragging a group, update group transform instead of individual shapes
-    if (selectedGroupId && groupDragStartRef.current) {
+    if (groupDragStartRef.current && groupDragStartRef.current.groupId) {
       const node = e.target;
       
       // Calculate delta from drag start
@@ -554,7 +564,7 @@ const CanvasArea = ({
       // Update group transform in scene graph
       const updatedSceneGraph = updateGroupTransform(
         activeSlide.sceneGraph,
-        selectedGroupId,
+        groupDragStartRef.current.groupId,
         {
           x: groupDragStartRef.current.groupX + deltaX,
           y: groupDragStartRef.current.groupY + deltaY
@@ -564,16 +574,18 @@ const CanvasArea = ({
       // Convert back to figure array and update
       const updatedFigure = sceneGraphToFigure(updatedSceneGraph);
       setFigure(activeSlide.id, updatedFigure);
-      return;
+      return; // IMPORTANT: Exit early - don't update individual shapes
     }
     
     // Original logic for non-grouped shapes
-    if (selectedIds.length > 1 && selectedIds.includes(id)) {
-      // Multi-select drag
+    const currentSelectedIds = selection.getNodeIds();
+    
+    if (currentSelectedIds.length > 1 && currentSelectedIds.includes(id)) {
+      // Multi-select drag (non-grouped)
       setFigure(
         activeSlide.id,
         figure.map((shape) => {
-          if (!selectedIds.includes(shape.id)) return shape;
+          if (!currentSelectedIds.includes(shape.id)) return shape;
           const node = stageRef.current.findOne(`#${shape.id}`);
           if (!node) return shape;
 
@@ -604,9 +616,12 @@ const CanvasArea = ({
   const handleTransform = (e, id) => {
     const node = e.target;
     
+    // Get current group ID from selection (not stale state)
+    const currentGroupId = selection.getPrimaryGroupId();
+    
     // If transforming a group, update group transform
-    if (selectedGroupId) {
-      const group = activeSlide.sceneGraph.nodes[selectedGroupId];
+    if (currentGroupId) {
+      const group = activeSlide.sceneGraph.nodes[currentGroupId];
       if (!group) return;
       
       // Get the bounding box of all group nodes
@@ -618,7 +633,7 @@ const CanvasArea = ({
       // Update group transform
       const updatedSceneGraph = updateGroupTransform(
         activeSlide.sceneGraph,
-        selectedGroupId,
+        currentGroupId,
         {
           x: box.x + box.width / 2,
           y: box.y + box.height / 2,
@@ -631,7 +646,7 @@ const CanvasArea = ({
       // Convert back to figure array
       const updatedFigure = sceneGraphToFigure(updatedSceneGraph);
       setFigure(activeSlide.id, updatedFigure);
-      return;
+      return; // IMPORTANT: Exit early - don't update individual shapes
     }
     
     // Original logic for non-grouped shapes
@@ -702,7 +717,7 @@ const CanvasArea = ({
 
         const node = e.target;
         if (shape.type === "text") {
-         syncShapePosition({ target: { position: () => ({ x: node.x(), y: node.y() }) } }, shape.id);
+          syncShapePosition({ target: { position: () => ({ x: node.x(), y: node.y() }) } }, shape.id);
           return;
         }
         const { width, height } = getNodeBox(node, shape);
