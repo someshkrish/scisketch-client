@@ -257,14 +257,12 @@ export function sceneGraphToFigure(sceneGraph) {
 export function getTopLevelGroup(sceneGraph, nodeId) {
   const node = sceneGraph.nodes[nodeId];
   if (!node) return null;
-  console.log(node);
   
   // Not in a group
   if (node.parent === sceneGraph.root || !node.parent) {
     return null;
   }
   
-  console.log("node parent: ", node.parent);
   // Walk up to find top-level group
   let currentId = node.parent;
   let current = sceneGraph.nodes[currentId];
@@ -358,5 +356,31 @@ function localToWorld(sceneGraph, nodeId) {
     rotation: parentWorld.rotation + (node.transform.rotation || 0),
     scaleX: parentWorld.scaleX * (node.transform.scaleX || 1),
     scaleY: parentWorld.scaleY * (node.transform.scaleY || 1)
+  };
+}
+
+/**
+ * Update group transform in scene graph
+ */
+export function updateGroupTransform(sceneGraph, groupId, transformUpdates) {
+  const group = sceneGraph.nodes[groupId];
+  if (!group || group.type !== 'group') return sceneGraph;
+  
+  return {
+    ...sceneGraph,
+    nodes: {
+      ...sceneGraph.nodes,
+      [groupId]: {
+        ...group,
+        transform: {
+          ...group.transform,
+          ...transformUpdates
+        },
+        metadata: {
+          ...group.metadata,
+          modifiedAt: new Date().toISOString()
+        }
+      }
+    }
   };
 }

@@ -5,7 +5,7 @@ import { formatNumber, fromPx } from "./CanvasSettings";
 import { ShapeContextMenu } from "../toolbar/ShapeToolbar";
 import { ResizeTooltip } from "../ui/ResizeTooltip";
 import { KonvaShapeRenderer } from '../utils/ShapeUtils';
-import { sceneGraphToFigure, figureToSceneGraph, getTopLevelGroup, getGroupNodes } from '../utils/SceneGraphUtils';
+import { sceneGraphToFigure, figureToSceneGraph, getTopLevelGroup, getGroupNodes, updateGroupTransform } from '../utils/SceneGraphUtils';
 import Ruler from "./tools/Ruler";
 import Grid from "./tools/Grid";
 import AlignmentGuides from "./tools/AlignmentGuides";
@@ -54,6 +54,7 @@ const CanvasArea = ({
   const rulerPrevStateRef = useRef(false);
   const activeTransformerRef = useRef(null);
   const draggingTransformerRef = useRef(null);
+  const groupDragStartRef = useRef(null); // Track group drag start position
 
   const [contextMenu, setContextMenu] = useState(null);
   const [showTransformPanel, setShowTransformPanel] = useState(false);
@@ -502,6 +503,21 @@ const CanvasArea = ({
       setSelectedIds([id]);
     }
     setIsDragging(true);
+    
+    // Capture initial position for group dragging
+    if (selectedGroupId) {
+      const group = activeSlide.sceneGraph.nodes[selectedGroupId];
+      if (group) {
+        groupDragStartRef.current = {
+          groupX: group.transform.x,
+          groupY: group.transform.y,
+          nodeX: e.target.x(),
+          nodeY: e.target.y()
+        };
+      }
+    }
+    
+    // Attach ALL selected nodes to dragging transformer
     if (draggingTransformerRef.current && stageRef.current) {
       const selectedNodes = selectedIds
         .map((nodeId) => stageRef.current.findOne(`#${nodeId}`))
@@ -515,6 +531,31 @@ const CanvasArea = ({
   };
 
   const syncShapePosition = (e, id) => {
+    // If dragging a group, update group transform instead of individual shapes
+    if (selectedGroupId && groupDragStartRef.current) {
+      const node = e.target;
+      
+      // Calculate delta from drag start
+      const deltaX = node.x() - groupDragStartRef.current.nodeX;
+      const deltaY = node.y() - groupDragStartRef.current.nodeY;
+      
+      // Update group transform in scene graph
+      const updatedSceneGraph = updateGroupTransform(
+        activeSlide.sceneGraph,
+        selectedGroupId,
+        {
+          x: groupDragStartRef.current.groupX + deltaX,
+          y: groupDragStartRef.current.groupY + deltaY
+        }
+      );
+      
+      // Convert back to figure array and update
+      const updatedFigure = sceneGraphToFigure(updatedSceneGraph);
+      setFigure(activeSlide.id, updatedFigure);
+      return;
+    }
+    
+    // Original logic for non-grouped shapes
     if (selectedIds.length > 1 && selectedIds.includes(id)) {
       // Multi-select drag
       setFigure(
@@ -550,6 +591,39 @@ const CanvasArea = ({
 
   const handleTransform = (e, id) => {
     const node = e.target;
+    console.log("handleTransform", id);
+    
+    // If transforming a group, update group transform
+    if (selectedGroupId) {
+      const group = activeSlide.sceneGraph.nodes[selectedGroupId];
+      if (!group) return;
+      
+      // Get the bounding box of all group nodes
+      const transformer = transformerRef.current;
+      if (!transformer) return;
+      
+      const box = transformer.getClientRect();
+      
+      // Update group transform
+      const updatedSceneGraph = updateGroupTransform(
+        activeSlide.sceneGraph,
+        selectedGroupId,
+        {
+          x: box.x + box.width / 2,
+          y: box.y + box.height / 2,
+          rotation: node.rotation(),
+          scaleX: node.scaleX(),
+          scaleY: node.scaleY()
+        }
+      );
+      
+      // Convert back to figure array
+      const updatedFigure = sceneGraphToFigure(updatedSceneGraph);
+      setFigure(activeSlide.id, updatedFigure);
+      return;
+    }
+    
+    // Original logic for non-grouped shapes
     setFigure(
       activeSlide.id,
       figure.map((s) => {
@@ -614,6 +688,7 @@ const CanvasArea = ({
       onDragStart: (e) => handleDragStart(e, shape.id),
 
       onDragMove: (e) => {
+        console.log("Selected Nodes: ", selectedIds);
         if (draggingTransformerRef.current && isDragging && selectedIds.includes(shape.id)) {
           const selectedNodes = selectedIds
             .map((nodeId) => stageRef.current.findOne(`#${nodeId}`))
@@ -639,6 +714,7 @@ const CanvasArea = ({
 
       onDragEnd: () => {
         setIsDragging(false);
+        groupDragStartRef.current = null; // Clear drag start reference
         hoverTransformerRef.current.nodes([]);
         hoverTransformerRef.current.getLayer().batchDraw();
         if (draggingTransformerRef.current) {
@@ -877,10 +953,12 @@ const CanvasArea = ({
       if (stage) {
         stage.setPointersPositions(e);
         const pointer = stage.getPointerPosition();
+
         if (pointer) {
           const transform = stage.getAbsoluteTransform().copy();
           transform.invert();
           const pos = transform.point(pointer);
+
           shape.x = pos.x - (shape.width / 2);
           shape.y = pos.y - (shape.height / 2);
         }
