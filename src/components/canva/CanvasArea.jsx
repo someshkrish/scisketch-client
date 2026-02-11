@@ -568,43 +568,67 @@ const CanvasArea = ({
 
 
   const handleTransform = (e, id) => {
-    const node = e.target;
-    
-    // Get current group ID from selection (not stale state)
-    const currentGroupId = selection.getPrimaryGroupId();
-    
-    // If transforming a group, update each child node's transform individually
-    if (currentGroupId) {
-      const stage = stageRef.current;
-      if (!stage) return;
+    const stage = stageRef.current;
+    if (!stage) return;
 
-      const groupNodeIds = getGroupNodes(activeSlide.sceneGraph, currentGroupId);
+    const currentSelectedIds = selection.getNodeIds();
+    const selectedGroupIds = selection.getGroupIds();
+    const hasGroups = selectedGroupIds.length > 0;
+    const isMulti = currentSelectedIds.length > 1;
+
+    // --- Unified path: update ALL selected groups + ungrouped shapes via sceneGraph ---
+    if (hasGroups || isMulti) {
       let sceneGraph = activeSlide.sceneGraph;
+      const processedNodeIds = new Set(); // avoid double-processing grouped nodes
 
-      groupNodeIds.forEach((nodeId) => {
+      // 1) Update every selected group's child nodes
+      selectedGroupIds.forEach((groupId) => {
+        const groupNodeIds = getGroupNodes(sceneGraph, groupId);
+        groupNodeIds.forEach((nodeId) => {
+          processedNodeIds.add(nodeId);
+
+          const konvaNode = stage.findOne(`#${nodeId}`);
+          if (!konvaNode) return;
+
+          const existingNode = sceneGraph.nodes[nodeId];
+          if (!existingNode) return;
+
+          const shape = figure.find(s => s.id === nodeId);
+          const isArrow = shape && (shape.type === 'arrow' || shape.type === 'line');
+
+          const newX = isArrow ? konvaNode.x() : konvaNode.x() - (shape?.width || 0) / 2;
+          const newY = isArrow ? konvaNode.y() : konvaNode.y() - (shape?.height || 0) / 2;
+
+          // Compute delta from original world position to new world position
+          const origX = shape ? shape.x : existingNode.transform.x;
+          const origY = shape ? shape.y : existingNode.transform.y;
+          const deltaX = newX - origX;
+          const deltaY = newY - origY;
+
+          // Apply delta to local transform (preserves group-relative positioning)
+          sceneGraph = updateNodeTransform(sceneGraph, nodeId, {
+            x: existingNode.transform.x + deltaX,
+            y: existingNode.transform.y + deltaY,
+            rotation: konvaNode.rotation(),
+            scaleX: konvaNode.scaleX(),
+            scaleY: konvaNode.scaleY()
+          });
+        });
+      });
+
+      // 2) Update ungrouped (individual) selected shapes
+      currentSelectedIds.forEach((nodeId) => {
+        if (processedNodeIds.has(nodeId)) return; // already handled as part of a group
+
         const konvaNode = stage.findOne(`#${nodeId}`);
         if (!konvaNode) return;
 
-        const existingNode = sceneGraph.nodes[nodeId];
-        if (!existingNode) return;
-
-        // Read Konva's final world transform for this node
         const shape = figure.find(s => s.id === nodeId);
         const isArrow = shape && (shape.type === 'arrow' || shape.type === 'line');
 
-        const newX = isArrow ? konvaNode.x() : konvaNode.x() - (shape?.width || 0) / 2;
-        const newY = isArrow ? konvaNode.y() : konvaNode.y() - (shape?.height || 0) / 2;
-
-        // Compute delta from original world position to new world position
-        const origX = shape ? shape.x : existingNode.transform.x;
-        const origY = shape ? shape.y : existingNode.transform.y;
-        const deltaX = newX - origX;
-        const deltaY = newY - origY;
-
-        // Apply delta to local transform (preserves group-relative positioning)
         sceneGraph = updateNodeTransform(sceneGraph, nodeId, {
-          x: existingNode.transform.x + deltaX,
-          y: existingNode.transform.y + deltaY,
+          x: isArrow ? konvaNode.x() : konvaNode.x() - (shape?.width || 0) / 2,
+          y: isArrow ? konvaNode.y() : konvaNode.y() - (shape?.height || 0) / 2,
           rotation: konvaNode.rotation(),
           scaleX: konvaNode.scaleX(),
           scaleY: konvaNode.scaleY()
@@ -612,31 +636,23 @@ const CanvasArea = ({
       });
 
       setSceneGraph(activeSlide.id, sceneGraph);
-      return; // IMPORTANT: Exit early - don't update individual shapes
+      return;
     }
-    
-    // Original logic for non-grouped shapes
+
+    // --- Single ungrouped shape transform ---
+    const node = e.target;
+    const shape = figure.find(s => s.id === id);
+    const isArrow = (node.attrs.type === 'arrow' || node.attrs.type === 'line' ||
+                     shape?.type === 'arrow' || shape?.type === 'line');
+
     setFigure(
       activeSlide.id,
       figure.map((s) => {
         if (s.id !== id) return s;
-
-        // Arrows/lines: save x, y, rotation, scale directly (no center offset)
-        if (s.type === 'arrow' || s.type === 'line') {
-          return {
-            ...s,
-            x: node.x(),
-            y: node.y(),
-            rotation: node.rotation(),
-            scaleX: node.scaleX(),
-            scaleY: node.scaleY(),
-          };
-        }
-
         return {
           ...s,
-          x: node.x() - (s.width || 0) / 2,
-          y: node.y() - (s.height || 0) / 2,
+          x: isArrow ? node.x() : node.x() - (s.width || 0) / 2,
+          y: isArrow ? node.y() : node.y() - (s.height || 0) / 2,
           rotation: node.rotation(),
           scaleX: node.scaleX(),
           scaleY: node.scaleY(),
