@@ -88,35 +88,31 @@ export const SVGShapeRenderer = {
   getTransform: (shape) => {
     const parts = [];
     
-    if (shape.rotation) {
-      let cx, cy;
-      if (shape.type === 'circle') {
-        cx = shape.x;
-        cy = shape.y;
-      } else if (['rect', 'rectangle', 'image', 'img'].includes(shape.type)) {
-        cx = shape.x + (shape.width || 0) / 2;
-        cy = shape.y + (shape.height || 0) / 2;
-      } else if (shape.type === 'text') {
-        cx = shape.x;
-        cy = shape.y;
-      }
-      if (cx !== undefined && cy !== undefined) {
-        parts.push(`rotate(${shape.rotation} ${cx} ${cy})`);
-      }
+    // Compute center point based on shape type
+    let cx, cy;
+    if (shape.type === 'circle') {
+      cx = shape.x;
+      cy = shape.y;
+    } else if (['rect', 'rectangle', 'image', 'img'].includes(shape.type)) {
+      cx = shape.x + (shape.width || 0) / 2;
+      cy = shape.y + (shape.height || 0) / 2;
+    } else if (shape.type === 'text') {
+      cx = shape.x;
+      cy = shape.y;
+    } else if (shape.type === 'arrow' || shape.type === 'line') {
+      // Konva rotates arrows around their node origin (x, y),
+      // so the SVG transform center must match.
+      cx = shape.x;
+      cy = shape.y;
+    }
+
+    if (shape.rotation && cx !== undefined && cy !== undefined) {
+      parts.push(`rotate(${shape.rotation} ${cx} ${cy})`);
     }
     
-    if (shape.scaleX || shape.scaleY) {
+    if ((shape.scaleX && shape.scaleX !== 1) || (shape.scaleY && shape.scaleY !== 1)) {
       const sx = shape.scaleX || 1;
       const sy = shape.scaleY || 1;
-      
-      let cx, cy;
-      if (shape.type === 'circle') {
-        cx = shape.x;
-        cy = shape.y;
-      } else {
-        cx = shape.x + (shape.width || 0) / 2;
-        cy = shape.y + (shape.height || 0) / 2;
-      }
       
       if (cx !== undefined && cy !== undefined) {
         parts.push(`translate(${cx} ${cy}) scale(${sx} ${sy}) translate(${-cx} ${-cy})`);
@@ -142,6 +138,7 @@ export const SVGShapeRenderer = {
 
     const transform = SVGShapeRenderer.getTransform(shape);
 
+    console.log(shape, transform);
     switch (shape.type) {
       case 'rectangle':
       case 'rect':
