@@ -1,11 +1,5 @@
 import { 
-  sceneGraphToFigure, 
-  figureToSceneGraph,
-  updateNodeTransform,
-  updateNodeProperties,
-  addNodeToSceneGraph,
-  removeNodeFromSceneGraph,
-  reorderChildren
+  figureToSceneGraph
 } from "../utils/SceneGraphUtils";
 
 // Utility function to generate consistent IDs
@@ -198,18 +192,151 @@ export const slidesReducer = (state, action) => {
     }
 
     case "UPDATE_FIGURE": {
-      // Convert figure array to sceneGraph
+      // Patch the existing sceneGraph in-place: update transforms/properties
+      // of existing leaf nodes while preserving group hierarchy.
       return {
         ...state,
         slides: state.slides.map(s => {
-          if (!s.active) return s;
-          
-          const rootId = s.sceneGraph.root;
-          const newSceneGraph = figureToSceneGraph(action.figure, rootId);
-          
+          if (s.id !== action.id) return s;
+
+          const sg = s.sceneGraph;
+          if (!sg) {
+            // Fallback: build from scratch if no sceneGraph exists
+            const rootId = `${s.id}-root`;
+            return { ...s, sceneGraph: figureToSceneGraph(action.figure, rootId) };
+          }
+
+          // Build a lookup from the incoming flat figure array
+          const figureById = {};
+          action.figure.forEach(shape => { figureById[shape.id] = shape; });
+
+          const updatedNodes = { ...sg.nodes };
+
+          // Update every leaf node that appears in the figure array
+          Object.keys(updatedNodes).forEach(nodeId => {
+            const incoming = figureById[nodeId];
+            if (!incoming) return; // group / root node – leave untouched
+
+            const existing = updatedNodes[nodeId];
+            const { id: _id, type, x, y, rotation, scaleX, scaleY,
+                    _groupId, _isInGroup, ...properties } = incoming;
+
+            // If the node is inside a group we need to convert world coords
+            // back to local coords relative to its parent.
+            // For root-level nodes local == world so just assign directly.
+            const isInGroup = existing.parent && existing.parent !== sg.root;
+
+            let localX = x || 0;
+            let localY = y || 0;
+
+            if (isInGroup) {
+              // The figure array carries world coordinates (produced by
+              // localToWorld during sceneGraphToFigure). We must NOT
+              // overwrite the local transform with world values – the
+              // group's own transform already accounts for the offset.
+              // So only apply the delta that was made to the world coords.
+              // However, most call-sites that touch grouped shapes already
+              // go through UPDATE_SCENE_GRAPH, so we skip transform updates
+              // for grouped nodes here to avoid clobbering local coords.
+              updatedNodes[nodeId] = {
+                ...existing,
+                properties: {
+                  ...existing.properties,
+                  ...properties,
+                  opacity: properties.opacity ?? existing.properties.opacity ?? 1,
+                  visible: properties.visible ?? existing.properties.visible ?? true,
+                  draggable: properties.draggable ?? existing.properties.draggable ?? true,
+                  locked: properties.locked ?? existing.properties.locked ?? false
+                },
+                metadata: {
+                  ...existing.metadata,
+                  modifiedAt: new Date().toISOString()
+                }
+              };
+            } else {
+              updatedNodes[nodeId] = {
+                ...existing,
+                type: type || existing.type,
+                transform: {
+                  ...existing.transform,
+                  x: localX,
+                  y: localY,
+                  rotation: rotation || 0,
+                  scaleX: scaleX || 1,
+                  scaleY: scaleY || 1
+                },
+                properties: {
+                  ...existing.properties,
+                  ...properties,
+                  opacity: properties.opacity ?? existing.properties.opacity ?? 1,
+                  visible: properties.visible ?? existing.properties.visible ?? true,
+                  draggable: properties.draggable ?? existing.properties.draggable ?? true,
+                  locked: properties.locked ?? existing.properties.locked ?? false
+                },
+                metadata: {
+                  ...existing.metadata,
+                  modifiedAt: new Date().toISOString()
+                }
+              };
+            }
+          });
+
+          // Handle new nodes not yet in the sceneGraph (e.g. dropped shapes)
+          const rootNode = updatedNodes[sg.root];
+          let rootChildren = [...rootNode.children];
+          action.figure.forEach(shape => {
+            if (!updatedNodes[shape.id]) {
+              const { id, type, x, y, rotation, scaleX, scaleY,
+                      _groupId, _isInGroup, ...properties } = shape;
+              updatedNodes[id] = {
+                id,
+                type,
+                parent: sg.root,
+                children: [],
+                transform: {
+                  x: x || 0,
+                  y: y || 0,
+                  rotation: rotation || 0,
+                  scaleX: scaleX || 1,
+                  scaleY: scaleY || 1,
+                  skewX: 0,
+                  skewY: 0
+                },
+                properties: {
+                  ...properties,
+                  opacity: properties.opacity ?? 1,
+                  visible: properties.visible ?? true,
+                  draggable: properties.draggable ?? true,
+                  locked: properties.locked ?? false
+                },
+                metadata: {
+                  createdAt: new Date().toISOString(),
+                  modifiedAt: new Date().toISOString()
+                }
+              };
+              rootChildren.push(id);
+            }
+          });
+
+          // Handle deleted nodes: remove leaf nodes that are root-level
+          // children but no longer in the figure array
+          const figureIdSet = new Set(action.figure.map(s => s.id));
+          rootChildren = rootChildren.filter(childId => {
+            const child = updatedNodes[childId];
+            // Keep groups (their children are managed separately)
+            if (child && child.type === 'group') return true;
+            // Keep if still in figure
+            if (figureIdSet.has(childId)) return true;
+            // Otherwise remove the node
+            delete updatedNodes[childId];
+            return false;
+          });
+
+          updatedNodes[sg.root] = { ...rootNode, children: rootChildren };
+
           return {
             ...s,
-            sceneGraph: newSceneGraph
+            sceneGraph: { ...sg, nodes: updatedNodes }
           };
         })
       };

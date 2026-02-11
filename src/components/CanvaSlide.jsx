@@ -151,6 +151,9 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
         setFigure={(id, figure) =>
           dispatch({ type: "UPDATE_FIGURE", id, figure })
         }
+        setSceneGraph={(id, sceneGraph) =>
+          dispatch({ type: "UPDATE_SCENE_GRAPH", slideId: id, sceneGraph })
+        }
         setColour={(id, colour) => 
           dispatch({ type: "CHANGE_SLIDE_COLOUR", id, colour})
         }
