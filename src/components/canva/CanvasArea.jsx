@@ -720,7 +720,7 @@ const CanvasArea = ({
         setHoveredId(shape.id);
         document.body.style.cursor = shape.locked ? "not-allowed" : "move";
         const node = e.target;
-        if (parentGroupId != null && (selectedIds != null && !selectedIds.includes(getRootGroup(parentGroupId)))) {
+        if (parentGroupId != null && ((selectedIds != null && !selectedIds.includes(getRootGroup(parentGroupId))) || selectedIds.length > 1)) {
           const selectedNodes = stageRef.current.findOne(`#${getRootGroup(parentGroupId)}`);
           hoverTransformerRef.current.nodes([selectedNodes]);
           hoverTransformerRef.current.getLayer().batchDraw();
