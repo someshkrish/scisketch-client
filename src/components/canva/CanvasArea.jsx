@@ -444,6 +444,8 @@ const CanvasArea = ({
     selectionRect.getLayer() && selectionRect.getLayer().batchDraw();
   };
 
+  // Updated handleMouseUp function for group-aware box selection
+  // Replace the existing handleMouseUp in your CanvasArea component
   const handleMouseUp = (e) => {
     if (!isSelecting) return;
     setIsSelecting(false);
@@ -460,8 +462,52 @@ const CanvasArea = ({
       return Konva.Util.haveIntersection(selectionBox, box);
     });
 
-    const selectedNodeIds = selected.map((node) => node.id());
-    updateSelection(s => s.set(selectedNodeIds));
+    // Get IDs of intersected nodes
+    const intersectedNodeIds = selected.map((node) => node.id());
+    
+    // Find root groups for all intersected nodes
+    const rootGroupsToSelect = new Set();
+    const individualNodesToSelect = new Set();
+    
+    intersectedNodeIds.forEach((nodeId) => {
+      console.log(nodeId);
+      // Check if this node belongs to a group by looking up in groupIdVsParentMap
+      // or use getTopLevelGroup if available
+      let rootGroupId = null;
+      
+      // Option 1: Use the groupIdVsParentMap (built during rendering)
+      // Walk up to find the root group
+      let current = nodeId;
+      while (groupIdVsParentMap[current] != null) {
+        current = groupIdVsParentMap[current];
+      }
+      
+      // If we found a parent (i.e., current is different from nodeId), this is a group
+      if (current !== nodeId && groupIdVsParentMap[current] === null) {
+        rootGroupId = current;
+      }
+      
+      // Option 2: Fallback to sceneGraph lookup
+      if (!rootGroupId) {
+        rootGroupId = getTopLevelGroup(activeSlide.sceneGraph, nodeId);
+      }
+      
+      if (rootGroupId) {
+        // Node is in a group - select the entire root group
+        rootGroupsToSelect.add(rootGroupId);
+      } else {
+        // Node is not in a group - select individually
+        individualNodesToSelect.add(nodeId);
+      }
+    });
+    
+    // Combine root groups and individual nodes
+    const finalSelection = [
+      ...Array.from(rootGroupsToSelect),
+      ...Array.from(individualNodesToSelect)
+    ];
+    
+    updateSelection(s => s.set(finalSelection));
 
     rect.visible(false);
     rect.setAttrs({ x: 0, y: 0, width: 0, height: 0 });
@@ -520,7 +566,7 @@ const CanvasArea = ({
   }, [selectionTick, isDragging]);
 
   const handleDragStart = (e, id) => {
-    selection.set(id);
+    if(!selection.hasNode(id)) selection.set(id);
     setIsDragging(true);
     
     // Store cursor world position at drag start
