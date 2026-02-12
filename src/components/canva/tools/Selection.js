@@ -27,18 +27,19 @@ export class Selection {
    */
   add(nodeId) {
     if (!nodeId || !this.sceneGraph) return this;
+    this._selectedNodeIds.add(nodeId);
 
-    const groupId = getTopLevelGroup(this.sceneGraph, nodeId);
+    // const groupId = getTopLevelGroup(this.sceneGraph, nodeId);
 
-    if (groupId) {
-      // Node belongs to a group - select entire group
-      this._selectedGroupIds.add(groupId);
-      const groupNodeIds = getGroupNodes(this.sceneGraph, groupId);
-      groupNodeIds.forEach(id => this._selectedNodeIds.add(id));
-    } else {
-      // Individual node
-      this._selectedNodeIds.add(nodeId);
-    }
+    // if (groupId) {
+    //   // Node belongs to a group - select entire group
+    //   this._selectedGroupIds.add(groupId);
+    //   const groupNodeIds = getGroupNodes(this.sceneGraph, groupId);
+    //   groupNodeIds.forEach(id => this._selectedNodeIds.add(id));
+    // } else {
+    //   // Individual node
+    //   this._selectedNodeIds.add(nodeId);
+    // }
 
     return this;
   }
