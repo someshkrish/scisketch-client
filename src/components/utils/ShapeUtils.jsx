@@ -138,7 +138,6 @@ export const SVGShapeRenderer = {
 
     const transform = SVGShapeRenderer.getTransform(shape);
 
-    console.log(shape, transform);
     switch (shape.type) {
       case 'rectangle':
       case 'rect':
