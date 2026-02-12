@@ -565,7 +565,7 @@ const CanvasArea = ({
     transformerRef.current.getLayer()?.batchDraw();
   }, [selectionTick, isDragging]);
 
-  const handleDragMove = (e, id) => {
+  const handleDragMove = (e, id, type="node") => {
     // Update dragging transformer position
     if (
       draggingTransformerRef.current &&
@@ -585,18 +585,18 @@ const CanvasArea = ({
       }
     }
 
-    // Instead of updating position on each drag move, we can batch update the scene graph after drag ends for better performance
     let sceneGraph = activeSlide.sceneGraph;
     selection.getNodeIds().forEach(nodeId => {
-      if(groupIdVsParentMap[nodeId]) {
+      const konvaNode = stageRef.current.findOne(`#${nodeId}`);
+      if(type==="group") {
         sceneGraph = updateGroupTransform(sceneGraph, nodeId, {
-          x: e.target.position().x,
-          y: e.target.position().y
+          x: konvaNode.x(),
+          y: konvaNode.y()
         });
       } else {
         sceneGraph = updateNodeTransform(sceneGraph, nodeId, {
-          x: e.target.position().x,
-          y: e.target.position().y
+          x: konvaNode.x(),
+          y: konvaNode.y()
         });
       }
     });
@@ -630,25 +630,30 @@ const CanvasArea = ({
     }
   };
 
-  const handleTransform = (e, nodeId) => {
-    const stage = stageRef.current;
-    if (!stage) return;
-
-    const konvaNode = stage.findOne(`#${nodeId}`);
-    if (!konvaNode) return;
-
+  const handleTransform = (e, id, type="node") => {
     let sceneGraph = activeSlide.sceneGraph;
     
-    // Update the node's transform in scene graph
-    sceneGraph = updateNodeTransform(sceneGraph, nodeId, {
-      x: konvaNode.x(),
-      y: konvaNode.y(),
-      rotation: konvaNode.rotation(),
-      scaleX: konvaNode.scaleX(),
-      scaleY: konvaNode.scaleY()
-    });
-
+    selection.getNodeIds().forEach(nodeId => {
+      const konvaNode = stageRef.current.findOne(`#${nodeId}`);
+      if(type==="group") {
+        sceneGraph = updateGroupTransform(sceneGraph, nodeId, {
+          x: konvaNode.x(),
+          y: konvaNode.y(),
+          rotation: konvaNode.rotation(),
+          scaleX: konvaNode.scaleX(),
+          scaleY: konvaNode.scaleY()
+        });
+      } else {
+        sceneGraph = updateNodeTransform(sceneGraph, nodeId, {
+          x: konvaNode.x(),
+          y: konvaNode.y(),
+          rotation: konvaNode.rotation(),
+          scaleX: konvaNode.scaleX(),
+          scaleY: konvaNode.scaleY()
+        });
+      }
     setSceneGraph(activeSlide.id, sceneGraph);
+    });
   };
 
   // Render a single shape
@@ -668,7 +673,7 @@ const CanvasArea = ({
       onDragMove: (e) => !parentGroupId && handleDragMove(e, shape.id),
       onDragEnd: () => !parentGroupId && handleDragEnd(),
       
-      onTransformEnd: (e) => handleTransform(e, shape.id),
+      onTransform: (e) => handleTransform(e, shape.id),
       onClick: (e) => {
         const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
         updateSelection((s) => {
@@ -752,8 +757,8 @@ const CanvasArea = ({
         draggable={!groupNode.properties?.locked && !parent} // Only draggable if not locked and not nested
         onDragStart={(e) => handleDragStart(e, groupNode.id)}
         onDragEnd={handleDragEnd}
-        onDragMove={(e) => handleDragMove(e, groupNode.id)}
-        onTransformEnd={(e) => handleTransform(e, groupNode.id)}
+        onDragMove={(e) => handleDragMove(e, groupNode.id,"group")}
+        onTransform={(e) => handleTransform(e, groupNode.id,"group")}
       >
         {groupNode.children.map((child) => {
           if (child.type === 'group') {
