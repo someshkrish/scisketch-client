@@ -565,19 +565,47 @@ const CanvasArea = ({
     transformerRef.current.getLayer()?.batchDraw();
   }, [selectionTick, isDragging]);
 
+  const handleDragMove = (e, id) => {
+    // Update dragging transformer position
+    if (
+      draggingTransformerRef.current &&
+      isDragging &&
+      selection.hasNode(id)
+    ) {
+      if (draggingTransformerRef.current && stageRef.current) {
+        const currentSelectedIds = selection.getNodeIds();
+        const selectedNodes = currentSelectedIds
+          .map((nodeId) => stageRef.current.findOne(`#${nodeId}`))
+          .filter((node) => node);
+
+        if (selectedNodes.length > 0) {
+          draggingTransformerRef.current.nodes(selectedNodes);
+          draggingTransformerRef.current.getLayer().batchDraw();
+        }
+      }
+    }
+
+    // Instead of updating position on each drag move, we can batch update the scene graph after drag ends for better performance
+    let sceneGraph = activeSlide.sceneGraph;
+    selection.getNodeIds().forEach(nodeId => {
+      if(groupIdVsParentMap[nodeId]) {
+        sceneGraph = updateGroupTransform(sceneGraph, nodeId, {
+          x: e.target.position().x,
+          y: e.target.position().y
+        });
+      } else {
+        sceneGraph = updateNodeTransform(sceneGraph, nodeId, {
+          x: e.target.position().x,
+          y: e.target.position().y
+        });
+      }
+    });
+    setSceneGraph(activeSlide.id, sceneGraph);
+  };
+
   const handleDragStart = (e, id) => {
     if(!selection.hasNode(id)) selection.set(id);
     setIsDragging(true);
-    
-    // Store cursor world position at drag start
-    const stage = stageRef.current;
-    const pointer = stage.getPointerPosition();
-    const cursorWorld = pointerToWorld(stage, pointer);
-    
-    dragStartRef.current = {
-      cursorX: cursorWorld.x,
-      cursorY: cursorWorld.y
-    };
     
     // Attach ALL selected nodes to dragging transformer
     if (draggingTransformerRef.current && stageRef.current) {
@@ -600,62 +628,6 @@ const CanvasArea = ({
     if (draggingTransformerRef.current) {
       draggingTransformerRef.current.nodes([]);
     }
-
-    // Compute cursor delta and apply position updates
-    const dragStart = dragStartRef.current;
-    if (!dragStart) return;
-
-    const stage = stageRef.current;
-    const pointer = stage.getPointerPosition();
-    const cursorWorld = pointerToWorld(stage, pointer);
-    const deltaX = cursorWorld.x - dragStart.cursorX;
-    const deltaY = cursorWorld.y - dragStart.cursorY;
-
-    // Skip if no movement
-    if (Math.abs(deltaX) < 0.1 && Math.abs(deltaY) < 0.1) {
-      dragStartRef.current = null;
-      return;
-    }
-
-    // Update scene graph
-    let sceneGraph = activeSlide.sceneGraph;
-    const selectedGroupIds = selection.getGroupIds();
-    const updatedGroups = new Set();
-
-    // Update group transforms
-    selectedGroupIds.forEach((groupId) => {
-      if (updatedGroups.has(groupId)) return;
-      updatedGroups.add(groupId);
-      
-      const group = sceneGraph.nodes[groupId];
-      if (group) {
-        sceneGraph = updateGroupTransform(sceneGraph, groupId, {
-          x: group.transform.x + deltaX,
-          y: group.transform.y + deltaY
-        });
-      }
-    });
-
-    // Update individual (non-grouped) nodes
-    const currentSelectedIds = selection.getNodeIds();
-    currentSelectedIds.forEach((nodeId) => {
-      // Skip if part of an updated group
-      if (updatedGroups.size > 0) {
-        const groupId = getTopLevelGroup(sceneGraph, nodeId);
-        if (groupId && updatedGroups.has(groupId)) return;
-      }
-      
-      const node = sceneGraph.nodes[nodeId];
-      if (node) {
-        sceneGraph = updateNodeTransform(sceneGraph, nodeId, {
-          x: node.transform.x + deltaX,
-          y: node.transform.y + deltaY
-        });
-      }
-    });
-
-    setSceneGraph(activeSlide.id, sceneGraph);
-    dragStartRef.current = null;
   };
 
   const handleTransform = (e, nodeId) => {
@@ -693,8 +665,9 @@ const CanvasArea = ({
       shadowForStrokeEnabled: false,
 
       onDragStart: (e) => !parentGroupId && handleDragStart(e, shape.id),
+      onDragMove: (e) => !parentGroupId && handleDragMove(e, shape.id),
       onDragEnd: () => !parentGroupId && handleDragEnd(),
-
+      
       onTransformEnd: (e) => handleTransform(e, shape.id),
       onClick: (e) => {
         const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
@@ -770,6 +743,7 @@ const CanvasArea = ({
         key={groupNode.id}
         id={groupNode.id}
         name="group"
+        type="group"
         x={groupTransform.x}
         y={groupTransform.y}
         rotation={groupTransform.rotation || 0}
@@ -778,6 +752,7 @@ const CanvasArea = ({
         draggable={!groupNode.properties?.locked && !parent} // Only draggable if not locked and not nested
         onDragStart={(e) => handleDragStart(e, groupNode.id)}
         onDragEnd={handleDragEnd}
+        onDragMove={(e) => handleDragMove(e, groupNode.id)}
         onTransformEnd={(e) => handleTransform(e, groupNode.id)}
       >
         {groupNode.children.map((child) => {
