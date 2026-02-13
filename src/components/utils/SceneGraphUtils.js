@@ -441,3 +441,262 @@ export function updateGroupTransform(sceneGraph, groupId, transformUpdates) {
     }
   };
 }
+
+function ensureTransform(transform = {}) {
+  return {
+    x: transform.x || 0,
+    y: transform.y || 0,
+    rotation: transform.rotation || 0,
+    scaleX: transform.scaleX || 1,
+    scaleY: transform.scaleY || 1,
+    skewX: transform.skewX || 0,
+    skewY: transform.skewY || 0
+  };
+}
+
+function getParentWorldTransform(sceneGraph, parentId) {
+  if (!parentId || parentId === sceneGraph.root) {
+    return ensureTransform();
+  }
+  return ensureTransform(localToWorld(sceneGraph, parentId));
+}
+
+function worldToLocal(parentWorld, worldTransform) {
+  const parent = ensureTransform(parentWorld);
+  const world = ensureTransform(worldTransform);
+
+  const dx = world.x - parent.x;
+  const dy = world.y - parent.y;
+  const angle = -(parent.rotation || 0) * Math.PI / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+
+  const unrotatedX = dx * cos - dy * sin;
+  const unrotatedY = dx * sin + dy * cos;
+
+  return {
+    x: unrotatedX / (parent.scaleX || 1),
+    y: unrotatedY / (parent.scaleY || 1),
+    rotation: (world.rotation || 0) - (parent.rotation || 0),
+    scaleX: (world.scaleX || 1) / (parent.scaleX || 1),
+    scaleY: (world.scaleY || 1) / (parent.scaleY || 1),
+    skewX: world.skewX || 0,
+    skewY: world.skewY || 0
+  };
+}
+
+function hasSelectedAncestor(sceneGraph, selectedSet, nodeId) {
+  let current = sceneGraph.nodes[nodeId];
+  while (current && current.parent && current.parent !== sceneGraph.root) {
+    if (selectedSet.has(current.parent)) {
+      return true;
+    }
+    current = sceneGraph.nodes[current.parent];
+  }
+  return false;
+}
+
+/**
+ * Group selected nodes/groups into a new group.
+ * Preserves world transforms and allows mixed selection of individual + group nodes.
+ */
+export function groupSelectedNodes(sceneGraph, selectedIds = []) {
+  if (!sceneGraph || !sceneGraph.nodes || !sceneGraph.root) {
+    return null;
+  }
+
+  const uniqueSelected = Array.from(new Set(selectedIds)).filter((id) => {
+    const node = sceneGraph.nodes[id];
+    return node && node.type !== 'root';
+  });
+
+  if (uniqueSelected.length < 2) {
+    return null;
+  }
+
+  const selectedSet = new Set(uniqueSelected);
+  const movableIds = uniqueSelected.filter((id) => !hasSelectedAncestor(sceneGraph, selectedSet, id));
+
+  if (movableIds.length < 2) {
+    return null;
+  }
+
+  const firstNode = sceneGraph.nodes[movableIds[0]];
+  const sameParent = movableIds.every((id) => sceneGraph.nodes[id]?.parent === firstNode.parent);
+  const commonParentId = sameParent ? firstNode.parent : sceneGraph.root;
+  const parentNode = sceneGraph.nodes[commonParentId];
+
+  if (!parentNode) {
+    return null;
+  }
+
+  const worldEntries = movableIds.map((id) => ({ id, world: ensureTransform(localToWorld(sceneGraph, id)) }));
+  const groupWorldX = Math.min(...worldEntries.map((entry) => entry.world.x));
+  const groupWorldY = Math.min(...worldEntries.map((entry) => entry.world.y));
+  const groupWorldTransform = ensureTransform({ x: groupWorldX, y: groupWorldY });
+
+  const parentWorld = getParentWorldTransform(sceneGraph, commonParentId);
+  const newGroupLocalTransform = worldToLocal(parentWorld, groupWorldTransform);
+
+  const timestamp = new Date().toISOString();
+  const newGroupId = `group-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const updatedNodes = { ...sceneGraph.nodes };
+
+  updatedNodes[newGroupId] = {
+    id: newGroupId,
+    type: 'group',
+    parent: commonParentId,
+    children: [],
+    transform: newGroupLocalTransform,
+    properties: {
+      opacity: 1,
+      visible: true,
+      draggable: true,
+      locked: false
+    },
+    metadata: {
+      createdAt: timestamp,
+      modifiedAt: timestamp
+    }
+  };
+
+  const parentChildren = [...(parentNode.children || [])];
+  const indexCandidates = movableIds
+    .map((id) => parentChildren.indexOf(id))
+    .filter((index) => index >= 0);
+  const insertIndex = indexCandidates.length ? Math.min(...indexCandidates) : parentChildren.length;
+
+  const nextParentChildren = parentChildren.filter((id) => !movableIds.includes(id));
+  nextParentChildren.splice(insertIndex, 0, newGroupId);
+
+  updatedNodes[commonParentId] = {
+    ...parentNode,
+    children: nextParentChildren,
+    metadata: {
+      ...parentNode.metadata,
+      modifiedAt: timestamp
+    }
+  };
+
+  movableIds.forEach((nodeId) => {
+    const node = updatedNodes[nodeId];
+    if (!node) return;
+
+    const oldParentId = node.parent;
+    if (oldParentId && oldParentId !== commonParentId) {
+      const oldParent = updatedNodes[oldParentId];
+      if (oldParent) {
+        updatedNodes[oldParentId] = {
+          ...oldParent,
+          children: (oldParent.children || []).filter((id) => id !== nodeId),
+          metadata: {
+            ...oldParent.metadata,
+            modifiedAt: timestamp
+          }
+        };
+      }
+    }
+
+    const nodeWorld = ensureTransform(localToWorld(sceneGraph, nodeId));
+    const nodeLocalToGroup = worldToLocal(groupWorldTransform, nodeWorld);
+
+    updatedNodes[nodeId] = {
+      ...node,
+      parent: newGroupId,
+      transform: nodeLocalToGroup,
+      metadata: {
+        ...node.metadata,
+        modifiedAt: timestamp
+      }
+    };
+
+    updatedNodes[newGroupId] = {
+      ...updatedNodes[newGroupId],
+      children: [...updatedNodes[newGroupId].children, nodeId],
+      metadata: {
+        ...updatedNodes[newGroupId].metadata,
+        modifiedAt: timestamp
+      }
+    };
+  });
+
+  return {
+    sceneGraph: {
+      ...sceneGraph,
+      nodes: updatedNodes
+    },
+    newGroupId
+  };
+}
+
+/**
+ * Ungroup only one level: remove selected group and move its direct children
+ * to the group's parent while preserving world transforms.
+ */
+export function ungroupOneLevel(sceneGraph, groupId) {
+  if (!sceneGraph || !sceneGraph.nodes || !groupId) {
+    return null;
+  }
+
+  const groupNode = sceneGraph.nodes[groupId];
+  if (!groupNode || groupNode.type !== 'group') {
+    return null;
+  }
+
+  const parentId = groupNode.parent;
+  const parentNode = sceneGraph.nodes[parentId];
+  if (!parentNode) {
+    return null;
+  }
+
+  const promotedChildren = [...(groupNode.children || [])];
+  const parentChildren = [...(parentNode.children || [])];
+  const groupIndex = parentChildren.indexOf(groupId);
+  if (groupIndex === -1) {
+    return null;
+  }
+
+  const timestamp = new Date().toISOString();
+  const parentWorld = getParentWorldTransform(sceneGraph, parentId);
+  const updatedNodes = { ...sceneGraph.nodes };
+
+  promotedChildren.forEach((childId) => {
+    const child = updatedNodes[childId];
+    if (!child) return;
+
+    const childWorld = ensureTransform(localToWorld(sceneGraph, childId));
+    const localToParent = worldToLocal(parentWorld, childWorld);
+
+    updatedNodes[childId] = {
+      ...child,
+      parent: parentId,
+      transform: localToParent,
+      metadata: {
+        ...child.metadata,
+        modifiedAt: timestamp
+      }
+    };
+  });
+
+  const nextParentChildren = [...parentChildren];
+  nextParentChildren.splice(groupIndex, 1, ...promotedChildren);
+
+  updatedNodes[parentId] = {
+    ...parentNode,
+    children: nextParentChildren,
+    metadata: {
+      ...parentNode.metadata,
+      modifiedAt: timestamp
+    }
+  };
+
+  delete updatedNodes[groupId];
+
+  return {
+    sceneGraph: {
+      ...sceneGraph,
+      nodes: updatedNodes
+    },
+    unpackedNodeIds: promotedChildren
+  };
+}
