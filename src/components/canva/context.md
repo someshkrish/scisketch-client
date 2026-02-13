@@ -1,0 +1,73 @@
+# Canva Context
+
+This folder implements the editable Konva stage, viewport mechanics, selection UX, and canvas-level settings.
+
+## Core Architecture
+
+### `Canvas.jsx` (wrapper/controller)
+- Owns viewport-level state: zoom %, stage position, grid/ruler/guidelines toggles, canvas size model.
+- Computes viewport offsets and handles resize recentering.
+- Passes all control/state into `CanvasArea.jsx`, plus UI components:
+	- `ZoomSlider.jsx`
+	- `CanvasSettings.jsx`
+
+### `CanvasArea.jsx` (main runtime)
+- Responsible for rendering scene graph into Konva `Stage` + `Layer`s.
+- Converts `activeSlide.sceneGraph` into render tree via `sceneGraphToRenderTree`.
+- Handles:
+	- camera panning/zoom anchoring
+	- selection rectangle
+	- shape/group click selection
+	- drag/transform sync back into scene graph (`updateNodeTransform`, `updateGroupTransform`)
+	- context menu and transform panel integration
+	- drop-to-canvas insertion flow
+
+## Rendering and Mutation Flow
+
+1. `activeSlide.sceneGraph` received from parent.
+2. Render tree built from hierarchical nodes (group + shape nodes).
+3. Konva nodes render with event handlers.
+4. On drag/transform, current Konva world values are pushed into scene graph updates.
+5. `setSceneGraph(activeSlide.id, nextSceneGraph)` dispatches reducer mutation upstream.
+
+## Selection Flow
+
+### Selection manager
+- `tools/Selection.js` stores selected node IDs and group IDs as sets.
+- Hook `useSelection(sceneGraph)` keeps selection object bound to latest graph reference.
+
+### User interactions
+- Click shape: single select unless modifier key (`shift/ctrl/cmd`) for toggle.
+- Clicking grouped children resolves to top/root group selection via `groupIdVsParentMap` + `getTopLevelGroup` fallback.
+- Box select (`mouse down/move/up` on empty stage) intersects `.selectable` nodes and promotes grouped members to root group IDs.
+- Escape clears selection and transient overlays.
+
+## Canvas Tools
+
+### `ZoomSlider.jsx`
+- Nonlinear slider mapping:
+	- left half: `10% -> 100%`
+	- right half: `100% -> 1000%`
+- Buttons use exponential zoom (`1.08x` factor).
+- Menu toggles ruler, grid (with size submenu), guidelines.
+
+### `CanvasSettings.jsx`
+- Edits canvas width/height with unit conversion (`px`, `in`, `cm`) using 96 DPI.
+- Supports aspect lock, presets, reset, and color picker modes.
+- Debounced input updates to avoid high-frequency stage recalculation.
+- During transform handles, syncs local input state from stage transform values.
+
+### Tool layer components (`tools/`)
+- `Ruler.jsx`: ruler rendering synced to stage camera.
+- `Grid.jsx`: visible-world grid lines with scale-adjusted stroke width.
+- `AlignmentGuides.jsx`: frame-loop alignment hints, highlight boxes, spacing and edge/center guides.
+
+## Important Constraints
+- Min canvas dimension is clamped (90 px in transform/bounds logic).
+- Group children are generally non-draggable directly; root group drag handles top-level movement.
+- Current keydown logic in latest snapshot only guarantees Escape clear inside `CanvasArea`.
+
+## Extension Checklist
+- Add new keyboard shortcuts inside `CanvasArea` keydown effect and document collisions.
+- If introducing new scene graph transforms, keep renderer (`sceneGraphToRenderTree`) and mutation helpers in sync.
+- Validate selection behavior for grouped and nested grouped shapes after interaction changes.
