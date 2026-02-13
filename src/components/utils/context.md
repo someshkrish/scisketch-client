@@ -28,10 +28,14 @@ This folder defines the canvas data model helpers (scene graph), shape render ad
 - `updateNodeProperties`
 - `addNodeToSceneGraph`, `removeNodeFromSceneGraph`
 - `reorderChildren`
+- `groupSelectedNodes` (mixed group + individual grouping)
+- `ungroupOneLevel` (single-level unpack)
 
 ### Group/selection helpers
 - `getTopLevelGroup`: finds root-level owning group for a node.
 - `getGroupNodes`: returns all leaf nodes in a group subtree.
+- `groupSelectedNodes`: creates a new parent group while preserving world transforms.
+- `ungroupOneLevel`: removes a selected group and promotes its direct children to parent.
 
 ### Coordinate math
 - `localToWorld` recursively composes parent transforms.
@@ -53,6 +57,7 @@ This folder defines the canvas data model helpers (scene graph), shape render ad
 - Group/local transform integrity: never overwrite grouped local coordinates with world values unintentionally.
 - Parent-child links must stay consistent (`parent` reference + parent `children[]`).
 - Root node should remain non-renderable (`type: 'root'`) and stable.
+- Ungroup operation must only unpack one level; nested groups must remain intact.
 
 ## Integration Points
 - `slidesReducer` uses conversion/mutation helpers for figure and graph updates.

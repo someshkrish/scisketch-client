@@ -40,6 +40,9 @@ This folder implements the editable Konva stage, viewport mechanics, selection U
 - Click shape: single select unless modifier key (`shift/ctrl/cmd`) for toggle.
 - Clicking grouped children resolves to top/root group selection via `groupIdVsParentMap` + `getTopLevelGroup` fallback.
 - Box select (`mouse down/move/up` on empty stage) intersects `.selectable` nodes and promotes grouped members to root group IDs.
+- `Ctrl/Cmd + G` keyboard flow in `CanvasArea`:
+	- single selected group -> `ungroupOneLevel`
+	- multi-selection (2+) -> `groupSelectedNodes`
 - Escape clears selection and transient overlays.
 
 ## Canvas Tools
@@ -65,7 +68,7 @@ This folder implements the editable Konva stage, viewport mechanics, selection U
 ## Important Constraints
 - Min canvas dimension is clamped (90 px in transform/bounds logic).
 - Group children are generally non-draggable directly; root group drag handles top-level movement.
-- Current keydown logic in latest snapshot only guarantees Escape clear inside `CanvasArea`.
+- Ungroup behavior is one-level only: direct children are promoted; nested groups remain grouped.
 
 ## Extension Checklist
 - Add new keyboard shortcuts inside `CanvasArea` keydown effect and document collisions.

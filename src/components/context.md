@@ -48,7 +48,9 @@ This folder contains the primary UI orchestration for two major product flows:
 
 ## Known Behavior Notes
 - Scene graph is the canonical render/edit data model for canvas.
-- Group keyboard actions are not currently documented as active in latest `CanvasArea` snapshot (escape clear is present).
+- Grouping and ungrouping are keyboard-driven in canvas:
+	- `Ctrl/Cmd + G` with 2+ selected objects creates a new group.
+	- `Ctrl/Cmd + G` with one selected group performs one-level ungroup.
 - Reducer includes compatibility behavior for flat `figure` updates while preserving group hierarchy where possible.
 
 ## Maintenance Checklist
