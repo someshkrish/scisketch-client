@@ -1,12 +1,12 @@
-import { SVGShapeRenderer, getSVGDefinitions } from '../utils/ShapeUtils';
-import {sceneGraphToFigure} from '../utils/SceneGraphUtils';
+import { renderSceneGraphSVG, getSVGDefinitionsFromSceneGraph } from '../utils/SVGSceneRenderer';
 
-// Mini canvas renderer component for thumbnails
+/**
+ * Slide Thumbnail Component
+ * Renders a slide preview using hierarchical SVG (mirrors Konva group structure)
+ */
 export default function SlideThumbnail({ slide, canvasWidth, canvasHeight, colour, slideId }) {
-  const figure = slide.sceneGraph ? sceneGraphToFigure(slide.sceneGraph) : [];
-  
-  // Get gradient and arrow definitions
-  const { gradientDefs, arrowMarkers } = getSVGDefinitions(figure);
+  // Get gradient and arrow definitions from scene graph
+  const { gradientDefs, arrowMarkers } = getSVGDefinitionsFromSceneGraph(slide.sceneGraph);
   const clipId = `canvas-clip-${slideId || 'default'}`;
 
   return (
@@ -76,9 +76,9 @@ export default function SlideThumbnail({ slide, canvasWidth, canvasHeight, colou
         fill={colour}
       />
 
-      {/* Group with clipping applied */}
+      {/* Render scene graph hierarchically (with groups) */}
       <g clipPath={`url(#${clipId})`}>
-        {figure.map(shape => SVGShapeRenderer.render(shape))}
+        {slide.sceneGraph && renderSceneGraphSVG(slide.sceneGraph)}
       </g>
     </svg>
   );
