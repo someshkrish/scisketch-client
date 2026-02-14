@@ -5,7 +5,7 @@ import { formatNumber, fromPx } from "./CanvasSettings";
 import { ShapeContextMenu } from "../toolbar/ShapeToolbar";
 import { ResizeTooltip } from "../ui/ResizeTooltip";
 import { KonvaShapeRenderer } from '../utils/ShapeUtils';
-import { sceneGraphToRenderTree, getTopLevelGroup, getGroupNodes, updateGroupTransform, updateNodeTransform, removeNodeFromSceneGraph, updateNodeProperties } from '../utils/SceneGraphUtils';
+import { sceneGraphToRenderTree, getTopLevelGroup, updateGroupTransform, updateNodeTransform, removeNodeFromSceneGraph, updateNodeProperties, groupSelectedNodes, ungroupOneLevel } from '../utils/SceneGraphUtils';
 import { useSelection } from './tools/Selection';
 import Ruler from "./tools/Ruler";
 import Grid from "./tools/Grid";
@@ -530,16 +530,67 @@ const CanvasArea = ({
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      const target = e.target;
+      const isTypingTarget =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable;
+
+      if (isTypingTarget) return;
+
       if (e.key === "Escape") {
         updateSelection(s => s.clear());
         setShowTransformPanel(false);
         setContextMenu(null);
+        return;
       }
+
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if ((e.key || "").toLowerCase() !== "g") return;
+
+      const sg = activeSlide?.sceneGraph;
+      if (!sg) return;
+
+      const currentSelection = selection.getNodeIds();
+      if (!currentSelection.length) return;
+
+      const selectedGroupIds = currentSelection.filter((id) => sg.nodes[id]?.type === "group");
+
+      if (currentSelection.length === 1 && selectedGroupIds.length === 1) {
+        const ungrouped = ungroupOneLevel(sg, selectedGroupIds[0]);
+        if (!ungrouped) return;
+
+        e.preventDefault();
+        setSceneGraph(activeSlide.id, ungrouped.sceneGraph);
+        if (ungrouped.unpackedNodeIds?.length) {
+          updateSelection((s) => s.set(ungrouped.unpackedNodeIds));
+        } else {
+          updateSelection((s) => s.clear());
+        }
+        setShowTransformPanel(false);
+        setContextMenu(null);
+        hoverTransformerRef.current?.nodes([]);
+        hoverTransformerRef.current?.getLayer()?.batchDraw();
+        return;
+      }
+
+      if (currentSelection.length < 2) return;
+
+      const grouped = groupSelectedNodes(sg, currentSelection);
+      if (!grouped) return;
+
+      e.preventDefault();
+      setSceneGraph(activeSlide.id, grouped.sceneGraph);
+      updateSelection((s) => s.set(grouped.newGroupId));
+      setShowTransformPanel(false);
+      setContextMenu(null);
+      hoverTransformerRef.current?.nodes([]);
+      hoverTransformerRef.current?.getLayer()?.batchDraw();
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [activeSlide, selection]);
 
   /************************************************************************************************************************/
   /*******************************            OBJECT RENDER UTILS                *******************************************/
@@ -566,6 +617,7 @@ const CanvasArea = ({
   }, [selectionTick, isDragging]);
 
   const handleDragMove = (e, id, type="node") => {
+    console.log("drag move", id, type, selection);
     // Update dragging transformer position
     if (
       draggingTransformerRef.current &&
@@ -588,6 +640,7 @@ const CanvasArea = ({
     let sceneGraph = activeSlide.sceneGraph;
     selection.getNodeIds().forEach(nodeId => {
       const konvaNode = stageRef.current.findOne(`#${nodeId}`);
+      console.log("konvanode: ", konvaNode, konvaNode.x(), konvaNode.y());
       if(type==="group") {
         sceneGraph = updateGroupTransform(sceneGraph, nodeId, {
           x: konvaNode.x(),
@@ -604,6 +657,7 @@ const CanvasArea = ({
   };
 
   const handleDragStart = (e, id) => {
+    console.log("drag start", id);
     if(!selection.hasNode(id)) selection.set(id);
     setIsDragging(true);
     
@@ -658,6 +712,7 @@ const CanvasArea = ({
 
   // Render a single shape
   const renderShape = (shape, parentGroupId = null) => {
+    // console.log("rendering shape", shape.id, "in group", parentGroupId);
     const { name, fill, ...shapeWithoutFill } = shape;
 
     const commonProps = {

@@ -79,7 +79,7 @@ export default function SlideCard({
       </div>
 
       {/* THUMBNAIL */}
-      <div className={`m-3 h-24 rounded-lg bg-white border 
+      <div className={`m-3 h-24 rounded-lg bg-gray-100 border 
         ${active 
             ? "border-[#2ACC8B] border-2" 
             : "border-gray-200"

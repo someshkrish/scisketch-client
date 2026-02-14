@@ -224,22 +224,28 @@ export const SVGShapeRenderer = {
         );
       
       case 'text': {
-        const fontSize = shape.fontSize || 16;
+        const textValue = typeof shape.text === 'string' ? shape.text : '';
+        const fontSize = Number.isFinite(Number(shape.fontSize)) ? Number(shape.fontSize) : 16;
+        const textWidth = Number(shape.width) || textValue.length * fontSize * 0.6;
+        const textHeight = fontSize;
+        const offsetX = textWidth / 2;
+        const offsetY = textHeight / 2;
+
         return (
           <text
             {...commonProps}
             key={shape.id}
-            x={shape.x}
-            y={shape.y + fontSize * 0.75}
+            x={shape.x - offsetX}
+            y={shape.y - offsetY + fontSize * 0.81}
             fontSize={fontSize}
             fontFamily={shape.fontFamily || 'Arial'}
             fontWeight={shape.fontStyle === 'bold' ? 'bold' : 'normal'}
             fontStyle={shape.fontStyle === 'italic' ? 'italic' : 'normal'}
-            textAnchor={shape.align === 'center' ? 'middle' : shape.align === 'right' ? 'end' : 'start'}
+            textAnchor="start"
             transform={transform}
             stroke="none"
           >
-            {shape.text}
+            {textValue}
           </text>
         );
       }
@@ -299,25 +305,11 @@ const KonvaArrowComponent = ({ shape, commonProps }) => {
 
 export const KonvaShapeRenderer = {
   render: (shape, commonProps) => {
-    const supportsBox = ['rect', 'image', 'img'].includes(shape.type);
-    const width = supportsBox ? Number(shape.width) || 0 : 0;
-    const height = supportsBox ? Number(shape.height) || 0 : 0;
-
-    const enhancedCommonProps = {
-      ...commonProps,
-      ...(supportsBox && {
-        x: shape.x + width / 2,
-        y: shape.y + height / 2,
-        offsetX: width / 2,
-        offsetY: height / 2,
-      }),
-    };
-
     switch (shape.type) {
       case "rect":
         return (
           <Rect
-            {...enhancedCommonProps}
+            {...commonProps}
             key={shape.id}
           />
         );
@@ -362,7 +354,7 @@ export const KonvaShapeRenderer = {
 
       case "image":
       case "img":
-        return <KonvaImageComponent commonProps={enhancedCommonProps} shape={shape} />;
+        return <KonvaImageComponent commonProps={commonProps} shape={shape} />;
 
       case "arrow": {
         return (
