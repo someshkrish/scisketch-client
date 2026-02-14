@@ -617,6 +617,7 @@ const CanvasArea = ({
   }, [selectionTick, isDragging]);
 
   const handleDragMove = (e, id, type="node") => {
+    console.log("drag move", id, type, selection);
     // Update dragging transformer position
     if (
       draggingTransformerRef.current &&
@@ -639,6 +640,7 @@ const CanvasArea = ({
     let sceneGraph = activeSlide.sceneGraph;
     selection.getNodeIds().forEach(nodeId => {
       const konvaNode = stageRef.current.findOne(`#${nodeId}`);
+      console.log("konvanode: ", konvaNode, konvaNode.x(), konvaNode.y());
       if(type==="group") {
         sceneGraph = updateGroupTransform(sceneGraph, nodeId, {
           x: konvaNode.x(),
@@ -655,6 +657,7 @@ const CanvasArea = ({
   };
 
   const handleDragStart = (e, id) => {
+    console.log("drag start", id);
     if(!selection.hasNode(id)) selection.set(id);
     setIsDragging(true);
     
@@ -709,6 +712,7 @@ const CanvasArea = ({
 
   // Render a single shape
   const renderShape = (shape, parentGroupId = null) => {
+    // console.log("rendering shape", shape.id, "in group", parentGroupId);
     const { name, fill, ...shapeWithoutFill } = shape;
 
     const commonProps = {

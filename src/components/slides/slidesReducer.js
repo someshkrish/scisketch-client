@@ -180,6 +180,7 @@ export const slidesReducer = (state, action) => {
     }
 
     case "UPDATE_SCENE_GRAPH": {
+      console.log("Updating scene graph for slide", action.sceneGraph);
       // Direct scene graph update
       return {
         ...state,

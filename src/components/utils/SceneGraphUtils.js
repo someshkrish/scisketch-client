@@ -485,6 +485,13 @@ function worldToLocal(parentWorld, worldTransform) {
   };
 }
 
+/**
+ * Checks if a node has a selected ancestor in the scene graph.
+ * @param {Object} sceneGraph - The scene graph object containing nodes and root reference.
+ * @param {Set} selectedSet - A Set of selected node IDs.
+ * @param {string|number} nodeId - The ID of the node to check for selected ancestors.
+ * @returns {boolean} True if the node has a selected ancestor, false otherwise.
+ */
 function hasSelectedAncestor(sceneGraph, selectedSet, nodeId) {
   let current = sceneGraph.nodes[nodeId];
   while (current && current.parent && current.parent !== sceneGraph.root) {
