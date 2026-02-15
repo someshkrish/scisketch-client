@@ -1,5 +1,6 @@
 import { 
-  figureToSceneGraph
+  figureToSceneGraph,
+  addNodeToSceneGraph
 } from "../utils/SceneGraphUtils";
 
 // Utility function to generate consistent IDs
@@ -189,6 +190,28 @@ export const slidesReducer = (state, action) => {
             ? { ...s, sceneGraph: action.sceneGraph }
             : s
         )
+      };
+    }
+
+    case "ADD_SHAPE": {
+      return {
+        ...state,
+        slides: state.slides.map(s => {
+          if (s.id !== action.id) return s;
+
+          let sg = s.sceneGraph;
+          if (!sg) {
+            // Initialize sceneGraph if missing
+            const rootId = `${s.id}-root`;
+            // Attempt to convert existing figure if present, otherwise empty
+            sg = figureToSceneGraph(s.figure || [], rootId);
+          }
+
+          return {
+            ...s,
+            sceneGraph: addNodeToSceneGraph(sg, action.shape)
+          };
+        })
       };
     }
 
