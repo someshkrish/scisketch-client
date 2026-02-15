@@ -3,7 +3,7 @@ import { Search, X, Star, Loader2 } from "lucide-react";
 import { SHAPES_DATA, LINES_DATA } from "../data/shapesAndLines.jsx";
 
 // Load all SVGs lazily (default behavior of import.meta.glob without eager: true)
-const iconLoaders = import.meta.glob('./icons/**/*.svg', { query: '?url', import: 'default' });
+const iconLoaders = import.meta.glob('./Assets/Assets/**/*.svg', { query: '?url', import: 'default' });
 
 const AssetItem = ({ item, onClick, onDragStart }) => {
     const [src, setSrc] = useState(null);
@@ -103,30 +103,45 @@ const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape, category = 'icons' }
     const [activeTab, setActiveTab] = useState("All");
     const [searchTerm, setSearchTerm] = useState("");
 
+    const allIcons = useMemo(() => {
+        return Object.keys(iconLoaders).map((path) => {
+            // Check for path separator (usually forward slash in Vite glob results)
+            const parts = path.split(/[/\\]/);
+            // Expecting ./Assets/Assets/CategoryName/... 
+            // parts[0] = '.', parts[1] = 'Assets', parts[2] = 'Assets', parts[3] = Category
+            
+            // Adjust index if needed based on actual path structure. 
+            // If path starts with ., index 3 is category.
+            const itemCategory = parts.length > 3 ? parts[3] : "Icons"; 
+            
+            const name = parts[parts.length - 1].replace('.svg', '').replaceAll('_', ' ');
+            return {
+                id: path,
+                name,
+                loader: iconLoaders[path],
+                category: itemCategory
+            };
+        });
+    }, []);
+
     // Dynamic tabs based on category
     const tabs = useMemo(() => {
-        if (category === 'icons') return ["All", "Icons", "Templates"];
+        if (category === 'icons') {
+             // Extract unique categories from allIcons
+             const cats = [...new Set(allIcons.map(i => i.category))];
+             cats.sort();
+             // Put "Icons" (default fallback) at the end if it exists? Or just alphabetical.
+             return ["All", ...cats];
+        }
         if (category === 'shapes') return ["All"];
         if (category === 'lines') return ["All", "Arrows", "Simple"];
         return ["All"];
-    }, [category]);
+    }, [category, allIcons]);
 
     // Reset tab when category changes
     useEffect(() => {
         setActiveTab("All");
     }, [category]);
-
-    const allIcons = useMemo(() => {
-        return Object.keys(iconLoaders).map((path) => {
-            const name = path.split('/').pop().replace('.svg', '').replaceAll('_', ' ');
-            return {
-                id: path,
-                name,
-                loader: iconLoaders[path],
-                category: "Icons"
-            };
-        });
-    }, []);
 
     const sourceData = useMemo(() => {
         switch (category) {
@@ -143,8 +158,7 @@ const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape, category = 'icons' }
         // Tab Filtering (Basic implementation)
         if (activeTab !== "All") {
             if (category === 'icons') {
-                 if (activeTab === "Templates") items = []; // Placeholder
-                 // "Icons" is default so no filter needed really if they are all icons
+                 items = items.filter(i => i.category === activeTab);
             } else if (category === 'lines') {
                  if (activeTab === "Arrows") items = items.filter(i => i.type === 'arrow');
                  if (activeTab === "Simple") items = items.filter(i => i.type === 'line' && i.name !== 'Arrow');
