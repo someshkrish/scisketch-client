@@ -43,6 +43,10 @@ This folder implements the editable Konva stage, viewport mechanics, selection U
 - `Ctrl/Cmd + G` keyboard flow in `CanvasArea`:
 	- single selected group -> `ungroupOneLevel`
 	- multi-selection (2+) -> `groupSelectedNodes`
+	- Both operations fire an auto-dismissing toast notification via `useMessageBox`:
+		- **Group**: success toast — `"Grouped! — N objects joined as "<truncated-id>…""` (2.5s, bottom-center).
+		- **Ungroup**: info toast — `"Group dissolved — Ungrouped "<truncated-id>…" — objects are now independent."` (2.5s, bottom-center).
+	- Toast rendering is handled by `<MessageBoxPortal />` rendered at the bottom of the `CanvasArea` JSX tree.
 - Escape clears selection and transient overlays.
 
 ## Canvas Tools
@@ -65,6 +69,12 @@ This folder implements the editable Konva stage, viewport mechanics, selection U
 - `Grid.jsx`: visible-world grid lines with scale-adjusted stroke width.
 - `AlignmentGuides.jsx`: frame-loop alignment hints, highlight boxes, spacing and edge/center guides.
 
+## Toast Notifications
+
+- `CanvasArea` uses the `useMessageBox` hook (from `../ui/MessageBox`) for imperative toast messages.
+- `showMessage(opts)` pushes a toast; `<MessageBoxPortal />` must be in JSX for rendering.
+- Currently used for group/ungroup feedback; can be extended for any canvas action feedback (e.g., delete, lock, export).
+
 ## Important Constraints
 - Min canvas dimension is clamped (90 px in transform/bounds logic).
 - Group children are generally non-draggable directly; root group drag handles top-level movement.
@@ -74,3 +84,5 @@ This folder implements the editable Konva stage, viewport mechanics, selection U
 - Add new keyboard shortcuts inside `CanvasArea` keydown effect and document collisions.
 - If introducing new scene graph transforms, keep renderer (`sceneGraphToRenderTree`) and mutation helpers in sync.
 - Validate selection behavior for grouped and nested grouped shapes after interaction changes.
+- When adding new toast messages, use the existing `showMessage` call in `CanvasArea`; keep messages concise and auto-dismiss (2–4s).
+- Avoid toast z-index conflicts with context menus and transform panel (toast layer is `z-[9999]`).

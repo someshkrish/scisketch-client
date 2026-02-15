@@ -11,6 +11,7 @@ import Ruler from "./tools/Ruler";
 import Grid from "./tools/Grid";
 import AlignmentGuides from "./tools/AlignmentGuides";
 import TransformPanel from "../toolbar/TransformPanel";
+import { useMessageBox } from "../ui/MessageBox";
 
 const CanvasArea = ({
   activeSlide,
@@ -75,6 +76,9 @@ const CanvasArea = ({
   const [isDragging, setIsDragging] = useState(false);
   const [aspectRatio, setAspectRatio] = useState(10 / 7);
   const [resizeTooltip, setResizeTooltip] = useState(null);
+
+  // Imperative toast notifications
+  const { showMessage, MessageBoxPortal } = useMessageBox();
 
   // Convert sceneGraph to render tree (groups + shapes)
   const renderTree = activeSlide?.sceneGraph 
@@ -571,6 +575,14 @@ const CanvasArea = ({
         setContextMenu(null);
         hoverTransformerRef.current?.nodes([]);
         hoverTransformerRef.current?.getLayer()?.batchDraw();
+
+        showMessage({
+          type: "info",
+          title: "Group dissolved",
+          message: `Ungrouped "${selectedGroupIds[0].slice(0, 8)}…" — objects are now independent.`,
+          duration: 2500,
+          position: "bottom-center",
+        });
         return;
       }
 
@@ -586,6 +598,14 @@ const CanvasArea = ({
       setContextMenu(null);
       hoverTransformerRef.current?.nodes([]);
       hoverTransformerRef.current?.getLayer()?.batchDraw();
+
+      showMessage({
+        type: "success",
+        title: "Grouped!",
+        message: `${currentSelection.length} objects joined as "${grouped.newGroupId.slice(0, 8)}…"`,
+        duration: 2500,
+        position: "bottom-center",
+      });
     };
 
     window.addEventListener("keydown", onKeyDown);
@@ -1385,6 +1405,8 @@ const CanvasArea = ({
           onClose={() => setShowTransformPanel(false)}
         />
       )}
+
+      <MessageBoxPortal />
     </div>
   );
 };
