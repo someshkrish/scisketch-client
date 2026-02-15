@@ -26,24 +26,65 @@ This folder contains reusable primitives used across canvas settings and dataset
 - Lightweight hover tooltip wrapper (`group-hover` visibility).
 - Used for icon and compact control affordances.
 
+### `MessageBox.jsx`
+- **Plug-and-play** notification / dialog / inline banner component.
+- Three layout modes:
+	- `toast` — fixed-position, auto-dismiss with animated progress bar.
+	- `dialog` — centered modal with backdrop blur + outside-click close.
+	- `inline` — in-flow banner rendered at mount point.
+- Five visual variants (`type` prop): `info`, `success`, `warning`, `error`, `confirm`.
+	- Each maps to a colour scheme drawn from the SciSketch palette (`#2D4A3E`, `#2F8F6A`, `#F59E0B`, `#DC2626`).
+	- Auto-selects a Lucide icon per variant; callers can override or hide via `icon` prop.
+- Props:
+	| Prop | Type | Default | Notes |
+	|------|------|---------|-------|
+	| `visible` | boolean | `true` | Controls mount/unmount |
+	| `type` | `"info"\|"success"\|"warning"\|"error"\|"confirm"` | `"info"` | Visual variant |
+	| `mode` | `"toast"\|"dialog"\|"inline"` | `"toast"` | Layout mode |
+	| `title` | string / ReactNode | — | Optional bold heading |
+	| `message` | string / ReactNode | — | Body text (required) |
+	| `icon` | ReactNode / `false` | auto | Override or hide |
+	| `closable` | boolean | `true` | Show close button |
+	| `duration` | number (ms) | `4000` | Auto-dismiss for toast (0 = never) |
+	| `position` | 6 placements | `"top-right"` | Toast anchor position |
+	| `actions` | `[{ label, onClick, variant?, closeOnClick? }]` | `[]` | Buttons: `primary` / `secondary` / `danger` |
+	| `onClose` | function | — | Callback on dismiss |
+	| `className` | string | `""` | Extra classes on outermost wrapper |
+- Animations: fade + scale entry/exit (`200ms ease-out`), shrinking progress bar for toast auto-dismiss.
+- Accessibility: `role="alert"` for error type, `role="status"` otherwise; close button has `aria-label`.
+
+#### `useMessageBox` hook (exported from same file)
+- Imperative fire-and-forget API for toast notifications.
+- Returns `{ showMessage, dismiss, dismissAll, MessageBoxPortal }`.
+- `showMessage(opts)` — push a toast with any `MessageBox` prop; returns an `id` for manual dismiss.
+- `MessageBoxPortal` — render once at a high-level mount point; auto-stacks multiple toasts vertically.
+- Used in `CanvasArea.jsx` for group/ungroup feedback toasts.
+
 ### Other primitives in folder
 - `MenuItem.jsx`: menu row primitive (used in slider/options menus).
 - `ResizeTooltip.jsx`: transient size overlay during canvas resize interactions.
 
 ## Shared UX Patterns
-- Close-on-outside-click for popup primitives.
+- Close-on-outside-click for popup primitives (dropdowns, dialog MessageBox).
 - Compact text sizing and constrained widths to support dense control panels.
 - Callback-first architecture: primitives do not own domain state.
+- Auto-dismiss with visual countdown for transient notifications (MessageBox toast mode).
 
 ## Data and Event Contracts
 - Controlled inputs expected for all value-bearing components (`value` + `onChange`).
 - Parent components must provide valid options arrays (`{value,label}`) and stable keys.
 - For performance-sensitive flows, parent should debounce expensive updates (done in canvas settings).
+- MessageBox: `onClose` is called after exit animation completes (200ms delay); actions auto-close unless `closeOnClick: false`.
+- `useMessageBox`: callers must render `<MessageBoxPortal />` in JSX for toasts to appear.
 
 ## Styling Notes
 - Color tokens currently use existing Tailwind classes and project-specific hex values.
 - If introducing new primitives, align with panel look-and-feel used by canvas/dataset flows.
+- MessageBox theme tokens: `#2D4A3E` (info/confirm), `#2F8F6A` (success), `#F59E0B` (warning), `#DC2626` (error).
+- Glassmorphism: `backdrop-blur-xl`, `shadow-[0_0_12px_0_rgba(0,0,0,0.10)]`, `rounded-xl` — matches TopBar and canvas overlay style.
 
 ## Maintenance Checklist
 - Keep prop names and behavior consistent between single and multi select variants.
 - Document any keyboard accessibility updates here (arrow navigation, enter selection, etc.) when added.
+- When adding new MessageBox `type` variants, extend the `THEME` map and add matching icon import.
+- Toast z-index is `9999`; avoid conflicts with other fixed overlays (context menus, transform panel).
