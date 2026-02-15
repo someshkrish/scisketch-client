@@ -25,6 +25,7 @@ import {
   X,
   RotateCcw
 } from 'lucide-react';
+import { shapes } from '../../theme/colors';
 
 export const ShapeContextMenu = ({
   position,
@@ -204,7 +205,7 @@ export const ShapeContextMenu = ({
 
 // Edit Panel Component (appears when Edit Panel is clicked)
 export const EditPanel = ({ shape, onUpdate, onClose }) => {
-  const [color, setColor] = useState(shape?.fill || '#4A90E2');
+  const [color, setColor] = useState(shape?.fill || shapes.defaultFill);
   const [transparency, setTransparency] = useState(shape?.opacity * 100 || 100);
   const [saturation, setSaturation] = useState(100);
   const [glow, setGlow] = useState(0);
@@ -309,7 +310,7 @@ export default function ShapeToolsDemo() {
   const [showEditPanel, setShowEditPanel] = useState(false);
   const [selectedShape, setSelectedShape] = useState({
     id: 'shape-1',
-    fill: '#4A90E2',
+    fill: shapes.defaultFill,
     opacity: 1,
     locked: false
   });

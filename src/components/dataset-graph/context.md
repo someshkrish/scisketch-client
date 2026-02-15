@@ -58,7 +58,18 @@ This folder powers the dataset exploration experience: hierarchical dataset navi
 - Existing graph entries are shown in hierarchy and can be re-opened.
 - Sidebar active visuals intentionally distinguish dataset breadcrumb vs active child graph.
 
+## Theme Integration
+
+All colours are sourced from `src/theme/colors.js` via the `tw` and `brand` exports:
+- `Sidebar.jsx` → `tw`, `brand` — active/inactive item states, expansion borders, gradient fills.
+- `GraphCreatorPanel.jsx` → `brand` — panel bg, dropdown accents, toggle buttons, generate button.
+- `TableView.jsx` → `tw` — table header bg/text, focus borders.
+- `GraphView.jsx` → `tw` — graph title text colour.
+
+Legacy `THEME` object in `utils/chartConstants.js` now re-exports from `tw` helpers and should not be extended with new hardcoded values.
+
 ## Maintenance Checklist
 - Keep chart category constants (`chartConstants.js`) synchronized with form rendering logic here.
 - If graph config schema changes, update both creator controls and `DatasetAndGraphIllustrationPage` generation logic.
 - Validate matrix (`wide`) flow after any dropdown or data normalization changes.
+- Add new colours to `src/theme/colors.js`; do not hardcode hex values in components.

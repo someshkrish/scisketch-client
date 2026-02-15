@@ -83,6 +83,11 @@ Why this approach is used:
 	- SVG text uses absolute `x/y`, where `y` is baseline-based (not top-left).
 	- SVG branch initially did not mirror Konva offset-origin math, causing drift.
 
+### Theme Integration
+- `ShapeUtils.jsx` imports `shapes as shapeColors` from `src/theme/colors.js` for fallback fill/stroke values.
+- `SVGSceneRenderer.jsx` imports `shapes as shapeColors` for SVG fallback fill.
+- No component in this folder hardcodes hex colour values.
+
 ### Positioning semantics reference
 - Konva:
 	- `x`, `y` = position relative to parent.

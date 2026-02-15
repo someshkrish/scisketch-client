@@ -12,18 +12,19 @@ import Grid from "./tools/Grid";
 import AlignmentGuides from "./tools/AlignmentGuides";
 import TransformPanel from "../toolbar/TransformPanel";
 import { useMessageBox } from "../ui/MessageBox";
+import { canvas as C } from '../../theme/colors';
 
-// ── Theme Colours ──────────────────────────────────────────
-const SELECTION_FILL            = "rgba(0,161,255,0.2)";
-const SELECTION_STROKE          = "#00A1FF";
-const CANVAS_BORDER_GREEN       = "#6FCF97";
-const ANCHOR_GREEN              = "#2F8F6A";
-const TRANSFORMER_PRIMARY       = "#4CAF8E";
-const TRANSFORMER_GROUP         = "#9B59B6";
-const TRANSFORMER_GROUP_DARK    = "#8E44AD";
-const TRANSFORMER_ACCENT        = "#356BFF";
-const ANCHOR_WHITE              = "#ffffff";
-const INNER_STROKE_WHITE        = "rgba(255,255,255,0.6)";
+// ── Theme Colours (from centralized theme) ─────────────────
+const SELECTION_FILL          = C.selectionFill;
+const SELECTION_STROKE        = C.selectionStroke;
+const CANVAS_BORDER_GREEN     = C.borderGreen;
+const ANCHOR_GREEN            = C.anchorGreen;
+const TRANSFORMER_PRIMARY     = C.transformerPrimary;
+const TRANSFORMER_GROUP       = C.transformerGroup;
+const TRANSFORMER_GROUP_DARK  = C.transformerGroupDark;
+const TRANSFORMER_ACCENT      = C.transformerAccent;
+const ANCHOR_WHITE            = C.anchorWhite;
+const INNER_STROKE_WHITE      = C.innerStrokeWhite;
 
 const CanvasArea = ({
   activeSlide,

@@ -1,5 +1,6 @@
 import React from 'react';
 import Plot from 'react-plotly.js';
+import { tw } from '../../theme/colors';
 
 const GraphView = ({ currentGraph }) => {
     if (!currentGraph) return null;
@@ -7,7 +8,7 @@ const GraphView = ({ currentGraph }) => {
     return (
         <div className="flex-1 bg-white relative p-4 flex flex-col items-center justify-center">
             <div className="mb-4 text-center">
-                <h2 className="text-xl font-semibold text-[#2D4A3E]">{currentGraph.name}</h2>
+                <h2 className={`text-xl font-semibold ${tw.textPrimary}`}>{currentGraph.name}</h2>
                 <p className="text-sm text-gray-500">
                     Type: {currentGraph.type} | X: {currentGraph.config.xAxis} | Y: {currentGraph.config.yAxis}
                 </p>

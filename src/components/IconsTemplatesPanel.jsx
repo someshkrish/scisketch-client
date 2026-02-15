@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Search, X, Star, Loader2 } from "lucide-react";
 import { SHAPES_DATA, LINES_DATA } from "../data/shapesAndLines.jsx";
+import { tw } from '../theme/colors';
 
 // Load all SVGs lazily (default behavior of import.meta.glob without eager: true)
 const iconLoaders = import.meta.glob('./icons/**/*.svg', { query: '?url', import: 'default' });
@@ -70,7 +71,7 @@ const AssetItem = ({ item, onClick, onDragStart }) => {
         <div
             ref={elementRef}
             className={`aspect-square border border-gray-200 rounded-md
-                     hover:border-[#2D4A3E] hover:shadow-md cursor-pointer
+                     ${tw.hoverBorderPrimary} hover:shadow-md cursor-pointer
                      transition-all duration-150 bg-white flex flex-col items-center justify-center p-2 group relative
                      ${!isReady ? 'bg-gray-50' : ''}`}
             onClick={handleClick}
@@ -246,7 +247,7 @@ const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape, category = 'icons' }
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         className="w-full pl-9 pr-3 py-1.5 border border-gray-200 rounded-md
-                       focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]
+                       focus:outline-none focus:ring-2 ${tw.focusRingPrimary}
                        focus:border-transparent text-sm"
                     />
                 </div>
@@ -265,8 +266,8 @@ const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape, category = 'icons' }
                         onClick={() => setActiveTab(tab)}
                         className={`px-3 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                             activeTab === tab
-                                ? "bg-[#2D4A3E] text-[#EFF1E9] border border-[#2D4A3E]"
-                                : "text-gray-600 hover:text-[#2D4A3E] hover:bg-[#EFF1E9] border border-transparent"
+                                ? `${tw.bgPrimary} ${tw.textSecondary} border ${tw.borderPrimary}`
+                                : `text-gray-600 ${tw.hoverTextPrimary} ${tw.hoverBgSecondary} border border-transparent`
                         }`}
                     >
                         {tab}

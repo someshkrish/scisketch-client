@@ -1,4 +1,5 @@
 import { Check, ChevronRight } from "lucide-react";
+import { tw } from '../../theme/colors';
 
 export function MenuItem({ label, checked, onClick, hasSubmenu }) {
   return (
@@ -12,7 +13,7 @@ export function MenuItem({ label, checked, onClick, hasSubmenu }) {
     >
       <span>{label}</span>
       <div className="flex items-center gap-2">
-        {checked && <Check size={14} className="text-[#2D4A3E]" />}
+        {checked && <Check size={14} className={tw.textPrimary} />}
         {hasSubmenu && <ChevronRight size={14} className="text-gray-400" />}
       </div>
     </button>

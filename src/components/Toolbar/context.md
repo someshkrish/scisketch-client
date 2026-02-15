@@ -38,6 +38,12 @@ This folder provides contextual editing surfaces on top of canvas selection: rig
 - Required props for `TransformPanel`:
 	- `shape`, `position`, `onUpdate`
 
+## Theme Integration
+
+- `ShapeToolbar.jsx` imports `shapes` from `src/theme/colors.js` for default fill colour (`shapes.defaultFill`).
+- No hardcoded hex values; all shape defaults flow from the centralized theme.
+
 ## Maintenance Checklist
 - Keep action IDs in menu in sync with switch handlers in `CanvasArea`.
 - Ensure shape-type capability checks match renderer-supported shape semantics.
+- When adding new default shape colours, extend the `shapes` export in `src/theme/colors.js`.

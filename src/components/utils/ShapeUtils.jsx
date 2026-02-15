@@ -1,5 +1,6 @@
 import { Circle, Rect, Text, Image as KonvaImage, Arrow as KonvaArrow } from "react-konva";
 import useImage from "use-image";
+import { shapes as shapeColors } from '../../theme/colors';
 
 // ============================================================================
 // SHARED GRADIENT UTILITIES
@@ -48,7 +49,7 @@ export const GradientUtils = {
     if (!GradientUtils.isGradient(shape.fill)) {
       // For solid colors, return the fill directly
       return { 
-        fill: typeof shape.fill === 'string' ? shape.fill : '#000' 
+        fill: typeof shape.fill === 'string' ? shape.fill : shapeColors.fallbackFill 
       };
     }
 
@@ -333,7 +334,7 @@ export const KonvaShapeRenderer = {
       case "text": {
         const textValue = typeof shape.text === "string" ? shape.text : "";
         const fontSize = Number.isFinite(Number(shape.fontSize)) ? Number(shape.fontSize) : 16;
-        const fill = typeof shape.fill === "string" ? shape.fill : "#000";
+        const fill = typeof shape.fill === "string" ? shape.fill : shapeColors.fallbackFill;
         const textWidth = Number(shape.width) || textValue.length * fontSize * 0.6;
         const textHeight = fontSize;
 
@@ -389,7 +390,7 @@ export const getSVGDefinitions = (figures) => {
       id: `arrow-${shape.id}`,
       pointerLength: shape.pointerLength || 10,
       pointerWidth: shape.pointerWidth || 10,
-      fill: shape.fill || '#000'
+      fill: shape.fill || shapeColors.fallbackFill
     }));
 
   return { gradientDefs, arrowMarkers };

@@ -4,6 +4,7 @@ import { FaFileExcel, FaFileCsv } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
+import { brand, tw } from '../theme/colors';
 
 const DataProcessingBackground = ({ isUploading }) => {
     const canvasRef = useRef(null);
@@ -49,7 +50,7 @@ const DataProcessingBackground = ({ isUploading }) => {
             
             // Draw connections
             if (processing) {
-                 ctx.strokeStyle = '#2D4A3E'; // Faint green lines
+                 ctx.strokeStyle = brand.primary; // Faint green lines
                  ctx.lineWidth = 0.5;
                  
                  const particles = particlesRef.current;
@@ -88,7 +89,7 @@ const DataProcessingBackground = ({ isUploading }) => {
                 if (p.y > height) p.y = 0;
                 
                 // Draw
-                ctx.fillStyle = '#2D4A3E'; // Muted green dots
+                ctx.fillStyle = brand.primary; // Muted green dots
                 ctx.globalAlpha = processing ? 0.6 : 0.2; // Stronger when processing
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
@@ -123,7 +124,7 @@ const GraphPage = () => {
                 } else if (extension === 'xlsx' || extension === 'xls') {
                         return <FaFileExcel className="text-green-600" />;
                 }
-                return <IoDocumentText className="text-[#2D4A3E]" />;
+                return <IoDocumentText className={tw.textPrimary} />;
         };
 
         const handleDragOver = (e) => {
@@ -269,7 +270,7 @@ const GraphPage = () => {
         };
 
         return (
-                <div className="relative w-screen h-screen overflow-hidden bg-[#EFF1E9] bg-opacity-30">
+                <div className={`relative w-screen h-screen overflow-hidden ${tw.bgSecondary} bg-opacity-30`}>
                         {/* Background Animation */}
                         <DataProcessingBackground isUploading={uploadProgress > 0} />
                         
@@ -292,8 +293,8 @@ const GraphPage = () => {
                                                                 <div 
                                                                         className={`border-2 border-dashed rounded-2xl p-12 text-center transition-all duration-300 ${
                                                                                 isDragOver 
-                                                                                        ? 'border-[#2D4A3E] bg-[#EFF1E9]' 
-                                                                                        : 'border-[#2D4A3E] bg-[#EFF1E9]'
+                                                                                        ? `${tw.borderPrimary} ${tw.bgSecondary}` 
+                                                                                        : `${tw.borderPrimary} ${tw.bgSecondary}`
                                                                         }`}
                                                                         onDragOver={handleDragOver}
                                                                         onDragLeave={handleDragLeave}
@@ -301,7 +302,7 @@ const GraphPage = () => {
                                                                 >
                                                                         {!uploadedFile ? (
                                                                                 <>
-                                                                                        <div className="text-6xl mb-6 text-[#2D4A3E]">
+                                                                                        <div className={`text-6xl mb-6 ${tw.textPrimary}`}>
                                                                                                 <IoDocumentText className="mx-auto" />
                                                                                         </div>
                                                                                         <h3 className="text-xl font-medium text-gray-700 mb-6">
@@ -349,14 +350,14 @@ const GraphPage = () => {
                                                                                         {/* Progress Bar */}
                                                                                         <div className="w-full bg-gray-200 rounded-full h-2">
                                                                                                 <div 
-                                                                                                        className="bg-[#2D4A3E] h-2 rounded-full transition-all duration-300 ease-out"
+                                                                                                        className={`${tw.bgPrimary} h-2 rounded-full transition-all duration-300 ease-out`}
                                                                                                         style={{ width: `${uploadProgress}%` }}
                                                                                                 ></div>
                                                                                         </div>
                                                                                         
                                                                                         {/* Upload Status */}
                                                                                         <div className="flex items-center justify-between text-sm">
-                                                                                                <span className="text-[#2D4A3E] font-medium">
+                                                                                                <span className={`${tw.textPrimary} font-medium`}>
                                                                                                         {uploadProgress < 100 ? 'Uploading...' : 'Upload Complete'}
                                                                                                 </span>
                                                                                                 <span className="text-gray-500">{uploadProgress}%</span>
@@ -370,7 +371,7 @@ const GraphPage = () => {
                                                                 <div className="mt-6 text-center">
                                                                         <button
                                                                                 onClick={handleNext}
-                                                                                className="bg-[#2D4A3E] hover:bg-opacity-90 text-white font-semibold py-3 px-10 rounded-xl text-base transition-colors duration-200 shadow-lg hover:shadow-xl"
+                                                                                className={`${tw.bgPrimary} hover:bg-opacity-90 text-white font-semibold py-3 px-10 rounded-xl text-base transition-colors duration-200 shadow-lg hover:shadow-xl`}
                                                                         >
                                                                                 Next
                                                                         </button>

@@ -4,6 +4,7 @@
  */
 
 import { SVGShapeRenderer } from './ShapeUtils';
+import { shapes as shapeColors } from '../../theme/colors';
 
 /**
  * Render scene graph hierarchically in SVG (like Konva Groups)
@@ -153,7 +154,7 @@ export function getSVGDefinitionsFromSceneGraph(sceneGraph) {
           id: `arrow-${node.id}`,
           pointerLength: node.properties?.pointerLength || 10,
           pointerWidth: node.properties?.pointerWidth || 10,
-          fill: node.properties?.fill || node.properties?.stroke || '#000'
+          fill: node.properties?.fill || node.properties?.stroke || shapeColors.fallbackFill
         });
       }
     }
