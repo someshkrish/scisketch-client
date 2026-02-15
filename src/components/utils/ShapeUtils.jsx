@@ -95,8 +95,11 @@ export const SVGShapeRenderer = {
       cx = shape.x;
       cy = shape.y;
     } else if (['rect', 'rectangle', 'image', 'img'].includes(shape.type)) {
-      cx = shape.x + (shape.width || 0) / 2;
-      cy = shape.y + (shape.height || 0) / 2;
+      // Konva rotates Rect/Image around their origin (x, y), not their center.
+      // The Transformer adjusts x,y during rotation so the visual effect is
+      // center-based, but the stored transform still pivots at (x, y).
+      cx = shape.x;
+      cy = shape.y;
     } else if (shape.type === 'text') {
       cx = shape.x;
       cy = shape.y;
