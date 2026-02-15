@@ -13,6 +13,18 @@ import AlignmentGuides from "./tools/AlignmentGuides";
 import TransformPanel from "../toolbar/TransformPanel";
 import { useMessageBox } from "../ui/MessageBox";
 
+// ── Theme Colours ──────────────────────────────────────────
+const SELECTION_FILL            = "rgba(0,161,255,0.2)";
+const SELECTION_STROKE          = "#00A1FF";
+const CANVAS_BORDER_GREEN       = "#6FCF97";
+const ANCHOR_GREEN              = "#2F8F6A";
+const TRANSFORMER_PRIMARY       = "#4CAF8E";
+const TRANSFORMER_GROUP         = "#9B59B6";
+const TRANSFORMER_GROUP_DARK    = "#8E44AD";
+const TRANSFORMER_ACCENT        = "#356BFF";
+const ANCHOR_WHITE              = "#ffffff";
+const INNER_STROKE_WHITE        = "rgba(255,255,255,0.6)";
+
 const CanvasArea = ({
   activeSlide,
   setFigure,
@@ -1146,11 +1158,11 @@ const CanvasArea = ({
               "bottom-center",
               "bottom-right",
             ]}
-            borderStroke="#6FCF97"
+            borderStroke={CANVAS_BORDER_GREEN}
             borderStrokeWidth={1}
             borderStrokeOpacity={0.8}
             borderDash={activeTransformerRef.current != null ? [4, 4] : null}
-            anchorFill="#2F8F6A"
+            anchorFill={ANCHOR_GREEN}
             anchorCornerRadius={1}
             keepRatio={false}
             anchorStroke="transparent"
@@ -1232,7 +1244,7 @@ const CanvasArea = ({
             rotateEnabled={false}
             enabledAnchors={["top-left", "top-right", "bottom-left", "bottom-right"]}
             borderEnabled={false}
-            anchorFill="#2F8F6A"
+            anchorFill={ANCHOR_GREEN}
             anchorCornerRadius={1}
             anchorStroke="transparent"
             flipEnabled={false}
@@ -1268,26 +1280,26 @@ const CanvasArea = ({
             ref={transformerRef}
             visible={!isDragging}
             rotateEnabled={true}
-            borderStroke={selectedGroupId ? "#9B59B6" : "#4CAF8E"}
+            borderStroke={selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY}
             borderStrokeWidth={1.5}
             borderStrokeOpacity={0.9}
             anchorSize={7}
-            anchorFill={selectedGroupId ? "#9B59B6" : "#4CAF8E"}
-            anchorStroke="#ffffff"
+            anchorFill={selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY}
+            anchorStroke={ANCHOR_WHITE}
             anchorStrokeWidth={1}
             anchorCornerRadius={4}
-            innerStroke="rgba(255,255,255,0.6)"
+            innerStroke={INNER_STROKE_WHITE}
             rotateAnchorOffset={18}
-            rotateAnchorStroke={selectedGroupId ? "#8E44AD" : "#2F8F6A"}
-            rotateAnchorFill={selectedGroupId ? "#8E44AD" : "#2F8F6A"}
+            rotateAnchorStroke={selectedGroupId ? TRANSFORMER_GROUP_DARK : ANCHOR_GREEN}
+            rotateAnchorFill={selectedGroupId ? TRANSFORMER_GROUP_DARK : ANCHOR_GREEN}
             anchorStyleFunc={(anchor) => {
               if (anchor.hasName("top-center") || anchor.hasName("bottom-center")) {
                 anchor.width(16);
                 anchor.height(4);
                 anchor.offsetX(8);
                 anchor.offsetY(2);
-                anchor.fill("#ffffff");
-                anchor.stroke(selectedGroupId ? "#9B59B6" : "#4CAF8E");
+                anchor.fill(ANCHOR_WHITE);
+                anchor.stroke(selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY);
                 anchor.strokeWidth(1);
                 anchor.cornerRadius(2);
               }
@@ -1297,8 +1309,8 @@ const CanvasArea = ({
                 anchor.height(16);
                 anchor.offsetX(2);
                 anchor.offsetY(8);
-                anchor.fill("#ffffff");
-                anchor.stroke(selectedGroupId ? "#9B59B6" : "#4CAF8E");
+                anchor.fill(ANCHOR_WHITE);
+                anchor.stroke(selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY);
                 anchor.strokeWidth(1);
                 anchor.cornerRadius(2);
               }
@@ -1313,8 +1325,8 @@ const CanvasArea = ({
                 anchor.height(7);
                 anchor.offsetX(3.5);
                 anchor.offsetY(3.5);
-                anchor.fill(selectedGroupId ? "#9B59B6" : "#4CAF8E");
-                anchor.stroke("#ffffff");
+                anchor.fill(selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY);
+                anchor.stroke(ANCHOR_WHITE);
                 anchor.strokeWidth(1);
                 anchor.cornerRadius(3.5);
               }
@@ -1326,7 +1338,7 @@ const CanvasArea = ({
             rotateEnabled={false}
             enabledAnchors={[]}
             borderEnabled={true}
-            borderStroke="#356BFF"
+            borderStroke={TRANSFORMER_ACCENT}
             borderStrokeWidth={2}
             borderStrokeOpacity={0.7}
             borderDash={[]}
@@ -1337,7 +1349,7 @@ const CanvasArea = ({
             rotateEnabled={false}
             enabledAnchors={[]}
             borderEnabled={true}
-            borderStroke={hoveredGroupId ? "#9B59B6" : "#356BFF"}
+            borderStroke={hoveredGroupId ? TRANSFORMER_GROUP : TRANSFORMER_ACCENT}
             borderStrokeWidth={1.5}
             borderStrokeOpacity={0.9}
             borderDash={[]}
@@ -1374,8 +1386,8 @@ const CanvasArea = ({
         <Layer>
           <Rect
             ref={selectionRectRef}
-            fill="rgba(0,161,255,0.2)"
-            stroke="#00A1FF"
+            fill={SELECTION_FILL}
+            stroke={SELECTION_STROKE}
             visible={false}
           />
         </Layer>
