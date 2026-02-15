@@ -80,9 +80,22 @@ This folder implements the editable Konva stage, viewport mechanics, selection U
 - Group children are generally non-draggable directly; root group drag handles top-level movement.
 - Ungroup behavior is one-level only: direct children are promoted; nested groups remain grouped.
 
+## Theme Integration
+
+All canvas colours are sourced from `src/theme/colors.js`:
+- `CanvasArea.jsx` imports `canvas as C` for selection fill/stroke, transformer colours, anchor styles, and guide colours.
+- `CanvasSettings.jsx` imports `brand`, `tw`, and `pickerPalette` for accent colours and swatch arrays.
+- `ZoomSlider.jsx` imports `ui` for range slider fill/track values.
+- `Ruler.jsx` imports `ruler as R` for tick, text, guide, tooltip, and context menu colours.
+- `Grid.jsx` imports `grid as gridColors` for grid stroke colour.
+- `AlignmentGuides.jsx` imports `canvas as C` for guide, align, spacing, highlight, and rotation bound colours.
+
+No component in this folder hardcodes hex values; all colours flow from the centralized theme.
+
 ## Extension Checklist
 - Add new keyboard shortcuts inside `CanvasArea` keydown effect and document collisions.
 - If introducing new scene graph transforms, keep renderer (`sceneGraphToRenderTree`) and mutation helpers in sync.
 - Validate selection behavior for grouped and nested grouped shapes after interaction changes.
 - When adding new toast messages, use the existing `showMessage` call in `CanvasArea`; keep messages concise and auto-dismiss (2–4s).
 - Avoid toast z-index conflicts with context menus and transform panel (toast layer is `z-[9999]`).
+- When adding new canvas colours, define them in `canvas` export of `src/theme/colors.js`.

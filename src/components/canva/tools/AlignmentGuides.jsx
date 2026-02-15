@@ -1,15 +1,16 @@
 import { useState, useEffect } from 'react';
 import { Layer, Line, Circle, Group, Rect } from 'react-konva';
+import { canvas as C } from '../../../theme/colors';
 
 /* ======================================================
-   THEME COLORS (single source of truth)
+   THEME COLORS (sourced from centralized theme)
    ====================================================== */
 
-const CANVAS_GUIDE_COLOR = '#4CAF8E';     // primary green (canvas center / edges)
-const OBJECT_ALIGN_COLOR = '#2F8F6A';     // darker teal (object alignment)
-const SPACING_GUIDE_COLOR = '#356BFF';    // blue (spacing hints)
-const HIGHLIGHT_BOX_COLOR = '#6FCF97';    // light green (aligned objects)
-const ROTATION_BOUND_COLOR = '#4CAF8E';   // dashed rotation bounds
+const CANVAS_GUIDE_COLOR = C.canvasGuide;
+const OBJECT_ALIGN_COLOR = C.objectAlign;
+const SPACING_GUIDE_COLOR = C.spacingGuide;
+const HIGHLIGHT_BOX_COLOR = C.highlightBox;
+const ROTATION_BOUND_COLOR = C.rotationBound;
 
 const AlignmentGuides = ({ 
   stageRef, 

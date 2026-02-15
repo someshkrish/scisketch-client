@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { ruler as R } from '../../../theme/colors';
 
 const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
   const [, forceUpdate] = useState(0);
@@ -144,13 +145,13 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
   const position = stage.position();
 
   const RULER_SIZE = 18;
-  const RULER_COLOR = "#f8f9fa";
-  const TICK_COLOR = "#6c757d";
-  const TEXT_COLOR = "#495057";
-  const ORIGIN_COLOR = "#dc3545";
-  const GUIDELINE_COLOR = "#0066cc";
-  const GUIDE_COLOR = "#00A1FF";
-  const CURSOR_INDICATOR_COLOR = "#999";
+  const RULER_COLOR = R.background;
+  const TICK_COLOR = R.tick;
+  const TEXT_COLOR = R.text;
+  const ORIGIN_COLOR = R.origin;
+  const GUIDELINE_COLOR = R.guideline;
+  const GUIDE_COLOR = R.guide;
+  const CURSOR_INDICATOR_COLOR = R.cursor;
 
   const containerRect = container.getBoundingClientRect();
   const screenWidth = containerRect.width;
@@ -380,7 +381,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
           width: '100%',
           height: `${RULER_SIZE}px`,
           backgroundColor: RULER_COLOR,
-          borderBottom: '1px solid #dee2e6',
+          borderBottom: `1px solid ${R.border}`,
           zIndex: 100,
           overflow: 'visible',
           cursor: 'crosshair'
@@ -429,8 +430,8 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
               left: `${hoveredPos.x}px`,
               top: `${RULER_SIZE + 5}px`,
               transform: 'translateX(-50%)',
-              backgroundColor: '#333',
-              color: 'white',
+              backgroundColor: R.tooltipBg,
+              color: R.tooltipText,
               padding: '2px 6px',
               borderRadius: '3px',
               fontSize: '11px',
@@ -457,7 +458,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
           width: `${RULER_SIZE}px`,
           height: '100%',
           backgroundColor: RULER_COLOR,
-          borderRight: '1px solid #dee2e6',
+          borderRight: `1px solid ${R.border}`,
           zIndex: 100,
           overflow: 'visible',
           cursor: 'crosshair'
@@ -506,8 +507,8 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
               left: `${RULER_SIZE + 5}px`,
               top: `${hoveredPos.y}px`,
               transform: 'translateY(-50%)',
-              backgroundColor: '#333',
-              color: 'white',
+              backgroundColor: R.tooltipBg,
+              color: R.tooltipText,
               padding: '2px 6px',
               borderRadius: '3px',
               fontSize: '11px',
@@ -550,7 +551,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
                     y1={RULER_SIZE}
                     x2={screenPos}
                     y2={screenHeight}
-                    stroke={isLocked ? '#999' : GUIDE_COLOR}
+                    stroke={isLocked ? R.lockedGuide : GUIDE_COLOR}
                     strokeWidth={1}
                     strokeDasharray="4,4"
                   />
@@ -576,7 +577,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
                     y1={screenPos}
                     x2={screenWidth}
                     y2={screenPos}
-                    stroke={isLocked ? '#999' : GUIDE_COLOR}
+                    stroke={isLocked ? R.lockedGuide : GUIDE_COLOR}
                     strokeWidth={1}
                     strokeDasharray="4,4"
                   />
@@ -650,8 +651,8 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
           width: `${RULER_SIZE}px`,
           height: `${RULER_SIZE}px`,
           backgroundColor: RULER_COLOR,
-          borderRight: '1px solid #dee2e6',
-          borderBottom: '1px solid #dee2e6',
+          borderRight: `1px solid ${R.border}`,
+          borderBottom: `1px solid ${R.border}`,
           zIndex: 101,
           pointerEvents: 'none',
           display: 'flex',
@@ -660,7 +661,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
         }}
       >
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path d="M2 2L14 14M14 2L2 14" stroke="#6c757d" strokeWidth="1.5" strokeLinecap="round"/>
+          <path d="M2 2L14 14M14 2L2 14" stroke={R.tick} strokeWidth="1.5" strokeLinecap="round"/>
         </svg>
       </div>
 
@@ -671,10 +672,10 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
             position: 'fixed',
             left: `${contextMenu.x}px`,
             top: `${contextMenu.y}px`,
-            backgroundColor: 'white',
-            border: '1px solid #dee2e6',
+            backgroundColor: R.contextMenuBg,
+            border: `1px solid ${R.border}`,
             borderRadius: '4px',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+            boxShadow: `0 2px 8px ${R.border}`,
             zIndex: 1000,
             minWidth: '200px',
             padding: '4px 0',
@@ -687,10 +688,10 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
               padding: '8px 16px',
               cursor: 'pointer',
               fontSize: '14px',
-              color: '#333',
+              color: R.menuText,
               transition: 'background-color 0.15s'
             }}
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f0f0f0'}
+            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = R.menuHover}
             onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
             onClick={() => toggleLockGuide(contextMenu.guideId)}
           >
@@ -701,10 +702,10 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
               padding: '8px 16px',
               cursor: 'pointer',
               fontSize: '14px',
-              color: '#333',
+              color: R.menuText,
               transition: 'background-color 0.15s'
             }}
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f0f0f0'}
+            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = R.menuHover}
             onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
             onClick={() => deleteGuide(contextMenu.guideId)}
           >
@@ -712,7 +713,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
           </div>
           <div
             style={{
-              borderTop: '1px solid #dee2e6',
+              borderTop: `1px solid ${R.border}`,
               margin: '4px 0'
             }}
           />
@@ -721,10 +722,10 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
               padding: '8px 16px',
               cursor: 'pointer',
               fontSize: '14px',
-              color: '#dc3545',
+              color: R.origin,
               transition: 'background-color 0.15s'
             }}
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f0f0f0'}
+            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = R.menuHover}
             onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
             onClick={deleteAllGuides}
           >

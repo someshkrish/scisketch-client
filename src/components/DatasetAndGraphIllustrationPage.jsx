@@ -8,6 +8,7 @@ import Sidebar from "./dataset-graph/Sidebar";
 import GraphCreatorPanel from "./dataset-graph/GraphCreatorPanel";
 import TableView from "./dataset-graph/TableView";
 import GraphView from "./dataset-graph/GraphView";
+import { brand, tw, chart } from '../theme/colors';
 
 
 
@@ -98,33 +99,33 @@ const DatasetAndGraphIllustrationPage = () => {
     let plotData = [];
     
     // Modern Palette (Scientific: Blue, Red, Green, Orange, Purple)
-    const modernColors = ['#2563EB', '#DC2626', '#16A34A', '#D97706', '#9333EA', '#0891B2'];
+    const modernColors = chart.modernPalette;
 
     let layout = { 
         title: {
             text: `${selectedGraphType.charAt(0).toUpperCase() + selectedGraphType.slice(1)} Chart`,
-            font: { family: 'Inter, system-ui, sans-serif', size: 20, color: '#1e293b' }, // Modern Title
+            font: { family: 'Inter, system-ui, sans-serif', size: 20, color: chart.titleText }, // Modern Title
             xref: 'paper', // Center relative to plot area (0-1)
             x: 0.5,
             xanchor: 'center',
             yanchor: 'bottom'
         },
         autosize: true,
-        font: { family: 'Inter, system-ui, sans-serif', size: 12, color: '#475569' },
-        plot_bgcolor: "white",
-        paper_bgcolor: "white",
+        font: { family: 'Inter, system-ui, sans-serif', size: 12, color: chart.axisText },
+        plot_bgcolor: chart.plotBg,
+        paper_bgcolor: chart.paperBg,
         margin: { t: 80, l: 80, r: 40, b: 80 },
         legend: {
             x: 1.02, // Just outside top-right
             y: 1,
             xanchor: 'left',
             yanchor: 'top',
-            bgcolor: 'rgba(255,255,255,0.8)',
-            bordercolor: '#E2E8F0',
+            bgcolor: chart.legendBg,
+            bordercolor: chart.legendBorder,
             borderwidth: 1
         },
         colorway: modernColors, // Use modern palette
-        hoverlabel: { bgcolor: "#FFF", bordercolor: "#E2E8F0", font: { family: 'Inter, system-ui, sans-serif' } },
+        hoverlabel: { bgcolor: chart.hoverLabelBg, bordercolor: chart.hoverLabelBorder, font: { family: 'Inter, system-ui, sans-serif' } },
         images: [], // Placeholder for user-added graphics/logos
         shapes: []  // Placeholder for user-added shapes
     };
@@ -133,11 +134,11 @@ const DatasetAndGraphIllustrationPage = () => {
     const scientificAxis = {
         showline: true,
         linewidth: 2,
-        linecolor: '#334155', // Slate-700 (Softer than pure black)
+        linecolor: chart.axisLine, // Slate-700 (Softer than pure black)
         mirror: false,        // "L" axis style
         ticks: 'outside',
         tickwidth: 2,
-        tickcolor: '#334155',
+        tickcolor: chart.tickColor,
         showgrid: false,
         zeroline: false,
         title: { font: { size: 14, weight: 'bold' } },
@@ -336,7 +337,7 @@ const DatasetAndGraphIllustrationPage = () => {
                      type: 'scatter', 
                      mode: 'lines+markers',
                      text: hoverText,
-                     marker: { symbol: markerSymbol, size: 10, line: { width: 1.5, color: '#334155' } },
+                     marker: { symbol: markerSymbol, size: 10, line: { width: 1.5, color: chart.markerBorder } },
                      error_y: { visible: true, width: 4 }, // Add default error bars structure (data needed)
                      line: { width: 3 }
                  });
@@ -355,7 +356,7 @@ const DatasetAndGraphIllustrationPage = () => {
                     mode: 'markers',
                     type: 'scatter',
                     text: hoverText,
-                    marker: { symbol: markerSymbol, size: 10, line: { width: 1.5, color: '#334155' } }
+                    marker: { symbol: markerSymbol, size: 10, line: { width: 1.5, color: chart.markerBorder } }
                 });
                 // Apply scientific layout
                 layout.xaxis = { ...scientificAxis, title: graphConfig.xAxis };
@@ -388,18 +389,18 @@ const DatasetAndGraphIllustrationPage = () => {
                     box: { 
                         visible: true, 
                         width: 0.25, // Wider box for visibility
-                        line: { color: '#334155', width: 2 }, // Dark border for the box (Median line is inside this box)
-                        fillcolor: 'rgba(255,255,255,0.3)' // Semi-transparent white fill for the box to pop against the violin
+                        line: { color: chart.boxLine, width: 2 }, // Dark border for the box (Median line is inside this box)
+                        fillcolor: chart.boxFill // Semi-transparent white fill for the box to pop against the violin
                     },
                     meanline: { 
                         visible: true, 
-                        color: '#000', // Black line for Mean
+                        color: chart.meanLine, // Black line for Mean
                         width: 2
                     },
                     text: hoverText,
                     marker: { 
                         size: 3,     
-                        color: '#1e293b', // Dark Slate-800 for high contrast points
+                        color: chart.outlierPoint, // Dark Slate-800 for high contrast points
                         opacity: 0.8,
                         line: { width: 0 }
                     },
@@ -486,7 +487,7 @@ const DatasetAndGraphIllustrationPage = () => {
                              color: z,
                              colorscale: 'Blues',
                              showscale: false,
-                             line: { width: 1.5, color: '#1e3a8a' }, // Dark Blue border
+                             line: { width: 1.5, color: chart.darkBlueBorder }, // Dark Blue border
                              cmin: z.some(v => isNaN(Number(v))) ? undefined : Math.min(...z),
                              cmax: z.some(v => isNaN(Number(v))) ? undefined : Math.max(...z)
                         },
@@ -500,8 +501,8 @@ const DatasetAndGraphIllustrationPage = () => {
                           type: 'rect',
                           xref: 'paper', yref: 'paper',
                           x0: -0.05, y0: -0.05, x1: 1.05, y1: 1.05,
-                          line: { color: '#e5e7eb', width: 4 },
-                          fillcolor: 'rgba(0,0,0,0)',
+                          line: { color: chart.gridLine, width: 4 },
+                          fillcolor: chart.gridFill,
                           layer: 'below'
                       }];
 
@@ -910,7 +911,7 @@ const DatasetAndGraphIllustrationPage = () => {
   }, [contextMenu.show]);
 
   return (
-    <div className="relative w-screen h-screen bg-[#FAFAF8] overflow-hidden font-sans text-[#2D4A3E]">
+    <div className={`relative w-screen h-screen bg-[${brand.surface}] overflow-hidden font-sans ${tw.textPrimary}`}>
       <TopNav />
 
       <Sidebar 
@@ -1012,7 +1013,7 @@ const DatasetAndGraphIllustrationPage = () => {
 
       {/* Notification Toast */}
       {notification && (
-        <div className="fixed bottom-8 right-8 bg-[#EFF1E9] border border-[#2D4A3E] text-[#2D4A3E] px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 z-50 animate-fade-in-up">
+        <div className={`fixed bottom-8 right-8 ${tw.bgSecondary} border ${tw.borderPrimary} ${tw.textPrimary} px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 z-50 animate-fade-in-up`}>
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
             </svg>

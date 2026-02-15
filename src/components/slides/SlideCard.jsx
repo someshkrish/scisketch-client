@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { MoreHorizontal } from "lucide-react";
 import SlideMenu from "./SlideMenu";
 import SlideThumbnail from "./SlideThumbnail";
+import { tw } from '../../theme/colors';
 
 export default function SlideCard({
   slide,
@@ -46,9 +47,9 @@ export default function SlideCard({
             onChange={(e) => setTitle(e.target.value)}
             onBlur={commitRename}
             onKeyDown={(e) => e.key === "Enter" && commitRename()}
-            className="text-sm font-medium text-gray-800
-                       border-b border-[#2ACC8B]
-                       outline-none bg-transparent flex-1 w-25"
+            className={`text-sm font-medium text-gray-800
+                       ${tw.borderSlideActive}
+                       outline-none bg-transparent flex-1 w-25`}
             onClick={(e) => e.stopPropagation()}
           />
         ) : (
@@ -81,7 +82,7 @@ export default function SlideCard({
       {/* THUMBNAIL */}
       <div className={`m-3 h-24 rounded-lg bg-gray-100 border 
         ${active 
-            ? "border-[#2ACC8B] border-2" 
+            ? `${tw.borderSlideActive} border-2` 
             : "border-gray-200"
         }`} 
       >
