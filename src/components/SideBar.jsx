@@ -7,7 +7,8 @@ import {
     MoreHorizontal,
 } from "lucide-react";
 import { LuShapes } from "react-icons/lu";
-import IconsTemplatesPanel from "./IconsTemplatesPanel"; // <-- your toolbar component
+import IconsTemplatesPanel from "./IconsTemplatesPanel";
+import { tw } from '../theme/colors';
 
 const Sidebar = ({showRuler, onAddShape}) => {
     const [activePanel, setActivePanel] = useState(null);
@@ -46,8 +47,8 @@ const Sidebar = ({showRuler, onAddShape}) => {
                     >
                         <div className={`
                             p-2.5 rounded-xl transition-all duration-200 ease-out
-                            group-hover:bg-[#2D4A3E] group-hover:text-[#EFF1E9] group-hover:scale-105
-                            ${activePanel === item.id ? 'bg-[#2D4A3E] text-[#EFF1E9] shadow-sm ring-1 ring-[#2D4A3E]' : 'hover:shadow-sm'}
+                            ${tw.groupHoverBgPrimary} ${tw.groupHoverTextSecondary} group-hover:scale-105
+                            ${activePanel === item.id ? `${tw.bgPrimary} ${tw.textSecondary} shadow-sm ring-1 ${tw.ringPrimary}` : 'hover:shadow-sm'}
                         `}>
                             <item.icon
                                 size={20}
@@ -55,7 +56,7 @@ const Sidebar = ({showRuler, onAddShape}) => {
                                 className="transition-colors"
                             />
                         </div>
-                        <span className="text-[10px] font-medium mt-1 text-gray-900 group-hover:text-[#2D4A3E] transition-colors">
+                        <span className={`text-[10px] font-medium mt-1 text-gray-900 ${tw.groupHoverTextPrimary} transition-colors`}>
                             {item.label}
                         </span>
                     </div>

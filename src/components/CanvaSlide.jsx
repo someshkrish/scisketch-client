@@ -4,6 +4,7 @@ import SideBar from "./SideBar";
 import SlidesConsole from "./slides/SlidesConsole";
 import initialFigure from "./shapes.json";
 import { slidesReducer } from "./slides/slidesReducer";
+import { brand } from '../theme/colors';
 
 const LS_KEY = "slidesState";
 
@@ -24,7 +25,7 @@ const generateId = () => {
 export function CanvaSlide ({ showRuler, setShowRuler }) {
   const BASE_SLIDE_WIDTH = 960;
   const BASE_SLIDE_HEIGHT = 672;
-  const BASE_SLIDE_COLOUR = "#FFFFFF";
+  const BASE_SLIDE_COLOUR = brand.white;
 
   function createSlidesFromJson(jsonData) {
     if (!jsonData || !Array.isArray(jsonData.layers)) {

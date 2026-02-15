@@ -77,14 +77,22 @@ This folder contains reusable primitives used across canvas settings and dataset
 - MessageBox: `onClose` is called after exit animation completes (200ms delay); actions auto-close unless `closeOnClick: false`.
 - `useMessageBox`: callers must render `<MessageBoxPortal />` in JSX for toasts to appear.
 
-## Styling Notes
-- Color tokens currently use existing Tailwind classes and project-specific hex values.
-- If introducing new primitives, align with panel look-and-feel used by canvas/dataset flows.
-- MessageBox theme tokens: `#2D4A3E` (info/confirm), `#2F8F6A` (success), `#F59E0B` (warning), `#DC2626` (error).
+## Styling / Theme Notes
+- All colour tokens are centralized in `src/theme/colors.js`. No component hardcodes hex values.
+- Components in this folder import from the theme as follows:
+  - `CustomDropdown.jsx` → `brand` (primary, secondary, border, scrollbar colours)
+  - `MultiSelectDropdown.jsx` → `brand` (primary, secondary, border)
+  - `NumericInput.jsx` → `brand` (accent for focus ring and hover)
+  - `MessageBox.jsx` → `brand`, `feedback`, `tw` (semantic colour schemes, button variants)
+  - `ResizeTooltip.jsx` → `ui` (tooltipBg, tooltipText)
+  - `MenuItem.jsx` → `tw` (textPrimary for check icon)
+- MessageBox theme is driven by `feedback.*` export: `info`, `success`, `warning`, `error`, `danger`.
+- If introducing new primitives, align with panel look-and-feel and import colours from `src/theme/colors.js`.
 - Glassmorphism: `backdrop-blur-xl`, `shadow-[0_0_12px_0_rgba(0,0,0,0.10)]`, `rounded-xl` — matches TopBar and canvas overlay style.
 
 ## Maintenance Checklist
 - Keep prop names and behavior consistent between single and multi select variants.
 - Document any keyboard accessibility updates here (arrow navigation, enter selection, etc.) when added.
-- When adding new MessageBox `type` variants, extend the `THEME` map and add matching icon import.
+- When adding new MessageBox `type` variants, extend the `feedback` export in `src/theme/colors.js` and add matching icon import.
 - Toast z-index is `9999`; avoid conflicts with other fixed overlays (context menus, transform panel).
+- Never hardcode hex colours; import from `src/theme/colors.js` (`brand`, `tw`, `feedback`, or `ui`).

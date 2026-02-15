@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { Plus, Play, ChevronUp, ChevronDown } from "lucide-react";
 import SlidesList from "./SlidesList";
+import { tw } from '../../theme/colors';
 
 export default function SlidesConsole({
   slides = [],
@@ -88,8 +89,8 @@ function IconButton({ children, onClick }) {
   return (
     <button
       onClick={onClick}
-      className="p-1 rounded-md text-gray-600
-                 hover:text-[#2ACC8B]"
+      className={`p-1 rounded-md text-gray-600
+                 ${tw.hoverTextSlideActive}`}
     >
       {children}
     </button>

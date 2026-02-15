@@ -1,5 +1,6 @@
 import React from 'react';
 import { MdTableChart } from "react-icons/md";
+import { tw } from '../../theme/colors';
 
 const TableView = ({
     datasets,
@@ -50,7 +51,7 @@ const TableView = ({
                         onChange={handlePageInputChange}
                         onBlur={handlePageInputCommit}
                         onKeyDown={handlePageInputKeyDown}
-                        className="w-16 px-2 py-1 text-sm border border-gray-300 rounded text-center focus:outline-none focus:border-[#2D4A3E]"
+                        className={`w-16 px-2 py-1 text-sm border border-gray-300 rounded text-center focus:outline-none ${tw.focusBorderPrimary}`}
                         min={1}
                         max={Math.ceil(tableData.length / rowsPerPage)}
                     />
@@ -77,10 +78,10 @@ const TableView = ({
                     }
                 `}</style>
                 <table className="min-w-full divide-y divide-gray-200 border-separate border-spacing-0">
-                    <thead className="bg-[#EFF1E9] sticky top-0 z-10 shadow-sm">
+                    <thead className={`${tw.bgSecondary} sticky top-0 z-10 shadow-sm`}>
                         <tr>
                             {tableColumns.map((header) => (
-                                <th key={header} className="px-3 py-2 text-left text-[10px] font-semibold text-[#2D4A3E] uppercase tracking-wider whitespace-nowrap border-b border-gray-300 border-r last:border-r-0 border-gray-300 bg-[#EFF1E9]">
+                                <th key={header} className={`px-3 py-2 text-left text-[10px] font-semibold ${tw.textPrimary} uppercase tracking-wider whitespace-nowrap border-b border-gray-300 border-r last:border-r-0 border-gray-300 ${tw.bgSecondary}`}>
                                     {header}
                                 </th>
                             ))}

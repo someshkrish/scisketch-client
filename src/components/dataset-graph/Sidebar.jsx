@@ -4,7 +4,7 @@ import { MdTableChart, MdOutlineAutoGraph } from "react-icons/md";
 import { BsFileEarmarkBarGraphFill } from "react-icons/bs";
 import { FiChevronDown, FiChevronRight, FiChevronsLeft, FiChevronsRight, FiPlus } from "react-icons/fi";
 import KebabMenu from "../KebabMenu";
-import { THEME } from "../../utils/chartConstants";
+import { tw, brand } from '../../theme/colors';
 
 const Sidebar = ({ 
     isSidebarOpen, 
@@ -30,7 +30,7 @@ const Sidebar = ({
         <div 
             className={`
                 absolute top-20 left-0 h-[calc(100vh-80px)] 
-                ${THEME.panelBg} shadow-lg 
+                ${tw.bgSecondary} shadow-lg 
                 rounded-tr-[20px] flex flex-col 
                 transition-all duration-300 ease-in-out
                 overflow-hidden
@@ -52,7 +52,7 @@ const Sidebar = ({
                         />
                         <button 
                             onClick={() => fileInputRef.current?.click()}
-                            className="text-[#2D4A3E] hover:bg-black/5 p-1.5 rounded-full transition-colors"
+                            className={`${tw.textPrimary} hover:bg-black/5 p-1.5 rounded-full transition-colors`}
                             title="Add Another Dataset"
                         >
                             <FiPlus size={20}/>
@@ -89,7 +89,7 @@ const Sidebar = ({
                         <div
                             className={`group flex justify-between items-center px-2 py-2 rounded-lg cursor-pointer transition-all duration-150 ease-in-out mb-1 ${
                                 isDatasetActive
-                                    ? 'bg-[#2D4A3E] text-[#EFF1E9] scale-[1.02] pl-3' 
+                                    ? `${tw.bgPrimary} ${tw.textSecondary} scale-[1.02] pl-3` 
                                     : 'hover:bg-black/5 hover:pl-3 bg-transparent' 
                             }`}
                             onContextMenu={(e) => handleContextMenu(e, 'dataset', datasetIndex)}
@@ -99,24 +99,24 @@ const Sidebar = ({
                                 className="flex items-center gap-2 overflow-hidden flex-1"
                                 onClick={() => selectDataset(datasetIndex)}
                             >
-                                <HiDatabase size={16} className={`flex-shrink-0 transition-colors duration-150 ${isDatasetActive ? 'text-[#EFF1E9]' : THEME.textMuted}`} />
-                                <div className={`font-semibold text-sm truncate transition-all duration-150 ${isDatasetActive ? 'text-[#EFF1E9] font-bold' : THEME.textMuted}`} title={dataset.name}>
+                                <HiDatabase size={16} className={`flex-shrink-0 transition-colors duration-150 ${isDatasetActive ? tw.textSecondary : tw.textPrimary}`} />
+                                <div className={`font-semibold text-sm truncate transition-all duration-150 ${isDatasetActive ? `${tw.textSecondary} font-bold` : tw.textPrimary}`} title={dataset.name}>
                                     {dataset.name}
                                 </div>
                             </div>
 
                             {/* Chevron -> Toggle Expansion */}
                             <div 
-                                className={`text-xs ${isDatasetActive ? 'text-[#EFF1E9] hover:bg-white/10' : THEME.textMuted + ' hover:bg-black/10'} p-1 rounded-full transition-colors`}
+                                className={`text-xs ${isDatasetActive ? `${tw.textSecondary} hover:bg-white/10` : `${tw.textPrimary} hover:bg-black/10`} p-1 rounded-full transition-colors`}
                                 onClick={(e) => { e.stopPropagation(); toggleDatasetExpansion(datasetIndex); }}
                             >
-                                {dataset.expanded ? <FiChevronDown className={isDatasetActive ? 'text-[#EFF1E9]' : ''} /> : <FiChevronRight className={isDatasetActive ? 'text-[#EFF1E9]' : ''} />}
+                                {dataset.expanded ? <FiChevronDown className={isDatasetActive ? tw.textSecondary : ''} /> : <FiChevronRight className={isDatasetActive ? tw.textSecondary : ''} />}
                             </div>
                         </div>
 
                         {/* Level 1 Content (Columns) */}
                         <div
-                        className={`relative ml-3 pl-3 pr-1 border-l ${THEME.line} overflow-hidden transition-all duration-300 ease-in-out ${
+                        className={`relative ml-3 pl-3 pr-1 border-l ${tw.borderBorder} overflow-hidden transition-all duration-300 ease-in-out ${
                             dataset.expanded ? 'max-h-[2000px] opacity-100 mt-1' : 'max-h-0 opacity-0' // Added pr-1 to prevent clip
                         }`}
                         >
@@ -135,8 +135,8 @@ const Sidebar = ({
                                         className={`
                                             flex justify-between items-center px-2 py-2.5 rounded-lg cursor-pointer text-sm transition-all duration-150 ease-in-out
                                             ${isActive 
-                                                ? 'bg-[#2D4A3E] text-[#EFF1E9] scale-[1.02] font-semibold pl-3' // Removed shadow-lg
-                                                : `hover:bg-black/5 text-[#555] hover:pl-3 bg-transparent`
+                                                ? `${tw.bgPrimary} ${tw.textSecondary} scale-[1.02] font-semibold pl-3` // Removed shadow-lg
+                                                : `hover:bg-black/5 ${tw.textInactive} hover:pl-3 bg-transparent`
                                             }
                                         `}
                                         onContextMenu={(e) => handleContextMenu(e, 'column', datasetIndex, itemIndex)}
@@ -149,8 +149,8 @@ const Sidebar = ({
                                                 toggleColumn(datasetIndex, itemIndex, itemName);
                                             }} 
                                         >
-                                            <MdTableChart size={15} className={`flex-shrink-0 transition-colors duration-150 ${isActive ? 'text-[#EFF1E9]' : THEME.textMuted}`} />
-                                            <span className={`font-medium text-xs truncate transition-all duration-150 ${isActive ? 'text-[#EFF1E9]' : THEME.textMuted}`} title={itemName}>
+                                            <MdTableChart size={15} className={`flex-shrink-0 transition-colors duration-150 ${isActive ? tw.textSecondary : tw.textPrimary}`} />
+                                            <span className={`font-medium text-xs truncate transition-all duration-150 ${isActive ? tw.textSecondary : tw.textPrimary}`} title={itemName}>
                                                 {itemName}
                                             </span>
                                         </div>
@@ -160,13 +160,13 @@ const Sidebar = ({
                                             className="p-1 hover:bg-white/10 rounded-full transition-colors"
                                             onClick={(e) => { e.stopPropagation(); toggleSubDatasetExpansion(datasetIndex, itemIndex); }}
                                         >
-                                            {item.expanded ? <FiChevronDown size={14} className={isActive ? 'text-[#EFF1E9]' : THEME.textMuted}/> : <FiChevronRight size={14} className={isActive ? 'text-[#EFF1E9]' : THEME.textMuted}/>}
+                                            {item.expanded ? <FiChevronDown size={14} className={isActive ? tw.textSecondary : tw.textPrimary}/> : <FiChevronRight size={14} className={isActive ? tw.textSecondary : tw.textPrimary}/>}
                                         </div>
                                     </div>
 
                                     {/* Level 3: Graphs & Analyses */}
                                     <div
-                                        className={`ml-3 pl-3 pr-1 mt-1 border-l ${THEME.line} overflow-hidden transition-all duration-300 ${ // Added pr-1
+                                        className={`ml-3 pl-3 pr-1 mt-1 border-l ${tw.borderBorder} overflow-hidden transition-all duration-300 ${ // Added pr-1
                                             item.expanded ? 'max-h-[500px] opacity-100' : 'max-h-0 opacity-0'
                                         }`}
                                     >
@@ -182,7 +182,7 @@ const Sidebar = ({
                                                         className={`
                                                             flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer group transition-all duration-150 ease-in-out mb-0.5
                                                             ${isGraphActive 
-                                                                ? 'bg-[#2D4A3E] text-[#EFF1E9] scale-[1.02] pl-3' // Removed shadow-lg
+                                                                ? `${tw.bgPrimary} ${tw.textSecondary} scale-[1.02] pl-3` // Removed shadow-lg
                                                                 : 'hover:bg-black/5 hover:pl-3 bg-transparent'
                                                             }
                                                         `}
@@ -192,15 +192,15 @@ const Sidebar = ({
                                                         }}
                                                     >
                                                         <div className="flex items-center gap-2">
-                                                            <BsFileEarmarkBarGraphFill size={15} className={isGraphActive ? 'text-[#EFF1E9]' : THEME.textMuted} />
-                                                            <span className={`text-xs ${isGraphActive ? 'text-[#EFF1E9] font-bold' : THEME.textMuted + ' font-medium'} ${isGraphActive ? '' : 'group-hover:text-black'}`}>{graph.name}</span>
+                                                            <BsFileEarmarkBarGraphFill size={15} className={isGraphActive ? tw.textSecondary : tw.textPrimary} />
+                                                            <span className={`text-xs ${isGraphActive ? `${tw.textSecondary} font-bold` : `${tw.textPrimary} font-medium`} ${isGraphActive ? '' : 'group-hover:text-black'}`}>{graph.name}</span>
                                                         </div>
-                                                        <KebabMenu type="graph" color={isGraphActive ? "text-[#EFF1E9]" : "text-black"} />
+                                                        <KebabMenu type="graph" color={isGraphActive ? tw.textSecondary : "text-black"} />
                                                     </div>
                                                     );
                                                 })}
 
-                                                <div className="h-1 w-full bg-gradient-to-b from-transparent to-[#EFF1E9]"></div>
+                                                <div className={`h-1 w-full bg-gradient-to-b from-transparent to-[${brand.secondary}]`}></div>
                                             </div>
                                         )}
 
@@ -209,8 +209,8 @@ const Sidebar = ({
                                                 {item.analyses.map((analysis, aIndex) => (
                                                     <div key={aIndex} className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-black/5 cursor-pointer group">
                                                         <div className="flex items-center gap-2">
-                                                            <MdOutlineAutoGraph size={15} className={THEME.textMuted} />
-                                                            <span className={`text-xs ${THEME.textMuted} group-hover:text-black font-medium`}>{analysis.name}</span>
+                                                            <MdOutlineAutoGraph size={15} className={tw.textPrimary} />
+                                                            <span className={`text-xs ${tw.textPrimary} group-hover:text-black font-medium`}>{analysis.name}</span>
                                                         </div>
                                                         <KebabMenu type="analyse" color="text-black" />
                                                     </div>

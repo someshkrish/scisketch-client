@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Line } from "react-konva";
+import { grid as gridColors } from '../../../theme/colors';
 
 const Grid = ({ stageRef, gridSize, canvasOffsetX, canvasOffsetY}) => {
   const stage = stageRef.current;
@@ -28,7 +29,7 @@ const Grid = ({ stageRef, gridSize, canvasOffsetX, canvasOffsetY}) => {
         <Line
           key={`v-${x}`}
           points={[x, startY, x, endY]}
-          stroke="#e0e0e0"
+          stroke={gridColors.stroke}
           strokeWidth={1 / scale} // keeps thickness consistent on zoom
         />
       );
@@ -39,7 +40,7 @@ const Grid = ({ stageRef, gridSize, canvasOffsetX, canvasOffsetY}) => {
         <Line
           key={`h-${y}`}
           points={[startX, y, endX, y]}
-          stroke="#e0e0e0"
+          stroke={gridColors.stroke}
           strokeWidth={1 / scale}
         />
       );

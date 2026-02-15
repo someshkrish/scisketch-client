@@ -4,6 +4,7 @@ import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
 import { Tooltip } from '../ui/ToolTip';
 import { NumericInput } from '../ui/NumericInput';
 import { HexColorPicker, RgbaColorPicker, HslaColorPicker } from "react-colorful";
+import { brand, tw, pickerPalette } from '../../theme/colors';
 
 /* Unit helpers (keep DPI consistent across app) */
 const DPI = 96;
@@ -40,36 +41,12 @@ export const formatNumber = (value) => {
 
 // Modern Color Palette
 const PRESET_COLORS = [
-  "#FFFFFF", // White
-  "#F8F9FA", // Light Gray
-  "#E9ECEF", // Gray
-  "#DEE2E6", // Darker Gray
-  "#CED4DA",
-  "#ADB5BD",
-  "#6C757D",
-  "#343A40", // Dark
-  "#212529", // Black
-  
-  // Scientific / Modern Accents
-  "#2563EB", // Blue
-  "#3B82F6", 
-  "#60A5FA",
-  
-  "#059669", // Green (Emerald)
-  "#10B981",
-  "#34D399",
-
-  "#DC2626", // Red
-  "#EF4444",
-  "#F87171",
-
-  "#D97706", // Amber
-  "#F59E0B",
-  "#FBBF24",
-  
-  "#7C3AED", // Violet
-  "#8B5CF6",
-  "#A78BFA",
+  ...pickerPalette.grays,
+  ...pickerPalette.blues,
+  ...pickerPalette.greens,
+  ...pickerPalette.reds,
+  ...pickerPalette.ambers,
+  ...pickerPalette.violets,
 ];
 
 export function CanvasSettings({ 
@@ -365,14 +342,14 @@ export function CanvasSettings({
                           flex items-center gap-2 transition-colors
                           ${
                             selected
-                              ? 'bg-[#2F8F6A]/10 text-[#2F8F6A]'
+                              ? `bg-[${brand.accent}]/10 text-[${brand.accent}]`
                               : 'text-gray-700 hover:bg-gray-100'
                           }
                         `}
                       >
                         <PiFrameCornersBold
                           size={14}
-                          className={selected ? 'text-[#2F8F6A]' : 'text-gray-500'}
+                          className={selected ? `text-[${brand.accent}]` : 'text-gray-500'}
                         />
                         <span>{preset.label}</span>
                       </button>
@@ -456,7 +433,7 @@ export function CanvasSettings({
                           transition-colors
                           ${
                             selected
-                              ? 'bg-[#2F8F6A]/10 text-[#2F8F6A]'
+                              ? `bg-[${brand.accent}]/10 text-[${brand.accent}]`
                               : 'text-gray-700 hover:bg-gray-100'
                           }
                         `}
@@ -482,7 +459,7 @@ export function CanvasSettings({
               }}
               // title={lockAspect ? `Aspect locked (${aspect.toFixed(2)}:1)` : "Aspect unlocked"}
               className={`transition-colors ${
-                lockAspect ? "text-[#2F8F6A]" : "text-gray-600 hover:text-gray-900"
+                lockAspect ? `text-[${brand.accent}]` : "text-gray-600 hover:text-gray-900"
               }`}
             >
               {lockAspect ? <Lock size={16} /> : <Unlock size={16} />}
@@ -494,7 +471,7 @@ export function CanvasSettings({
           <Tooltip label="Reset to default size">
             <button
               onClick={handleReset}
-              className="text-gray-600 hover:text-[#2F8F6A] transition-colors"
+              className={`text-gray-600 ${tw.hoverTextAccent} transition-colors`}
             >
               <RotateCcw size={16} />
             </button>
@@ -505,7 +482,7 @@ export function CanvasSettings({
           {/* Done button */}
           <button
             onClick={handleDone}
-            className="flex items-center gap-1 px-3 py-1 bg-[#2F8F6A] text-white text-sm rounded-md hover:bg-blue-700 transition-colors font-medium"
+            className={`flex items-center gap-1 px-3 py-1 bg-[${brand.accent}] text-white text-sm rounded-md hover:bg-blue-700 transition-colors font-medium`}
           >
             <Check size={14} />
             <span>Done</span>
@@ -570,7 +547,7 @@ export function CanvasSettings({
                                         onClick={() => handlePresetColorSelect(c)}
                                         className={`
                                             w-full aspect-square rounded-full border border-black/5 hover:scale-110 transition-transform relative
-                                            ${activeSlide.colour === c ? 'ring-2 ring-offset-1 ring-[#2D4A3E]' : ''}
+                                            ${activeSlide.colour === c ? `ring-2 ring-offset-1 ring-[${brand.primary}]` : ''}
                                         `}
                                         style={{ backgroundColor: c }}
                                         title={c}

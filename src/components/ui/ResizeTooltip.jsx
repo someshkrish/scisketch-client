@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { ui } from '../../theme/colors';
 
 export function ResizeTooltip({ data, containerRef }){
 const ref = useRef(null);
@@ -39,8 +40,8 @@ const ref = useRef(null);
         position: "fixed",
         left: pos.x,
         top: pos.y,
-        background: "#22332C",
-        color: "#F3F7F5",
+        background: ui.tooltipBg,
+        color: ui.tooltipText,
         padding: "6px 8px",
         borderRadius: 6,
         fontSize: 12,

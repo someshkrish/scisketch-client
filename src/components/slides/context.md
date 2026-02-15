@@ -41,6 +41,13 @@ This folder contains slide workspace controls and the reducer that governs slide
 - `order` values are contiguous after add/remove/reorder.
 - Every slide has a valid `sceneGraph.root` node.
 
+## Theme Integration
+
+- `SlideCard.jsx` imports `tw` from `src/theme/colors.js` for active border (`tw.borderSlideActive`) and editing input border.
+- `SlidesConsole.jsx` imports `tw` for hover accent on icon buttons (`tw.hoverTextSlideActive`).
+- `CanvaSlide.jsx` (parent) imports `brand` for `BASE_SLIDE_COLOUR` (`brand.white`).
+
 ## Maintenance Checklist
 - When introducing new slide actions, update both reducer and console callback wiring.
 - Keep thumbnail rendering assumptions synchronized with scene graph schema changes.
+- Use `tw.*` or `brand.*` from `src/theme/colors.js` for any new colour references.

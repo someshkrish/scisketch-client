@@ -7,45 +7,46 @@ import {
   HelpCircle,
   X,
 } from "lucide-react";
+import { brand, feedback, tw } from '../../theme/colors';
 
 /* ──────────────────────────────────────────────────────────────
    Theme tokens — aligned with the SciSketch canvas palette
    ────────────────────────────────────────────────────────────── */
 const THEME = {
   info: {
-    bg: "bg-[#EFF1E9]",
-    border: "border-[#2D4A3E]",
-    text: "text-[#2D4A3E]",
-    icon: <Info size={18} className="text-[#2D4A3E] shrink-0" />,
-    accent: "#2D4A3E",
+    bg: `bg-[${feedback.info.bg}]`,
+    border: `border-[${feedback.info.border}]`,
+    text: `text-[${feedback.info.text}]`,
+    icon: <Info size={18} className={`text-[${feedback.info.accent}] shrink-0`} />,
+    accent: feedback.info.accent,
   },
   success: {
-    bg: "bg-[#E8F5E9]",
-    border: "border-[#2F8F6A]",
-    text: "text-[#2F8F6A]",
-    icon: <CheckCircle2 size={18} className="text-[#2F8F6A] shrink-0" />,
-    accent: "#2F8F6A",
+    bg: `bg-[${feedback.success.bg}]`,
+    border: `border-[${feedback.success.border}]`,
+    text: `text-[${feedback.success.text}]`,
+    icon: <CheckCircle2 size={18} className={`text-[${feedback.success.accent}] shrink-0`} />,
+    accent: feedback.success.accent,
   },
   warning: {
-    bg: "bg-[#FFF8E1]",
-    border: "border-[#F59E0B]",
-    text: "text-[#92400E]",
-    icon: <AlertTriangle size={18} className="text-[#F59E0B] shrink-0" />,
-    accent: "#F59E0B",
+    bg: `bg-[${feedback.warning.bg}]`,
+    border: `border-[${feedback.warning.border}]`,
+    text: `text-[${feedback.warning.text}]`,
+    icon: <AlertTriangle size={18} className={`text-[${feedback.warning.accent}] shrink-0`} />,
+    accent: feedback.warning.accent,
   },
   error: {
-    bg: "bg-[#FEF2F2]",
-    border: "border-[#DC2626]",
-    text: "text-[#991B1B]",
-    icon: <XCircle size={18} className="text-[#DC2626] shrink-0" />,
-    accent: "#DC2626",
+    bg: `bg-[${feedback.error.bgLight}]`,
+    border: `border-[${feedback.error.border}]`,
+    text: `text-[${feedback.error.text}]`,
+    icon: <XCircle size={18} className={`text-[${feedback.error.accent}] shrink-0`} />,
+    accent: feedback.error.accent,
   },
   confirm: {
-    bg: "bg-[#EFF1E9]",
-    border: "border-[#2D4A3E]",
-    text: "text-[#2D4A3E]",
-    icon: <HelpCircle size={18} className="text-[#2D4A3E] shrink-0" />,
-    accent: "#2D4A3E",
+    bg: `bg-[${feedback.info.bg}]`,
+    border: `border-[${feedback.info.border}]`,
+    text: `text-[${feedback.info.text}]`,
+    icon: <HelpCircle size={18} className={`text-[${feedback.info.accent}] shrink-0`} />,
+    accent: feedback.info.accent,
   },
 };
 
@@ -90,9 +91,9 @@ const BTN_VARIANTS = {
   primary: (accent) =>
     `${btnBase} text-white hover:opacity-90 focus:ring-[${accent}]`,
   secondary: () =>
-    `${btnBase} bg-white border border-[#D1D5D0] text-[#2D4A3E] hover:bg-[#EFF1E9] focus:ring-[#2D4A3E]`,
+    `${btnBase} bg-white border border-[${brand.border}] text-[${brand.primary}] hover:bg-[${brand.secondary}] focus:ring-[${brand.primary}]`,
   danger: () =>
-    `${btnBase} bg-[#DC2626] text-white hover:bg-[#B91C1C] focus:ring-[#DC2626]`,
+    `${btnBase} bg-[${feedback.danger.bg}] text-white hover:bg-[${feedback.danger.hover}] focus:ring-[${feedback.danger.bg}]`,
 };
 
 export default function MessageBox({

@@ -1,4 +1,5 @@
 import { ChevronUp, ChevronDown } from "lucide-react";
+import { brand } from '../../theme/colors';
 
 const STEP = 0.01;
 const SHIFT_MULTIPLIER = 10;
@@ -33,7 +34,7 @@ export function NumericInput({
           w-full pr-6 px-2 py-1
           text-sm text-right text-gray-700
           bg-gray-50 border border-gray-200 rounded
-          focus:outline-none focus:ring-2 focus:ring-[#2F8F6A]
+          focus:outline-none focus:ring-2 focus:ring-[${brand.accent}]
         "
       />
 
@@ -41,14 +42,14 @@ export function NumericInput({
         <button
           type="button"
           onClick={(e) => changeValue(step, e)}
-          className="text-gray-500 hover:text-[#2F8F6A] leading-none"
+          className={`text-gray-500 hover:text-[${brand.accent}] leading-none`}
         >
           <ChevronUp size={12} />
         </button>
         <button
           type="button"
           onClick={(e) => changeValue(-step, e)}
-          className="text-gray-500 hover:text-[#2F8F6A] leading-none"
+          className={`text-gray-500 hover:text-[${brand.accent}] leading-none`}
         >
           <ChevronDown size={12} />
         </button>

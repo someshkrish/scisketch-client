@@ -53,6 +53,26 @@ This folder contains the primary UI orchestration for two major product flows:
 	- `Ctrl/Cmd + G` with one selected group performs one-level ungroup.
 - Reducer includes compatibility behavior for flat `figure` updates while preserving group hierarchy where possible.
 
+## Centralized Theme
+
+All colours are centralized in `src/theme/colors.js`. No component should hardcode hex values directly.
+
+| Export | Purpose | Consumers |
+|--------|---------|----------|
+| `brand` | Core identity hex values (primary, accent, secondary, border, etc.) | Canvas/JS style props, inline `style={}` |
+| `tw` | Pre-built Tailwind class fragments (`text-[#2D4A3E]`, etc.) for JIT safety | Tailwind `className` strings |
+| `canvas` | Konva editor colours (selection, transformer, guides) | `CanvasArea`, alignment tools |
+| `ruler` / `grid` | Ruler & grid overlay colours | `Ruler.jsx`, `Grid.jsx` |
+| `feedback` | Semantic toast/alert palettes (info/success/warning/error) | `MessageBox.jsx` |
+| `ui` | Shared component colours (tooltip, range slider) | UI primitives |
+| `chart` | Graph/chart defaults (palette, axis, legend) | `DatasetAndGraphIllustrationPage` |
+| `shapes` | Shape template defaults (fill, stroke, fallback) | `ShapeToolbar`, `ShapeUtils`, `shapesAndLines` |
+| `pickerPalette` | Colour picker swatch rows | `CanvasSettings.jsx` |
+
+Legacy `THEME` object in `utils/chartConstants.js` now re-exports from `tw` helpers.
+
 ## Maintenance Checklist
 - Update this file when adding/removing major flows or moving state ownership.
 - Keep data contract changes synchronized with `slidesReducer`, `CanvasArea`, and dataset graph components.
+- When adding new colours, add them to `src/theme/colors.js` first; never hardcode hex values in components.
+- If adding new Tailwind arbitrary-value classes, add a corresponding `tw.*` entry so JIT can tree-shake them.
