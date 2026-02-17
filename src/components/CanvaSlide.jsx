@@ -112,9 +112,7 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
 
   const handleAddShape = (shape) => {
     if (!activeSlide) return;
-    const currentFigure = activeSlide.figure || [];
-    const updatedFigure = [...currentFigure, shape];
-    dispatch({ type: "UPDATE_FIGURE", id: activeSlide.id, figure: updatedFigure });
+    dispatch({ type: "ADD_SHAPE", id: activeSlide.id, shape });
   };
 
   useEffect(() => {

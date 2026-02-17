@@ -26,6 +26,8 @@ const TRANSFORMER_ACCENT      = C.transformerAccent;
 const ANCHOR_WHITE            = C.anchorWhite;
 const INNER_STROKE_WHITE      = C.innerStrokeWhite;
 
+const ROTATE_CURSOR = "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><path d='M4,20 Q16,6 28,20' fill='none' stroke='black' stroke-width='2'/><path d='M4,20 L8,12 L11,18 Z' fill='black'/><path d='M28,20 L24,12 L21,18 Z' fill='black'/></svg>\") 16 16, auto";
+
 const CanvasArea = ({
   activeSlide,
   setFigure,
@@ -1281,6 +1283,7 @@ const CanvasArea = ({
             ref={transformerRef}
             visible={!isDragging}
             rotateEnabled={true}
+            rotateAnchorCursor={ROTATE_CURSOR}
             borderStroke={selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY}
             borderStrokeWidth={1.5}
             borderStrokeOpacity={0.9}

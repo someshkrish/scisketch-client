@@ -251,7 +251,9 @@ export function addNodeToSceneGraph(sceneGraph, shape) {
       [id]: newNode,
       [rootId]: {
         ...sceneGraph.nodes[rootId],
-        children: [...sceneGraph.nodes[rootId].children, id]
+        children: sceneGraph.nodes[rootId].children.includes(id) 
+          ? sceneGraph.nodes[rootId].children 
+          : [...sceneGraph.nodes[rootId].children, id]
       }
     }
   };
