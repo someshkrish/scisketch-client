@@ -1,6 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Layer, Line, Circle, Group, Rect } from 'react-konva';
 import { canvas as C } from '../../../theme/colors';
+import {
+  getShapeWorldBounds,
+  collectAlignmentPositions,
+} from './AlignmentUtils';
 
 /* ======================================================
    THEME COLORS (sourced from centralized theme)
@@ -75,34 +79,19 @@ const AlignmentGuides = ({
       return;
     }
 
-    // Get bounding box of all selected nodes
+    // Get bounding box of all selected nodes using shared utility
+    const selectedNodesBounds = selectedNodes.map(node => {
+      const b = getShapeWorldBounds(node, stage);
+      return { x: b.left, y: b.top, width: b.width, height: b.height, isRotated: b.isRotated };
+    });
+
     let minX = Infinity, minY = Infinity;
     let maxX = -Infinity, maxY = -Infinity;
-    const selectedNodesBounds = []; // Store individual bounds for rotation detection
-    
-    selectedNodes.forEach(node => {
-      const box = node.getClientRect();
-      const worldX1 = (box.x - stage.x()) / scale;
-      const worldY1 = (box.y - stage.y()) / scale;
-      const worldX2 = worldX1 + box.width / scale;
-      const worldY2 = worldY1 + box.height / scale;
-      
-      // Check if node is rotated
-      const rotation = node.rotation() % 360;
-      const isRotated = Math.abs(rotation) > 1 && Math.abs(rotation) < 359; // Not 0 or 360
-      
-      selectedNodesBounds.push({
-        x: worldX1,
-        y: worldY1,
-        width: box.width / scale,
-        height: box.height / scale,
-        isRotated
-      });
-      
-      minX = Math.min(minX, worldX1);
-      minY = Math.min(minY, worldY1);
-      maxX = Math.max(maxX, worldX2);
-      maxY = Math.max(maxY, worldY2);
+    selectedNodesBounds.forEach(b => {
+      minX = Math.min(minX, b.x);
+      minY = Math.min(minY, b.y);
+      maxX = Math.max(maxX, b.x + b.width);
+      maxY = Math.max(maxY, b.y + b.height);
     });
     
     const selectionBounds = {
@@ -162,8 +151,9 @@ const AlignmentGuides = ({
       });
     }
 
-    // Canvas edge guides
-    if (Math.abs(selectionBounds.left - canvasLeft) < threshold) {
+    // Canvas edge guides (same-edge + cross-edge)
+    // Vertical edges: check both selection left AND right against each canvas edge
+    if (Math.abs(selectionBounds.left - canvasLeft) < threshold || Math.abs(selectionBounds.right - canvasLeft) < threshold) {
       newGuides.push({
         type: 'vertical-solid',
         position: canvasLeft,
@@ -171,7 +161,7 @@ const AlignmentGuides = ({
       });
     }
 
-    if (Math.abs(selectionBounds.right - canvasRight) < threshold) {
+    if (Math.abs(selectionBounds.right - canvasRight) < threshold || Math.abs(selectionBounds.left - canvasRight) < threshold) {
       newGuides.push({
         type: 'vertical-solid',
         position: canvasRight,
@@ -179,7 +169,8 @@ const AlignmentGuides = ({
       });
     }
 
-    if (Math.abs(selectionBounds.top - canvasTop) < threshold) {
+    // Horizontal edges: check both selection top AND bottom against each canvas edge
+    if (Math.abs(selectionBounds.top - canvasTop) < threshold || Math.abs(selectionBounds.bottom - canvasTop) < threshold) {
       newGuides.push({
         type: 'horizontal-solid',
         position: canvasTop,
@@ -187,7 +178,7 @@ const AlignmentGuides = ({
       });
     }
 
-    if (Math.abs(selectionBounds.bottom - canvasBottom) < threshold) {
+    if (Math.abs(selectionBounds.bottom - canvasBottom) < threshold || Math.abs(selectionBounds.top - canvasBottom) < threshold) {
       newGuides.push({
         type: 'horizontal-solid',
         position: canvasBottom,
@@ -201,22 +192,25 @@ const AlignmentGuides = ({
       vertical: []
     };
 
-    // Object-to-object alignment
+    // Object-to-object alignment — use shared utility for bounds
+    const { otherShapeBounds } = collectAlignmentPositions(
+      stage, selectedIds, allShapes, canvasWidth, canvasHeight, canvasOffsetX, canvasOffsetY
+    );
+
     const otherShapes = allShapes.filter(s => !selectedIds.includes(s.id));
 
     otherShapes.forEach(shape => {
-      const shapeNode = stage.findOne(`#${shape.id}`);
-      if (!shapeNode) return;
+      const bounds = otherShapeBounds.get(shape.id);
+      if (!bounds) return;
 
-      const box = shapeNode.getClientRect();
-      const worldX1 = (box.x - stage.x()) / scale;
-      const worldY1 = (box.y - stage.y()) / scale;
-      const worldX2 = worldX1 + box.width / scale;
-      const worldY2 = worldY1 + box.height / scale;
-      const shapeCenterX = (worldX1 + worldX2) / 2;
-      const shapeCenterY = (worldY1 + worldY2) / 2;
-      const shapeWidth = worldX2 - worldX1;
-      const shapeHeight = worldY2 - worldY1;
+      const worldX1 = bounds.left;
+      const worldY1 = bounds.top;
+      const worldX2 = bounds.right;
+      const worldY2 = bounds.bottom;
+      const shapeCenterX = bounds.centerX;
+      const shapeCenterY = bounds.centerY;
+      const shapeWidth = bounds.width;
+      const shapeHeight = bounds.height;
 
       let alignmentType = null;
       const alignments = {

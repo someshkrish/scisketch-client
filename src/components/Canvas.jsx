@@ -18,6 +18,10 @@ export default function Canvas({
   const [zoom, setZoom] = useState(100);
   const [showGrid, setShowGrid] = useState(false);
   const [showGuidelines, setShowGuidelines] = useState(false);
+  const [enableSnapping, setEnableSnapping] = useState(true);
+  const [snapToGrid, setSnapToGrid] = useState(true);
+  const [snapToRuler, setSnapToRuler] = useState(true);
+  const [snapToGuidelines, setSnapToGuidelines] = useState(true);
   const [stagePosition, setStagePosition] = useState({ x: 0, y: 0 });
   const [isCanvasSizeEditing, setIsCanvasSizeEditing] = useState(false);
   const [canvasSize, setCanvasSize] = useState({
@@ -94,6 +98,10 @@ export default function Canvas({
         setShowRuler={setShowRuler}
         showGuidelines={showGuidelines}
         gridSize={gridSize}
+        enableSnapping={enableSnapping}
+        snapToGrid={snapToGrid}
+        snapToRuler={snapToRuler}
+        snapToGuidelines={snapToGuidelines}
         setCanvasSize={setCanvasSize}
         canvasSize={canvasSize}
         isCanvasSizeEditing={isCanvasSizeEditing}
@@ -114,8 +122,14 @@ export default function Canvas({
         showRuler={showRuler}
         showGuidelines={showGuidelines}
         gridSize={gridSize}
-        setGridSize={setGridSize}
-      />
+        setGridSize={setGridSize}        enableSnapping={enableSnapping}
+        setEnableSnapping={setEnableSnapping}
+        snapToGrid={snapToGrid}
+        setSnapToGrid={setSnapToGrid}
+        snapToRuler={snapToRuler}
+        setSnapToRuler={setSnapToRuler}
+        snapToGuidelines={snapToGuidelines}
+        setSnapToGuidelines={setSnapToGuidelines}      />
       {/* Canvas Settings */}
       <CanvasSettings
         canvasSize={canvasSize} 

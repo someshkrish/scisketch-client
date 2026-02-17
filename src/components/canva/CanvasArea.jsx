@@ -10,6 +10,8 @@ import { useSelection } from './tools/Selection';
 import Ruler from "./tools/Ruler";
 import Grid from "./tools/Grid";
 import AlignmentGuides from "./tools/AlignmentGuides";
+import { createSnapContext, computeSnapOffset, SNAP_CONFIG } from "./tools/SnappingHelper";
+import { collectAlignmentPositions } from "./tools/AlignmentUtils";
 import TransformPanel from "../toolbar/TransformPanel";
 import { useMessageBox } from "../ui/MessageBox";
 import { canvas as C } from '../../theme/colors';
@@ -46,6 +48,10 @@ const CanvasArea = ({
   setShowRuler,
   showGuidelines,
   gridSize,
+  enableSnapping,
+  snapToGrid,
+  snapToRuler,
+  snapToGuidelines,
   setCanvasSize,
   canvasSize,
   isCanvasSizeEditing,
@@ -73,6 +79,7 @@ const CanvasArea = ({
   const activeTransformerRef = useRef(null);
   const draggingTransformerRef = useRef(null);
   const dragStartRef = useRef(null);
+  const snapContextRef = useRef(null); // NEW: Snap context for drag operations
 
   const [contextMenu, setContextMenu] = useState(null);
   const [showTransformPanel, setShowTransformPanel] = useState(false);
@@ -91,6 +98,7 @@ const CanvasArea = ({
   const [isDragging, setIsDragging] = useState(false);
   const [aspectRatio, setAspectRatio] = useState(10 / 7);
   const [resizeTooltip, setResizeTooltip] = useState(null);
+  const [activeSnapTargets, setActiveSnapTargets] = useState({ x: null, y: null }); // NEW: Active snap targets for visual feedback
 
   // Imperative toast notifications
   const { showMessage, MessageBoxPortal } = useMessageBox();
@@ -652,7 +660,91 @@ const CanvasArea = ({
   }, [selectionTick, isDragging]);
 
   const handleDragMove = (e, id, type="node") => {
-    console.log("drag move", id, type, selection);
+    // Compute snap offset before updating scene graph
+    const node = e.target;
+    if (enableSnapping && node && snapContextRef.current) {
+      // Collect selected nodes for snapping
+      const currentSelectedIds = selection.getNodeIds();
+      const selectedNodes = currentSelectedIds
+        .map((nodeId) => stageRef.current.findOne(`#${nodeId}`))
+        .filter((n) => n);
+      
+      if (selectedNodes.length > 0) {
+        // Prepare viewport info for grid target collection
+        const stage = stageRef.current;
+        const scale = stage.scaleX();
+        const position = stage.position();
+        const viewWidth = stage.width() / scale;
+        const viewHeight = stage.height() / scale;
+        const startX = -position.x / scale - viewWidth / 2;
+        const startY = -position.y / scale - viewHeight / 2;
+        const endX = startX + viewWidth * 2;
+        const endY = startY + viewHeight * 2;
+        
+        // Build runtime snap config
+        const runtimeConfig = {
+          ...SNAP_CONFIG,
+          enableGridSnap: enableSnapping && snapToGrid && showGrid,
+          enableRulerSnap: enableSnapping && snapToRuler && showRuler,
+          enableAlignmentSnap: enableSnapping && snapToGuidelines && showGuidelines,
+          thresholdWorldPx: SNAP_CONFIG.THRESHOLD_SCREEN_PX / scale,
+          snapCalcTimeBudgetMs: SNAP_CONFIG.SNAP_CALC_TIME_BUDGET_MS,
+          gridConfig: (enableSnapping && snapToGrid && showGrid) ? {
+            gridSize,
+            canvasOffsetX: offsetX,
+            canvasOffsetY: offsetY,
+            viewport: { startX, startY, endX, endY },
+          } : null,
+          rulerConfig: (enableSnapping && snapToRuler && showRuler) ? {
+            guides: guides,
+          } : null,
+          // Alignment positions computed via shared AlignmentUtils (same logic as AlignmentGuides rendering)
+          alignmentPositions: (enableSnapping && snapToGuidelines && showGuidelines) ? (() => {
+            const { canvasPositions, shapePositions } = collectAlignmentPositions(
+              stage,
+              Array.from(currentSelectedIds),
+              shapes,
+              canvaDimensionsRef?.current.width,
+              canvaDimensionsRef?.current.height,
+              offsetX,
+              offsetY,
+            );
+            return [...canvasPositions, ...shapePositions];
+          })() : null,
+        };
+        
+        // Compute snap offset (pass stage for getClientRect-based bounds)
+        const worldPos = { x: node.x(), y: node.y() };
+        const snapResult = computeSnapOffset(
+          selectedNodes,
+          worldPos,
+          activeSlide.sceneGraph,
+          snapContextRef.current,
+          runtimeConfig,
+          stage
+        );
+        
+        // Apply snap offset to all selected nodes
+        if (snapResult.x !== 0 || snapResult.y !== 0) {
+          selectedNodes.forEach((n) => {
+            n.x(n.x() + snapResult.x);
+            n.y(n.y() + snapResult.y);
+          });
+        }
+        
+        // Update active snap targets for visual feedback (only if changed)
+        const newTargets = {
+          x: snapResult.snappedTargetX,
+          y: snapResult.snappedTargetY,
+        };
+        // Only update state if targets actually changed to prevent re-render loop
+        if (newTargets.x?.id !== activeSnapTargets.x?.id || 
+            newTargets.y?.id !== activeSnapTargets.y?.id) {
+          setActiveSnapTargets(newTargets);
+        }
+      }
+    }
+    
     // Update dragging transformer position
     if (
       draggingTransformerRef.current &&
@@ -675,7 +767,7 @@ const CanvasArea = ({
     let sceneGraph = activeSlide.sceneGraph;
     selection.getNodeIds().forEach(nodeId => {
       const konvaNode = stageRef.current.findOne(`#${nodeId}`);
-      console.log("konvanode: ", konvaNode, konvaNode.x(), konvaNode.y());
+
       if(type==="group") {
         sceneGraph = updateGroupTransform(sceneGraph, nodeId, {
           x: konvaNode.x(),
@@ -692,9 +784,16 @@ const CanvasArea = ({
   };
 
   const handleDragStart = (e, id) => {
-    console.log("drag start", id);
+
     if(!selection.hasNode(id)) selection.set(id);
     setIsDragging(true);
+    
+    // NEW: Initialize snap context for this drag operation
+    const node = e.target;
+    if (node) {
+      const selectedIds = Array.from(selection.getNodeIds());
+      snapContextRef.current = createSnapContext(selectedIds, { x: node.x(), y: node.y() });
+    }
     
     // Attach ALL selected nodes to dragging transformer
     if (draggingTransformerRef.current && stageRef.current) {
@@ -712,6 +811,11 @@ const CanvasArea = ({
 
   const handleDragEnd = () => {
     setIsDragging(false);
+    
+    // Clear snap context and visual feedback
+    snapContextRef.current = null;
+    setActiveSnapTargets({ x: null, y: null });
+    
     hoverTransformerRef.current.nodes([]);
     hoverTransformerRef.current.getLayer().batchDraw();
     if (draggingTransformerRef.current) {
