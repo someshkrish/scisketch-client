@@ -68,6 +68,7 @@ This folder implements the editable Konva stage, viewport mechanics, selection U
 - `Ruler.jsx`: ruler rendering synced to stage camera.
 - `Grid.jsx`: visible-world grid lines with scale-adjusted stroke width.
 - `AlignmentGuides.jsx`: frame-loop alignment hints, highlight boxes, spacing and edge/center guides.
+- `SnappingHelper.jsx`: magnetic snapping system for grid, ruler, and alignment guides. See `tools/context.md` for full documentation.
 
 ## Toast Notifications
 
@@ -79,6 +80,7 @@ This folder implements the editable Konva stage, viewport mechanics, selection U
 - Min canvas dimension is clamped (90 px in transform/bounds logic).
 - Group children are generally non-draggable directly; root group drag handles top-level movement.
 - Ungroup behavior is one-level only: direct children are promoted; nested groups remain grouped.
+- Snapping and alignment guides exclude shapes that are descendants of the currently selected group (via Konva parent-chain walk in `AlignmentUtils.collectAlignmentPositions`). This prevents groups from self-snapping to their own children.
 
 ## Theme Integration
 

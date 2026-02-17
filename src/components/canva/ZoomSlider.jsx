@@ -22,7 +22,15 @@ export default function ZoomSlider({
   showRuler,
   showGuidelines,
   gridSize,
-  setGridSize
+  setGridSize,
+  enableSnapping,
+  setEnableSnapping,
+  snapToGrid,
+  setSnapToGrid,
+  snapToRuler,
+  setSnapToRuler,
+  snapToGuidelines,
+  setSnapToGuidelines
 }) {
   const MIN = 10;
   const MAX = 1000;
@@ -32,6 +40,7 @@ export default function ZoomSlider({
   const ref = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [gridMenuOpen, setGridMenuOpen] = useState(false);
+  const [snapMenuOpen, setSnapMenuOpen] = useState(false);
   
   useEffect(() => {
     const close = () => setMenuOpen(false);
@@ -197,7 +206,7 @@ export default function ZoomSlider({
                     <div
                         onClick={(e) => e.stopPropagation()}
                         className="
-                            absolute top-0 right-full mr-2
+                            absolute bottom-0 right-full mr-2
                             w-56
                             bg-white border border-gray-200
                             rounded-lg shadow-lg
@@ -226,7 +235,64 @@ export default function ZoomSlider({
             checked={showGuidelines}
             onClick={() => setShowGuidelines((v) => !v)}
             />
+<div
+            className="relative"
+            onMouseEnter={() => enableSnapping && setSnapMenuOpen(true)}
+            onMouseLeave={() => setSnapMenuOpen(false)}
+            >
+                <MenuItem
+                    label="Snapping"
+                    checked={enableSnapping}
+                    onClick={() => setEnableSnapping((v) => !v)}
+                    hasSubmenu={enableSnapping}
+                />
 
+                {/* Submenu only when snapping is enabled */}
+                {enableSnapping && snapMenuOpen && (
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="
+                            absolute bottom-0 right-full mr-2
+                            w-56
+                            bg-white border border-gray-200
+                            rounded-lg shadow-lg
+                            py-1 z-50
+                        "  
+                    >
+                        <MenuItem
+                            label="Snap to grid lines"
+                            checked={snapToGrid}
+                            onClick={() => {
+                                const newVal = !snapToGrid;
+                                setSnapToGrid(newVal);
+                                if (!newVal && !snapToRuler && !snapToGuidelines) setEnableSnapping(false);
+                            }}
+                        />
+
+                        <MenuItem
+                            label="Snap to ruler lines"
+                            checked={snapToRuler}
+                            onClick={() => {
+                                const newVal = !snapToRuler;
+                                setSnapToRuler(newVal);
+                                if (!newVal && !snapToGrid && !snapToGuidelines) setEnableSnapping(false);
+                            }}
+                        />
+
+                        <MenuItem
+                            label="Snap to guidelines"
+                            checked={snapToGuidelines}
+                            onClick={() => {
+                                const newVal = !snapToGuidelines;
+                                setSnapToGuidelines(newVal);
+                                if (!newVal && !snapToGrid && !snapToRuler) setEnableSnapping(false);
+                            }}
+                        />
+                    </div>
+                )}
+            </div>
+
+            
             {/* <MenuItem
             label="Reset zoom"
             onClick={() => {
