@@ -18,7 +18,7 @@ export default function Canvas({
   const [zoom, setZoom] = useState(100);
   const [showGrid, setShowGrid] = useState(false);
   const [showGuidelines, setShowGuidelines] = useState(false);
-  const [enableSnapping, setEnableSnapping] = useState(true);
+  const [enableSnapping, setEnableSnapping] = useState(false);
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [snapToRuler, setSnapToRuler] = useState(true);
   const [snapToGuidelines, setSnapToGuidelines] = useState(true);
