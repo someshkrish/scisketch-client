@@ -13,6 +13,93 @@ const normalizeOrder = (slides) => slides.map((slide, index) => ({
   order: index
 }));
 
+const HISTORY_LIMIT = 10;
+
+const createInitialHistory = () => ({
+  undoStack: [],
+  redoStack: [],
+  limit: HISTORY_LIMIT
+});
+
+const ensureHistory = (state) =>
+  state.history ? state : { ...state, history: createInitialHistory() };
+
+const cloneSceneGraph = (sceneGraph) => {
+  if (!sceneGraph) return null;
+
+  if (typeof structuredClone === "function") {
+    return structuredClone(sceneGraph);
+  }
+
+  return JSON.parse(JSON.stringify(sceneGraph));
+};
+
+const sceneGraphsEqual = (a, b) => {
+  if (a === b) return true;
+  if (!a || !b) return false;
+
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+};
+
+const createHistoryEntry = ({
+  slideId,
+  beforeSceneGraph,
+  afterSceneGraph,
+  label = "edit",
+}) => {
+  if (!slideId || !beforeSceneGraph || !afterSceneGraph) return null;
+  if (sceneGraphsEqual(beforeSceneGraph, afterSceneGraph)) return null;
+
+  return {
+    slideId,
+    beforeSceneGraph: cloneSceneGraph(beforeSceneGraph),
+    afterSceneGraph: cloneSceneGraph(afterSceneGraph),
+    label,
+    timestamp: Date.now(),
+  };
+};
+
+const withHistoryEntry = (state, entry) => {
+  const history = state.history || createInitialHistory();
+  const limit = history.limit || HISTORY_LIMIT;
+
+  if (!entry) {
+    return {
+      ...state,
+      history: {
+        ...history,
+        limit,
+      },
+    };
+  }
+
+  return {
+    ...state,
+    history: {
+      ...history,
+      limit,
+      undoStack: [...history.undoStack, entry].slice(-limit),
+      redoStack: [],
+    },
+  };
+};
+
+const replaceSlideSceneGraph = (slides, slideId, sceneGraph) => {
+  let found = false;
+
+  const nextSlides = slides.map((slide) => {
+    if (slide.id !== slideId) return slide;
+    found = true;
+    return { ...slide, sceneGraph };
+  });
+
+  return found ? nextSlides : slides;
+};
+
 /**
  * Recalculate node positions when canvas resizes
  */
@@ -79,6 +166,8 @@ const recalculateNodePositions = (sceneGraph, oldWidth, oldHeight, newWidth, new
 };
 
 export const slidesReducer = (state, action) => {
+  state = ensureHistory(state);
+
   switch (action.type) {
     case "CHANGE_SLIDE_COLOUR": {
       return {
@@ -181,189 +270,242 @@ export const slidesReducer = (state, action) => {
     }
 
     case "UPDATE_SCENE_GRAPH": {
-      console.log("Updating scene graph for slide", action.sceneGraph);
-      // Direct scene graph update
-      return {
+      const existingSlide = state.slides.find((slide) => slide.id === action.slideId);
+      if (!existingSlide) return state;
+
+      const nextState = {
         ...state,
-        slides: state.slides.map(s =>
-          s.id === action.slideId
-            ? { ...s, sceneGraph: action.sceneGraph }
-            : s
-        )
+        slides: replaceSlideSceneGraph(state.slides, action.slideId, action.sceneGraph),
       };
+
+      if (action.trackHistory === false) {
+        return nextState;
+      }
+
+      const historyEntry = createHistoryEntry({
+        slideId: action.slideId,
+        beforeSceneGraph: action.historyBeforeSceneGraph || existingSlide.sceneGraph,
+        afterSceneGraph: action.sceneGraph,
+        label: action.historyLabel || "scene-graph-update",
+      });
+
+      return withHistoryEntry(nextState, historyEntry);
     }
 
     case "ADD_SHAPE": {
-      return {
+      let beforeSceneGraph = null;
+      let afterSceneGraph = null;
+
+      const slides = state.slides.map((s) => {
+        if (s.id !== action.id) return s;
+
+        let sg = s.sceneGraph;
+        if (!sg) {
+          // Initialize sceneGraph if missing
+          const rootId = `${s.id}-root`;
+          // Attempt to convert existing figure if present, otherwise empty
+          sg = figureToSceneGraph(s.figure || [], rootId);
+        }
+
+        beforeSceneGraph = sg;
+        afterSceneGraph = addNodeToSceneGraph(sg, action.shape);
+
+        return {
+          ...s,
+          sceneGraph: afterSceneGraph,
+        };
+      });
+
+      const nextState = {
         ...state,
-        slides: state.slides.map(s => {
-          if (s.id !== action.id) return s;
-
-          let sg = s.sceneGraph;
-          if (!sg) {
-            // Initialize sceneGraph if missing
-            const rootId = `${s.id}-root`;
-            // Attempt to convert existing figure if present, otherwise empty
-            sg = figureToSceneGraph(s.figure || [], rootId);
-          }
-
-          return {
-            ...s,
-            sceneGraph: addNodeToSceneGraph(sg, action.shape)
-          };
-        })
+        slides,
       };
+
+      if (action.trackHistory === false) {
+        return nextState;
+      }
+
+      const historyEntry = createHistoryEntry({
+        slideId: action.id,
+        beforeSceneGraph,
+        afterSceneGraph,
+        label: action.historyLabel || "add-object",
+      });
+
+      return withHistoryEntry(nextState, historyEntry);
     }
 
     case "UPDATE_FIGURE": {
       // Patch the existing sceneGraph in-place: update transforms/properties
       // of existing leaf nodes while preserving group hierarchy.
-      return {
-        ...state,
-        slides: state.slides.map(s => {
-          if (s.id !== action.id) return s;
+      let beforeSceneGraph = null;
+      let afterSceneGraph = null;
 
-          const sg = s.sceneGraph;
-          if (!sg) {
-            // Fallback: build from scratch if no sceneGraph exists
-            const rootId = `${s.id}-root`;
-            return { ...s, sceneGraph: figureToSceneGraph(action.figure, rootId) };
+      const slides = state.slides.map((s) => {
+        if (s.id !== action.id) return s;
+
+        beforeSceneGraph = s.sceneGraph;
+
+        const sg = s.sceneGraph;
+        if (!sg) {
+          // Fallback: build from scratch if no sceneGraph exists
+          const rootId = `${s.id}-root`;
+          afterSceneGraph = figureToSceneGraph(action.figure, rootId);
+          return { ...s, sceneGraph: afterSceneGraph };
+        }
+
+        // Build a lookup from the incoming flat figure array
+        const figureById = {};
+        action.figure.forEach(shape => { figureById[shape.id] = shape; });
+
+        const updatedNodes = { ...sg.nodes };
+
+        // Update every leaf node that appears in the figure array
+        Object.keys(updatedNodes).forEach(nodeId => {
+          const incoming = figureById[nodeId];
+          if (!incoming) return; // group / root node – leave untouched
+
+          const existing = updatedNodes[nodeId];
+          const { id: _id, type, x, y, rotation, scaleX, scaleY,
+                  _groupId, _isInGroup, ...properties } = incoming;
+
+          // If the node is inside a group we need to convert world coords
+          // back to local coords relative to its parent.
+          // For root-level nodes local == world so just assign directly.
+          const isInGroup = existing.parent && existing.parent !== sg.root;
+
+          let localX = x || 0;
+          let localY = y || 0;
+
+          if (isInGroup) {
+            // The figure array carries world coordinates (produced by
+            // localToWorld during sceneGraphToFigure). We must NOT
+            // overwrite the local transform with world values – the
+            // group's own transform already accounts for the offset.
+            // So only apply the delta that was made to the world coords.
+            // However, most call-sites that touch grouped shapes already
+            // go through UPDATE_SCENE_GRAPH, so we skip transform updates
+            // for grouped nodes here to avoid clobbering local coords.
+            updatedNodes[nodeId] = {
+              ...existing,
+              properties: {
+                ...existing.properties,
+                ...properties,
+                opacity: properties.opacity ?? existing.properties.opacity ?? 1,
+                visible: properties.visible ?? existing.properties.visible ?? true,
+                draggable: properties.draggable ?? existing.properties.draggable ?? true,
+                locked: properties.locked ?? existing.properties.locked ?? false
+              },
+              metadata: {
+                ...existing.metadata,
+                modifiedAt: new Date().toISOString()
+              }
+            };
+          } else {
+            updatedNodes[nodeId] = {
+              ...existing,
+              type: type || existing.type,
+              transform: {
+                ...existing.transform,
+                x: localX,
+                y: localY,
+                rotation: rotation || 0,
+                scaleX: scaleX || 1,
+                scaleY: scaleY || 1
+              },
+              properties: {
+                ...existing.properties,
+                ...properties,
+                opacity: properties.opacity ?? existing.properties.opacity ?? 1,
+                visible: properties.visible ?? existing.properties.visible ?? true,
+                draggable: properties.draggable ?? existing.properties.draggable ?? true,
+                locked: properties.locked ?? existing.properties.locked ?? false
+              },
+              metadata: {
+                ...existing.metadata,
+                modifiedAt: new Date().toISOString()
+              }
+            };
           }
+        });
 
-          // Build a lookup from the incoming flat figure array
-          const figureById = {};
-          action.figure.forEach(shape => { figureById[shape.id] = shape; });
+        // Handle new nodes not yet in the sceneGraph (e.g. dropped shapes)
+        const rootNode = updatedNodes[sg.root];
+        let rootChildren = [...rootNode.children];
+        action.figure.forEach(shape => {
+          if (!updatedNodes[shape.id]) {
+            const { id, type, x, y, rotation, scaleX, scaleY,
+                    _groupId, _isInGroup, ...properties } = shape;
+            updatedNodes[id] = {
+              id,
+              type,
+              parent: sg.root,
+              children: [],
+              transform: {
+                x: x || 0,
+                y: y || 0,
+                rotation: rotation || 0,
+                scaleX: scaleX || 1,
+                scaleY: scaleY || 1,
+                skewX: 0,
+                skewY: 0
+              },
+              properties: {
+                ...properties,
+                opacity: properties.opacity ?? 1,
+                visible: properties.visible ?? true,
+                draggable: properties.draggable ?? true,
+                locked: properties.locked ?? false
+              },
+              metadata: {
+                createdAt: new Date().toISOString(),
+                modifiedAt: new Date().toISOString()
+              }
+            };
+            rootChildren.push(id);
+          }
+        });
 
-          const updatedNodes = { ...sg.nodes };
+        // Handle deleted nodes: remove leaf nodes that are root-level
+        // children but no longer in the figure array
+        const figureIdSet = new Set(action.figure.map(s => s.id));
+        rootChildren = rootChildren.filter(childId => {
+          const child = updatedNodes[childId];
+          // Keep groups (their children are managed separately)
+          if (child && child.type === 'group') return true;
+          // Keep if still in figure
+          if (figureIdSet.has(childId)) return true;
+          // Otherwise remove the node
+          delete updatedNodes[childId];
+          return false;
+        });
 
-          // Update every leaf node that appears in the figure array
-          Object.keys(updatedNodes).forEach(nodeId => {
-            const incoming = figureById[nodeId];
-            if (!incoming) return; // group / root node – leave untouched
+        updatedNodes[sg.root] = { ...rootNode, children: rootChildren };
+        afterSceneGraph = { ...sg, nodes: updatedNodes };
 
-            const existing = updatedNodes[nodeId];
-            const { id: _id, type, x, y, rotation, scaleX, scaleY,
-                    _groupId, _isInGroup, ...properties } = incoming;
+        return {
+          ...s,
+          sceneGraph: afterSceneGraph
+        };
+      });
 
-            // If the node is inside a group we need to convert world coords
-            // back to local coords relative to its parent.
-            // For root-level nodes local == world so just assign directly.
-            const isInGroup = existing.parent && existing.parent !== sg.root;
-
-            let localX = x || 0;
-            let localY = y || 0;
-
-            if (isInGroup) {
-              // The figure array carries world coordinates (produced by
-              // localToWorld during sceneGraphToFigure). We must NOT
-              // overwrite the local transform with world values – the
-              // group's own transform already accounts for the offset.
-              // So only apply the delta that was made to the world coords.
-              // However, most call-sites that touch grouped shapes already
-              // go through UPDATE_SCENE_GRAPH, so we skip transform updates
-              // for grouped nodes here to avoid clobbering local coords.
-              updatedNodes[nodeId] = {
-                ...existing,
-                properties: {
-                  ...existing.properties,
-                  ...properties,
-                  opacity: properties.opacity ?? existing.properties.opacity ?? 1,
-                  visible: properties.visible ?? existing.properties.visible ?? true,
-                  draggable: properties.draggable ?? existing.properties.draggable ?? true,
-                  locked: properties.locked ?? existing.properties.locked ?? false
-                },
-                metadata: {
-                  ...existing.metadata,
-                  modifiedAt: new Date().toISOString()
-                }
-              };
-            } else {
-              updatedNodes[nodeId] = {
-                ...existing,
-                type: type || existing.type,
-                transform: {
-                  ...existing.transform,
-                  x: localX,
-                  y: localY,
-                  rotation: rotation || 0,
-                  scaleX: scaleX || 1,
-                  scaleY: scaleY || 1
-                },
-                properties: {
-                  ...existing.properties,
-                  ...properties,
-                  opacity: properties.opacity ?? existing.properties.opacity ?? 1,
-                  visible: properties.visible ?? existing.properties.visible ?? true,
-                  draggable: properties.draggable ?? existing.properties.draggable ?? true,
-                  locked: properties.locked ?? existing.properties.locked ?? false
-                },
-                metadata: {
-                  ...existing.metadata,
-                  modifiedAt: new Date().toISOString()
-                }
-              };
-            }
-          });
-
-          // Handle new nodes not yet in the sceneGraph (e.g. dropped shapes)
-          const rootNode = updatedNodes[sg.root];
-          let rootChildren = [...rootNode.children];
-          action.figure.forEach(shape => {
-            if (!updatedNodes[shape.id]) {
-              const { id, type, x, y, rotation, scaleX, scaleY,
-                      _groupId, _isInGroup, ...properties } = shape;
-              updatedNodes[id] = {
-                id,
-                type,
-                parent: sg.root,
-                children: [],
-                transform: {
-                  x: x || 0,
-                  y: y || 0,
-                  rotation: rotation || 0,
-                  scaleX: scaleX || 1,
-                  scaleY: scaleY || 1,
-                  skewX: 0,
-                  skewY: 0
-                },
-                properties: {
-                  ...properties,
-                  opacity: properties.opacity ?? 1,
-                  visible: properties.visible ?? true,
-                  draggable: properties.draggable ?? true,
-                  locked: properties.locked ?? false
-                },
-                metadata: {
-                  createdAt: new Date().toISOString(),
-                  modifiedAt: new Date().toISOString()
-                }
-              };
-              rootChildren.push(id);
-            }
-          });
-
-          // Handle deleted nodes: remove leaf nodes that are root-level
-          // children but no longer in the figure array
-          const figureIdSet = new Set(action.figure.map(s => s.id));
-          rootChildren = rootChildren.filter(childId => {
-            const child = updatedNodes[childId];
-            // Keep groups (their children are managed separately)
-            if (child && child.type === 'group') return true;
-            // Keep if still in figure
-            if (figureIdSet.has(childId)) return true;
-            // Otherwise remove the node
-            delete updatedNodes[childId];
-            return false;
-          });
-
-          updatedNodes[sg.root] = { ...rootNode, children: rootChildren };
-
-          return {
-            ...s,
-            sceneGraph: { ...sg, nodes: updatedNodes }
-          };
-        })
+      const nextState = {
+        ...state,
+        slides
       };
+
+      if (action.trackHistory === false) {
+        return nextState;
+      }
+
+      const historyEntry = createHistoryEntry({
+        slideId: action.id,
+        beforeSceneGraph: action.historyBeforeSceneGraph || beforeSceneGraph,
+        afterSceneGraph,
+        label: action.historyLabel || "update-figure",
+      });
+
+      return withHistoryEntry(nextState, historyEntry);
     }
 
     case "REORDER_SLIDES": {
@@ -402,6 +544,52 @@ export const slidesReducer = (state, action) => {
             activeAnchor
           )
         }))
+      };
+    }
+
+    case "UNDO": {
+      const history = state.history || createInitialHistory();
+      if (!history.undoStack.length) return state;
+
+      const entry = history.undoStack[history.undoStack.length - 1];
+      const limit = history.limit || HISTORY_LIMIT;
+
+      return {
+        ...state,
+        slides: replaceSlideSceneGraph(
+          state.slides,
+          entry.slideId,
+          cloneSceneGraph(entry.beforeSceneGraph),
+        ),
+        history: {
+          ...history,
+          limit,
+          undoStack: history.undoStack.slice(0, -1),
+          redoStack: [...history.redoStack, entry].slice(-limit),
+        },
+      };
+    }
+
+    case "REDO": {
+      const history = state.history || createInitialHistory();
+      if (!history.redoStack.length) return state;
+
+      const entry = history.redoStack[history.redoStack.length - 1];
+      const limit = history.limit || HISTORY_LIMIT;
+
+      return {
+        ...state,
+        slides: replaceSlideSceneGraph(
+          state.slides,
+          entry.slideId,
+          cloneSceneGraph(entry.afterSceneGraph),
+        ),
+        history: {
+          ...history,
+          limit,
+          redoStack: history.redoStack.slice(0, -1),
+          undoStack: [...history.undoStack, entry].slice(-limit),
+        },
       };
     }
 

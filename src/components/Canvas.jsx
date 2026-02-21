@@ -7,7 +7,6 @@ export default function Canvas({
   showRuler, 
   setShowRuler,
   activeSlide,
-  setFigure, 
   setSceneGraph,
   setColour,
   setDimensions,
@@ -80,8 +79,6 @@ export default function Canvas({
     <>
       {/* Canvas Area */}
       <CanvasArea
-        figure={activeSlide.figure}
-        setFigure={setFigure}
         setSceneGraph={setSceneGraph}
         viewport={viewport}
         viewportOffsetRef={viewportOffsetRef}

@@ -5,7 +5,7 @@ import { formatNumber, fromPx } from "./CanvasSettings";
 import { ShapeContextMenu } from "../toolbar/ShapeToolbar";
 import { ResizeTooltip } from "../ui/ResizeTooltip";
 import { KonvaShapeRenderer } from '../utils/ShapeUtils';
-import { sceneGraphToRenderTree, getTopLevelGroup, updateGroupTransform, updateNodeTransform, removeNodeFromSceneGraph, updateNodeProperties, groupSelectedNodes, ungroupOneLevel } from '../utils/SceneGraphUtils';
+import { sceneGraphToRenderTree, getTopLevelGroup, updateGroupTransform, updateNodeTransform, removeNodeFromSceneGraph, updateNodeProperties, groupSelectedNodes, ungroupOneLevel, addNodeToSceneGraph } from '../utils/SceneGraphUtils';
 import { useSelection } from './tools/Selection';
 import Ruler from "./tools/Ruler";
 import Grid from "./tools/Grid";
@@ -32,7 +32,6 @@ const ROTATE_CURSOR = "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.o
 
 const CanvasArea = ({
   activeSlide,
-  setFigure,
   setSceneGraph,
   viewport,
   viewportOffsetRef,
@@ -78,8 +77,13 @@ const CanvasArea = ({
   const rulerPrevStateRef = useRef(false);
   const activeTransformerRef = useRef(null);
   const draggingTransformerRef = useRef(null);
-  const dragStartRef = useRef(null);
   const snapContextRef = useRef(null); // NEW: Snap context for drag operations
+  const dragHistoryStartRef = useRef(null);
+  const dragChangedRef = useRef(false);
+  const transformHistoryStartRef = useRef(null);
+  const transformChangedRef = useRef(false);
+  const transformActiveRef = useRef(false);
+  const latestSceneGraphRef = useRef(activeSlide?.sceneGraph || null);
 
   const [contextMenu, setContextMenu] = useState(null);
   const [showTransformPanel, setShowTransformPanel] = useState(false);
@@ -116,6 +120,22 @@ const CanvasArea = ({
     callback(selection);
     setSelectionTick(t => t + 1);
   };
+
+  const cloneSceneGraphSnapshot = (sceneGraph) => {
+    if (!sceneGraph) return null;
+    if (typeof structuredClone === "function") return structuredClone(sceneGraph);
+    return JSON.parse(JSON.stringify(sceneGraph));
+  };
+
+  const pushSceneGraphUpdate = (nextSceneGraph, options = {}) => {
+    if (!activeSlide?.id || !nextSceneGraph) return;
+    latestSceneGraphRef.current = nextSceneGraph;
+    setSceneGraph(activeSlide.id, nextSceneGraph, options);
+  };
+
+  useEffect(() => {
+    latestSceneGraphRef.current = activeSlide?.sceneGraph || null;
+  }, [activeSlide?.sceneGraph]);
 
   /************************************************************************************************************************/
   /*******************************           CANVA CORE UTILS                 *********************************************/
@@ -634,7 +654,11 @@ const CanvasArea = ({
         });
 
         e.preventDefault();
-        setSceneGraph(activeSlide.id, updatedSceneGraph);
+        pushSceneGraphUpdate(updatedSceneGraph, {
+          trackHistory: true,
+          historyBeforeSceneGraph: sg,
+          historyLabel: "nudge",
+        });
         setTransformPanelTick((t) => t + 1);
         return;
       }
@@ -655,7 +679,11 @@ const CanvasArea = ({
         if (!ungrouped) return;
 
         e.preventDefault();
-        setSceneGraph(activeSlide.id, ungrouped.sceneGraph);
+        pushSceneGraphUpdate(ungrouped.sceneGraph, {
+          trackHistory: true,
+          historyBeforeSceneGraph: sg,
+          historyLabel: "ungroup",
+        });
         if (ungrouped.unpackedNodeIds?.length) {
           updateSelection((s) => s.set(ungrouped.unpackedNodeIds));
         } else {
@@ -682,7 +710,11 @@ const CanvasArea = ({
       if (!grouped) return;
 
       e.preventDefault();
-      setSceneGraph(activeSlide.id, grouped.sceneGraph);
+      pushSceneGraphUpdate(grouped.sceneGraph, {
+        trackHistory: true,
+        historyBeforeSceneGraph: sg,
+        historyLabel: "group",
+      });
       updateSelection((s) => s.set(grouped.newGroupId));
       setShowTransformPanel(false);
       setContextMenu(null);
@@ -700,7 +732,7 @@ const CanvasArea = ({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeSlide, selection]);
+  }, [activeSlide, selection, showMessage]);
 
   /************************************************************************************************************************/
   /*******************************            OBJECT RENDER UTILS                *******************************************/
@@ -831,9 +863,10 @@ const CanvasArea = ({
       }
     }
 
-    let sceneGraph = activeSlide.sceneGraph;
+    let sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
     selection.getNodeIds().forEach(nodeId => {
       const konvaNode = stageRef.current.findOne(`#${nodeId}`);
+      if (!konvaNode) return;
 
       if(type==="group") {
         sceneGraph = updateGroupTransform(sceneGraph, nodeId, {
@@ -847,13 +880,16 @@ const CanvasArea = ({
         });
       }
     });
-    setSceneGraph(activeSlide.id, sceneGraph);
+    dragChangedRef.current = true;
+    pushSceneGraphUpdate(sceneGraph, { trackHistory: false });
   };
 
   const handleDragStart = (e, id) => {
 
     if(!selection.hasNode(id)) selection.set(id);
     setIsDragging(true);
+    dragHistoryStartRef.current = cloneSceneGraphSnapshot(activeSlide?.sceneGraph);
+    dragChangedRef.current = false;
     
     // NEW: Initialize snap context for this drag operation
     const node = e.target;
@@ -888,13 +924,56 @@ const CanvasArea = ({
     if (draggingTransformerRef.current) {
       draggingTransformerRef.current.nodes([]);
     }
+
+    if (
+      dragChangedRef.current &&
+      dragHistoryStartRef.current &&
+      latestSceneGraphRef.current
+    ) {
+      pushSceneGraphUpdate(latestSceneGraphRef.current, {
+        trackHistory: true,
+        historyBeforeSceneGraph: dragHistoryStartRef.current,
+        historyLabel: "move",
+      });
+    }
+
+    dragHistoryStartRef.current = null;
+    dragChangedRef.current = false;
+  };
+
+  const handleTransformStart = () => {
+    if (transformActiveRef.current) return;
+    transformActiveRef.current = true;
+    transformHistoryStartRef.current = cloneSceneGraphSnapshot(activeSlide?.sceneGraph);
+    transformChangedRef.current = false;
+  };
+
+  const handleTransformEnd = () => {
+    if (!transformActiveRef.current) return;
+    transformActiveRef.current = false;
+
+    if (
+      transformChangedRef.current &&
+      transformHistoryStartRef.current &&
+      latestSceneGraphRef.current
+    ) {
+      pushSceneGraphUpdate(latestSceneGraphRef.current, {
+        trackHistory: true,
+        historyBeforeSceneGraph: transformHistoryStartRef.current,
+        historyLabel: "transform",
+      });
+    }
+
+    transformHistoryStartRef.current = null;
+    transformChangedRef.current = false;
   };
 
   const handleTransform = (e, id, type="node") => {
-    let sceneGraph = activeSlide.sceneGraph;
+    let sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
     
     selection.getNodeIds().forEach(nodeId => {
       const konvaNode = stageRef.current.findOne(`#${nodeId}`);
+      if (!konvaNode) return;
       if(type==="group") {
         sceneGraph = updateGroupTransform(sceneGraph, nodeId, {
           x: konvaNode.x(),
@@ -912,8 +991,9 @@ const CanvasArea = ({
           scaleY: konvaNode.scaleY()
         });
       }
-    setSceneGraph(activeSlide.id, sceneGraph);
     });
+    transformChangedRef.current = true;
+    pushSceneGraphUpdate(sceneGraph, { trackHistory: false });
   };
 
   // Render a single shape
@@ -934,7 +1014,9 @@ const CanvasArea = ({
       onDragMove: (e) => !parentGroupId && handleDragMove(e, shape.id),
       onDragEnd: () => !parentGroupId && handleDragEnd(),
       
+      onTransformStart: () => handleTransformStart(),
       onTransform: (e) => handleTransform(e, shape.id),
+      onTransformEnd: () => handleTransformEnd(),
       onClick: (e) => {
         const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
         updateSelection((s) => {
@@ -1019,7 +1101,9 @@ const CanvasArea = ({
         onDragStart={(e) => handleDragStart(e, groupNode.id)}
         onDragEnd={handleDragEnd}
         onDragMove={(e) => handleDragMove(e, groupNode.id,"group")}
+        onTransformStart={handleTransformStart}
         onTransform={(e) => handleTransform(e, groupNode.id,"group")}
+        onTransformEnd={handleTransformEnd}
       >
         {groupNode.children.map((child) => {
           if (child.type === 'group') {
@@ -1118,9 +1202,15 @@ const CanvasArea = ({
   }, [selectionTick, zoom, stagePosition, transformPanelTick]);
 
   const handleUpdateShape = (updates) => {
+    if (!selectedShape) return;
+    const beforeSceneGraph = activeSlide.sceneGraph;
     let sceneGraph = activeSlide.sceneGraph;
     sceneGraph = updateNodeProperties(sceneGraph, selectedShape.id, updates);
-    setSceneGraph(activeSlide.id, sceneGraph);
+    pushSceneGraphUpdate(sceneGraph, {
+      trackHistory: true,
+      historyBeforeSceneGraph: beforeSceneGraph,
+      historyLabel: "update-properties",
+    });
   };
 
   const handleArrange = (type) => {
@@ -1139,12 +1229,16 @@ const CanvasArea = ({
     if (type === "forward") children.splice(Math.min(idx + 1, children.length), 0, targetId);
     if (type === "backward") children.splice(Math.max(idx - 1, 0), 0, targetId);
 
-    setSceneGraph(activeSlide.id, {
+    pushSceneGraphUpdate({
       ...sg,
       nodes: {
         ...sg.nodes,
         [sg.root]: { ...rootNode, children }
       }
+    }, {
+      trackHistory: true,
+      historyBeforeSceneGraph: sg,
+      historyLabel: "arrange",
     });
   };
 
@@ -1180,13 +1274,18 @@ const CanvasArea = ({
   };
 
   const updateLock = (predicate, locked) => {
+    const beforeSceneGraph = activeSlide.sceneGraph;
     let sceneGraph = activeSlide.sceneGraph;
     shapes.forEach(shape => {
       if (predicate(shape)) {
         sceneGraph = updateNodeProperties(sceneGraph, shape.id, { locked });
       }
     });
-    setSceneGraph(activeSlide.id, sceneGraph);
+    pushSceneGraphUpdate(sceneGraph, {
+      trackHistory: true,
+      historyBeforeSceneGraph: beforeSceneGraph,
+      historyLabel: "lock-toggle",
+    });
   };
 
   const handleAction = (action) => {
@@ -1206,8 +1305,20 @@ const CanvasArea = ({
         updateLock(() => true, false);
         break;
       case "lockOthers":
-        updateLock((s) => s.id !== selectedShape.id, true);
-        updateLock((s) => s.id === selectedShape.id, false);
+        {
+          const beforeSceneGraph = activeSlide.sceneGraph;
+          let sceneGraph = activeSlide.sceneGraph;
+          shapes.forEach((shape) => {
+            sceneGraph = updateNodeProperties(sceneGraph, shape.id, {
+              locked: shape.id !== selectedShape.id,
+            });
+          });
+          pushSceneGraphUpdate(sceneGraph, {
+            trackHistory: true,
+            historyBeforeSceneGraph: beforeSceneGraph,
+            historyLabel: "lock-toggle",
+          });
+        }
         break;
       case "lockSelected":
         updateLock((s) => selectedIds.includes(s.id), true);
@@ -1226,9 +1337,17 @@ const CanvasArea = ({
           if (groupNode && groupNode.children && groupNode.children.length === 0) {
             updatedSg = removeNodeFromSceneGraph(updatedSg, groupId);
           }
-          setSceneGraph(activeSlide.id, updatedSg);
+          pushSceneGraphUpdate(updatedSg, {
+            trackHistory: true,
+            historyBeforeSceneGraph: sg,
+            historyLabel: "delete-object",
+          });
         } else {
-          setSceneGraph(activeSlide.id, removeNodeFromSceneGraph(sg, nodeToDelete));
+          pushSceneGraphUpdate(removeNodeFromSceneGraph(sg, nodeToDelete), {
+            trackHistory: true,
+            historyBeforeSceneGraph: sg,
+            historyLabel: "delete-object",
+          });
         }
         break;
       }
@@ -1268,7 +1387,13 @@ const CanvasArea = ({
         }
       }
 
-      setFigure(activeSlide.id, [...shapes, shape]);
+      const beforeSceneGraph = activeSlide.sceneGraph;
+      const nextSceneGraph = addNodeToSceneGraph(beforeSceneGraph, shape);
+      pushSceneGraphUpdate(nextSceneGraph, {
+        trackHistory: true,
+        historyBeforeSceneGraph: beforeSceneGraph,
+        historyLabel: "add-object",
+      });
     } catch (err) {
       console.error("Failed to drop shape", err);
     }

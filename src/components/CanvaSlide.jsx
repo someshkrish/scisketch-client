@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useMemo } from "react";
+import { useEffect, useReducer, useMemo, useCallback } from "react";
 import Canvas from "./Canvas";
 import SideBar from "./SideBar";
 import SlidesConsole from "./slides/SlidesConsole";
@@ -22,7 +22,12 @@ const generateId = () => {
   return `slide-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 };
 
-export function CanvaSlide ({ showRuler, setShowRuler }) {
+export function CanvaSlide ({
+  showRuler,
+  setShowRuler,
+  onUndoRedoStateChange,
+  onRegisterUndoRedoHandlers,
+}) {
   const BASE_SLIDE_WIDTH = 960;
   const BASE_SLIDE_HEIGHT = 672;
   const BASE_SLIDE_COLOUR = brand.white;
@@ -61,7 +66,12 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
         }],
         colour: BASE_SLIDE_COLOUR,
         width: BASE_SLIDE_WIDTH,
-        height: BASE_SLIDE_HEIGHT
+        height: BASE_SLIDE_HEIGHT,
+        history: {
+          undoStack: [],
+          redoStack: [],
+          limit: 10,
+        },
       };
     }
 
@@ -83,7 +93,12 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
       slides,
       colour: jsonData.colour ?? BASE_SLIDE_COLOUR,
       width: jsonData.width ?? BASE_SLIDE_WIDTH,
-      height: jsonData.height ?? BASE_SLIDE_HEIGHT
+      height: jsonData.height ?? BASE_SLIDE_HEIGHT,
+      history: {
+        undoStack: [],
+        redoStack: [],
+        limit: 10,
+      },
     };
   }
 
@@ -115,8 +130,65 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
     dispatch({ type: "ADD_SHAPE", id: activeSlide.id, shape });
   };
 
+  const handleUndo = useCallback(() => {
+    dispatch({ type: "UNDO" });
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    dispatch({ type: "REDO" });
+  }, []);
+
   useEffect(() => {
-    const { slides, ...withOutLayers } = state;
+    if (!onRegisterUndoRedoHandlers) return;
+    onRegisterUndoRedoHandlers({ undo: handleUndo, redo: handleRedo });
+  }, [handleRedo, handleUndo, onRegisterUndoRedoHandlers]);
+
+  useEffect(() => {
+    if (!onUndoRedoStateChange) return;
+
+    const undoDepth = state.history?.undoStack?.length || 0;
+    const redoDepth = state.history?.redoStack?.length || 0;
+
+    onUndoRedoStateChange({
+      canUndo: undoDepth > 0,
+      canRedo: redoDepth > 0,
+      undoDepth,
+      redoDepth,
+    });
+  }, [onUndoRedoStateChange, state.history]);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const target = e.target;
+      const isTypingTarget =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable;
+      if (isTypingTarget) return;
+
+      const isPrimaryModifierPressed = e.ctrlKey || e.metaKey;
+      if (!isPrimaryModifierPressed) return;
+
+      const key = (e.key || "").toLowerCase();
+
+      if (key === "z" && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+
+      if ((key === "z" && e.shiftKey) || key === "y") {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleRedo, handleUndo]);
+
+  useEffect(() => {
+    const { slides, history: _history, ...withOutLayers } = state;
     const convertedState = {
       ...withOutLayers,
       version: '2.0',
@@ -147,11 +219,13 @@ export function CanvaSlide ({ showRuler, setShowRuler }) {
         showRuler={showRuler}
         setShowRuler={setShowRuler}
         activeSlide={activeSlide}
-        setFigure={(id, figure) =>
-          dispatch({ type: "UPDATE_FIGURE", id, figure })
-        }
-        setSceneGraph={(id, sceneGraph) =>
-          dispatch({ type: "UPDATE_SCENE_GRAPH", slideId: id, sceneGraph })
+        setSceneGraph={(id, sceneGraph, options = {}) =>
+          dispatch({
+            type: "UPDATE_SCENE_GRAPH",
+            slideId: id,
+            sceneGraph,
+            ...options,
+          })
         }
         setColour={(id, colour) => 
           dispatch({ type: "CHANGE_SLIDE_COLOUR", id, colour})

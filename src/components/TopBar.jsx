@@ -3,7 +3,13 @@ import { AiOutlineCloudUpload } from "react-icons/ai";
 import { IoMdRedo, IoMdUndo } from "react-icons/io";
 import { MdOutlineMenu } from "react-icons/md";
 
-export default function TopNav({showRuler}) {
+export default function TopNav({
+    showRuler,
+    canUndo = false,
+    canRedo = false,
+    onUndo,
+    onRedo,
+}) {
     const [fileName, setFileName] = useState("Sci Sketch First File");
     const [isEditing, setIsEditing] = useState(false);
 
@@ -62,10 +68,22 @@ export default function TopNav({showRuler}) {
                 </button>
                 <div className="h-5 border-l border-gray-300 mx-4"></div>
 
-                <button className="p-1.5 hover:bg-gray-100 rounded-full">
+                <button
+                    onClick={onUndo}
+                    disabled={!canUndo}
+                    className={`p-1.5 rounded-full ${
+                        canUndo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"
+                    }`}
+                >
                     <IoMdUndo size={20}/>
                 </button>
-                <button className="p-1.5 hover:bg-gray-100 rounded-full">
+                <button
+                    onClick={onRedo}
+                    disabled={!canRedo}
+                    className={`p-1.5 rounded-full ${
+                        canRedo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"
+                    }`}
+                >
                     <IoMdRedo size={20}/>
                 </button>
             </div>

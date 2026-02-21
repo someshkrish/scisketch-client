@@ -28,7 +28,9 @@ This folder implements the editable Konva stage, viewport mechanics, selection U
 2. Render tree built from hierarchical nodes (group + shape nodes).
 3. Konva nodes render with event handlers.
 4. On drag/transform, current Konva world values are pushed into scene graph updates.
-5. `setSceneGraph(activeSlide.id, nextSceneGraph)` dispatches reducer mutation upstream.
+5. `setSceneGraph(activeSlide.id, nextSceneGraph, options)` dispatches reducer mutation upstream.
+	- `options.trackHistory: false` for live per-frame updates (drag/transform move).
+	- `options.trackHistory: true` + `options.historyBeforeSceneGraph` for end-of-operation commits.
 
 ## Selection Flow
 
@@ -48,6 +50,25 @@ This folder implements the editable Konva stage, viewport mechanics, selection U
 		- **Ungroup**: info toast — `"Group dissolved — Ungrouped "<truncated-id>…" — objects are now independent."` (2.5s, bottom-center).
 	- Toast rendering is handled by `<MessageBoxPortal />` rendered at the bottom of the `CanvasArea` JSX tree.
 - Escape clears selection and transient overlays.
+- Arrow-key nudging:
+	- `Arrow` moves selected object/group/multi-selection by 1px.
+	- `Shift + Arrow` moves by 10px.
+	- Each keypress is committed as one undoable operation.
+
+## Undo/Redo Tracking Integration
+
+- History commits are operation-based (not frame-based).
+- Dragging and transforming use a two-phase flow:
+	- start: capture pre-operation scene graph snapshot
+	- move: live updates with `trackHistory: false`
+	- end: single commit with `trackHistory: true` and captured `historyBeforeSceneGraph`
+- Property edits from context menu / transform panel are history-tracked via `handleUpdateShape`.
+	- Includes text property changes.
+	- Includes arrow/line `points` edits (curves/bends/flips).
+- Object lifecycle edits are history-tracked:
+	- add object (sidebar add or canvas drop)
+	- delete object/group leaf cleanup
+- Group/ungroup and arrange operations are committed as discrete history entries.
 
 ## Canvas Tools
 

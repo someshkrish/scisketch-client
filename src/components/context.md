@@ -24,23 +24,25 @@ This folder contains the primary UI orchestration for two major product flows:
 ### Slide/canvas state
 - Owned by reducer in `slides/slidesReducer.js`.
 - Mutation methods passed from `CanvaSlide`:
-	- `setFigure` → reducer `UPDATE_FIGURE`
 	- `setSceneGraph` → reducer `UPDATE_SCENE_GRAPH`
 	- `setColour` → reducer `CHANGE_SLIDE_COLOUR`
 	- `setDimensions` → reducer `UPDATE_CANVA_SIZE`
 	- `setFigurePositionsOnAllSlides` → reducer `UPDATE_FIGURE_POS_ON_ALL_SLIDES`
+- Undo/redo is reducer-managed using a capped history stack (`10` operations).
 - Persisted on each reducer state change back to `localStorage` as `layers` format (`version: '2.0'`).
+- History stacks are intentionally excluded from persistence.
 
 ### Shape insertion flow
 - Left `SideBar` toggles `IconsTemplatesPanel` for `search`, `shapes`, and `lines` modes.
-- `onAddShape` in `CanvaSlide` appends to active slide’s flat `figure` list; reducer patches/creates scene graph nodes.
+- `onAddShape` in `CanvaSlide` dispatches `ADD_SHAPE`; reducer appends into active slide scene graph.
+- Canvas drag/drop insertion also writes directly to scene graph and is history-tracked.
 
 ### Dataset/graph state
 - Dataset page stores arrays of dataset rows + nested UI structure (datasets, items, graphs, analyses).
 - Graph generation derives column types on sample rows, validates required config, and creates `currentGraph` payload consumed by Plotly.
 
 ## Component Responsibilities (High Level)
-- `TopBar.jsx`: document name editing, top controls shell (menu/upload/undo/redo UI).
+- `TopBar.jsx`: document name editing, top controls shell, and wired undo/redo triggers.
 - `CanvaSlide.jsx`: root orchestrator for illustration editing session.
 - `Canvas.jsx`: viewport/canvas settings wrapper around `canva/CanvasArea.jsx`.
 - `SideBar.jsx`: left vertical tool launcher.
@@ -51,6 +53,9 @@ This folder contains the primary UI orchestration for two major product flows:
 - Grouping and ungrouping are keyboard-driven in canvas:
 	- `Ctrl/Cmd + G` with 2+ selected objects creates a new group.
 	- `Ctrl/Cmd + G` with one selected group performs one-level ungroup.
+- Global undo/redo shortcuts are handled in `CanvaSlide`:
+	- `Ctrl/Cmd + Z` -> undo
+	- `Ctrl/Cmd + Shift + Z` or `Ctrl/Cmd + Y` -> redo
 - Reducer includes compatibility behavior for flat `figure` updates while preserving group hierarchy where possible.
 
 ## Centralized Theme

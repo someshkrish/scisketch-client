@@ -25,11 +25,13 @@ This folder provides contextual editing surfaces on top of canvas selection: rig
 - Supports unit + width/height controls for dimension-capable types (`rect`, `image`, `img`).
 - Includes lock toggle for ratio behavior and reset action.
 - Emits normalized update patches (`width`, `height`, `rotation`, `scaleX/scaleY`) through `onUpdate`.
+- These emitted patches are committed through `CanvasArea` as undoable history operations.
 
 ## Important Notes
 - Some menu options are placeholders unless corresponding handlers are implemented in `CanvasArea`.
 - Transform panel keeps local UI state and syncs from incoming `shape` props when not actively editing.
 - Ratio handling in panel uses internal constants; if this changes, update UX expectations and docs.
+- Context-menu and transform-panel changes (including text property edits and arrow/line point edits) participate in undo/redo history.
 
 ## Integration Contracts
 - Required props for `ShapeContextMenu`:
