@@ -555,6 +555,28 @@ const CanvasArea = ({
     return () => window.removeEventListener("mousedown", onMouseDown);
   }, [showTransformPanel]);
 
+  const getMovableSelectionIds = (sceneGraph, selectedNodeIds = []) => {
+    if (!sceneGraph?.nodes || !sceneGraph.root) return [];
+
+    const selectedSet = new Set(
+      selectedNodeIds.filter((id) => {
+        const node = sceneGraph.nodes[id];
+        return node && node.type !== "root";
+      }),
+    );
+
+    const hasSelectedAncestor = (nodeId) => {
+      let current = sceneGraph.nodes[nodeId];
+      while (current?.parent && current.parent !== sceneGraph.root) {
+        if (selectedSet.has(current.parent)) return true;
+        current = sceneGraph.nodes[current.parent];
+      }
+      return false;
+    };
+
+    return Array.from(selectedSet).filter((id) => !hasSelectedAncestor(id));
+  };
+
   useEffect(() => {
     const onKeyDown = (e) => {
       const target = e.target;
@@ -572,7 +594,52 @@ const CanvasArea = ({
         return;
       }
 
-      if (!(e.ctrlKey || e.metaKey)) return;
+      const isPrimaryModifierPressed = e.ctrlKey || e.metaKey;
+      const nudgeByKey = {
+        ArrowUp: { x: 0, y: -1 },
+        ArrowDown: { x: 0, y: 1 },
+        ArrowLeft: { x: -1, y: 0 },
+        ArrowRight: { x: 1, y: 0 },
+      };
+      const nudgeDelta = nudgeByKey[e.key];
+
+      if (nudgeDelta) {
+        const sg = activeSlide?.sceneGraph;
+        if (!sg) return;
+
+        const currentSelection = selection.getNodeIds();
+        if (!currentSelection.length) return;
+
+        const nudgeStep = e.shiftKey ? 10 : 1;
+        const dx = nudgeDelta.x * nudgeStep;
+        const dy = nudgeDelta.y * nudgeStep;
+        const movableIds = getMovableSelectionIds(sg, currentSelection).filter((id) => !sg.nodes[id]?.properties?.locked);
+        if (!movableIds.length) return;
+
+        let updatedSceneGraph = sg;
+        movableIds.forEach((id) => {
+          const node = updatedSceneGraph.nodes[id];
+          if (!node || node.type === "root") return;
+
+          const nextPosition = {
+            x: (node.transform?.x || 0) + dx,
+            y: (node.transform?.y || 0) + dy,
+          };
+
+          if (node.type === "group") {
+            updatedSceneGraph = updateGroupTransform(updatedSceneGraph, id, nextPosition);
+          } else {
+            updatedSceneGraph = updateNodeTransform(updatedSceneGraph, id, nextPosition);
+          }
+        });
+
+        e.preventDefault();
+        setSceneGraph(activeSlide.id, updatedSceneGraph);
+        setTransformPanelTick((t) => t + 1);
+        return;
+      }
+
+      if (!isPrimaryModifierPressed) return;
       if ((e.key || "").toLowerCase() !== "g") return;
 
       const sg = activeSlide?.sceneGraph;
