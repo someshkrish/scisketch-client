@@ -9,6 +9,7 @@ This folder contains the primary UI orchestration for two major product flows:
 - `CanvaSlide.jsx` is the orchestration hub.
 - It initializes slide state from `localStorage` (`slidesState`) or falls back to bundled `shapes.json`.
 - It normalizes incoming layer data into `slides[]` with one active slide and per-slide `sceneGraph`.
+- Top-level state `name` is the illustration filename source of truth (separate from per-slide `title`).
 - It wires three core surfaces:
 	- `SlidesConsole` (right side): slide CRUD, select, reorder, rename
 	- `Canvas` (center): canvas rendering/editing and scene graph mutation
@@ -42,10 +43,11 @@ This folder contains the primary UI orchestration for two major product flows:
 - Graph generation derives column types on sample rows, validates required config, and creates `currentGraph` payload consumed by Plotly.
 
 ## Component Responsibilities (High Level)
-- `TopBar.jsx`: document name editing, top controls shell, and wired undo/redo triggers.
+- `TopBar.jsx`: document name editing, top controls shell, and wired undo/redo triggers (tooltips now show plain `Undo` / `Redo` labels without shortcut strings).
 - `CanvaSlide.jsx`: root orchestrator for illustration editing session.
 - `Canvas.jsx`: viewport/canvas settings wrapper around `canva/CanvasArea.jsx`.
 - `SideBar.jsx`: left vertical tool launcher.
+- `ui/ShortcutsHelp.jsx`: bottom-left shortcuts helper FAB with OS-aware icon (Mac command / Windows logo / Linux icon) and hover menu listing keyboard shortcuts.
 - `DatasetAndGraphIllustrationPage.jsx`: end-to-end graphing workflow page.
 
 ## Known Behavior Notes
@@ -56,7 +58,9 @@ This folder contains the primary UI orchestration for two major product flows:
 - Global undo/redo shortcuts are handled in `CanvaSlide`:
 	- `Ctrl/Cmd + Z` -> undo
 	- `Ctrl/Cmd + Shift + Z` or `Ctrl/Cmd + Y` -> redo
+- Shortcut discoverability is surfaced via `ShortcutsHelp` (rendered in `IllustrationPage.jsx`) instead of embedding shortcut text inside undo/redo tooltips.
 - Reducer includes compatibility behavior for flat `figure` updates while preserving group hierarchy where possible.
+- TopBar filename editing commits via callback into reducer action `UPDATE_ILLUSTRATION_NAME` (currently local state + localStorage only; backend sync utility to be added separately).
 
 ## Centralized Theme
 
@@ -69,7 +73,7 @@ All colours are centralized in `src/theme/colors.js`. No component should hardco
 | `canvas` | Konva editor colours (selection, transformer, guides) | `CanvasArea`, alignment tools |
 | `ruler` / `grid` | Ruler & grid overlay colours | `Ruler.jsx`, `Grid.jsx` |
 | `feedback` | Semantic toast/alert palettes (info/success/warning/error) | `MessageBox.jsx` |
-| `ui` | Shared component colours (tooltip, range slider) | UI primitives |
+| `ui` | Shared component colours (tooltip, range slider, shortcuts FAB/panel sizing + colours) | UI primitives |
 | `chart` | Graph/chart defaults (palette, axis, legend) | `DatasetAndGraphIllustrationPage` |
 | `shapes` | Shape template defaults (fill, stroke, fallback) | `ShapeToolbar`, `ShapeUtils`, `shapesAndLines` |
 | `pickerPalette` | Colour picker swatch rows | `CanvasSettings.jsx` |

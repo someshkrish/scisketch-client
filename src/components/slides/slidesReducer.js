@@ -524,6 +524,15 @@ export const slidesReducer = (state, action) => {
       };
     }
 
+    case "UPDATE_ILLUSTRATION_NAME": {
+      const nextName = (action.name || "").trim() || state.name || "Untitled Illustration";
+
+      return {
+        ...state,
+        name: nextName,
+      };
+    }
+
     case "UPDATE_FIGURE_POS_ON_ALL_SLIDES": {
       const { width, height, activeAnchor } = action;
       

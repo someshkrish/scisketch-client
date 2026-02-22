@@ -23,8 +23,18 @@ This folder contains reusable primitives used across canvas settings and dataset
 - Enforces minimum clamp before callback emit.
 
 ### `ToolTip.jsx`
-- Lightweight hover tooltip wrapper (`group-hover` visibility).
+- Viewport-aware hover tooltip wrapper that renders through a portal and repositions on resize/scroll.
 - Used for icon and compact control affordances.
+
+### `ShortcutsHelp.jsx`
+- Bottom-left shortcuts helper FAB rendered at page level (`IllustrationPage.jsx`).
+- Shows OS-aware trigger icon:
+	- macOS: command icon
+	- Windows: windows icon
+	- Linux: linux icon
+- Hover/click opens a constrained shortcuts menu (`min(90vw, token width)` and `min(70vh, token max height)`).
+- Lists navigation/editing shortcuts (arrow nudge, shift+nudge, group/ungroup, undo/redo, escape).
+- Uses centralized `ui` theme tokens for FAB placement/size and menu colours.
 
 ### `MessageBox.jsx`
 - **Plug-and-play** notification / dialog / inline banner component.
@@ -78,13 +88,14 @@ This folder contains reusable primitives used across canvas settings and dataset
 - `useMessageBox`: callers must render `<MessageBoxPortal />` in JSX for toasts to appear.
 
 ## Styling / Theme Notes
-- All colour tokens are centralized in `src/theme/colors.js`. No component hardcodes hex values.
+- All colour tokens are centralized in `src/theme/colors.js`. No component should hardcode hex values.
 - Components in this folder import from the theme as follows:
   - `CustomDropdown.jsx` → `brand` (primary, secondary, border, scrollbar colours)
   - `MultiSelectDropdown.jsx` → `brand` (primary, secondary, border)
   - `NumericInput.jsx` → `brand` (accent for focus ring and hover)
   - `MessageBox.jsx` → `brand`, `feedback`, `tw` (semantic colour schemes, button variants)
   - `ResizeTooltip.jsx` → `ui` (tooltipBg, tooltipText)
+  - `ShortcutsHelp.jsx` → `ui` (FAB offset/size/icon size, FAB bg/hover/text, panel bg/border/title/text/key, panel width/max-height)
   - `MenuItem.jsx` → `tw` (textPrimary for check icon)
 - MessageBox theme is driven by `feedback.*` export: `info`, `success`, `warning`, `error`, `danger`.
 - If introducing new primitives, align with panel look-and-feel and import colours from `src/theme/colors.js`.
@@ -93,6 +104,7 @@ This folder contains reusable primitives used across canvas settings and dataset
 ## Maintenance Checklist
 - Keep prop names and behavior consistent between single and multi select variants.
 - Document any keyboard accessibility updates here (arrow navigation, enter selection, etc.) when added.
+- Keep shortcuts list in `ShortcutsHelp.jsx` synced with actual bindings in `CanvaSlide.jsx` and `canva/CanvasArea.jsx`.
 - When adding new MessageBox `type` variants, extend the `feedback` export in `src/theme/colors.js` and add matching icon import.
 - Toast z-index is `9999`; avoid conflicts with other fixed overlays (context menus, transform panel).
 - Never hardcode hex colours; import from `src/theme/colors.js` (`brand`, `tw`, `feedback`, or `ui`).

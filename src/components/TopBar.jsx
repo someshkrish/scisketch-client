@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AiOutlineCloudUpload } from "react-icons/ai";
 import { IoMdRedo, IoMdUndo } from "react-icons/io";
 import { MdOutlineMenu } from "react-icons/md";
+import { Tooltip } from "./ui/ToolTip";
+
+const DEFAULT_FILE_NAME = "Untitled Illustration";
 
 export default function TopNav({
     showRuler,
@@ -9,13 +12,37 @@ export default function TopNav({
     canRedo = false,
     onUndo,
     onRedo,
+    fileName = DEFAULT_FILE_NAME,
+    onFileNameChange,
 }) {
-    const [fileName, setFileName] = useState("Sci Sketch First File");
     const [isEditing, setIsEditing] = useState(false);
+    const [draftFileName, setDraftFileName] = useState(fileName || DEFAULT_FILE_NAME);
 
-    const handleBlur = () => setIsEditing(false);
+    useEffect(() => {
+        if (!isEditing) {
+            setDraftFileName(fileName || DEFAULT_FILE_NAME);
+        }
+    }, [fileName, isEditing]);
+
+    const commitFileName = () => {
+        const nextName = (draftFileName || "").trim() || DEFAULT_FILE_NAME;
+        setDraftFileName(nextName);
+        onFileNameChange?.(nextName);
+        setIsEditing(false);
+    };
+
+    const handleBlur = () => commitFileName();
     const handleKeyDown = (e) => {
-        if (e.key === "Enter") setIsEditing(false);
+        if (e.key === "Enter") {
+            e.preventDefault();
+            commitFileName();
+            return;
+        }
+
+        if (e.key === "Escape") {
+            setDraftFileName(fileName || DEFAULT_FILE_NAME);
+            setIsEditing(false);
+        }
     };
 
     return (
@@ -43,8 +70,8 @@ export default function TopNav({
                 {isEditing ? (
                     <input
                         type="text"
-                        value={fileName}
-                        onChange={(e) => setFileName(e.target.value)}
+                        value={draftFileName}
+                        onChange={(e) => setDraftFileName(e.target.value)}
                         onBlur={handleBlur}
                         onKeyDown={handleKeyDown}
                         autoFocus
@@ -52,7 +79,10 @@ export default function TopNav({
                     />
                 ) : (
                     <span
-                        onClick={() => setIsEditing(true)}
+                        onClick={() => {
+                            setDraftFileName(fileName || DEFAULT_FILE_NAME);
+                            setIsEditing(true);
+                        }}
                         className="text-gray-700 font-medium text-sm cursor-text"
                     >
                         {fileName}
@@ -68,24 +98,28 @@ export default function TopNav({
                 </button>
                 <div className="h-5 border-l border-gray-300 mx-4"></div>
 
-                <button
-                    onClick={onUndo}
-                    disabled={!canUndo}
-                    className={`p-1.5 rounded-full ${
-                        canUndo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"
-                    }`}
-                >
-                    <IoMdUndo size={20}/>
-                </button>
-                <button
-                    onClick={onRedo}
-                    disabled={!canRedo}
-                    className={`p-1.5 rounded-full ${
-                        canRedo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"
-                    }`}
-                >
-                    <IoMdRedo size={20}/>
-                </button>
+                <Tooltip label="Undo">
+                    <button
+                        onClick={onUndo}
+                        disabled={!canUndo}
+                        className={`p-1.5 rounded-full ${
+                            canUndo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"
+                        }`}
+                    >
+                        <IoMdUndo size={20}/>
+                    </button>
+                </Tooltip>
+                <Tooltip label="Redo">
+                    <button
+                        onClick={onRedo}
+                        disabled={!canRedo}
+                        className={`p-1.5 rounded-full ${
+                            canRedo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"
+                        }`}
+                    >
+                        <IoMdRedo size={20}/>
+                    </button>
+                </Tooltip>
             </div>
         </div>
     );

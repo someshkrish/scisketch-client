@@ -17,6 +17,7 @@ This folder contains slide workspace controls and the reducer that governs slide
 - `REMOVE_SLIDE`: removes a slide, re-normalizes order, activates nearest neighbor.
 - `REORDER_SLIDES`: repositions by index and normalizes order.
 - `RENAME_SLIDE`: updates title.
+- `UPDATE_ILLUSTRATION_NAME`: updates root-level illustration `name` (used by TopBar filename editing and future backend sync utility).
 
 ### Canvas-level actions
 - `CHANGE_SLIDE_COLOUR`: updates slide and global color state.
@@ -45,6 +46,7 @@ This folder contains slide workspace controls and the reducer that governs slide
 - For grouped nodes, property updates are preferred over naive world-transform overwrite.
 - New dropped shapes are appended as root children when absent from graph.
 - Snapshot-based history captures non-transform edits too (for example text content and arrow/line `points` changes).
+- Illustration display name is stored at root-level `state.name`; slide names remain in `slide.title`.
 
 ## UI Components in this Folder
 - `SlidesConsole.jsx`: collapsible right-side shell + top controls.

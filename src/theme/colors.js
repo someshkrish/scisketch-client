@@ -159,6 +159,19 @@ export const ui = {
   inactiveText: '#555',
   rangeFill:    'rgba(47, 143, 106, 0.45)',
   rangeTrack:   '#d1d5db',
+  shortcutsFabSize: 44,
+  shortcutsFabOffset: 16,
+  shortcutsIconSize: 18,
+  shortcutsFabBg: '#2D4A3E',
+  shortcutsFabHoverBg: '#1f352c',
+  shortcutsFabText: '#EFF1E9',
+  shortcutsPanelBg: '#FFFFFF',
+  shortcutsPanelBorder: '#D1D5D0',
+  shortcutsPanelTitle: '#2D4A3E',
+  shortcutsPanelText: '#374151',
+  shortcutsPanelKey: '#2D4A3E',
+  shortcutsPanelWidth: 340,
+  shortcutsPanelMaxHeight: 420,
 };
 
 // ── Chart / Graph defaults ───────────────────────────────

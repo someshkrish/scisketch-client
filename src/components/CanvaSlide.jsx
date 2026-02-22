@@ -27,7 +27,10 @@ export function CanvaSlide ({
   setShowRuler,
   onUndoRedoStateChange,
   onRegisterUndoRedoHandlers,
+  onFileNameStateChange,
+  onRegisterFileNameHandler,
 }) {
+  const DEFAULT_ILLUSTRATION_NAME = "Untitled Illustration";
   const BASE_SLIDE_WIDTH = 960;
   const BASE_SLIDE_HEIGHT = 672;
   const BASE_SLIDE_COLOUR = brand.white;
@@ -38,6 +41,7 @@ export function CanvaSlide ({
       const rootId = `${slideId}-root`;
       
       return {
+        name: jsonData?.name ?? DEFAULT_ILLUSTRATION_NAME,
         slides: [{
           id: slideId,
           order: 0,
@@ -90,6 +94,7 @@ export function CanvaSlide ({
     });
 
     return {
+      name: jsonData.name ?? DEFAULT_ILLUSTRATION_NAME,
       slides,
       colour: jsonData.colour ?? BASE_SLIDE_COLOUR,
       width: jsonData.width ?? BASE_SLIDE_WIDTH,
@@ -138,6 +143,13 @@ export function CanvaSlide ({
     dispatch({ type: "REDO" });
   }, []);
 
+  const handleFileNameUpdate = useCallback((name) => {
+    dispatch({
+      type: "UPDATE_ILLUSTRATION_NAME",
+      name,
+    });
+  }, []);
+
   useEffect(() => {
     if (!onRegisterUndoRedoHandlers) return;
     onRegisterUndoRedoHandlers({ undo: handleUndo, redo: handleRedo });
@@ -156,6 +168,18 @@ export function CanvaSlide ({
       redoDepth,
     });
   }, [onUndoRedoStateChange, state.history]);
+
+  useEffect(() => {
+    if (!onRegisterFileNameHandler) return;
+    onRegisterFileNameHandler(handleFileNameUpdate);
+  }, [handleFileNameUpdate, onRegisterFileNameHandler]);
+
+  useEffect(() => {
+    if (!onFileNameStateChange) return;
+
+    const illustrationName = state.name || DEFAULT_ILLUSTRATION_NAME;
+    onFileNameStateChange(illustrationName);
+  }, [onFileNameStateChange, state.name]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
