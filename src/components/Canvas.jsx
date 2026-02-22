@@ -63,6 +63,20 @@ export default function Canvas({
     return () => window.removeEventListener("resize", resize);
   }, []);
 
+  // Flush canvas settings properties on slide change
+  useEffect(() => {
+    setCanvasSize({
+      widthPx: activeSlide.width,
+      heightPx: activeSlide.height,
+      unit: canvasSize.unit || "px",
+      lockAspect: true
+    });
+    setCanvaSettingInputState({
+      widthPx: activeSlide.width,
+      heightPx: activeSlide.height
+    });
+  }, [activeSlide.id, activeSlide.width, activeSlide.height]);
+
   const resetZoom = () => {
     if(zoom == 100) {
       setStagePosition({
@@ -108,25 +122,28 @@ export default function Canvas({
         setFigurePositionsOnAllSlides={setFigurePositionsOnAllSlides}
       />
       {/* Zoom Slider*/}
-      <ZoomSlider
-        zoom={zoom}
-        setZoom={setZoom}
-        resetZoom={resetZoom}
-        setShowGrid={setShowGrid}
-        setShowRuler={setShowRuler}
-        setShowGuidelines={setShowGuidelines}
-        showGrid={showGrid}
-        showRuler={showRuler}
-        showGuidelines={showGuidelines}
-        gridSize={gridSize}
-        setGridSize={setGridSize}        enableSnapping={enableSnapping}
-        setEnableSnapping={setEnableSnapping}
-        snapToGrid={snapToGrid}
-        setSnapToGrid={setSnapToGrid}
-        snapToRuler={snapToRuler}
-        setSnapToRuler={setSnapToRuler}
-        snapToGuidelines={snapToGuidelines}
-        setSnapToGuidelines={setSnapToGuidelines}      />
+      {!isCanvasSizeEditing && (
+        <ZoomSlider
+          zoom={zoom}
+          setZoom={setZoom}
+          resetZoom={resetZoom}
+          setShowGrid={setShowGrid}
+          setShowRuler={setShowRuler}
+          setShowGuidelines={setShowGuidelines}
+          showGrid={showGrid}
+          showRuler={showRuler}
+          showGuidelines={showGuidelines}
+          gridSize={gridSize}
+          setGridSize={setGridSize}        enableSnapping={enableSnapping}
+          setEnableSnapping={setEnableSnapping}
+          snapToGrid={snapToGrid}
+          setSnapToGrid={setSnapToGrid}
+          snapToRuler={snapToRuler}
+          setSnapToRuler={setSnapToRuler}
+          snapToGuidelines={snapToGuidelines}
+          setSnapToGuidelines={setSnapToGuidelines}      
+        />
+      )}
       {/* Canvas Settings */}
       <CanvasSettings
         canvasSize={canvasSize} 

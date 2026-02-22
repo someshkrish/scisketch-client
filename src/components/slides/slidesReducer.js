@@ -1,4 +1,4 @@
-import { 
+import {
   figureToSceneGraph,
   addNodeToSceneGraph
 } from "../utils/SceneGraphUtils";
@@ -106,33 +106,33 @@ const replaceSlideSceneGraph = (slides, slideId, sceneGraph) => {
 const recalculateNodePositions = (sceneGraph, oldWidth, oldHeight, newWidth, newHeight, anchor) => {
   const deltaX = newWidth - oldWidth;
   const deltaY = newHeight - oldHeight;
-  
+
   const shouldShiftX = anchor && (
     anchor === 'top-left' ||
     anchor === 'middle-left' ||
     anchor === 'bottom-left'
   );
-  
+
   const shouldShiftY = anchor && (
     anchor === 'top-left' ||
     anchor === 'top-center' ||
     anchor === 'top-right'
   );
-  
+
   if (!shouldShiftX && !shouldShiftY) {
     return sceneGraph;
   }
-  
+
   const rootNode = sceneGraph.nodes[sceneGraph.root];
   if (!rootNode) return sceneGraph;
-  
+
   const updatedNodes = { ...sceneGraph.nodes };
-  
+
   // Update each child node's position
   rootNode.children.forEach(childId => {
     const node = updatedNodes[childId];
     if (!node) return;
-    
+
     // Handle arrows/lines with points array
     if (node.properties.points && Array.isArray(node.properties.points)) {
       updatedNodes[childId] = {
@@ -140,7 +140,7 @@ const recalculateNodePositions = (sceneGraph, oldWidth, oldHeight, newWidth, new
         properties: {
           ...node.properties,
           points: node.properties.points.map((point, idx) =>
-            idx % 2 === 0 
+            idx % 2 === 0
               ? point + (shouldShiftX ? deltaX : 0)
               : point + (shouldShiftY ? deltaY : 0)
           )
@@ -158,7 +158,7 @@ const recalculateNodePositions = (sceneGraph, oldWidth, oldHeight, newWidth, new
       };
     }
   });
-  
+
   return {
     ...sceneGraph,
     nodes: updatedNodes
@@ -182,31 +182,45 @@ export const slidesReducer = (state, action) => {
     }
 
     case "UPDATE_CANVA_SIZE": {
-      return {
-        ...state,
-        slides: state.slides.map(s => ({
-          ...s, 
-          width: action.width, 
-          height: action.height
-        })),
-        width: action.width,
-        height: action.height
-      };
+      if (action.syncAll) {
+        return {
+          ...state,
+          slides: state.slides.map(s => ({
+            ...s,
+            width: action.width,
+            height: action.height
+          }))
+        };
+      } else {
+        return {
+          ...state,
+          slides: state.slides.map(s =>
+            s.id === action.slideId
+              ? { ...s, width: action.width, height: action.height }
+              : s
+          )
+        };
+      }
     }
 
     case "ADD_SLIDE": {
       const slideId = generateId();
       const rootId = `${slideId}-root`;
       const length = state.slides.length;
-      
+
+      // Default to the dimensions of the currently active slide, or fallback to fixed values
+      const activeSlide = state.slides.find(s => s.active) || state.slides[0];
+      const newWidth = activeSlide ? activeSlide.width : 960;
+      const newHeight = activeSlide ? activeSlide.height : 672;
+
       const newSlide = {
         id: slideId,
         order: length,
         title: `Slide ${length + 1}`,
         active: false,
         colour: state.colour,
-        width: state.width,
-        height: state.height,
+        width: newWidth,
+        height: newHeight,
         sceneGraph: {
           root: rootId,
           nodes: {
@@ -225,7 +239,7 @@ export const slidesReducer = (state, action) => {
           }
         }
       };
-      
+
       const slides = normalizeOrder([...state.slides, newSlide]);
       return {
         ...state,
@@ -237,8 +251,8 @@ export const slidesReducer = (state, action) => {
     }
 
     case "SELECT_SLIDE": {
-      return { 
-        ...state, 
+      return {
+        ...state,
         slides: state.slides.map(slide => ({
           ...slide,
           active: slide.id === action.id
@@ -256,10 +270,10 @@ export const slidesReducer = (state, action) => {
         state.slides.filter(s => s.id !== action.id)
       );
 
-      const nextIndex = removedIndex >= slides.length 
-        ? slides.length - 1 
+      const nextIndex = removedIndex >= slides.length
+        ? slides.length - 1
         : removedIndex;
-      
+
       return {
         ...state,
         slides: slides.map(slide => ({
@@ -367,7 +381,7 @@ export const slidesReducer = (state, action) => {
 
           const existing = updatedNodes[nodeId];
           const { id: _id, type, x, y, rotation, scaleX, scaleY,
-                  _groupId, _isInGroup, ...properties } = incoming;
+            _groupId, _isInGroup, ...properties } = incoming;
 
           // If the node is inside a group we need to convert world coords
           // back to local coords relative to its parent.
@@ -435,7 +449,7 @@ export const slidesReducer = (state, action) => {
         action.figure.forEach(shape => {
           if (!updatedNodes[shape.id]) {
             const { id, type, x, y, rotation, scaleX, scaleY,
-                    _groupId, _isInGroup, ...properties } = shape;
+              _groupId, _isInGroup, ...properties } = shape;
             updatedNodes[id] = {
               id,
               type,
@@ -535,7 +549,7 @@ export const slidesReducer = (state, action) => {
 
     case "UPDATE_FIGURE_POS_ON_ALL_SLIDES": {
       const { width, height, activeAnchor } = action;
-      
+
       return {
         ...state,
         width,

@@ -137,6 +137,14 @@ const CanvasArea = ({
     latestSceneGraphRef.current = activeSlide?.sceneGraph || null;
   }, [activeSlide?.sceneGraph]);
 
+  // Flush selection on slide change or when entering canvas edit mode
+  useEffect(() => {
+    if (selection) {
+      updateSelection(s => s.clear());
+      setShowTransformPanel(false);
+    }
+  }, [activeSlide?.id, isCanvasSizeEditing]);
+
   /************************************************************************************************************************/
   /*******************************           CANVA CORE UTILS                 *********************************************/
   const offsetX = 0;
@@ -442,6 +450,8 @@ const CanvasArea = ({
     const pointer = stage.getPointerPosition();
     const world = pointerToWorld(stage, pointer);
     if (!world) return;
+
+    if (isCanvasSizeEditing) return; // Prevent selection rectangle if canvas size editing is active
 
     selectionAreaRef.current = {
       x1: world.x,
@@ -1573,7 +1583,7 @@ const CanvasArea = ({
           />
         </Layer>
 
-        <Layer>
+        <Layer listening={!isCanvasSizeEditing}>
           {renderScene()}
           <Transformer
             ref={transformerRef}

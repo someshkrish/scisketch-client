@@ -254,8 +254,8 @@ export function CanvaSlide ({
         setColour={(id, colour) => 
           dispatch({ type: "CHANGE_SLIDE_COLOUR", id, colour})
         }
-        setDimensions={(width, height) =>
-          dispatch({ type: "UPDATE_CANVA_SIZE", width, height})
+        setDimensions={(width, height, syncAll = true, slideId = null) =>
+          dispatch({ type: "UPDATE_CANVA_SIZE", width, height, syncAll, slideId })
         }
         setFigurePositionsOnAllSlides={(width, height, activeAnchor) =>
           dispatch({ type: "UPDATE_FIGURE_POS_ON_ALL_SLIDES", width, height, activeAnchor})

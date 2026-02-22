@@ -4,7 +4,19 @@ import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
 import { Tooltip } from '../ui/ToolTip';
 import { NumericInput } from '../ui/NumericInput';
 import { HexColorPicker, RgbaColorPicker, HslaColorPicker } from "react-colorful";
-import { brand, tw, pickerPalette } from '../../theme/colors';
+import { tw, pickerPalette, brand } from '../../theme/colors';
+
+// Layout Presets
+export const CANVAS_PRESETS = [
+  { label: "A4 Document", width: 794, height: 1123 },
+  { label: "US Letter", width: 816, height: 1056 },
+  { label: "2-Column Figure", width: 680, height: 500 },
+  { label: "1-Column Figure", width: 340, height: 340 },
+  { label: "Presentation 16:9", width: 1920, height: 1080 },
+  { label: "Presentation 4:3", width: 1024, height: 768 },
+  { label: "Instagram Square", width: 1080, height: 1080 },
+  { label: "Twitter/X Post", width: 1200, height: 675 },
+];
 
 /* Unit helpers (keep DPI consistent across app) */
 const DPI = 96;
@@ -60,7 +72,10 @@ export function CanvasSettings({
   setColour
 }) {
   const [showAspectMenu, setShowAspectMenu] = useState(false);
+  const [showPresetsMenu, setShowPresetsMenu] = useState(false);
   const [selectedAspect, setSelectedAspect] = useState("Custom");
+  const [selectedPreset, setSelectedPreset] = useState(null); // NEW: Track preset
+  const [isSyncAllEnabled, setIsSyncAllEnabled] = useState(true); // NEW: Sync toggle
   const [showUnitMenu, setShowUnitMenu] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [showCustomPicker, setShowCustomPicker] = useState(false);
@@ -94,9 +109,32 @@ export function CanvasSettings({
   const widthTimerRef = useRef(null);
   const heightTimerRef = useRef(null);
 
+  const handlePresetClick = (preset) => {
+    setShowPresetsMenu(false);
+    
+    // Set aspect ratio as Custom and clear any locks when a preset is selected
+    setSelectedAspect("Custom");
+    setSelectedPreset(preset.label);
+    
+    // Convert preset from px to chosen unit
+    const newWidth = toPx(fromPx(preset.width, 'px'), canvasSize.unit);
+    const newHeight = toPx(fromPx(preset.height, 'px'), canvasSize.unit);
+
+    setCanvasSize(prev => ({
+      ...prev,
+      widthPx: preset.width,
+      heightPx: preset.height,
+      lockAspect: false
+    }));
+
+    setWidthInput(formatNumber(fromPx(preset.width, canvasSize.unit).toFixed(2)));
+    setHeightInput(formatNumber(fromPx(preset.height, canvasSize.unit).toFixed(2)));
+  };
+
   /* ---------- aspect ratio handlers ---------- */
   const handleAspectPresetClick = (preset) => {
     setSelectedAspect(preset.label);
+    setSelectedPreset(null); // Invalidate preset when aspect ratio is chosen
     setShowAspectMenu(false);
 
     if (preset.ratio === null) {
@@ -145,6 +183,7 @@ export function CanvasSettings({
       if (lockAspect && selectedAspect !== "Custom") {
         setSelectedAspect("Custom");
       }
+      setSelectedPreset(null); // Invalidate chosen preset if dimensions are manually changed
     }, delay);
   };
 
@@ -177,6 +216,7 @@ export function CanvasSettings({
       if (lockAspect && selectedAspect !== "Custom") {
         setSelectedAspect("Custom");
       }
+      setSelectedPreset(null); // Invalidate chosen preset if dimensions are manually changed
     }, delay);
   };
 
@@ -200,14 +240,20 @@ export function CanvasSettings({
     setWidthInput("960");
     setHeightInput("672");
     setSelectedAspect("Custom");
+    setSelectedPreset(null);
     setIsCanvasSizeEditing(false);
-    setDimensions(960, 672);
+    setDimensions(960, 672, isSyncAllEnabled, activeSlide.id);
   };
 
   const handleDone = () => {
     setIsCanvasSizeEditing(false);
     setShowAspectMenu(false);
-    setDimensions(parseFloat(canvasSize.widthPx.toFixed(2)), parseFloat(canvasSize.heightPx.toFixed(2)));
+    setShowPresetsMenu(false);
+    setDimensions(parseFloat(canvasSize.widthPx.toFixed(2)), parseFloat(canvasSize.heightPx.toFixed(2)), isSyncAllEnabled, activeSlide.id);
+  };
+
+  const handleSyncToAll = () => {
+    setIsSyncAllEnabled(prev => !prev);
   };
 
   const handleButtonClick = (e) => {
@@ -295,6 +341,93 @@ export function CanvasSettings({
       {/* Editable Dimensions */}
       {isCanvasSizeEditing ? (
         <>
+          {/* Presets Dropdown */}
+          <div className="relative">
+            <button
+              onClick={() => setShowPresetsMenu(!showPresetsMenu)}
+              className="
+                flex items-center gap-1 px-2 py-1 text-sm
+                text-gray-700 hover:bg-gray-100/50
+                rounded transition-colors
+              "
+            >
+              <PiFrameCornersBold size={16} className="text-gray-600" />
+              <span className="whitespace-nowrap">{selectedPreset || "Presets"}</span>
+              <ChevronDown
+                size={12}
+                className={`text-gray-500 transition-transform ${
+                  showPresetsMenu ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {/* Presets menu */}
+            {showPresetsMenu && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setShowPresetsMenu(false)}
+                />
+
+                <div
+                  className="
+                    absolute bottom-10 left-0 mt-2 w-48 z-50
+                    bg-white rounded-lg shadow-xl
+                    border border-gray-200 py-1 overflow-hidden
+                  "
+                >
+                  <div className="px-3 py-1.5 text-xs font-semibold text-gray-500 bg-gray-50/50 border-b border-gray-100">
+                    Scientific
+                  </div>
+                  {CANVAS_PRESETS.slice(0, 4).map((preset) => {
+                    const isSelected = selectedPreset === preset.label;
+                    return (
+                      <button
+                        key={preset.label}
+                        onClick={() => handlePresetClick(preset)}
+                        className={`
+                          w-full px-3 py-2 text-left
+                          flex justify-between items-center transition-colors
+                          ${isSelected 
+                            ? `bg-[${brand.accent}]/10 text-[${brand.accent}] font-medium` 
+                            : 'text-gray-700 hover:bg-gray-100'
+                          }
+                        `}
+                      >
+                        <span className="text-sm">{preset.label}</span>
+                      </button>
+                    );
+                  })}
+                  
+                  <div className="px-3 py-1.5 text-xs font-semibold text-gray-500 bg-gray-50/50 border-y border-gray-100 mt-1">
+                    General
+                  </div>
+                  {CANVAS_PRESETS.slice(4).map((preset) => {
+                    const isSelected = selectedPreset === preset.label;
+                    return (
+                      <button
+                        key={preset.label}
+                        onClick={() => handlePresetClick(preset)}
+                        className={`
+                          w-full px-3 py-2 text-left
+                          flex justify-between items-center transition-colors
+                          ${isSelected 
+                            ? `bg-[${brand.accent}]/10 text-[${brand.accent}] font-medium` 
+                            : 'text-gray-700 hover:bg-gray-100'
+                          }
+                        `}
+                      >
+                        <span className="text-sm">{preset.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+          
+          <div className="h-5 border-l border-gray-300" />
+
           {/* Aspect Ratio Dropdown */}
           <div className="relative">
             <button
@@ -325,7 +458,7 @@ export function CanvasSettings({
 
                 <div
                   className="
-                    absolute bottom-10 right-0 mt-2 w-36 z-50
+                    absolute bottom-10 left-0 mt-2 w-36 z-50
                     bg-white rounded-lg shadow-xl
                     border border-gray-200 py-1
                   "
@@ -474,6 +607,26 @@ export function CanvasSettings({
               className={`text-gray-600 ${tw.hoverTextAccent} transition-colors`}
             >
               <RotateCcw size={16} />
+            </button>
+          </Tooltip>
+
+          <div className="h-5 border-l border-gray-300" />
+
+          {/* Sync All button */}
+          <Tooltip label="Apply to All Slides">
+            <button
+              onClick={handleSyncToAll}
+              className={`transition-colors ${
+                isSyncAllEnabled 
+                  ? `text-[${brand.accent}]` 
+                  : "text-gray-500 hover:text-gray-900"
+              }`}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-layers">
+                 <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                 <polyline points="2 12 12 17 22 12"/>
+                 <polyline points="2 17 12 22 22 17"/>
+              </svg>
             </button>
           </Tooltip>
 

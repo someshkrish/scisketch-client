@@ -33,8 +33,8 @@ export function NumericInput({
         className="
           w-full pr-6 px-2 py-1
           text-sm text-right text-gray-700
-          bg-gray-50 border border-gray-200 rounded
-          focus:outline-none focus:ring-2 focus:ring-[${brand.accent}]
+          border border-gray-300 rounded
+          focus:outline-none focus:border-gray-300
         "
       />
 
