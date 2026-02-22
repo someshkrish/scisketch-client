@@ -54,7 +54,7 @@ function IllustrationPage() {
                 onRegisterFileNameHandler={registerFileNameHandler}
             />
 
-            <ShortcutsHelp />
+            <ShortcutsHelp showRuler={showRuler} />
 
         </div>
     );

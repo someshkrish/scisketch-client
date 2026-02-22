@@ -23,16 +23,16 @@ const Sidebar = ({showRuler, onAddShape}) => {
     ];
 
     return (
-        <div className="absolute left-0 top-1/2 transform -translate-y-1/2 flex z-40">
+        <div className={`absolute ${showRuler ? "left-6" : "left-3"} top-1/2 transform -translate-y-1/2 flex z-40`}>
             {/* Sidebar column */}
             <div className="
-                w-16 
+                w-14 
                 bg-white/60 backdrop-blur-2xl 
                 border-y border-r border-gray-200/50 
-                rounded-r-2xl 
+                rounded-xl
                 shadow-[0_8px_30px_rgb(0,0,0,0.04)] 
                 flex flex-col items-center 
-                py-6 gap-5
+                py-2 gap-5
             ">
                 {sidebarItems.map((item, index) => (
                     <div
@@ -56,7 +56,7 @@ const Sidebar = ({showRuler, onAddShape}) => {
                                 className="transition-colors"
                             />
                         </div>
-                        <span className={`text-[10px] font-medium mt-1 text-gray-900 ${tw.groupHoverTextPrimary} transition-colors`}>
+                        <span className={`text-[10px] font-medium text-gray-900 ${tw.groupHoverTextPrimary} transition-colors`}>
                             {item.label}
                         </span>
                     </div>

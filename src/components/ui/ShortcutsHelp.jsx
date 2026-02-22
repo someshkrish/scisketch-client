@@ -24,7 +24,7 @@ const getIconForPlatform = (platform) => {
   return <Keyboard size={ui.shortcutsIconSize} />;
 };
 
-export default function ShortcutsHelp() {
+export default function ShortcutsHelp({ showRuler = false }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isButtonHovered, setIsButtonHovered] = useState(false);
   const platform = useMemo(() => detectPlatform(), []);
@@ -46,10 +46,9 @@ export default function ShortcutsHelp() {
 
   return (
     <div
-      className="fixed z-50"
+      className={`fixed z-50 ${showRuler ? "left-6" : "left-3"}`}
       style={{
         bottom: toPx(ui.shortcutsFabOffset),
-        left: toPx(ui.shortcutsFabOffset),
       }}
       onMouseEnter={() => setIsOpen(true)}
       onMouseLeave={() => setIsOpen(false)}
