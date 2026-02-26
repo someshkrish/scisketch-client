@@ -6,4 +6,8 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [react(), tailwindcss(),
   ],
+  optimizeDeps: {
+    exclude: ['molstar'],
+    include: ['style-to-js > style-to-object'],
+  },
 })

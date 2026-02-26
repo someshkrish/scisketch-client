@@ -11,9 +11,9 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.15",
-    "3dmol": "^2.5.4",
     "echarts-for-react": "^3.0.5",
     "lucide-react": "^0.544.0",
+    "molstar": "^5.6.1",
     "papaparse": "^5.5.3",
     "plotly.js": "^3.3.1",
     "plotly.js-dist-min": "^3.3.1",
