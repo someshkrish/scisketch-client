@@ -223,6 +223,11 @@ export const pdb = {
   activeOptionRing: brand.accentLight,   // #4CAF8E
   sectionTitle: brand.primary,
   spinnerColor: brand.accent,
+  editPanelBorder: brand.border,
+  sliderTrack: '#E5E7EB',
+  sliderFill: brand.accent,
+  resetText: '#3B82F6',
+  crownBadge: '#D97706',
 };
 
 // ── Colour Picker Palette (CanvasSettings) ───────────────
