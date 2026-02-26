@@ -6,7 +6,7 @@ import { brand, pdb as pdbColors } from "../../../theme/colors";
 
 const STRUCTURE_STYLES = [
     // Representations
-    { key: "cartoon",           label: "Cartoon" },
+
     { key: "ribbon",            label: "Ribbon" },
     { key: "tube",              label: "Tube" },
     { key: "trace",             label: "Trace" },
@@ -31,6 +31,17 @@ const COLOR_STYLES = [
     { key: "residue",   label: "Residue" },
 ];
 
+const BORDER_STYLES = [
+    { key: "none",  label: "None" },
+    { key: "thin",  label: "Thin" },
+    { key: "thick", label: "Thick" },
+];
+
+const SHADING_STYLES = [
+    { key: "flat", label: "Flat" },
+    { key: "toon", label: "Toon" },
+];
+
 // ── Raw Mol* representation + colour-theme maps ──────────────────────────────
 
 /**
@@ -38,7 +49,7 @@ const COLOR_STYLES = [
  * These are passed to `addRepresentation({ type: ... })` via the raw PluginContext.
  */
 const MOLSTAR_REP_MAP = {
-    cartoon:          "cartoon",
+
     ribbon:           "cartoon",      // cartoon with ribbon-like params
     tube:             "putty",
     trace:            "backbone",
@@ -55,7 +66,7 @@ const MOLSTAR_REP_MAP = {
 
 /** Extra typeParams per style for differentiation */
 const MOLSTAR_REP_PARAMS = {
-    cartoon:          {},
+
     ribbon:           { sizeFactor: 0.2 },
     tube:             {},
     trace:            {},
@@ -80,31 +91,16 @@ const MOLSTAR_COLOR_MAP = {
     residue:    "residue-name",
 };
 
-// ── PDBe-Molstar CDN loader ───────────────────────────────────────────────────
-
-const PDBE_MOLSTAR_CSS = "https://cdn.jsdelivr.net/npm/pdbe-molstar@3.3.0/build/pdbe-molstar-light.css";
-const PDBE_MOLSTAR_JS  = "https://cdn.jsdelivr.net/npm/pdbe-molstar@3.3.0/build/pdbe-molstar-plugin.js";
-
-const loadPdbeMolstar = () => new Promise((resolve, reject) => {
-    if (window.PDBeMolstarPlugin) { resolve(window.PDBeMolstarPlugin); return; }
-
-    if (!document.querySelector(`link[href="${PDBE_MOLSTAR_CSS}"]`)) {
-        const link = document.createElement("link");
-        link.rel = "stylesheet";
-        link.type = "text/css";
-        link.href = PDBE_MOLSTAR_CSS;
-        document.head.appendChild(link);
-    }
-
-    const s = document.createElement("script");
-    s.src = PDBE_MOLSTAR_JS;
-    s.onload = () => {
-        if (window.PDBeMolstarPlugin) resolve(window.PDBeMolstarPlugin);
-        else reject(new Error("PDBeMolstarPlugin not on window"));
-    };
-    s.onerror = () => reject(new Error("Failed to load PDBe-Molstar plugin"));
-    document.head.appendChild(s);
-});
+// ── Direct Mol* imports (replaces CDN-loaded PDBe-Molstar) ────────────────────
+import { createPluginUI } from 'molstar/lib/mol-plugin-ui';
+import { DefaultPluginUISpec } from 'molstar/lib/mol-plugin-ui/spec';
+import { renderReact18 } from 'molstar/lib/mol-plugin-ui/react18';
+import { PluginConfig } from 'molstar/lib/mol-plugin/config';
+import { DownloadStructure } from 'molstar/lib/mol-plugin-state/actions/structure';
+import { BuiltInTrajectoryFormat } from 'molstar/lib/mol-plugin-state/formats/trajectory';
+import { Asset } from 'molstar/lib/mol-util/assets';
+import { Color } from 'molstar/lib/mol-util/color';
+import 'molstar/lib/mol-plugin-ui/skin/light.scss';
 
 // ── Raw Mol* representation helper ────────────────────────────────────────────
 
@@ -118,13 +114,10 @@ const loadPdbeMolstar = () => new Promise((resolve, reject) => {
  * - Color overlay uses the pdbe-molstar visual.select() API
  */
 
-async function applyStyle(instance, structKey) {
-    if (!instance) return;
-    
-    const plugin = instance.plugin;
+async function applyStyle(plugin, structKey) {
     if (!plugin) return;
 
-    const repType = MOLSTAR_REP_MAP[structKey] || "cartoon";
+    const repType = MOLSTAR_REP_MAP[structKey] || "cartoon";  // fallback to Mol* cartoon type for ribbon
     const repParams = MOLSTAR_REP_PARAMS[structKey] || {};
 
     try {
@@ -172,27 +165,21 @@ async function applyStyle(instance, structKey) {
     }
 }
 
-async function applyColor(instance, colorKey, overlayColor) {
-    if (!instance) return;
-
-    const plugin = instance.plugin;
+async function applyColor(plugin, colorKey, overlayColor) {
     if (!plugin) return;
 
     try {
-        // If overlay color is set, use pdbe-molstar's select API for uniform coloring
+        const colorThemeName = overlayColor ? "uniform" : (MOLSTAR_COLOR_MAP[colorKey] || "sequence-id");
+
+        // Build color params for uniform overlay
+        let extraColorParams = {};
         if (overlayColor) {
-            await instance.visual.select({
-                data: [{ color: overlayColor }],
-            });
-            return;
+            const hex = overlayColor.replace("#", "");
+            const r = parseInt(hex.substring(0, 2), 16);
+            const g = parseInt(hex.substring(2, 4), 16);
+            const b = parseInt(hex.substring(4, 6), 16);
+            extraColorParams = { value: Color.fromRgb(r, g, b) };
         }
-
-        // For non-overlay colors, we need to update the color theme on existing reps
-        // via the raw state tree
-        const colorThemeName = MOLSTAR_COLOR_MAP[colorKey] || "sequence-id";
-
-        // Clear any existing selection-based color first
-        await instance.visual.clearSelection();
 
         // Find all representation nodes in the state tree and update their colorTheme
         const state = plugin.state.data;
@@ -204,14 +191,12 @@ async function applyColor(instance, colorKey, overlayColor) {
         let hasUpdates = false;
 
         cells.forEach((cell, ref) => {
-            // Look for representation3D transforms
             const transform = cell?.transform;
             if (!transform) return;
 
             const transformerId = transform.transformer?.id;
             if (!transformerId) return;
 
-            // Match representation transforms
             if (transformerId.includes("representation") || 
                 transformerId === "ms-plugin.structure-representation-3d") {
                 
@@ -221,7 +206,7 @@ async function applyColor(instance, colorKey, overlayColor) {
                         ...params,
                         colorTheme: {
                             name: colorThemeName,
-                            params: {},
+                            params: extraColorParams,
                         },
                     });
                     hasUpdates = true;
@@ -234,6 +219,86 @@ async function applyColor(instance, colorKey, overlayColor) {
         }
     } catch (e) {
         console.error("[Mol*] applyColor error:", e);
+    }
+}
+
+// ── Apply border (outline) via Mol* postprocessing ────────────────────────────
+
+function applyBorder(plugin, borderKey) {
+    if (!plugin?.canvas3d) return;
+    try {
+        const pp = plugin.canvas3d.props.postprocessing || {};
+        let outlineSetting;
+        switch (borderKey) {
+            case "thin":
+                outlineSetting = { name: "on", params: { scale: 1, threshold: 0.33, color: Color(0x000000), includeTransparent: true } };
+                break;
+            case "thick":
+                outlineSetting = { name: "on", params: { scale: 3, threshold: 0.33, color: Color(0x000000), includeTransparent: true } };
+                break;
+            default: // "none"
+                outlineSetting = { name: "off", params: {} };
+                break;
+        }
+        plugin.canvas3d.setProps({
+            postprocessing: { ...pp, outline: outlineSetting },
+        });
+    } catch (e) {
+        console.error("[Mol*] applyBorder error:", e);
+    }
+}
+
+// ── Apply shading (flat / toon) via per-representation params ─────────────────
+
+async function applyShading(plugin, shadingKey) {
+    if (!plugin) return;
+    try {
+        const isToon = shadingKey === "toon";
+
+        // Update renderer celSteps for toon shading
+        if (plugin.canvas3d) {
+            const renderer = plugin.canvas3d.props.renderer || {};
+            plugin.canvas3d.setProps({
+                renderer: { ...renderer, celSteps: isToon ? 3 : 0 },
+            });
+        }
+
+        // Toggle flatShaded / celShaded on each representation node
+        const state = plugin.state.data;
+        const cells = state.cells;
+        if (!cells) return;
+
+        const build = plugin.build();
+        let hasUpdates = false;
+
+        cells.forEach((cell, ref) => {
+            const transform = cell?.transform;
+            if (!transform) return;
+            const tid = transform.transformer?.id;
+            if (!tid) return;
+            if (tid.includes("representation") || tid === "ms-plugin.structure-representation-3d") {
+                const params = transform.params;
+                if (params && params.type) {
+                    const typeParams = (params.type.params) || {};
+                    build.to(ref).update({
+                        ...params,
+                        type: {
+                            ...params.type,
+                            params: {
+                                ...typeParams,
+                                flatShaded: false,
+                                celShaded: isToon,
+                            },
+                        },
+                    });
+                    hasUpdates = true;
+                }
+            }
+        });
+
+        if (hasUpdates) await build.commit();
+    } catch (e) {
+        console.error("[Mol*] applyShading error:", e);
     }
 }
 
@@ -278,8 +343,10 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     const [isLoading, setIsLoading]           = useState(false);
     const [error, setError]                   = useState(null);
     const [structureInfo, setStructureInfo]    = useState(null);
-    const [structureStyle, setStructureStyle]  = useState("cartoon");
+    const [structureStyle, setStructureStyle]  = useState("ribbon");
     const [colorStyle, setColorStyle]          = useState("spectrum");
+    const [borderStyle, setBorderStyle]        = useState("none");
+    const [shadingStyle, setShadingStyle]      = useState("flat");
     const [isExpanded, setIsExpanded]          = useState(false);
 
     // ── Edit panel state ──────────────────────────────────────────────────────
@@ -294,6 +361,8 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         setTransparency(EDIT_DEFAULTS.transparency);
         setSaturation(EDIT_DEFAULTS.saturation);
         setGlow(EDIT_DEFAULTS.glow);
+        setBorderStyle("none");
+        setShadingStyle("flat");
     };
 
     const viewerWrapperRef   = useRef(null);
@@ -306,6 +375,9 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     // ── Cleanup on close ──────────────────────────────────────────────────────
     useEffect(() => {
         if (!isOpen) {
+            if (instanceRef.current) {
+                instanceRef.current.dispose();
+            }
             instanceRef.current = null;
             initAttemptedRef.current = false;
             currentPdbRef.current = null;
@@ -328,7 +400,6 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     useEffect(() => {
         if (!structReadyRef.current || !instanceRef.current) return;
         applyStyle(instanceRef.current, structureStyle).then(() => {
-            // After style change, re-apply current color
             applyColor(instanceRef.current, colorStyle, overlayColor);
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -341,75 +412,89 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [colorStyle, overlayColor]);
 
-    // ── Initialize PDBe-Molstar ───────────────────────────────────────────────
+    // ── Re-apply border when user changes border style ────────────────────────
+    useEffect(() => {
+        if (!structReadyRef.current || !instanceRef.current) return;
+        applyBorder(instanceRef.current, borderStyle);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [borderStyle]);
+
+    // ── Re-apply shading when user changes shading style ─────────────────────
+    useEffect(() => {
+        if (!structReadyRef.current || !instanceRef.current) return;
+        applyShading(instanceRef.current, shadingStyle);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [shadingStyle]);
+
+    // ── Helper: load a PDB structure into the plugin ──────────────────────────
+    const loadStructure = useCallback(async (plugin, id) => {
+        const url = `https://files.rcsb.org/download/${id.toUpperCase()}.cif`;
+        const data = await plugin.builders.data.download(
+            { url: Asset.Url(url), isBinary: false },
+            { state: { isGhost: true } }
+        );
+        const trajectory = await plugin.builders.structure.parseTrajectory(data, 'mmcif');
+        await plugin.builders.structure.hierarchy.applyPreset(trajectory, 'default', {
+            showUnitcell: false,
+            representationPreset: 'auto',
+        });
+    }, []);
+
+    // ── Initialize Mol* viewer ────────────────────────────────────────────────
     const initViewer = useCallback(async () => {
         try {
-            await loadPdbeMolstar();
-
             const el = viewerContainerRef.current;
-            if (!el) return;
+            if (!el || !document.body.contains(el)) return;
 
             el.innerHTML = "";
 
-            const viewerInstance = new window.PDBeMolstarPlugin();
-
-            // Init with cartoon — we'll override representation ourselves
-            const options = {
-                moleculeId: pdbId.toLowerCase(),
-                bgColor: "white",
-                hideControls: true,
-                hideCanvasControls: ["expand", "controlToggle", "controlInfo", "selection", "animation", "trajectory"],
-                sequencePanel: false,
-                pdbeLink: false,
-                loadingOverlay: true,
-                landscape: false,
-                visualStyle: "cartoon",        // initial default
-                encoding: "cif",
-                selectInteraction: true,
-                lighting: "glossy",
-            };
-
-            viewerInstance.render(el, options);
-            instanceRef.current = viewerInstance;
-            currentPdbRef.current = pdbId.toUpperCase();
-
-            // Poll until Mol* plugin is ready
-            let attempts = 0;
-            const waitForPlugin = () => new Promise((resolve) => {
-                const check = () => {
-                    attempts++;
-                    const plugin = viewerInstance?.plugin;
-                    if (plugin?.canvas3d) {
-                        resolve(true);
-                    } else if (attempts > 100) {
-                        resolve(false);
-                    } else {
-                        setTimeout(check, 100);
-                    }
-                };
-                check();
-            });
+            // Extra frame to ensure React has finished rendering
+            await new Promise(r => requestAnimationFrame(r));
+            if (!document.body.contains(el)) return;
 
             setIsLoading(true);
             setError(null);
 
-            const loaded = await waitForPlugin();
-            if (!loaded) {
-                setError("Viewer took too long to initialize. Please try again.");
-                setIsLoading(false);
-                return;
+            const spec = DefaultPluginUISpec();
+            // Hide all default UI panels — we have our own
+            spec.layout = {
+                initial: {
+                    isExpanded: false,
+                    showControls: false,
+                    controlsDisplay: 'reactive',
+                },
+            };
+            spec.config = [
+                [PluginConfig.Viewport.ShowExpand, false],
+                [PluginConfig.Viewport.ShowControls, false],
+                [PluginConfig.Viewport.ShowSelectionMode, false],
+                [PluginConfig.Viewport.ShowAnimation, false],
+            ];
+
+            const plugin = await createPluginUI({
+                target: el,
+                spec,
+                render: renderReact18,
+            });
+
+            // Set white background
+            const renderer = plugin.canvas3d?.props?.renderer;
+            if (renderer) {
+                plugin.canvas3d.setProps({
+                    renderer: { ...renderer, backgroundColor: Color(0xFFFFFF) },
+                });
             }
 
-            // Wait for structure hierarchy to fully populate
-            await new Promise(r => setTimeout(r, 2000));
+            instanceRef.current = plugin;
+            currentPdbRef.current = pdbId.toUpperCase();
 
-            const plugin = viewerInstance.plugin;
+            // Load the default PDB structure
+            await loadStructure(plugin, pdbId);
+
+            // Wait for structure hierarchy to populate
+            await new Promise(r => setTimeout(r, 500));
+
             setStructureInfo(extractStructureInfo(plugin, pdbId));
-
-            // Apply color theme if not default
-            if (colorStyle !== 'spectrum') {
-                await applyColor(viewerInstance, colorStyle, overlayColor);
-            }
 
             structReadyRef.current = true;
             setIsLoading(false);
@@ -423,8 +508,8 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
 
     // ── Load a different PDB ──────────────────────────────────────────────────
     const loadPdb = useCallback(async (id) => {
-        const instance = instanceRef.current;
-        if (!instance || !id) return;
+        const plugin = instanceRef.current;
+        if (!plugin || !id) return;
 
         setIsLoading(true);
         setError(null);
@@ -432,23 +517,24 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         structReadyRef.current = false;
 
         try {
-            // Use PDBe wrapper for molecule loading (it handles data download)
-            await instance.visual.update({
-                moleculeId: id.toLowerCase(),
-            }, true);
+            // Clear existing data
+            await plugin.clear();
+
+            // Load new structure
+            await loadStructure(plugin, id);
 
             currentPdbRef.current = id.toUpperCase();
 
-            // Wait for structure hierarchy
-            await new Promise(r => setTimeout(r, 2000));
+            // Wait for hierarchy
+            await new Promise(r => setTimeout(r, 500));
 
-            const plugin = instance.plugin;
             setStructureInfo(extractStructureInfo(plugin, id));
 
-            // Apply color theme if not default
-            if (colorStyle !== 'spectrum') {
-                await applyColor(instance, colorStyle, overlayColor);
-            }
+            // Apply current style, color, border, and shading
+            await applyStyle(plugin, structureStyle);
+            await applyColor(plugin, colorStyle, overlayColor);
+            applyBorder(plugin, borderStyle);
+            await applyShading(plugin, shadingStyle);
 
             structReadyRef.current = true;
         } catch (e) {
@@ -458,7 +544,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             setIsLoading(false);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [structureStyle, colorStyle, overlayColor, transparency]);
+    }, [structureStyle, colorStyle, overlayColor, transparency, borderStyle, shadingStyle, loadStructure]);
 
     const handleSearch = (e) => {
         e.preventDefault();
@@ -467,10 +553,9 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     };
 
     const handleSnapshot = useCallback(async () => {
-        const instance = instanceRef.current;
-        if (!instance) return;
+        const plugin = instanceRef.current;
+        if (!plugin) return;
         try {
-            const plugin = instance.plugin;
             let dataUrl;
 
             if (plugin?.helpers?.viewportScreenshot) {
@@ -512,8 +597,8 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     const toggleExpand = useCallback(() => {
         setIsExpanded(prev => !prev);
         setTimeout(() => {
-            if (instanceRef.current?.plugin?.canvas3d) {
-                instanceRef.current.plugin.canvas3d.handleResize();
+            if (instanceRef.current?.canvas3d) {
+                instanceRef.current.canvas3d.handleResize();
             }
         }, 320);
     }, []);
@@ -656,6 +741,34 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                             </div>
                         </StyleSection>
 
+                        <StyleSection title="Border Style">
+                            <div className="grid grid-cols-3 gap-1.5">
+                                {BORDER_STYLES.map(b => (
+                                    <StyleOption
+                                        key={b.key}
+                                        styleKey={b.key}
+                                        title={b.label}
+                                        active={borderStyle === b.key}
+                                        onClick={() => setBorderStyle(b.key)}
+                                    />
+                                ))}
+                            </div>
+                        </StyleSection>
+
+                        <StyleSection title="Shading Style">
+                            <div className="grid grid-cols-3 gap-1.5">
+                                {SHADING_STYLES.map(s => (
+                                    <StyleOption
+                                        key={s.key}
+                                        styleKey={s.key}
+                                        title={s.label}
+                                        active={shadingStyle === s.key}
+                                        onClick={() => setShadingStyle(s.key)}
+                                    />
+                                ))}
+                            </div>
+                        </StyleSection>
+
                         <div
                             className="p-3 m-3 rounded-lg text-xs"
                             style={{
@@ -689,6 +802,15 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                                 position: "relative",
                             }}
                         />
+                        {/* Hide Mol*'s default UI panels — we have our own */}
+                        <style>{`
+                            .msp-plugin .msp-layout-expanded { display: none !important; }
+                            .msp-plugin .msp-viewport-controls { display: none !important; }
+                            .msp-plugin .msp-left-panel-controls { display: none !important; }
+                            .msp-plugin .msp-plugin-content { left: 0 !important; }
+                            .msp-plugin .msp-layout-top { display: none !important; }
+                            .msp-plugin .msp-layout-bottom { display: none !important; }
+                        `}</style>
 
                         {isLoading && (
                             <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-sm z-10">
@@ -810,11 +932,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
 // ── Mini-icon SVGs for each structure style ───────────────────────────────────
 
 const STYLE_ICONS = {
-    cartoon:  (c) => (
-        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M6 22C8 14 12 10 16 16C20 22 24 18 26 10" stroke={c} strokeWidth="3" strokeLinecap="round" fill="none"/>
-        </svg>
-    ),
+
     ribbon:  (c) => (
         <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M6 24C10 16 14 10 16 16C18 22 22 16 26 8" stroke={c} strokeWidth="4" strokeLinecap="round" opacity="0.7" fill="none"/>
@@ -899,10 +1017,42 @@ const STYLE_ICONS = {
             <path d="M15 12V20" stroke={c} strokeWidth="1.5" opacity="0.6"/>
         </svg>
     ),
+    // ── Border style icons ──
+    none:  (c) => (
+        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="16" cy="16" r="9" fill={c} opacity="0.3"/>
+            <line x1="8" y1="8" x2="24" y2="24" stroke={c} strokeWidth="2" strokeLinecap="round" opacity="0.6"/>
+        </svg>
+    ),
+    thin:  (c) => (
+        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="16" cy="16" r="9" fill={c} opacity="0.2" stroke={c} strokeWidth="1"/>
+            <rect x="10" y="12" width="12" height="8" rx="2" fill={c} opacity="0.15" stroke={c} strokeWidth="1"/>
+        </svg>
+    ),
+    thick:  (c) => (
+        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="16" cy="16" r="9" fill={c} opacity="0.2" stroke={c} strokeWidth="2.5"/>
+            <rect x="10" y="12" width="12" height="8" rx="2" fill={c} opacity="0.15" stroke={c} strokeWidth="2.5"/>
+        </svg>
+    ),
+    // ── Shading style icons ──
+    flat:  (c) => (
+        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="6" y="8" width="20" height="16" rx="3" fill={c} opacity="0.35"/>
+        </svg>
+    ),
+    toon:  (c) => (
+        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="16" cy="16" r="10" fill={c} opacity="0.15" stroke={c} strokeWidth="2"/>
+            <path d="M11 16C11 13 13 10 16 10" stroke={c} strokeWidth="2" strokeLinecap="round" opacity="0.6"/>
+            <circle cx="13" cy="13" r="2" fill={c} opacity="0.4"/>
+        </svg>
+    ),
 };
 
 const STYLE_COLORS = {
-    cartoon:          "#3B82F6",
+
     ribbon:           "#8B5CF6",
     tube:             "#EC4899",
     trace:            "#F97316",
@@ -915,6 +1065,13 @@ const STYLE_COLORS = {
     ses:              "#D946EF",
     "quick-surface":  "#F59E0B",
     "contact-surface":"#0EA5E9",
+    // Border style colors
+    none:             "#94A3B8",
+    thin:             "#475569",
+    thick:            "#1E293B",
+    // Shading style colors
+    flat:             "#60A5FA",
+    toon:             "#A78BFA",
 };
 
 const COLOR_SWATCHES = {

@@ -1,4 +1,6 @@
-@import "tailwindcss";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
 /* Chrome, Safari, Edge */
 input[type="number"]::-webkit-inner-spin-button,
@@ -38,13 +40,24 @@ input[type="number"] {
 }
 
 @keyframes scroll-left {
-  0% { transform: translateX(0); }
+  0% {
+    transform: translateX(0);
+  }
+
   /* Adjust -100% depending on if you want it to scroll all the way out */
-  50% { transform: translateX(-50%); }
- 
-  55% { transform: translateX(-50%); }
+  50% {
+    transform: translateX(-50%);
+  }
 
-  75% { transform: translateX(1%); }
+  55% {
+    transform: translateX(-50%);
+  }
 
-  100% { transform: translateX(0); }
+  75% {
+    transform: translateX(1%);
+  }
+
+  100% {
+    transform: translateX(0);
+  }
 }
