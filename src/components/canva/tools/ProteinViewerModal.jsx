@@ -74,13 +74,13 @@ const MOLSTAR_REP_MAP = {
 /** Extra typeParams per style for differentiation */
 const MOLSTAR_REP_PARAMS = {
 
-    ribbon:           { sizeFactor: 0.2 },
-    tube:             {},
-    trace:            {},
-    lines:            {},
-    licorice:         { sizeFactor: 0.25, sizeAspectRatio: 1.0, adjustCylinderLength: true },
-    "ball-stick":     { sizeFactor: 0.3, sizeAspectRatio: 0.5, adjustCylinderLength: true },
-    vdw:              { sizeFactor: 1.75, sizeTheme: { name: 'uniform'} },
+    ribbon:           { sizeFactor: 0.2, probeRadius: 0, radiusOffset: 0 },
+    tube:             { probeRadius: 0, radiusOffset: 0 },
+    trace:            { probeRadius: 0, radiusOffset: 0 },
+    lines:            { probeRadius: 0, radiusOffset: 0 },
+    licorice:         { sizeFactor: 0.25, sizeAspectRatio: 1.0, adjustCylinderLength: true, probeRadius: 0, radiusOffset: 0 },
+    "ball-stick":     { sizeFactor: 0.3, sizeAspectRatio: 0.5, adjustCylinderLength: true, probeRadius: 0, radiusOffset: 0 },
+    vdw:              { sizeFactor: 1.75, sizeTheme: { name: 'uniform'}, probeRadius: 0, radiusOffset: 0 },
     sas:              { probeRadius: 0.0, radiusOffset: 1.4, sizeTheme: { name: 'physical', params: { scale: 2.5 } } },
     ses:              { probeRadius: 1.4, sizeTheme: { name: 'physical', params: { scale: 1.2 } } },
     "quick-surface":  { smoothness: 2, radiusOffset: 0.5, sizeTheme: { name: 'physical', params: { scale: 1.5 } }, resolution: 1.0 },
@@ -141,11 +141,17 @@ async function applyStyle(plugin, structKey, atomCount = 0) {
                     // Dynamic quality for surfaces
                     const quality = "high";
 
+                    // Only spread old params if we are staying within the same Mol* rep type.
+                    // If switching from e.g. Ball-and-Stick (Visuals: balls+sticks) to Backbone (Trace line),
+                    // we MUST NOT spread the old visuals or we get extra balls on the trace.
+                    const isSameType = params.type?.name === repType;
+
                     build.to(ref).update({
                         ...params,
                         type: {
                             name: repType,
                             params: {
+                                ...(isSameType ? (params.type?.params || {}) : {}),
                                 ...repParams,
                                 quality: quality,
                             },
@@ -297,18 +303,18 @@ async function applyShading(plugin, shadingKey, opts = {}) {
             if (tid.includes("representation") || tid === "ms-plugin.structure-representation-3d") {
                 const params = transform.params;
                 if (params && params.type) {
-                    const typeParams = (params.type.params) || {};
                     const update = {
                         ...params,
                         type: {
                             ...params.type,
                             params: {
-                                ...typeParams,
+                                ...(params.type?.params || {}),
                                 flatShaded: false,
                                 celShaded: isToon,
                                 xrayShaded: isXray ? "inverted" : false,
                                 alpha: isXray ? (opts.xrayOpacity ?? 0.5) : 1,
-                                ...(materialOverride ? { material: materialOverride } : {}),
+                                material: materialOverride || undefined,
+                                quality: params.type?.params?.quality || "auto",
                             },
                         },
                     };
@@ -367,7 +373,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     const [structureInfo, setStructureInfo]    = useState(null);
     const [structureStyle, setStructureStyle]  = useState("ribbon");
     const [colorStyle, setColorStyle]          = useState("spectrum");
-    const [borderStyle, setBorderStyle]        = useState("thin");
+    const [borderStyle, setBorderStyle]        = useState("none");
     const [shadingStyle, setShadingStyle]      = useState("flat");
     const [isExpanded, setIsExpanded]          = useState(false);
 
@@ -388,7 +394,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         setTransparency(EDIT_DEFAULTS.transparency);
         setSaturation(EDIT_DEFAULTS.saturation);
         setGlow(EDIT_DEFAULTS.glow);
-        setBorderStyle("thin");
+        setBorderStyle("none");
         setShadingStyle("flat");
         setGlossyMetalness(80); setGlossyRoughness(15);
         setXrayOpacity(50);
@@ -430,6 +436,11 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         if (!structReadyRef.current || !instanceRef.current) return;
         applyStyle(instanceRef.current, structureStyle, structureInfo?.atomCount).then(() => {
             applyColor(instanceRef.current, colorStyle, overlayColor);
+            applyShading(instanceRef.current, shadingStyle, {
+                glossyMetalness: glossyMetalness / 100,
+                glossyRoughness: glossyRoughness / 100,
+                xrayOpacity: xrayOpacity / 100,
+            });
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [structureStyle]);
@@ -527,6 +538,16 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             await new Promise(r => setTimeout(r, 500));
 
             setStructureInfo(extractStructureInfo(plugin, pdbId));
+            
+            // Explicitly apply initial styles
+            await applyStyle(plugin, structureStyle, 0);
+            await applyColor(plugin, colorStyle, overlayColor);
+            applyBorder(plugin, borderStyle);
+            await applyShading(plugin, shadingStyle, {
+                glossyMetalness: glossyMetalness / 100,
+                glossyRoughness: glossyRoughness / 100,
+                xrayOpacity: xrayOpacity / 100,
+            });
 
             structReadyRef.current = true;
             setIsLoading(false);
