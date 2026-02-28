@@ -1,25 +1,31 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { X, Camera, RefreshCw, Search, Maximize2, Minimize2 } from "lucide-react";
 import { brand, pdb as pdbColors } from "../../../theme/colors";
+import { createPluginUI } from 'molstar/lib/mol-plugin-ui';
+import { DefaultPluginUISpec } from 'molstar/lib/mol-plugin-ui/spec';
+import { renderReact18 } from 'molstar/lib/mol-plugin-ui/react18';
+import { PluginConfig } from 'molstar/lib/mol-plugin/config';
+import { Asset } from 'molstar/lib/mol-util/assets';
+import { Color } from 'molstar/lib/mol-util/color';
+import 'molstar/lib/mol-plugin-ui/skin/light.scss';
 
 // ── Structure style & colour-scheme lists ─────────────────────────────────────
 
 const STRUCTURE_STYLES = [
     // Representations
-
     { key: "ribbon",            label: "Ribbon" },
     { key: "tube",              label: "Tube" },
     { key: "trace",             label: "Trace" },
     { key: "lines",             label: "Lines" },
     { key: "licorice",          label: "Licorice" },
     { key: "ball-stick",        label: "Ball & Stick" },
-    { key: "spacefill",         label: "Spacefill" },
+    
     // Surfaces
-    { key: "vdw",               label: "Van Der Waals" },
-    { key: "sas",               label: "SAS" },
-    { key: "ses",               label: "SES" },
-    { key: "quick-surface",     label: "Quick Surface" },
-    { key: "contact-surface",   label: "Contact Surface" },
+    { key: "vdw",               label: "Van Der Waals", description: "Atomic van der Waals surface (Spacefill)" },
+    { key: "sas",               label: "SAS",           description: "Solvent Accessible Surface (probe center traced)" },
+    { key: "ses",               label: "SES",           description: "Solvent Excluded Surface (true molecular boundary)" },
+    { key: "quick-surface",     label: "Quick Surface", description: "Surface formed only where atoms directly touch the solvent probe." },
+    { key: "contact-surface",   label: "Contact Surface", description: "Approximate surface using Gaussian density fields." },
 ];
 
 const COLOR_STYLES = [
@@ -42,9 +48,6 @@ const SHADING_STYLES = [
     { key: "toon",   label: "Toon" },
     { key: "xray",   label: "X-Ray" },
     { key: "glossy", label: "Glossy" },
-    { key: "matte",  label: "Matte" },
-    { key: "ssao",   label: "SSAO" },
-    { key: "bloom",  label: "Bloom" },
 ];
 
 // ── Raw Mol* representation + colour-theme maps ──────────────────────────────
@@ -61,8 +64,7 @@ const MOLSTAR_REP_MAP = {
     lines:            "line",
     licorice:         "ball-and-stick",
     "ball-stick":     "ball-and-stick",
-    spacefill:        "spacefill",
-    vdw:              "molecular-surface",
+    vdw:              "spacefill",
     sas:              "molecular-surface",
     ses:              "molecular-surface",
     "quick-surface":  "gaussian-surface",
@@ -76,14 +78,13 @@ const MOLSTAR_REP_PARAMS = {
     tube:             {},
     trace:            {},
     lines:            {},
-    licorice:         { sizeFactor: 0.15 },
-    "ball-stick":     {},
-    spacefill:        {},
-    vdw:              { includeParent: true, quality: "medium" },
-    sas:              { probeRadius: 1.4, includeParent: true, quality: "medium" },
-    ses:              { probeRadius: 1.4, includeParent: true, quality: "medium" },
-    "quick-surface":  { smoothness: 1.5, radiusOffset: 1 },
-    "contact-surface":{ probeRadius: 0, includeParent: true, quality: "medium" },
+    licorice:         { sizeFactor: 0.25, sizeAspectRatio: 1.0, adjustCylinderLength: true },
+    "ball-stick":     { sizeFactor: 0.3, sizeAspectRatio: 0.5, adjustCylinderLength: true },
+    vdw:              { sizeFactor: 1.25 },
+    sas:              { probeRadius: 1.4, surfaceType: 'accessible', smoothness: 1, includeParent: true },
+    ses:              { probeRadius: 1.4, surfaceType: 'contact',    smoothness: 1.5, includeParent: true },
+    "quick-surface":  { smoothness: 1.5, radiusOffset: 0 },
+    "contact-surface":{ probeRadius: 0, surfaceType: 'contact', smoothness: 1, includeParent: true },
 };
 
 /** Map our colour keys → Mol* colorTheme names */
@@ -96,19 +97,6 @@ const MOLSTAR_COLOR_MAP = {
     residue:    "residue-name",
 };
 
-// ── Direct Mol* imports (replaces CDN-loaded PDBe-Molstar) ────────────────────
-import { createPluginUI } from 'molstar/lib/mol-plugin-ui';
-import { DefaultPluginUISpec } from 'molstar/lib/mol-plugin-ui/spec';
-import { renderReact18 } from 'molstar/lib/mol-plugin-ui/react18';
-import { PluginConfig } from 'molstar/lib/mol-plugin/config';
-import { DownloadStructure } from 'molstar/lib/mol-plugin-state/actions/structure';
-import { BuiltInTrajectoryFormat } from 'molstar/lib/mol-plugin-state/formats/trajectory';
-import { Asset } from 'molstar/lib/mol-util/assets';
-import { Color } from 'molstar/lib/mol-util/color';
-import 'molstar/lib/mol-plugin-ui/skin/light.scss';
-
-// ── Raw Mol* representation helper ────────────────────────────────────────────
-
 /**
  * Apply a representation + color theme.
  * 
@@ -119,7 +107,7 @@ import 'molstar/lib/mol-plugin-ui/skin/light.scss';
  * - Color overlay uses the pdbe-molstar visual.select() API
  */
 
-async function applyStyle(plugin, structKey) {
+async function applyStyle(plugin, structKey, atomCount = 0) {
     if (!plugin) return;
 
     const repType = MOLSTAR_REP_MAP[structKey] || "cartoon";  // fallback to Mol* cartoon type for ribbon
@@ -134,6 +122,11 @@ async function applyStyle(plugin, structKey) {
         const build = plugin.build();
         let hasUpdates = false;
 
+        // Performance warnings
+        if (atomCount > 15000 && (structKey === "ball-stick" || structKey === "licorice")) {
+            console.warn("[Mol*] Ball-and-stick representations are heavy for large proteins.");
+        }
+
         cells.forEach((cell, ref) => {
             const transform = cell?.transform;
             if (!transform) return;
@@ -141,12 +134,16 @@ async function applyStyle(plugin, structKey) {
             const transformerId = transform.transformer?.id;
             if (!transformerId) return;
 
-            // Match representation transforms
-            if (transformerId.includes("representation") || 
-                transformerId === "ms-plugin.structure-representation-3d") {
+            // Match representation transforms (safer traversal)
+            if (transformerId === "ms-plugin.structure-representation-3d") {
                 
                 const params = transform.params;
                 if (params && params.type) {
+                    // Dynamic quality for surfaces
+                    const quality = (atomCount > 30000 && (repType === "molecular-surface" || repType === "gaussian-surface")) 
+                        ? "low" 
+                        : (repParams.quality || "medium");
+
                     build.to(ref).update({
                         ...params,
                         type: {
@@ -154,6 +151,7 @@ async function applyStyle(plugin, structKey) {
                             params: {
                                 ...((params.type && params.type.params) || {}),
                                 ...repParams,
+                                quality: quality,
                             },
                         },
                     });
@@ -202,8 +200,7 @@ async function applyColor(plugin, colorKey, overlayColor) {
             const transformerId = transform.transformer?.id;
             if (!transformerId) return;
 
-            if (transformerId.includes("representation") || 
-                transformerId === "ms-plugin.structure-representation-3d") {
+            if (transformerId === "ms-plugin.structure-representation-3d") {
                 
                 const params = transform.params;
                 if (params && params.colorTheme) {
@@ -229,7 +226,7 @@ async function applyColor(plugin, colorKey, overlayColor) {
 
 // ── Apply border (outline) via Mol* postprocessing ────────────────────────────
 
-function applyBorder(plugin, borderKey, borderColor, borderSoftness, borderTransparent) {
+function applyBorder(plugin, borderKey) {
     if (!plugin?.canvas3d) return;
     try {
         const pp = plugin.canvas3d.props.postprocessing || {};
@@ -237,17 +234,13 @@ function applyBorder(plugin, borderKey, borderColor, borderSoftness, borderTrans
         if (borderKey === "none") {
             outlineSetting = { name: "off", params: {} };
         } else {
-            const hex = (borderColor || "#000000").replace("#", "");
-            const r = parseInt(hex.substring(0, 2), 16);
-            const g = parseInt(hex.substring(2, 4), 16);
-            const b = parseInt(hex.substring(4, 6), 16);
             outlineSetting = {
                 name: "on",
                 params: {
                     scale: borderKey === "thick" ? 3 : 1,
-                    threshold: borderSoftness,
-                    color: Color.fromRgb(r, g, b),
-                    includeTransparent: borderTransparent,
+                    threshold: 0.33,
+                    color: Color(0x000000),
+                    includeTransparent: true,
                 },
             };
         }
@@ -267,9 +260,6 @@ async function applyShading(plugin, shadingKey, opts = {}) {
         const isToon = shadingKey === "toon";
         const isXray = shadingKey === "xray";
         const isGlossy = shadingKey === "glossy";
-        const isMatte = shadingKey === "matte";
-        const isSsao = shadingKey === "ssao";
-        const isBloom = shadingKey === "bloom";
 
         // ── Renderer-level settings ──
         if (plugin.canvas3d) {
@@ -278,16 +268,10 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                 renderer: { ...renderer, celSteps: isToon ? 3 : 0 },
             });
 
-            // ── Postprocessing: SSAO / Bloom ──
+            // ── Postprocessing: SSAO / Bloom (Reset) ──
             const pp = plugin.canvas3d.props.postprocessing || {};
-            const ssaoSetting = isSsao
-                ? { name: "on", params: { samples: opts.ssaoSamples || 32, radius: opts.ssaoRadius || 5, bias: 0.8, blurKernelSize: 15, blurDepthBias: 0.5, resolutionScale: 1, color: Color(0x000000), transparentThreshold: 0.4 } }
-                : { name: "off", params: {} };
-            const bloomSetting = isBloom
-                ? { name: "on", params: { strength: opts.bloomStrength ?? 1.0, radius: 0.4, threshold: opts.bloomThreshold ?? 0.8, mode: "luminosity" } }
-                : { name: "off", params: {} };
             plugin.canvas3d.setProps({
-                postprocessing: { ...pp, occlusion: ssaoSetting, bloom: bloomSetting },
+                postprocessing: { ...pp, occlusion: { name: "off", params: {} }, bloom: { name: "off", params: {} } },
             });
         }
 
@@ -302,7 +286,6 @@ async function applyShading(plugin, shadingKey, opts = {}) {
         // Build material overrides
         let materialOverride = undefined;
         if (isGlossy) materialOverride = { metalness: opts.glossyMetalness ?? 0.8, roughness: opts.glossyRoughness ?? 0.15, bumpiness: 0 };
-        else if (isMatte) materialOverride = { metalness: 0, roughness: 1.0, bumpiness: 0 };
 
         cells.forEach((cell, ref) => {
             const transform = cell?.transform;
@@ -382,7 +365,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     const [structureInfo, setStructureInfo]    = useState(null);
     const [structureStyle, setStructureStyle]  = useState("ribbon");
     const [colorStyle, setColorStyle]          = useState("spectrum");
-    const [borderStyle, setBorderStyle]        = useState("none");
+    const [borderStyle, setBorderStyle]        = useState("thin");
     const [shadingStyle, setShadingStyle]      = useState("flat");
     const [isExpanded, setIsExpanded]          = useState(false);
 
@@ -393,16 +376,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     const [saturation, setSaturation]         = useState(EDIT_DEFAULTS.saturation);
     const [glow, setGlow]                     = useState(EDIT_DEFAULTS.glow);
 
-    // ── Border sub-controls ──────────────────────────────────────────────────
-    const [borderColor, setBorderColor]             = useState("#000000");
-    const [borderSoftness, setBorderSoftness]       = useState(33);
-    const [borderTransparent, setBorderTransparent] = useState(true);
-
     // ── Shading sub-controls ─────────────────────────────────────────────────
-    const [ssaoRadius, setSsaoRadius]           = useState(5);
-    const [ssaoSamples, setSsaoSamples]         = useState(32);
-    const [bloomStrength, setBloomStrength]      = useState(100);
-    const [bloomThreshold, setBloomThreshold]    = useState(80);
     const [glossyMetalness, setGlossyMetalness]  = useState(80);
     const [glossyRoughness, setGlossyRoughness]  = useState(15);
     const [xrayOpacity, setXrayOpacity]          = useState(50);
@@ -412,13 +386,8 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         setTransparency(EDIT_DEFAULTS.transparency);
         setSaturation(EDIT_DEFAULTS.saturation);
         setGlow(EDIT_DEFAULTS.glow);
-        setBorderStyle("none");
-        setBorderColor("#000000");
-        setBorderSoftness(33);
-        setBorderTransparent(true);
+        setBorderStyle("thin");
         setShadingStyle("flat");
-        setSsaoRadius(5); setSsaoSamples(32);
-        setBloomStrength(100); setBloomThreshold(80);
         setGlossyMetalness(80); setGlossyRoughness(15);
         setXrayOpacity(50);
     };
@@ -457,7 +426,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     // ── Re-apply style when user changes representation ──────────────────────
     useEffect(() => {
         if (!structReadyRef.current || !instanceRef.current) return;
-        applyStyle(instanceRef.current, structureStyle).then(() => {
+        applyStyle(instanceRef.current, structureStyle, structureInfo?.atomCount).then(() => {
             applyColor(instanceRef.current, colorStyle, overlayColor);
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -473,21 +442,19 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     // ── Re-apply border when border style or sub-controls change ──────────────
     useEffect(() => {
         if (!structReadyRef.current || !instanceRef.current) return;
-        applyBorder(instanceRef.current, borderStyle, borderColor, borderSoftness / 100, borderTransparent);
+        applyBorder(instanceRef.current, borderStyle);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [borderStyle, borderColor, borderSoftness, borderTransparent]);
+    }, [borderStyle]);
 
     // ── Re-apply shading when shading style or sub-controls change ────────────
     useEffect(() => {
         if (!structReadyRef.current || !instanceRef.current) return;
         applyShading(instanceRef.current, shadingStyle, {
-            ssaoRadius, ssaoSamples,
-            bloomStrength: bloomStrength / 100, bloomThreshold: bloomThreshold / 100,
             glossyMetalness: glossyMetalness / 100, glossyRoughness: glossyRoughness / 100,
             xrayOpacity: xrayOpacity / 100,
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [shadingStyle, ssaoRadius, ssaoSamples, bloomStrength, bloomThreshold, glossyMetalness, glossyRoughness, xrayOpacity]);
+    }, [shadingStyle, glossyMetalness, glossyRoughness, xrayOpacity]);
 
     // ── Helper: load a PDB structure into the plugin ──────────────────────────
     const loadStructure = useCallback(async (plugin, id) => {
@@ -591,15 +558,14 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             // Wait for hierarchy
             await new Promise(r => setTimeout(r, 500));
 
-            setStructureInfo(extractStructureInfo(plugin, id));
+            const info = extractStructureInfo(plugin, id);
+            setStructureInfo(info);
 
             // Apply current style, color, border, and shading
-            await applyStyle(plugin, structureStyle);
+            await applyStyle(plugin, structureStyle, info.atomCount);
             await applyColor(plugin, colorStyle, overlayColor);
-            applyBorder(plugin, borderStyle, borderColor, borderSoftness / 100, borderTransparent);
+            applyBorder(plugin, borderStyle);
             await applyShading(plugin, shadingStyle, {
-                ssaoRadius, ssaoSamples,
-                bloomStrength: bloomStrength / 100, bloomThreshold: bloomThreshold / 100,
                 glossyMetalness: glossyMetalness / 100, glossyRoughness: glossyRoughness / 100,
                 xrayOpacity: xrayOpacity / 100,
             });
@@ -612,7 +578,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             setIsLoading(false);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [structureStyle, colorStyle, overlayColor, transparency, borderStyle, borderColor, borderSoftness, borderTransparent, shadingStyle, ssaoRadius, ssaoSamples, bloomStrength, bloomThreshold, glossyMetalness, glossyRoughness, xrayOpacity, loadStructure]);
+    }, [structureStyle, colorStyle, overlayColor, transparency, borderStyle, shadingStyle, glossyMetalness, glossyRoughness, xrayOpacity, loadStructure]);
 
     const handleSearch = (e) => {
         e.preventDefault();
@@ -774,6 +740,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                                         key={s.key}
                                         styleKey={s.key}
                                         title={s.label}
+                                        description={s.description}
                                         active={structureStyle === s.key}
                                         onClick={() => setStructureStyle(s.key)}
                                     />
@@ -788,6 +755,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                                         key={s.key}
                                         styleKey={s.key}
                                         title={s.label}
+                                        description={s.description}
                                         active={structureStyle === s.key}
                                         onClick={() => setStructureStyle(s.key)}
                                     />
@@ -970,94 +938,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                             />
                         </div>
 
-                        {/* ── Border Controls (visible when border is active) ── */}
-                        {borderStyle !== "none" && (
-                            <>
-                                <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                                    <div className="flex items-center gap-1.5 mb-2.5">
-                                        <span className="text-xs font-semibold" style={{ color: "#374151" }}>Border Color</span>
-                                    </div>
-                                    <ColorSwatchRow
-                                        activeColor={borderColor}
-                                        onSelect={(c) => setBorderColor(c)}
-                                        palette={BORDER_SWATCHES}
-                                    />
-                                </div>
-
-                                <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                                    <EditPanelSlider
-                                        label="Softness"
-                                        value={borderSoftness}
-                                        onChange={setBorderSoftness}
-                                        min={0}
-                                        max={100}
-                                    />
-                                </div>
-
-                                <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-xs font-semibold" style={{ color: "#374151" }}>Include Transparent</span>
-                                        <button
-                                            onClick={() => setBorderTransparent(v => !v)}
-                                            className="relative w-9 h-5 rounded-full transition-colors cursor-pointer"
-                                            style={{ background: borderTransparent ? pdbColors.sliderFill : "#D1D5DB" }}
-                                        >
-                                            <span
-                                                className="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform"
-                                                style={{ transform: borderTransparent ? "translateX(16px)" : "translateX(0)" }}
-                                            />
-                                        </button>
-                                    </div>
-                                </div>
-                            </>
-                        )}
-
                         {/* ── Shading Controls (conditional per shading style) ── */}
-                        {shadingStyle === "ssao" && (
-                            <>
-                                <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                                    <EditPanelSlider
-                                        label="SSAO Radius"
-                                        value={ssaoRadius}
-                                        onChange={setSsaoRadius}
-                                        min={1}
-                                        max={15}
-                                    />
-                                </div>
-                                <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                                    <EditPanelSlider
-                                        label="SSAO Samples"
-                                        value={ssaoSamples}
-                                        onChange={setSsaoSamples}
-                                        min={16}
-                                        max={64}
-                                    />
-                                </div>
-                            </>
-                        )}
-
-                        {shadingStyle === "bloom" && (
-                            <>
-                                <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                                    <EditPanelSlider
-                                        label="Bloom Strength"
-                                        value={bloomStrength}
-                                        onChange={setBloomStrength}
-                                        min={0}
-                                        max={300}
-                                    />
-                                </div>
-                                <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                                    <EditPanelSlider
-                                        label="Bloom Threshold"
-                                        value={bloomThreshold}
-                                        onChange={setBloomThreshold}
-                                        min={0}
-                                        max={100}
-                                    />
-                                </div>
-                            </>
-                        )}
 
                         {shadingStyle === "glossy" && (
                             <>
@@ -1256,30 +1137,6 @@ const STYLE_ICONS = {
             <path d="M10 20C12 17 20 17 22 20" stroke={c} strokeWidth="1" opacity="0.3" fill="none"/>
         </svg>
     ),
-    matte:  (c) => (
-        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <circle cx="16" cy="16" r="10" fill={c} opacity="0.4"/>
-            <circle cx="16" cy="16" r="10" fill="none" stroke={c} strokeWidth="1" opacity="0.2"/>
-        </svg>
-    ),
-    ssao:  (c) => (
-        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <circle cx="16" cy="16" r="10" fill={c} opacity="0.15"/>
-            <circle cx="16" cy="16" r="7" fill={c} opacity="0.15"/>
-            <circle cx="16" cy="16" r="4" fill={c} opacity="0.2"/>
-            <path d="M10 22C12 18 20 18 22 22" stroke={c} strokeWidth="1.5" opacity="0.4" fill="none"/>
-        </svg>
-    ),
-    bloom:  (c) => (
-        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <circle cx="16" cy="16" r="6" fill={c} opacity="0.6"/>
-            <circle cx="16" cy="16" r="10" fill={c} opacity="0.15"/>
-            <line x1="16" y1="3" x2="16" y2="7" stroke={c} strokeWidth="1.5" strokeLinecap="round" opacity="0.5"/>
-            <line x1="16" y1="25" x2="16" y2="29" stroke={c} strokeWidth="1.5" strokeLinecap="round" opacity="0.5"/>
-            <line x1="3" y1="16" x2="7" y2="16" stroke={c} strokeWidth="1.5" strokeLinecap="round" opacity="0.5"/>
-            <line x1="25" y1="16" x2="29" y2="16" stroke={c} strokeWidth="1.5" strokeLinecap="round" opacity="0.5"/>
-        </svg>
-    ),
 };
 
 const STYLE_COLORS = {
@@ -1305,9 +1162,6 @@ const STYLE_COLORS = {
     toon:             "#A78BFA",
     xray:             "#94A3B8",
     glossy:           "#F472B6",
-    matte:            "#78716C",
-    ssao:             "#6366F1",
-    bloom:            "#FBBF24",
 };
 
 const COLOR_SWATCHES = {
@@ -1333,12 +1187,13 @@ const StyleSection = ({ title, children }) => (
     </div>
 );
 
-const StyleOption = ({ styleKey, title, active, onClick }) => {
+const StyleOption = ({ styleKey, title, description, active, onClick }) => {
     const accent = STYLE_COLORS[styleKey] || "#6b7280";
     const IconFn = STYLE_ICONS[styleKey];
     return (
         <button
             onClick={onClick}
+            title={description || title}
             className="rounded-lg p-1.5 flex flex-col items-center gap-0.5 transition-all w-full cursor-pointer group"
             style={active ? {
                 border: `1.5px solid ${pdbColors.activeOption}`,
@@ -1458,9 +1313,6 @@ const OVERLAY_SWATCHES = [
     "#3B82F6", "#8B5CF6", "#EC4899", "#EF4444", "#F97316", "#FBBF24", "#22C55E",
 ];
 
-const BORDER_SWATCHES = [
-    "#000000", "#374151", "#6B7280", "#FFFFFF", "#3B82F6", "#EF4444", "#22C55E",
-];
 
 const ColorSwatchRow = ({ activeColor, onSelect, palette }) => {
     const swatches = palette || OVERLAY_SWATCHES;
