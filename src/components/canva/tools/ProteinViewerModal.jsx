@@ -49,6 +49,7 @@ const SHADING_STYLES = [
     { key: "toon",   label: "Toon" },
     { key: "xray",   label: "X-Ray" },
     { key: "glossy", label: "Glossy" },
+    { key: "biorender", label: "BioRender" },
 ];
 
 // ── Raw Mol* representation + colour-theme maps ──────────────────────────────
@@ -283,18 +284,57 @@ async function applyShading(plugin, shadingKey, opts = {}) {
         const isToon = shadingKey === "toon";
         const isXray = shadingKey === "xray";
         const isGlossy = shadingKey === "glossy";
+        const isBioRender = shadingKey === "biorender";
+        const enableShadows = opts.enableDepthShadow || isBioRender;
 
-        // ── Renderer-level settings ──
+        // ── Renderer-level settings & Postprocessing ──
         if (plugin.canvas3d) {
             const renderer = plugin.canvas3d.props.renderer || {};
-            plugin.canvas3d.setProps({
-                renderer: { ...renderer, celSteps: isToon ? 3 : 0 },
-            });
-
-            // ── Postprocessing: SSAO / Bloom (Reset) ──
             const pp = plugin.canvas3d.props.postprocessing || {};
+            
+            // Professional light tuning for BioRender feel
+            // Lower ambient intensity makes shadows/SSAO more pronounced
+            const lightProps = isBioRender ? {
+                ambientIntensity: 0.3,
+                lightIntensity: 0.8,
+                lightColor: Color(0xFFFFFF),
+            } : {
+                ambientIntensity: 0.35,
+                lightIntensity: 0.7,
+            };
+
             plugin.canvas3d.setProps({
-                postprocessing: { ...pp, occlusion: { name: "off", params: {} }, bloom: { name: "off", params: {} } },
+                renderer: { 
+                    ...renderer, 
+                    celSteps: isToon ? 3 : 0,
+                    ...lightProps,
+                    shadows: enableShadows ? {
+                        name: "on",
+                        params: {
+                            steps: 32,
+                            size: 0.005,
+                            bias: 0.0001,
+                            near: 1,
+                            far: 10000,
+                        }
+                    } : { name: "off", params: {} }
+                },
+                postprocessing: { 
+                    ...pp, 
+                    occlusion: enableShadows ? {
+                        name: "on",
+                        params: {
+                            samples: 32,
+                            multiScale: { name: 'off', params: {} },
+                            radius: 12.0, // Increased for deeper shadows
+                            bias: 0.5,   // Lowered to increase occlusion intensity
+                            blurKernelSize: 15,
+                            resolutionScale: 1,
+                            color: Color(0x000000),
+                        }
+                    } : { name: "off", params: {} },
+                    bloom: { name: "off", params: {} }
+                },
             });
         }
 
@@ -309,6 +349,7 @@ async function applyShading(plugin, shadingKey, opts = {}) {
         // Build material overrides
         let materialOverride = undefined;
         if (isGlossy) materialOverride = { metalness: opts.glossyMetalness ?? 0.8, roughness: opts.glossyRoughness ?? 0.15, bumpiness: 0 };
+        if (isBioRender) materialOverride = { metalness: 0.1, roughness: 0.7, bumpiness: 0 }; // BioRender is usually matte but with depth
 
         cells.forEach((cell, ref) => {
             const transform = cell?.transform;
@@ -390,6 +431,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     const [colorStyle, setColorStyle]          = useState("spectrum");
     const [borderStyle, setBorderStyle]        = useState("none");
     const [shadingStyle, setShadingStyle]      = useState("flat");
+    const [enableDepthShadow, setEnableDepthShadow] = useState(false);
     const [isExpanded, setIsExpanded]          = useState(false);
 
     // ── Edit panel state ──────────────────────────────────────────────────────
@@ -411,6 +453,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         setGlow(EDIT_DEFAULTS.glow);
         setBorderStyle("none");
         setShadingStyle("flat");
+        setEnableDepthShadow(false);
         setGlossyMetalness(80); setGlossyRoughness(15);
         setXrayOpacity(50);
     };
@@ -452,6 +495,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         applyStyle(instanceRef.current, structureStyle, structureInfo?.atomCount).then(() => {
             applyColor(instanceRef.current, colorStyle, overlayColor);
             applyShading(instanceRef.current, shadingStyle, {
+                enableDepthShadow,
                 glossyMetalness: glossyMetalness / 100,
                 glossyRoughness: glossyRoughness / 100,
                 xrayOpacity: xrayOpacity / 100,
@@ -478,11 +522,12 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     useEffect(() => {
         if (!structReadyRef.current || !instanceRef.current) return;
         applyShading(instanceRef.current, shadingStyle, {
+            enableDepthShadow,
             glossyMetalness: glossyMetalness / 100, glossyRoughness: glossyRoughness / 100,
             xrayOpacity: xrayOpacity / 100,
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [shadingStyle, glossyMetalness, glossyRoughness, xrayOpacity]);
+    }, [shadingStyle, enableDepthShadow, glossyMetalness, glossyRoughness, xrayOpacity]);
 
     // ── Helper: load a PDB structure into the plugin ──────────────────────────
     const loadStructure = useCallback(async (plugin, id) => {
@@ -607,6 +652,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             await applyColor(plugin, colorStyle, overlayColor);
             applyBorder(plugin, borderStyle);
             await applyShading(plugin, shadingStyle, {
+                enableDepthShadow,
                 glossyMetalness: glossyMetalness / 100, glossyRoughness: glossyRoughness / 100,
                 xrayOpacity: xrayOpacity / 100,
             });
@@ -979,7 +1025,26 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                             />
                         </div>
 
-                        {/* ── Shading Controls (conditional per shading style) ── */}
+                        <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
+                            <div className="flex items-center justify-between mb-2">
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-xs font-semibold" style={{ color: "#374151" }}>Depth Shadowing</span>
+                                    <CrownBadge />
+                                </div>
+                                <button
+                                    onClick={() => setEnableDepthShadow(!enableDepthShadow)}
+                                    className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none`}
+                                    style={{ backgroundColor: enableDepthShadow ? pdbColors.sliderFill : "#e5e7eb" }}
+                                >
+                                    <span
+                                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${enableDepthShadow ? 'translate-x-5' : 'translate-x-0'}`}
+                                    />
+                                </button>
+                            </div>
+                            <p className="text-[10px] text-gray-500 leading-tight">
+                                High-quality depth shadows and ambient occlusion. May impact performance on large structures.
+                            </p>
+                        </div>
 
                         {shadingStyle === "glossy" && (
                             <>
@@ -1178,6 +1243,13 @@ const STYLE_ICONS = {
             <path d="M10 20C12 17 20 17 22 20" stroke={c} strokeWidth="1" opacity="0.3" fill="none"/>
         </svg>
     ),
+    biorender: (c) => (
+        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="16" cy="16" r="10" fill={c} opacity="0.4"/>
+            <circle cx="16" cy="16" r="7" fill="black" opacity="0.1" />
+            <path d="M12 12C14 10 18 10 20 12" stroke="white" strokeWidth="1.5" strokeLinecap="round" opacity="0.8"/>
+        </svg>
+    ),
 };
 
 const STYLE_COLORS = {
@@ -1203,6 +1275,7 @@ const STYLE_COLORS = {
     toon:             "#A78BFA",
     xray:             "#94A3B8",
     glossy:           "#F472B6",
+    biorender:        "#10B981",
 };
 
 const COLOR_SWATCHES = {
