@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { X, Camera, RefreshCw, Search, Maximize2, Minimize2 } from "lucide-react";
 import { brand, pdb as pdbColors } from "../../../theme/colors";
 import { createPluginUI } from 'molstar/lib/mol-plugin-ui';
@@ -8,6 +8,7 @@ import { PluginConfig } from 'molstar/lib/mol-plugin/config';
 import { Asset } from 'molstar/lib/mol-util/assets';
 import { Color } from 'molstar/lib/mol-util/color';
 import 'molstar/lib/mol-plugin-ui/skin/light.scss';
+import { CustomCartoonRepresentationProvider } from "../../../molstar/CustomCartoon";
 
 // ── Structure style & colour-scheme lists ─────────────────────────────────────
 
@@ -58,7 +59,7 @@ const SHADING_STYLES = [
  */
 const MOLSTAR_REP_MAP = {
 
-    ribbon:           "cartoon",      // cartoon with ribbon-like params
+    ribbon:           "custom-cartoon",      // custom cartoon with helix arrow support
     tube:             "putty",
     trace:            "backbone",
     lines:            "ball-and-stick",
@@ -74,7 +75,21 @@ const MOLSTAR_REP_MAP = {
 /** Extra typeParams per style for differentiation */
 const MOLSTAR_REP_PARAMS = {
 
-    ribbon:           { sizeFactor: 0.2, probeRadius: 0, radiusOffset: 0 },
+    ribbon: {
+        sizeFactor: 0.2,
+        probeRadius: 0,
+        radiusOffset: 0,
+        // ── Arrow / sheet params ──────────────────────────────────
+        arrowFactor: 1.5,          // size of the arrowhead (default 1.0 — increase to make visible)
+        tubularHelices: false,     // false = flat ribbon helices WITH arrows; true = tube-style no arrows  
+        helixProfile: 'ellipse',   // 'ellipse' | 'square' | 'trace' — ellipse gives smoothest join
+        nucleotideProfile: 'auto',
+        // ── Sheet/strand arrow sharpness ─────────────────────────
+        strandProfile: 'symmetric', // 'symmetric' gives smooth taper into arrow
+        // ── Smoothness of ribbon body ─────────────────────────────
+        linearSegments: 12,        // more segments = smoother curve (default 8)
+        radialSegments: 24,        // more segments = rounder cross-section
+    },
     tube:             { probeRadius: 0, radiusOffset: 0 },
     trace:            { probeRadius: 0, radiusOffset: 0 },
     lines:            { sizeFactor: 0.05, sizeAspectRatio: 1.0, probeRadius: 0, radiusOffset: 0, multipleBonds: "off", aromaticBonds: false },
@@ -519,6 +534,9 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                 spec,
                 render: renderReact18,
             });
+
+            // Register custom representation
+            plugin.representation.structure.registry.add(CustomCartoonRepresentationProvider);
 
             // Set white background
             const renderer = plugin.canvas3d?.props?.renderer;
