@@ -80,11 +80,11 @@ const MOLSTAR_REP_PARAMS = {
     lines:            {},
     licorice:         { sizeFactor: 0.25, sizeAspectRatio: 1.0, adjustCylinderLength: true },
     "ball-stick":     { sizeFactor: 0.3, sizeAspectRatio: 0.5, adjustCylinderLength: true },
-    vdw:              { sizeFactor: 1.25 },
-    sas:              { probeRadius: 1.4, surfaceType: 'accessible', smoothness: 1, includeParent: true },
-    ses:              { probeRadius: 1.4, surfaceType: 'contact',    smoothness: 1.5, includeParent: true },
-    "quick-surface":  { smoothness: 1.5, radiusOffset: 0 },
-    "contact-surface":{ probeRadius: 0, surfaceType: 'contact', smoothness: 1, includeParent: true },
+    vdw:              { sizeFactor: 1.75, sizeTheme: { name: 'uniform'} },
+    sas:              { probeRadius: 0.0, radiusOffset: 1.4, sizeTheme: { name: 'physical', params: { scale: 2.5 } } },
+    ses:              { probeRadius: 1.4, sizeTheme: { name: 'physical', params: { scale: 1.2 } } },
+    "quick-surface":  { smoothness: 2, radiusOffset: 0.5, sizeTheme: { name: 'physical', params: { scale: 1.5 } }, resolution: 1.0 },
+    "contact-surface":{ sizeTheme: { name: 'physical', params: { scale: 1 } } },
 };
 
 /** Map our colour keys → Mol* colorTheme names */
@@ -110,7 +110,7 @@ const MOLSTAR_COLOR_MAP = {
 async function applyStyle(plugin, structKey, atomCount = 0) {
     if (!plugin) return;
 
-    const repType = MOLSTAR_REP_MAP[structKey] || "cartoon";  // fallback to Mol* cartoon type for ribbon
+    const repType = MOLSTAR_REP_MAP[structKey] || "cartoon";
     const repParams = MOLSTAR_REP_PARAMS[structKey] || {};
 
     try {
@@ -136,24 +136,26 @@ async function applyStyle(plugin, structKey, atomCount = 0) {
 
             // Match representation transforms (safer traversal)
             if (transformerId === "ms-plugin.structure-representation-3d") {
-                
                 const params = transform.params;
                 if (params && params.type) {
                     // Dynamic quality for surfaces
-                    const quality = (atomCount > 30000 && (repType === "molecular-surface" || repType === "gaussian-surface")) 
-                        ? "low" 
-                        : (repParams.quality || "medium");
+                    const quality = "high";
 
                     build.to(ref).update({
                         ...params,
                         type: {
                             name: repType,
                             params: {
-                                ...((params.type && params.type.params) || {}),
                                 ...repParams,
                                 quality: quality,
                             },
                         },
+                        sizeTheme: repParams.sizeTheme ? {
+                            name: repParams.sizeTheme.name,
+                            params: {
+                                ...repParams.sizeTheme.params,
+                            }
+                        } : { name: 'physical', params: { scale: 1 } },
                     });
                     hasUpdates = true;
                 }
@@ -1058,23 +1060,23 @@ const STYLE_ICONS = {
             <circle cx="16" cy="22" r="5.5" fill={c} opacity="0.6"/>
         </svg>
     ),
-    vdw:  (c) => (
+    sas: (c) => (
+        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="16" cy="16" r="11" fill={c} opacity="0.1" />
+            <circle cx="16" cy="16" r="11" stroke={c} strokeWidth="1.2" strokeDasharray="3 2" opacity="0.4" />
+            <path d="M12 16C12 13.8 13.8 12 16 12C18.2 12 20 13.8 20 16C20 18.2 18.2 20 16 20C13.8 20 12 18.2 12 16Z" fill={c} opacity="0.4" />
+        </svg>
+    ),
+    ses: (c) => (
+        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M16 8C12 8 10 12 10 16C10 20 12 24 16 24C20 24 22 20 22 16C22 12 20 8 16 8ZM16 10C18.5 10 20 12.5 20 16C20 19.5 18.5 22 16 22C13.5 22 12 19.5 12 16C12 12.5 13.5 10 16 10Z" fill={c} opacity="0.5" />
+            <path d="M16 7C11.5 7 9 11.5 9 16C9 20.5 11.5 25 16 25C20.5 25 23 20.5 23 16C23 11.5 20.5 7 16 7Z" stroke={c} strokeWidth="1" opacity="0.3" />
+        </svg>
+    ),
+    vdw: (c) => (
         <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
             <circle cx="16" cy="16" r="11" fill={c} opacity="0.2" stroke={c} strokeWidth="1"/>
             <path d="M10 20C12 14 16 12 20 16" stroke={c} strokeWidth="1.5" strokeLinecap="round" fill="none"/>
-        </svg>
-    ),
-    sas:  (c) => (
-        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <ellipse cx="16" cy="16" rx="12" ry="10" fill={c} opacity="0.15" stroke={c} strokeWidth="1" strokeDasharray="3 2"/>
-            <path d="M10 18C12 12 20 12 22 18" stroke={c} strokeWidth="1.5" strokeLinecap="round" fill="none"/>
-        </svg>
-    ),
-    ses:  (c) => (
-        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M6 18Q10 6 16 10Q22 14 26 8" fill="none" stroke={c} strokeWidth="1" strokeDasharray="2 2"/>
-            <path d="M6 24Q10 12 16 16Q22 20 26 14" fill={c} opacity="0.15"/>
-            <path d="M6 24Q10 12 16 16Q22 20 26 14" fill="none" stroke={c} strokeWidth="1.5"/>
         </svg>
     ),
     "quick-surface":  (c) => (
