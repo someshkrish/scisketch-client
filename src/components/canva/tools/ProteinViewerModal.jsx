@@ -30,12 +30,15 @@ const STRUCTURE_STYLES = [
 ];
 
 const COLOR_STYLES = [
-    { key: "spectrum",  label: "Spectrum" },
-    { key: "chain",     label: "Chain" },
-    { key: "element",   label: "Element" },
-    { key: "uniform",   label: "Uniform" },
-    { key: "b-factor",  label: "B-Factor" },
-    { key: "residue",   label: "Residue" },
+    { key: "uniform",         label: "Uniform" },
+    { key: "sequence",        label: "Sequence" },
+    { key: "secondary-str",   label: "Secondary str." },
+    { key: "hydrophobicity",  label: "Hydrophobicity" },
+    { key: "temperature",     label: "Temperature" },
+    { key: "molecule",        label: "Molecule" },
+    { key: "chain",           label: "Chain" },
+    { key: "element",         label: "Element" },
+    { key: "residue",         label: "Residue" },
 ];
 
 const BORDER_STYLES = [
@@ -104,12 +107,15 @@ const MOLSTAR_REP_PARAMS = {
 
 /** Map our colour keys → Mol* colorTheme names */
 const MOLSTAR_COLOR_MAP = {
-    spectrum:   "sequence-id",
-    chain:      "chain-id",
-    element:    "element-symbol",
-    uniform:    "uniform",
-    "b-factor": "uncertainty",
-    residue:    "residue-name",
+    uniform:           "uniform",
+    sequence:          "sequence-id",
+    "secondary-str":   "secondary-structure",
+    hydrophobicity:    "hydrophobicity",
+    temperature:       "uncertainty",
+    molecule:          "unit-index",
+    chain:             "chain-id",
+    element:           "element-symbol",
+    residue:           "residue-name",
 };
 
 /**
@@ -195,7 +201,10 @@ async function applyColor(plugin, colorKey, overlayColor) {
     if (!plugin) return;
 
     try {
-        const colorThemeName = overlayColor ? "uniform" : (MOLSTAR_COLOR_MAP[colorKey] || "sequence-id");
+        const themeToUse = colorKey === "uniform" ? "uniform" : (MOLSTAR_COLOR_MAP[colorKey] || "sequence-id");
+        const activeOverlay = colorKey === "uniform" ? overlayColor : null;
+        
+        const colorThemeName = activeOverlay ? "uniform" : themeToUse;
 
         // Build color params for uniform overlay
         let extraColorParams = {};
@@ -815,15 +824,36 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                         </StyleSection>
 
                         <StyleSection title="Color Style">
-                            <div className="grid grid-cols-3 gap-1.5">
+                            <div className="grid grid-cols-2 gap-1.5">
                                 {COLOR_STYLES.map(c => (
-                                    <ColorOption
-                                        key={c.key}
-                                        colorKey={c.key}
-                                        title={c.label}
-                                        active={colorStyle === c.key}
-                                        onClick={() => setColorStyle(c.key)}
-                                    />
+                                    <div key={c.key}>
+                                        <ColorOption
+                                            colorKey={c.key}
+                                            title={c.label}
+                                            active={colorStyle === c.key}
+                                            onClick={() => {
+                                                setColorStyle(c.key);
+                                                if (c.key !== "uniform") setOverlayColor(null);
+                                            }}
+                                        />
+                                        {c.key === "uniform" && colorStyle === "uniform" && (
+                                            <div className="col-span-2 mt-2 px-1">
+                                                <div className="grid grid-cols-5 gap-1.5">
+                                                    {OVERLAY_SWATCHES.map(hex => (
+                                                        <button
+                                                            key={hex}
+                                                            onClick={() => setOverlayColor(hex)}
+                                                            className="w-4 h-4 rounded-full cursor-pointer transition-all hover:scale-110"
+                                                            style={{
+                                                                background: hex,
+                                                                boxShadow: overlayColor === hex ? `0 0 0 1.5px white, 0 0 0 3px ${hex}` : 'none'
+                                                            }}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
                                 ))}
                             </div>
                         </StyleSection>
@@ -946,16 +976,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                             </button>
                         </div>
 
-                        <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                            <div className="flex items-center gap-1.5 mb-2.5">
-                                <span className="text-xs font-semibold" style={{ color: "#374151" }}>Color Overlay</span>
-                                <CrownBadge />
-                            </div>
-                            <ColorSwatchRow
-                                activeColor={overlayColor}
-                                onSelect={(c) => setOverlayColor(c === overlayColor ? null : c)}
-                            />
-                        </div>
+
 
                         <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
                             <EditPanelSlider
@@ -1228,13 +1249,18 @@ const STYLE_COLORS = {
 };
 
 const COLOR_SWATCHES = {
-    spectrum:  "linear-gradient(90deg, #EF4444, #F59E0B, #22C55E, #3B82F6, #8B5CF6)",
-    chain:     "linear-gradient(90deg, #3B82F6, #10B981, #F59E0B, #EF4444)",
-    element:   "linear-gradient(90deg, #64748B, #EF4444, #3B82F6, #FBBF24)",
-    uniform:   brand.accent,
-    "b-factor":"linear-gradient(90deg, #3B82F6, #22C55E, #EF4444)",
-    residue:   "linear-gradient(90deg, #6366F1, #EC4899, #F97316, #10B981)",
+    uniform:           brand.accent,
+    sequence:          "linear-gradient(90deg, #3B82F6, #10B981, #F59E0B, #EF4444)",
+    "secondary-str":   "linear-gradient(90deg, #8B5CF6, #EC4899, #10B981)",
+    hydrophobicity:    "linear-gradient(90deg, #3B82F6, #FFFFFF, #F97316)",
+    temperature:       "linear-gradient(90deg, #EF4444, #FBBF24, #3B82F6)",
+    molecule:          "linear-gradient(90deg, #10B981, #8B5CF6, #06B6D4)",
+    chain:             "linear-gradient(90deg, #F59E0B, #EC4899, #3B82F6)",
+    element:           "linear-gradient(90deg, #A78BFA, #60A5FA, #F472B6)",
+    residue:           "linear-gradient(90deg, #FCD34D, #4ADE80, #FB7185)",
 };
+
+const COLOR_ICONS = {};
 
 // ── Sidebar helper components ─────────────────────────────────────────────────
 
@@ -1373,7 +1399,8 @@ const EditPanelSlider = ({ label, value, onChange, min = 0, max = 100, badge = f
 // ── Colour swatch row ─────────────────────────────────────────────────────────
 
 const OVERLAY_SWATCHES = [
-    "#3B82F6", "#8B5CF6", "#EC4899", "#EF4444", "#F97316", "#FBBF24", "#22C55E",
+    "#60A5FA", "#A78BFA", "#F472B6", "#FB7185", "#FB923C",
+    "#FCD34D", "#4ADE80", "#22D3EE", "#C4B5FD", "#94A3B8"
 ];
 
 
@@ -1394,15 +1421,6 @@ const ColorSwatchRow = ({ activeColor, onSelect, palette }) => {
                 }}
             />
         ))}
-        <button
-            className="w-8 h-8 rounded-md border-2 border-dashed flex items-center justify-center text-gray-400 hover:text-gray-600 hover:border-gray-400 transition-colors cursor-pointer"
-            style={{ borderColor: "#D1D5DB" }}
-            title="Custom colour (coming soon)"
-        >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <path d="M7 2v10M2 7h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-        </button>
     </div>
     );
 };
