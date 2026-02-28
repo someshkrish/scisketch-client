@@ -292,8 +292,6 @@ async function applyShading(plugin, shadingKey, opts = {}) {
             const renderer = plugin.canvas3d.props.renderer || {};
             const pp = plugin.canvas3d.props.postprocessing || {};
             
-            // Professional light tuning for BioRender feel
-            // Lower ambient intensity makes shadows/SSAO more pronounced
             const lightProps = isBioRender ? {
                 ambientIntensity: 0.3,
                 lightIntensity: 0.8,
@@ -310,35 +308,31 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                     ...lightProps,
                     shadows: enableShadows ? {
                         name: "on",
-                        params: {
-                            steps: 32,
-                            size: 0.005,
-                            bias: 0.0001,
-                            near: 1,
-                            far: 10000,
-                        }
+                        params: { type: 'pcf', steps: 32, size: 0.005, bias: 0.0001, near: 1, far: 10000 }
                     } : { name: "off", params: {} }
                 },
                 postprocessing: { 
                     ...pp, 
                     occlusion: enableShadows ? {
+                        name: 'on',
+                        params: {
+                            multiScale: { name: 'off', params: {} },
+                            samples: 32, radius: 12.0, bias: 0.5, blurKernelSize: 15, resolutionScale: 1, color: Color(0x000000),
+                        }
+                    } : { name: 'off', params: {} },
+                    bloom: (opts.glow > 0) ? {
                         name: "on",
                         params: {
-                            samples: 32,
-                            multiScale: { name: 'off', params: {} },
-                            radius: 12.0, // Increased for deeper shadows
-                            bias: 0.5,   // Lowered to increase occlusion intensity
-                            blurKernelSize: 15,
-                            resolutionScale: 1,
-                            color: Color(0x000000),
+                            strength: (opts.glow / 100) * 4.0, 
+                            radius: 1.0,                       
+                            threshold: 0.0,                    
                         }
-                    } : { name: "off", params: {} },
-                    bloom: { name: "off", params: {} }
+                    } : { name: "off", params: {} }
                 },
             });
         }
 
-        // ── Per-representation settings ──
+        // ── Per-representation settings & Glow Layer Management ──
         const state = plugin.state.data;
         const cells = state.cells;
         if (!cells) return;
@@ -346,17 +340,24 @@ async function applyShading(plugin, shadingKey, opts = {}) {
         const build = plugin.build();
         let hasUpdates = false;
 
-        // Build material overrides
-        let materialOverride = undefined;
+        let materialOverride = { metalness: 0, roughness: 1, bumpiness: 0 };
         if (isGlossy) materialOverride = { metalness: opts.glossyMetalness ?? 0.8, roughness: opts.glossyRoughness ?? 0.15, bumpiness: 0 };
-        if (isBioRender) materialOverride = { metalness: 0.1, roughness: 0.7, bumpiness: 0 }; // BioRender is usually matte but with depth
+        if (isBioRender) materialOverride = { metalness: 0.1, roughness: 0.7, bumpiness: 0 };
+
+        const alpha = ((100 - (opts.transparency ?? 0)) / 100);
+
+        const structures = plugin.managers.structure.hierarchy.current.structures;
+        const mainStructure = structures[0]?.cell;
 
         cells.forEach((cell, ref) => {
             const transform = cell?.transform;
             if (!transform) return;
             const tid = transform.transformer?.id;
-            if (!tid) return;
-            if (tid.includes("representation") || tid === "ms-plugin.structure-representation-3d") {
+            const tags = transform.tags || [];
+
+            if (tags.includes('shading-glow-layer')) return;
+
+            if (tid?.includes("representation") || tid === "ms-plugin.structure-representation-3d") {
                 const params = transform.params;
                 if (params && params.type) {
                     const update = {
@@ -368,9 +369,8 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                                 flatShaded: false,
                                 celShaded: isToon,
                                 xrayShaded: isXray ? "inverted" : false,
-                                alpha: isXray ? (opts.xrayOpacity ?? 0.5) : 1,
-                                material: materialOverride || undefined,
-                                quality: params.type?.params?.quality || "auto",
+                                alpha: isXray ? (opts.xrayOpacity ?? 0.5) : alpha,
+                                material: materialOverride,
                             },
                         },
                     };
@@ -379,6 +379,45 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                 }
             }
         });
+
+        const existingGlowLayer = Array.from(cells.values()).find(c => c.transform?.tags?.includes('shading-glow-layer'));
+
+        if (opts.glow > 0 && mainStructure) {
+            if (existingGlowLayer) {
+                const params = existingGlowLayer.transform.params;
+                build.to(existingGlowLayer.transform.ref).update({
+                    ...params,
+                    type: {
+                        ...params.type,
+                        params: {
+                            ...params.type.params,
+                            sizeFactor: 1.5,
+                            alpha: 0.3,
+                        }
+                    }
+                });
+                hasUpdates = true;
+            } else {
+                const mainRep = Array.from(cells.values()).find(c => c.transform?.transformer?.id?.includes('representation') && !c.transform?.tags?.includes('shading-glow-layer'));
+                if (mainRep) {
+                    build.to(mainStructure).apply(mainRep.transform.transformer, {
+                            ...mainRep.transform.params,
+                            type: {
+                                ...mainRep.transform.params.type,
+                                params: {
+                                    ...mainRep.transform.params.type.params,
+                                    sizeFactor: 1.5,
+                                    alpha: 0.3,
+                                }
+                            }
+                        }, { tags: ['shading-glow-layer'] });
+                    hasUpdates = true;
+                }
+            }
+        } else if (opts.glow === 0 && existingGlowLayer) {
+            build.delete(existingGlowLayer.transform.ref);
+            hasUpdates = true;
+        }
 
         if (hasUpdates) await build.commit();
     } catch (e) {
@@ -435,7 +474,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     const [isExpanded, setIsExpanded]          = useState(false);
 
     // ── Edit panel state ──────────────────────────────────────────────────────
-    const EDIT_DEFAULTS = { overlayColor: null, transparency: 76, saturation: 100, glow: 0 };
+    const EDIT_DEFAULTS = { overlayColor: null, transparency: 0, saturation: 100, glow: 0 };
     const [overlayColor, setOverlayColor]     = useState(EDIT_DEFAULTS.overlayColor);
     const [transparency, setTransparency]     = useState(EDIT_DEFAULTS.transparency);
     const [saturation, setSaturation]         = useState(EDIT_DEFAULTS.saturation);
@@ -489,45 +528,30 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen]);
 
-    // ── Re-apply style when user changes representation ──────────────────────
+    // ── Main Effect Loop: Keep everything in sync ─────────────────────────────
     useEffect(() => {
         if (!structReadyRef.current || !instanceRef.current) return;
-        applyStyle(instanceRef.current, structureStyle, structureInfo?.atomCount).then(() => {
-            applyColor(instanceRef.current, colorStyle, overlayColor);
-            applyShading(instanceRef.current, shadingStyle, {
+        
+        const updateAll = async () => {
+            await applyStyle(instanceRef.current, structureStyle, structureInfo?.atomCount);
+            await applyColor(instanceRef.current, colorStyle, overlayColor);
+            applyBorder(instanceRef.current, borderStyle);
+            await applyShading(instanceRef.current, shadingStyle, {
                 enableDepthShadow,
+                transparency,
+                glow,
                 glossyMetalness: glossyMetalness / 100,
                 glossyRoughness: glossyRoughness / 100,
                 xrayOpacity: xrayOpacity / 100,
             });
-        });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [structureStyle]);
+        };
 
-    // ── Re-apply color when user changes color or overlay ─────────────────────
-    useEffect(() => {
-        if (!structReadyRef.current || !instanceRef.current) return;
-        applyColor(instanceRef.current, colorStyle, overlayColor);
+        updateAll();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [colorStyle, overlayColor]);
-
-    // ── Re-apply border when border style or sub-controls change ──────────────
-    useEffect(() => {
-        if (!structReadyRef.current || !instanceRef.current) return;
-        applyBorder(instanceRef.current, borderStyle);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [borderStyle]);
-
-    // ── Re-apply shading when shading style or sub-controls change ────────────
-    useEffect(() => {
-        if (!structReadyRef.current || !instanceRef.current) return;
-        applyShading(instanceRef.current, shadingStyle, {
-            enableDepthShadow,
-            glossyMetalness: glossyMetalness / 100, glossyRoughness: glossyRoughness / 100,
-            xrayOpacity: xrayOpacity / 100,
-        });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [shadingStyle, enableDepthShadow, glossyMetalness, glossyRoughness, xrayOpacity]);
+    }, [
+        structureStyle, colorStyle, overlayColor, borderStyle, shadingStyle,
+        enableDepthShadow, transparency, glow, glossyMetalness, glossyRoughness, xrayOpacity
+    ]);
 
     // ── Helper: load a PDB structure into the plugin ──────────────────────────
     const loadStructure = useCallback(async (plugin, id) => {
@@ -607,6 +631,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             await applyColor(plugin, colorStyle, overlayColor);
             applyBorder(plugin, borderStyle);
             await applyShading(plugin, shadingStyle, {
+                enableDepthShadow, transparency, glow,
                 glossyMetalness: glossyMetalness / 100,
                 glossyRoughness: glossyRoughness / 100,
                 xrayOpacity: xrayOpacity / 100,
@@ -620,7 +645,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             setIsLoading(false);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pdbId]);
+    }, [pdbId, structureStyle, colorStyle, overlayColor, borderStyle, shadingStyle, enableDepthShadow, transparency, glow, glossyMetalness, glossyRoughness, xrayOpacity]);
 
     // ── Load a different PDB ──────────────────────────────────────────────────
     const loadPdb = useCallback(async (id) => {
@@ -652,7 +677,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             await applyColor(plugin, colorStyle, overlayColor);
             applyBorder(plugin, borderStyle);
             await applyShading(plugin, shadingStyle, {
-                enableDepthShadow,
+                enableDepthShadow, transparency, glow,
                 glossyMetalness: glossyMetalness / 100, glossyRoughness: glossyRoughness / 100,
                 xrayOpacity: xrayOpacity / 100,
             });
@@ -665,7 +690,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             setIsLoading(false);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [structureStyle, colorStyle, overlayColor, transparency, borderStyle, shadingStyle, glossyMetalness, glossyRoughness, xrayOpacity, loadStructure]);
+    }, [structureStyle, colorStyle, overlayColor, transparency, glow, borderStyle, shadingStyle, enableDepthShadow, glossyMetalness, glossyRoughness, xrayOpacity, loadStructure]);
 
     const handleSearch = (e) => {
         e.preventDefault();
@@ -911,7 +936,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                         className="flex-1 bg-white min-w-0 overflow-hidden"
                         style={{
                             position: "relative",
-                            filter: `saturate(${saturation / 100}) drop-shadow(0 0 ${glow * 0.4}px ${overlayColor || pdbColors.sliderFill})`,
+                            filter: `saturate(${saturation / 100})`,
                             transition: "filter 0.25s ease",
                         }}
                     >
