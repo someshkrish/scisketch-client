@@ -861,7 +861,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                                     value={pdbId}
                                     onChange={(e) => setPdbId(e.target.value.toUpperCase())}
                                     placeholder="Enter PDB ID (e.g. 1CRN)"
-                                    className="pl-9 pr-3 py-1.5 border rounded-l-lg text-sm focus:outline-none w-48 uppercase"
+                                    className="pl-9 pr-3 h-8 border rounded-l-lg text-sm focus:outline-none w-48 uppercase"
                                     style={{
                                         borderColor: brand.border,
                                         "--tw-ring-color": pdbColors.focusRing,
@@ -872,14 +872,14 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                             <button
                                 type="submit"
                                 disabled={isLoading}
-                                className="px-3 py-1.5 border-y border-r rounded-r-lg disabled:opacity-50 transition-colors text-sm font-medium"
+                                className="px-3 h-8 border-y border-r rounded-r-lg disabled:opacity-50 transition-colors text-sm font-medium flex items-center justify-center min-w-[50px]"
                                 style={{
                                     borderColor: brand.border,
                                     background: pdbColors.activeOptionBg,
                                     color: pdbColors.activeOption,
                                 }}
                             >
-                                {isLoading ? <RefreshCw size={16} className="animate-spin" /> : "Load"}
+                                {isLoading ? <RefreshCw size={14} className="animate-spin" /> : "Load"}
                             </button>
                         </form>
 
