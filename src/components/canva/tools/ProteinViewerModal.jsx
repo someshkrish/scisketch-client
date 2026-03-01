@@ -10,6 +10,8 @@ import { Asset } from 'molstar/lib/mol-util/assets';
 import { Color } from 'molstar/lib/mol-util/color';
 import 'molstar/lib/mol-plugin-ui/skin/light.scss';
 import { CustomCartoonRepresentationProvider } from "../../../molstar/CustomCartoon";
+import { StructureSelectionQueries as Q } from 'molstar/lib/mol-plugin-state/helpers/structure-selection-query';
+import { StructureSelection } from 'molstar/lib/mol-model/structure';
 
 // ── Structure style & colour-scheme lists ─────────────────────────────────────
 
@@ -144,7 +146,12 @@ async function applyStyle(plugin, structKey) {
         const build = plugin.build();
         let hasUpdates = false;
 
+        // Match representation transforms (safer traversal)
         cells.forEach((cell, ref) => {
+            // Guard: if we have a specific polymer ref, only update that one
+            const polymerRef = plugin._polymerRepRef;
+            if (polymerRef && ref !== polymerRef) return;
+
             const transform = cell?.transform;
             if (!transform) return;
 
@@ -559,10 +566,73 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             { state: { isGhost: true } }
         );
         const trajectory = await plugin.builders.structure.parseTrajectory(data, 'mmcif');
-        await plugin.builders.structure.hierarchy.applyPreset(trajectory, 'default', {
-            showUnitcell: false,
-            representationPreset: 'auto',
-        });
+        const model = await plugin.builders.structure.createModel(trajectory);
+
+        let structure;
+        try {
+            structure = await plugin.builders.structure.createStructure(model, {
+                name: 'assembly', params: { id: '1' }
+            });
+        } catch (e) {
+            console.warn(`[Mol*] Assembly fallback to model`);
+            structure = await plugin.builders.structure.createStructure(model, {
+                name: 'model', params: {}
+            });
+        }
+
+        // ── Use component pipeline instead of addRepresentation ──────────────────
+        const components = await plugin.builders.structure.tryCreateComponentFromExpression(
+            structure,
+            Q.polymer.expression,
+            'polymer',
+            { label: 'Polymer' }
+        );
+        
+        const ligComponents = await plugin.builders.structure.tryCreateComponentFromExpression(
+            structure,
+            Q.ligand.expression,
+            'ligand',
+            { label: 'Ligand' }
+        );
+
+        const ionComponents = await plugin.builders.structure.tryCreateComponentFromExpression(
+            structure,
+            Q.ion.expression,
+            'ion',
+            { label: 'Ion' }
+        );
+
+        // Polymer → cartoon
+        const hasCustomCartoon = !!plugin.representation.structure.registry.get('custom-cartoon');
+        let polymerRepRef = null;
+        if (components) {
+            const rep = await plugin.builders.structure.representation.addRepresentation(components, {
+                type: hasCustomCartoon ? 'custom-cartoon' : 'cartoon',
+                typeParams: { ...MOLSTAR_REP_PARAMS.ribbon },
+                colorTheme: { name: 'sequence-id', params: {} },
+            });
+            polymerRepRef = rep?.ref ?? null;
+        }
+        plugin._polymerRepRef = polymerRepRef;
+        console.log('[Mol*] _polymerRepRef:', polymerRepRef);
+
+        // Ligands → ball-and-stick
+        if (ligComponents) {
+            await plugin.builders.structure.representation.addRepresentation(ligComponents, {
+                type: 'ball-and-stick',
+                typeParams: { sizeFactor: 0.3, sizeAspectRatio: 0.5 },
+                colorTheme: { name: 'element-symbol', params: {} },
+            });
+        }
+
+        // Ions → spacefill
+        if (ionComponents) {
+            await plugin.builders.structure.representation.addRepresentation(ionComponents, {
+                type: 'spacefill',
+                typeParams: { sizeFactor: 0.4 },
+                colorTheme: { name: 'element-symbol', params: {} },
+            });
+        }
     }, []);
 
     // ── Initialize Mol* viewer ────────────────────────────────────────────────
