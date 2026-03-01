@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { X, Camera, RefreshCw, Search, Maximize2, Minimize2 } from "lucide-react";
+import { X, Camera, RefreshCw, Search, Maximize2, Minimize2, ChevronDown, ChevronRight } from "lucide-react";
 import { brand, pdb as pdbColors } from "../../../theme/colors";
 import { createPluginUI } from 'molstar/lib/mol-plugin-ui';
 import { DefaultPluginUISpec } from 'molstar/lib/mol-plugin-ui/spec';
@@ -304,6 +304,7 @@ async function applyShading(plugin, shadingKey, opts = {}) {
         const isXray = shadingKey === "xray";
         const isGlossy = shadingKey === "glossy";
         const enableDepthCue = !!opts.enableDepthShadow;
+        const structureStyle = opts.structureStyle || 'ribbon';
 
         // ── Renderer & Viewport settings (Fog, SSAO, Shadow) ──
         if (plugin.canvas3d) {
@@ -325,6 +326,11 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                 lightColor: Color(0xFFFFFF),
             };
 
+            // Scale fog intensity based on representation type
+            // Surfaces and ribbons need stronger fog to be visible
+            const isSurfaceOrRibbon = ['sas', 'ses', 'quick-surface', 'contact-surface', 'ribbon', 'gaussian-surface'].includes(structureStyle);
+            const fogIntensity = isSurfaceOrRibbon ? 42 : 25;
+
             plugin.canvas3d.setProps({
                 renderer: { 
                     ...renderer, 
@@ -334,7 +340,7 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                 cameraFog: activeDepthCue ? {
                     name: "on",
                     params: { 
-                        intensity: 25,
+                        intensity: fogIntensity,
                     }
                 } : { name: "off", params: {} },
                 postprocessing: { 
@@ -357,6 +363,9 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                     bloom: { name: "off", params: {} }
                 },
             });
+
+            // Immediate update for fog/postprocessing
+            plugin.canvas3d.commit(true);
         }
 
         // ── Per-representation settings ──
@@ -518,6 +527,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                 enableDepthShadow,
                 transparency,
                 atomCount: structureInfo?.atomCount,
+                structureStyle,
                 glossyMetalness: glossyMetalness / 100,
                 glossyRoughness: glossyRoughness / 100,
                 xrayOpacity: xrayOpacity / 100,
@@ -622,6 +632,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             await applyShading(plugin, shadingStyle, {
                 enableDepthShadow, transparency,
                 atomCount: info?.atomCount,
+                structureStyle,
                 glossyMetalness: glossyMetalness / 100,
                 glossyRoughness: glossyRoughness / 100,
                 xrayOpacity: xrayOpacity / 100,
@@ -669,6 +680,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             await applyShading(plugin, shadingStyle, {
                 enableDepthShadow, transparency,
                 atomCount: info.atomCount,
+                structureStyle,
                 glossyMetalness: glossyMetalness / 100, glossyRoughness: glossyRoughness / 100,
                 xrayOpacity: xrayOpacity / 100,
             });
@@ -1113,17 +1125,13 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                                 onChange={setSaturation}
                                 min={0}
                                 max={100}
-                                badge
                             />
                         </div>
-
-
 
                         <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
                             <div className="flex items-center justify-between mb-2">
                                 <div className="flex items-center gap-1.5">
                                     <span className="text-xs font-semibold" style={{ color: "#374151" }}>Depth Shadowing</span>
-                                    <CrownBadge />
                                 </div>
                                 <button
                                     onClick={() => setEnableDepthShadow(!enableDepthShadow)}
@@ -1404,17 +1412,34 @@ const COLOR_ICONS = {};
 
 // ── Sidebar helper components ─────────────────────────────────────────────────
 
-const StyleSection = ({ title, children }) => (
-    <div className="p-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-        <h3
-            className="text-[11px] font-bold uppercase tracking-wider mb-2"
-            style={{ color: pdbColors.sectionTitle, opacity: 0.7 }}
-        >
-            {title}
-        </h3>
-        {children}
-    </div>
-);
+const StyleSection = ({ title, children, defaultExpanded = true }) => {
+    const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+    return (
+        <div className="border-b" style={{ borderColor: brand.border }}>
+            <button
+                onClick={() => setIsExpanded(!isExpanded)}
+                className="w-full px-3 py-2.5 flex items-center justify-between hover:bg-gray-50 transition-colors group cursor-pointer"
+            >
+                <h3
+                    className="text-[11px] font-bold uppercase tracking-wider"
+                    style={{ color: pdbColors.sectionTitle, opacity: 0.7 }}
+                >
+                    {title}
+                </h3>
+                {isExpanded ? (
+                    <ChevronDown size={14} className="text-gray-400 group-hover:text-gray-600" />
+                ) : (
+                    <ChevronRight size={14} className="text-gray-400 group-hover:text-gray-600" />
+                )}
+            </button>
+            {isExpanded && (
+                <div className="px-3 pb-3">
+                    {children}
+                </div>
+            )}
+        </div>
+    );
+};
 
 const StyleOption = ({ styleKey, title, description, active, onClick }) => {
     const accent = STYLE_COLORS[styleKey] || "#6b7280";
@@ -1486,18 +1511,6 @@ const ColorOption = ({ colorKey, title, active, onClick, overlayColor }) => {
     );
 };
 
-// ── Crown badge ───────────────────────────────────────────────────────────────
-
-const CrownBadge = () => (
-    <span
-        className="inline-flex items-center justify-center rounded-full"
-        style={{ width: 18, height: 18, background: pdbColors.crownBadge }}
-    >
-        <svg viewBox="0 0 16 16" width="11" height="11" fill="white">
-            <path d="M2 12h12L13 5l-3 3-2-4-2 4-3-3z" />
-        </svg>
-    </span>
-);
 
 // ── Edit panel slider ─────────────────────────────────────────────────────────
 
@@ -1507,7 +1520,6 @@ const EditPanelSlider = ({ label, value, onChange, min = 0, max = 100, badge = f
         <div>
             <div className="flex items-center gap-1.5 mb-2">
                 <span className="text-xs font-semibold" style={{ color: "#374151" }}>{label}</span>
-                {badge && <CrownBadge />}
             </div>
             <div className="flex items-center gap-3">
                 <input
