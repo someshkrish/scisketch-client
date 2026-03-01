@@ -323,10 +323,8 @@ async function applyShading(plugin, shadingKey, opts = {}) {
             const renderer = plugin.canvas3d.props.renderer || {};
             const pp = plugin.canvas3d.props.postprocessing || {};
             
-            // Performance guard: disable effects for very large structures
-            const atomCount = opts.atomCount || 0;
-            const isTooLarge = atomCount > 20000;
-            const activeDepthCue = enableDepthCue && !isTooLarge;
+            // Simplified: depth cue depends only on the user toggle, no atom count restrictions
+            const activeDepthCue = enableDepthCue;
 
             const lightProps = activeDepthCue ? {
                 ambientIntensity: 0.53,
@@ -360,7 +358,7 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                     occlusion: activeDepthCue ? {
                         name: 'on',
                         params: {
-                            samples: 24,
+                            samples: 24, // Optimized high-quality: always use 24 samples
                             multiScale: { name: 'off', params: {} },
                             radius: 2.0,
                             bias: 1.25,
