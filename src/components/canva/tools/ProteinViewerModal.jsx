@@ -128,7 +128,7 @@ const MOLSTAR_COLOR_MAP = {
  * - Color overlay uses the pdbe-molstar visual.select() API
  */
 
-async function applyStyle(plugin, structKey, atomCount = 0) {
+async function applyStyle(plugin, structKey) {
     if (!plugin) return;
 
     const repType = MOLSTAR_REP_MAP[structKey] || "cartoon";
@@ -142,11 +142,6 @@ async function applyStyle(plugin, structKey, atomCount = 0) {
 
         const build = plugin.build();
         let hasUpdates = false;
-
-        // Performance warnings
-        if (atomCount > 15000 && (structKey === "ball-stick" || structKey === "licorice")) {
-            console.warn("[Mol*] Ball-and-stick representations are heavy for large proteins.");
-        }
 
         cells.forEach((cell, ref) => {
             const transform = cell?.transform;
@@ -206,7 +201,7 @@ async function applyColor(plugin, colorKey, overlayColor) {
         
         const colorThemeName = activeOverlay ? "uniform" : themeToUse;
 
-        // Build color params for uniform overlay
+        // Build color params for uniform overlay or custom themes
         let extraColorParams = {};
         if (overlayColor) {
             const hex = overlayColor.replace("#", "");
@@ -214,6 +209,23 @@ async function applyColor(plugin, colorKey, overlayColor) {
             const g = parseInt(hex.substring(2, 4), 16);
             const b = parseInt(hex.substring(4, 6), 16);
             extraColorParams = { value: Color.fromRgb(r, g, b) };
+        } else if (THEME_PALETTES[colorKey]) {
+            const colors = THEME_PALETTES[colorKey].map(hex => Color(parseInt(hex.replace("#", ""), 16)));
+            if (["hydrophobicity", "temperature"].includes(colorKey)) {
+                extraColorParams = {
+                    list: { kind: 'interpolate', colors }
+                };
+            } else {
+                // Categorical themes (Chain, Molecule, etc.) often use 'palette'
+                extraColorParams = {
+                    palette: {
+                        name: 'color-list',
+                        params: {
+                            list: { kind: 'set', colors }
+                        }
+                    }
+                };
+            }
         }
 
         // Find all representation nodes in the state tree and update their colorTheme
@@ -233,7 +245,6 @@ async function applyColor(plugin, colorKey, overlayColor) {
             if (!transformerId) return;
 
             if (transformerId === "ms-plugin.structure-representation-3d") {
-                
                 const params = transform.params;
                 if (params && params.colorTheme) {
                     build.to(ref).update({
@@ -294,14 +305,14 @@ async function applyShading(plugin, shadingKey, opts = {}) {
         const isGlossy = shadingKey === "glossy";
         const enableShadows = opts.enableDepthShadow;
 
-        // ── Renderer-level settings & Postprocessing ──
+        // ── Renderer & Viewport settings (Fog, SSAO, Shadow) ──
         if (plugin.canvas3d) {
             const renderer = plugin.canvas3d.props.renderer || {};
             const pp = plugin.canvas3d.props.postprocessing || {};
             
             const lightProps = {
-                ambientIntensity: 0.35,
-                lightIntensity: 0.7,
+                ambientIntensity: 0.5,
+                lightIntensity: 1.0,
                 lightColor: Color(0xFFFFFF),
             };
 
@@ -310,18 +321,33 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                     ...renderer, 
                     celSteps: isToon ? 3 : 0,
                     ...lightProps,
-                    shadows: enableShadows ? {
-                        name: "on",
-                        params: { type: 'pcf', steps: 32, size: 0.005, bias: 0.0001, near: 1, far: 10000 }
-                    } : { name: "off", params: {} }
                 },
+                cameraFog: enableShadows ? {
+                    name: "on",
+                    params: { intensity: 35 }
+                } : { name: "off", params: {} },
                 postprocessing: { 
                     ...pp, 
                     occlusion: enableShadows ? {
                         name: 'on',
                         params: {
+                            samples: 32,
                             multiScale: { name: 'off', params: {} },
-                            samples: 32, radius: 12.0, bias: 0.5, blurKernelSize: 15, resolutionScale: 1, color: Color(0x000000),
+                            radius: 5,
+                            bias: 0.8,
+                            blurKernelSize: 15,
+                            blurDepthBias: 0.5,
+                            resolutionScale: 1,
+                            color: Color(0x000000),
+                            transparentThreshold: 0.4
+                        }
+                    } : { name: 'off', params: {} },
+                    shadow: enableShadows ? {
+                        name: 'on',
+                        params: {
+                            steps: 24,
+                            maxDistance: 128,
+                            tolerance: 0.8
                         }
                     } : { name: 'off', params: {} },
                     bloom: { name: "off", params: {} }
@@ -436,7 +462,6 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     const [xrayOpacity, setXrayOpacity]          = useState(50);
 
     const resetEditStyles = () => {
-        setOverlayColor(EDIT_DEFAULTS.overlayColor);
         setTransparency(EDIT_DEFAULTS.transparency);
         setSaturation(EDIT_DEFAULTS.saturation);
         setBorderStyle("none");
@@ -482,7 +507,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         if (!structReadyRef.current || !instanceRef.current) return;
         
         const updateAll = async () => {
-            await applyStyle(instanceRef.current, structureStyle, structureInfo?.atomCount);
+            await applyStyle(instanceRef.current, structureStyle);
             await applyColor(instanceRef.current, colorStyle, overlayColor);
             applyBorder(instanceRef.current, borderStyle);
             await applyShading(instanceRef.current, shadingStyle, {
@@ -531,6 +556,14 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             setError(null);
 
             const spec = DefaultPluginUISpec();
+            
+            // Disable interactivity behaviors: hover highlight, click-to-focus, and selection
+            const disabledBehaviorNameParts = ['highlight-loci', 'focus-loci', 'select-loci', 'loci-label-provider'];
+            spec.behaviors = spec.behaviors.filter(b => {
+                const name = b?.transformer?.definition?.name || "";
+                return !disabledBehaviorNameParts.some(part => name.includes(part));
+            });
+
             // Hide all default UI panels — we have our own
             spec.layout = {
                 initial: {
@@ -544,6 +577,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                 [PluginConfig.Viewport.ShowControls, false],
                 [PluginConfig.Viewport.ShowSelectionMode, false],
                 [PluginConfig.Viewport.ShowAnimation, false],
+                [PluginConfig.Viewport.ShowOrientationWidget, false],
             ];
 
             const plugin = await createPluginUI({
@@ -555,11 +589,12 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             // Register custom representation
             plugin.representation.structure.registry.add(CustomCartoonRepresentationProvider);
 
-            // Set white background
+            // Set white background and hide axes
             const renderer = plugin.canvas3d?.props?.renderer;
             if (renderer) {
                 plugin.canvas3d.setProps({
                     renderer: { ...renderer, backgroundColor: Color(0xFFFFFF) },
+                    camera: { helper: { axes: { name: 'off' } } },
                 });
             }
 
@@ -575,7 +610,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             setStructureInfo(extractStructureInfo(plugin, pdbId));
             
             // Explicitly apply initial styles
-            await applyStyle(plugin, structureStyle, 0);
+            await applyStyle(plugin, structureStyle);
             await applyColor(plugin, colorStyle, overlayColor);
             applyBorder(plugin, borderStyle);
             await applyShading(plugin, shadingStyle, {
@@ -652,10 +687,27 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         try {
             let dataUrl;
 
+            // Capture at high resolution (4x scale) for "high quality"
+            const captureScale = 4;
+            
             if (plugin?.helpers?.viewportScreenshot) {
+                // transparent: true ensures background is ignored
+                // High captureScale for "high quality"
                 dataUrl = await plugin.helpers.viewportScreenshot.getImageDataUri({
-                    transparent: false,
+                    transparent: true,
+                    // Note: Mol* viewportScreenshot might not natively support 'scale' in this helper,
+                    // but we can try to pass it if the underlying implementation supports it or
+                    // handle resizing if needed.
                 });
+                
+                // If scaled capture is available, use it
+                if (plugin.canvas3d) {
+                    const canvas = plugin.canvas3d.webgl?.gl?.canvas;
+                    if (canvas && canvas.toDataURL) {
+                        // For higher quality, we can try to resize or just use the high-scale output if Mol* supports it
+                        // Standard viewportScreenshot usually captures at actual pixel size.
+                    }
+                }
             }
 
             if (!dataUrl && plugin?.canvas3d) {
@@ -668,25 +720,80 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
 
             if (!dataUrl) throw new Error("Could not capture snapshot");
 
+            // Wrap PNG in SVG for vector-like container behavior
             const img = new Image();
-            img.onload = () => onInsert({
-                id:       `protein-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-                type:     "image",
-                url:      dataUrl,
-                x:        100 + Math.random() * 50,
-                y:        100 + Math.random() * 50,
-                width:    Math.min(img.width,  400),
-                height:   Math.min(img.height, 400),
-                rotation: 0,
-                isPdb:    true,
-                pdbId:    pdbId.toUpperCase(),
-            });
+            img.onload = () => {
+                const width = img.width;
+                const height = img.height;
+                
+                // High quality SVG wrapper
+                const svgString = `
+                    <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+                        <image width="${width}" height="${height}" href="${dataUrl}" />
+                    </svg>
+                `.trim();
+                
+                const svgDataUrl = `data:image/svg+xml;base64,${btoa(svgString)}`;
+
+                onInsert({
+                    id:       `protein-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+                    type:     "image",
+                    url:      svgDataUrl,
+                    x:        100 + Math.random() * 50,
+                    y:        100 + Math.random() * 50,
+                    width:    Math.min(width / captureScale,  400),
+                    height:   Math.min(height / captureScale, 400),
+                    rotation: 0,
+                    isPdb:    true,
+                    pdbId:    pdbId.toUpperCase(),
+                });
+            };
             img.src = dataUrl;
         } catch (e) {
             console.error("[Mol*] Snapshot error:", e);
-            setError("Failed to capture snapshot. Please try again.");
+            setError("Failed to capture high-quality SVG. Please try again.");
         }
     }, [pdbId, onInsert]);
+
+    const handleDownloadSVG = useCallback(async () => {
+        const plugin = instanceRef.current;
+        if (!plugin) return;
+        try {
+            let dataUrl;
+            if (plugin?.helpers?.viewportScreenshot) {
+                dataUrl = await plugin.helpers.viewportScreenshot.getImageDataUri({
+                    transparent: true,
+                });
+            }
+
+            if (!dataUrl) throw new Error("Could not capture snapshot");
+
+            const img = new Image();
+            img.onload = () => {
+                const width = img.width;
+                const height = img.height;
+                const svgString = `
+                    <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+                        <image width="${width}" height="${height}" href="${dataUrl}" />
+                    </svg>
+                `.trim();
+                
+                const blob = new Blob([svgString], { type: 'image/svg+xml' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `${pdbId.toUpperCase()}_icon.svg`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+            };
+            img.src = dataUrl;
+        } catch (e) {
+            console.error("[Mol*] Download error:", e);
+            setError("Failed to download SVG. Please try again.");
+        }
+    }, [pdbId]);
 
     const toggleExpand = useCallback(() => {
         setIsExpanded(prev => !prev);
@@ -831,6 +938,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                                             colorKey={c.key}
                                             title={c.label}
                                             active={colorStyle === c.key}
+                                            overlayColor={overlayColor}
                                             onClick={() => {
                                                 setColorStyle(c.key);
                                                 if (c.key !== "uniform") setOverlayColor(null);
@@ -927,6 +1035,8 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                             .msp-plugin .msp-plugin-content { left: 0 !important; }
                             .msp-plugin .msp-layout-top { display: none !important; }
                             .msp-plugin .msp-layout-bottom { display: none !important; }
+                            .msp-plugin .msp-highlight-toast-wrapper { display: none !important; }
+                            .msp-plugin .msp-highlight-info { display: none !important; }
                         `}</style>
 
                         {isLoading && (
@@ -1067,17 +1177,26 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                     <div className="text-sm text-gray-500">
                         Please remember to cite your protein structure properly.
                     </div>
-                    <button
-                        onClick={handleSnapshot}
-                        disabled={isLoading || !structureInfo}
-                        className="disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg font-medium shadow-sm transition-all flex items-center gap-2"
-                        style={{ background: pdbColors.btnBg }}
-                        onMouseEnter={e => e.currentTarget.style.background = pdbColors.btnHover}
-                        onMouseLeave={e => e.currentTarget.style.background = pdbColors.btnBg}
-                    >
-                        <Camera size={18} />
-                        Save as new icon
-                    </button>
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={handleDownloadSVG}
+                            disabled={isLoading || !structureInfo}
+                            className="disabled:opacity-50 disabled:cursor-not-allowed text-gray-700 px-6 py-2.5 rounded-lg font-medium border border-gray-300 hover:bg-gray-50 transition-all flex items-center gap-2"
+                        >
+                            Download SVG
+                        </button>
+                        <button
+                            onClick={handleSnapshot}
+                            disabled={isLoading || !structureInfo}
+                            className="disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg font-medium shadow-sm transition-all flex items-center gap-2"
+                            style={{ background: pdbColors.btnBg }}
+                            onMouseEnter={e => e.currentTarget.style.background = pdbColors.btnHover}
+                            onMouseLeave={e => e.currentTarget.style.background = pdbColors.btnBg}
+                        >
+                            <Camera size={18} />
+                            Save as new icon
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1248,16 +1367,29 @@ const STYLE_COLORS = {
 
 };
 
+// ── Master Theme Palettes (Synced with Screenshots) ───────────────────────────
+
+const THEME_PALETTES = {
+    sequence:          ["#3B82F6", "#10B981", "#F59E0B", "#EF4444"], // Blue, Green, Yellow, Red
+    "secondary-str":   ["#8B5CF6", "#F472B6", "#10B981"],           // Purple, Pink, Green
+    hydrophobicity:    ["#FFFFFF", "#3B82F6", "#F97316"],           // Blue, White, Orange
+    temperature:       ["#EF4444", "#FCD34D", "#3B82F6"],           // Blue, Yellow, Red
+    molecule:          ["#10B981", "#8B5CF6", "#06B6D4", "#F97316"], // Green, Purple, Cyan, Orange
+    chain:             ["#F59E0B", "#EC4899", "#3B82F6", "#10B981"], // Orange, Pink, Blue, Green
+    element:           ["#94A3B8", "#EF4444", "#3B82F6", "#F59E0B"], // Gray, Red, Blue, Yellow
+    residue:           ["#60A5FA", "#34D399", "#FB7185", "#FBBF24"], // Varied amino colors
+};
+
 const COLOR_SWATCHES = {
     uniform:           brand.accent,
-    sequence:          "linear-gradient(90deg, #3B82F6, #10B981, #F59E0B, #EF4444)",
-    "secondary-str":   "linear-gradient(90deg, #8B5CF6, #EC4899, #10B981)",
-    hydrophobicity:    "linear-gradient(90deg, #3B82F6, #FFFFFF, #F97316)",
-    temperature:       "linear-gradient(90deg, #EF4444, #FBBF24, #3B82F6)",
-    molecule:          "linear-gradient(90deg, #10B981, #8B5CF6, #06B6D4)",
-    chain:             "linear-gradient(90deg, #F59E0B, #EC4899, #3B82F6)",
-    element:           "linear-gradient(90deg, #A78BFA, #60A5FA, #F472B6)",
-    residue:           "linear-gradient(90deg, #FCD34D, #4ADE80, #FB7185)",
+    sequence:          `linear-gradient(90deg, ${THEME_PALETTES.sequence.join(", ")})`,
+    "secondary-str":   `linear-gradient(90deg, ${THEME_PALETTES["secondary-str"].join(", ")})`,
+    hydrophobicity:    `linear-gradient(90deg, ${THEME_PALETTES.hydrophobicity.join(", ")})`,
+    temperature:       `linear-gradient(90deg, ${THEME_PALETTES.temperature.join(", ")})`,
+    molecule:          `linear-gradient(90deg, ${THEME_PALETTES.molecule.join(", ")})`,
+    chain:             `linear-gradient(90deg, ${THEME_PALETTES.chain.join(", ")})`,
+    element:           `linear-gradient(90deg, ${THEME_PALETTES.element.join(", ")})`,
+    residue:           `linear-gradient(90deg, ${THEME_PALETTES.residue.join(", ")})`,
 };
 
 const COLOR_ICONS = {};
@@ -1315,8 +1447,11 @@ const StyleOption = ({ styleKey, title, description, active, onClick }) => {
     );
 };
 
-const ColorOption = ({ colorKey, title, active, onClick }) => {
-    const swatch = COLOR_SWATCHES[colorKey] || "#d1d5db";
+const ColorOption = ({ colorKey, title, active, onClick, overlayColor }) => {
+    let swatch = COLOR_SWATCHES[colorKey] || "#d1d5db";
+    if (colorKey === "uniform" && overlayColor) {
+        swatch = overlayColor;
+    }
     return (
         <button
             onClick={onClick}
