@@ -329,8 +329,8 @@ async function applyShading(plugin, shadingKey, opts = {}) {
             const activeDepthCue = enableDepthCue && !isTooLarge;
 
             const lightProps = activeDepthCue ? {
-                ambientIntensity: 0.48,
-                lightIntensity: 0.78,
+                ambientIntensity: 0.53,
+                lightIntensity: 0.70,
                 lightColor: Color(0xFFFFFF),
             } : {
                 ambientIntensity: 0.5,
@@ -360,12 +360,12 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                     occlusion: activeDepthCue ? {
                         name: 'on',
                         params: {
-                            samples: 12,
+                            samples: 24,
                             multiScale: { name: 'off', params: {} },
-                            radius: 2.6,
-                            bias: 1.1,
-                            blurKernelSize: 7,
-                            blurDepthBias: 0.7,
+                            radius: 2.0,
+                            bias: 1.25,
+                            blurKernelSize: 13,
+                            blurDepthBias: 0.8,
                             resolutionScale: 1,
                             color: Color(0x000000),
                             transparentThreshold: 0.4
