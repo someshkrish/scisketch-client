@@ -588,19 +588,28 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             { label: 'Polymer' }
         );
         
-        const ligComponents = await plugin.builders.structure.tryCreateComponentFromExpression(
-            structure,
-            Q.ligand.expression,
-            'ligand',
-            { label: 'Ligand' }
-        );
+        // Corrected keys from diagnostic logs: Ligand (capital L), nonStandardPolymer, branched
+        const ligExpression = Q.Ligand?.expression || Q.ligand?.expression;
+        const ligComponents = ligExpression 
+            ? await plugin.builders.structure.tryCreateComponentFromExpression(
+                structure, ligExpression, 'ligand', { label: 'Ligand' })
+            : null;
 
-        const ionComponents = await plugin.builders.structure.tryCreateComponentFromExpression(
-            structure,
-            Q.ion.expression,
-            'ion',
-            { label: 'Ion' }
-        );
+        const nonStdExpression = Q.nonStandardPolymer?.expression || Q.modified?.expression;
+        const nonStdComponents = nonStdExpression
+            ? await plugin.builders.structure.tryCreateComponentFromExpression(
+                structure, nonStdExpression, 'modified', { label: 'Modified' })
+            : null;
+
+        const branchedComponents = Q.branched?.expression
+            ? await plugin.builders.structure.tryCreateComponentFromExpression(
+                structure, Q.branched.expression, 'branched', { label: 'Branched' })
+            : null;
+
+        const ionComponents = Q.ion?.expression
+            ? await plugin.builders.structure.tryCreateComponentFromExpression(
+                structure, Q.ion.expression, 'ion', { label: 'Ion' })
+            : null;
 
         // Polymer → cartoon
         const hasCustomCartoon = !!plugin.representation.structure.registry.get('custom-cartoon');
@@ -621,6 +630,24 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             await plugin.builders.structure.representation.addRepresentation(ligComponents, {
                 type: 'ball-and-stick',
                 typeParams: { sizeFactor: 0.3, sizeAspectRatio: 0.5 },
+                colorTheme: { name: 'element-symbol', params: {} },
+            });
+        }
+
+        // Modified residues → ball-and-stick
+        if (nonStdComponents) {
+            await plugin.builders.structure.representation.addRepresentation(nonStdComponents, {
+                type: 'ball-and-stick',
+                typeParams: { sizeFactor: 0.25, sizeAspectRatio: 0.5 },
+                colorTheme: { name: 'element-symbol', params: {} },
+            });
+        }
+
+        // Branched → ball-and-stick
+        if (branchedComponents) {
+            await plugin.builders.structure.representation.addRepresentation(branchedComponents, {
+                type: 'ball-and-stick',
+                typeParams: { sizeFactor: 0.25, sizeAspectRatio: 0.5 },
                 colorTheme: { name: 'element-symbol', params: {} },
             });
         }
