@@ -216,8 +216,19 @@ async function applyColor(plugin, colorKey, overlayColor) {
                 extraColorParams = {
                     list: { kind: 'interpolate', colors }
                 };
+            } else if (colorKey === 'element') {
+                // BioRender-like element theme: Carbon teal, O red, N blue, S yellow, P orange
+                extraColorParams = {
+                    colorMap: {
+                        'C': Color(parseInt("4CCFD9", 16)),
+                        'O': Color(0xEF4444),
+                        'N': Color(0x3B82F6),
+                        'S': Color(0xF59E0B),
+                        'P': Color(0xF97316),
+                    }
+                };
             } else {
-                // Categorical themes (Chain, Molecule, etc.) often use 'palette'
+                // Categorical themes (Chain, Molecule, Residue, Seq, SecStr) use 'palette'
                 extraColorParams = {
                     palette: {
                         name: 'color-list',
@@ -458,7 +469,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     const [error, setError]                   = useState(null);
     const [structureInfo, setStructureInfo]    = useState(null);
     const [structureStyle, setStructureStyle]  = useState("ribbon");
-    const [colorStyle, setColorStyle]          = useState("spectrum");
+    const [colorStyle, setColorStyle]          = useState("sequence");
     const [borderStyle, setBorderStyle]        = useState("none");
     const [shadingStyle, setShadingStyle]      = useState("flat");
     const [enableDepthShadow, setEnableDepthShadow] = useState(false);
@@ -1387,14 +1398,14 @@ const STYLE_COLORS = {
 // ── Master Theme Palettes (Synced with Screenshots) ───────────────────────────
 
 const THEME_PALETTES = {
-    sequence:          ["#3B82F6", "#10B981", "#F59E0B", "#EF4444"], // Blue, Green, Yellow, Red
-    "secondary-str":   ["#8B5CF6", "#F472B6", "#10B981"],           // Purple, Pink, Green
-    hydrophobicity:    ["#FFFFFF", "#3B82F6", "#F97316"],           // Blue, White, Orange
-    temperature:       ["#EF4444", "#FCD34D", "#3B82F6"],           // Blue, Yellow, Red
-    molecule:          ["#10B981", "#8B5CF6", "#06B6D4", "#F97316"], // Green, Purple, Cyan, Orange
-    chain:             ["#F59E0B", "#EC4899", "#3B82F6", "#10B981"], // Orange, Pink, Blue, Green
-    element:           ["#94A3B8", "#EF4444", "#3B82F6", "#F59E0B"], // Gray, Red, Blue, Yellow
-    residue:           ["#60A5FA", "#34D399", "#FB7185", "#FBBF24"], // Varied amino colors
+    sequence:          ["#F4D52B", "#9BD83A", "#43D16D", "#45C7E8", "#5A83F5", "#8B72EC", "#F39A3E", "#E9665D"],
+    "secondary-str":   ["#FFFFFF", "#EDF3FF", "#BFD6FF", "#7AAAF4", "#4C7EDC"],
+    hydrophobicity:    ["#2166AC", "#67A9CF", "#F7F7F7", "#EF8A62", "#B2182B"],
+    temperature:       ["#2C7BE5", "#7FB3FF", "#F3F6FF", "#F6A6C9", "#E74C5B", "#FF3B30"],
+    molecule:          ["#84B2FF", "#6FA0F6", "#5B90F0", "#4F84E7", "#6ACB66", "#F0A44A"],
+    chain:             ["#3ED7E8", "#5CC8F2", "#74B8FF", "#8AAAF7", "#A095EE"],
+    element:           ["#4CCFD9", "#EF4444", "#3B82F6", "#F59E0B", "#F97316"], 
+    residue:           ["#FF3B30", "#FF9500", "#FFD60A", "#34C759", "#30B0C7", "#0A84FF", "#5E5CE6", "#BF5AF2", "#FF2D55", "#FFFFFF"],
 };
 
 const COLOR_SWATCHES = {
