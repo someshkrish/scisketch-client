@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { X, Camera, RefreshCw, Search, Maximize2, Minimize2, ChevronDown, ChevronRight } from "lucide-react";
+import RangeSlider from "../../ui/RangeSlider";
 import { brand, pdb as pdbColors } from "../../../theme/colors";
 import { createPluginUI } from 'molstar/lib/mol-plugin-ui';
 import { DefaultPluginUISpec } from 'molstar/lib/mol-plugin-ui/spec';
@@ -845,7 +846,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             >
                 {/* ── Header ── */}
                 <div
-                    className="px-6 py-4 flex items-center justify-between shrink-0"
+                    className="px-6 py-2.5 flex items-center justify-between shrink-0"
                     style={{ borderBottom: `1px solid ${brand.border}` }}
                 >
                     <div className="flex items-center gap-4">
@@ -1187,7 +1188,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
 
                 {/* ── Footer ── */}
                 <div
-                    className="px-6 py-4 flex justify-between items-center shrink-0"
+                    className="px-6 py-2.5 flex justify-between items-center shrink-0"
                     style={{ borderTop: `1px solid ${brand.border}` }}
                 >
                     <div className="text-sm text-gray-500">
@@ -1197,14 +1198,14 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                         <button
                             onClick={handleDownloadSVG}
                             disabled={isLoading || !structureInfo}
-                            className="disabled:opacity-50 disabled:cursor-not-allowed text-gray-700 px-6 py-2.5 rounded-lg font-medium border border-gray-300 hover:bg-gray-50 transition-all flex items-center gap-2"
+                            className="disabled:opacity-50 disabled:cursor-not-allowed text-gray-700 px-6 py-2 rounded-lg font-medium border border-gray-300 hover:bg-gray-50 transition-all flex items-center gap-2"
                         >
                             Download SVG
                         </button>
                         <button
                             onClick={handleSnapshot}
                             disabled={isLoading || !structureInfo}
-                            className="disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg font-medium shadow-sm transition-all flex items-center gap-2"
+                            className="disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2 rounded-lg font-medium shadow-sm transition-all flex items-center gap-2"
                             style={{ background: pdbColors.btnBg }}
                             onMouseEnter={e => e.currentTarget.style.background = pdbColors.btnHover}
                             onMouseLeave={e => e.currentTarget.style.background = pdbColors.btnBg}
@@ -1534,17 +1535,12 @@ const EditPanelSlider = ({ label, value, onChange, min = 0, max = 100, badge = f
                     className="w-14 text-center text-sm font-medium border rounded-lg py-1.5 focus:outline-none"
                     style={{ borderColor: brand.border }}
                 />
-                <input
-                    type="range"
+                <RangeSlider
+                    value={value}
+                    onChange={onChange}
                     min={min}
                     max={max}
-                    value={value}
-                    onChange={(e) => onChange(Number(e.target.value))}
-                    className="flex-1 h-1.5 rounded-full appearance-none cursor-pointer"
-                    style={{
-                        background: `linear-gradient(to right, ${pdbColors.sliderFill} ${pct}%, ${pdbColors.sliderTrack} ${pct}%)`,
-                        accentColor: pdbColors.sliderFill,
-                    }}
+                    className="flex-1"
                 />
             </div>
         </div>

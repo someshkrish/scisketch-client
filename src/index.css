@@ -57,21 +57,20 @@
   --range-radius: 999px;
 
   --range-fill: rgba(47, 143, 106, 0.45);
-  /* muted green */
+  --range-thumb-color: var(--range-fill);
   --range-track: #e5e7eb;
-  /* gray-200 */
   --percent: 50%;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
 
   appearance: none;
   -webkit-appearance: none;
-
+  width: 100%;
   height: var(--range-height);
   border-radius: var(--range-radius);
   background: var(--range-track);
   outline: none;
   padding: 0;
   margin: 0;
+  cursor: pointer;
 }
 
 /* ===================== WebKit ===================== */
@@ -92,14 +91,20 @@
   height: var(--range-thumb);
   border-radius: 50%;
 
-  background: var(--range-fill);
+  background: var(--range-thumb-color);
   border: none;
 
   /* auto-center thumb */
   margin-top: calc((var(--range-height) - var(--range-thumb)) / 2);
 
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 0 0 0 rgba(47, 143, 106, 0);
+  transition: all 0.2s ease;
   cursor: pointer;
+}
+
+.range:hover::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(47, 143, 106, 0.15);
+  transform: scale(1.1);
 }
 
 /* ===================== Firefox ===================== */
