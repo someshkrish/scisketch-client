@@ -303,14 +303,23 @@ async function applyShading(plugin, shadingKey, opts = {}) {
         const isToon = shadingKey === "toon";
         const isXray = shadingKey === "xray";
         const isGlossy = shadingKey === "glossy";
-        const enableShadows = opts.enableDepthShadow;
+        const enableDepthCue = !!opts.enableDepthShadow;
 
         // ── Renderer & Viewport settings (Fog, SSAO, Shadow) ──
         if (plugin.canvas3d) {
             const renderer = plugin.canvas3d.props.renderer || {};
             const pp = plugin.canvas3d.props.postprocessing || {};
             
-            const lightProps = {
+            // Performance guard: disable effects for very large structures
+            const atomCount = opts.atomCount || 0;
+            const isTooLarge = atomCount > 20000;
+            const activeDepthCue = enableDepthCue && !isTooLarge;
+
+            const lightProps = activeDepthCue ? {
+                ambientIntensity: 0.48,
+                lightIntensity: 0.78,
+                lightColor: Color(0xFFFFFF),
+            } : {
                 ambientIntensity: 0.5,
                 lightIntensity: 1.0,
                 lightColor: Color(0xFFFFFF),
@@ -322,34 +331,29 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                     celSteps: isToon ? 3 : 0,
                     ...lightProps,
                 },
-                cameraFog: enableShadows ? {
+                cameraFog: activeDepthCue ? {
                     name: "on",
-                    params: { intensity: 35 }
+                    params: { 
+                        intensity: 25,
+                    }
                 } : { name: "off", params: {} },
                 postprocessing: { 
                     ...pp, 
-                    occlusion: enableShadows ? {
+                    occlusion: activeDepthCue ? {
                         name: 'on',
                         params: {
-                            samples: 32,
+                            samples: 12,
                             multiScale: { name: 'off', params: {} },
-                            radius: 5,
-                            bias: 0.8,
-                            blurKernelSize: 15,
-                            blurDepthBias: 0.5,
+                            radius: 2.6,
+                            bias: 1.1,
+                            blurKernelSize: 7,
+                            blurDepthBias: 0.7,
                             resolutionScale: 1,
                             color: Color(0x000000),
                             transparentThreshold: 0.4
                         }
                     } : { name: 'off', params: {} },
-                    shadow: enableShadows ? {
-                        name: 'on',
-                        params: {
-                            steps: 24,
-                            maxDistance: 128,
-                            tolerance: 0.8
-                        }
-                    } : { name: 'off', params: {} },
+                    shadow: { name: "off", params: {} },
                     bloom: { name: "off", params: {} }
                 },
             });
@@ -513,6 +517,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             await applyShading(instanceRef.current, shadingStyle, {
                 enableDepthShadow,
                 transparency,
+                atomCount: structureInfo?.atomCount,
                 glossyMetalness: glossyMetalness / 100,
                 glossyRoughness: glossyRoughness / 100,
                 xrayOpacity: xrayOpacity / 100,
@@ -607,7 +612,8 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             // Wait for structure hierarchy to populate
             await new Promise(r => setTimeout(r, 500));
 
-            setStructureInfo(extractStructureInfo(plugin, pdbId));
+            const info = extractStructureInfo(plugin, pdbId);
+            setStructureInfo(info);
             
             // Explicitly apply initial styles
             await applyStyle(plugin, structureStyle);
@@ -615,6 +621,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             applyBorder(plugin, borderStyle);
             await applyShading(plugin, shadingStyle, {
                 enableDepthShadow, transparency,
+                atomCount: info?.atomCount,
                 glossyMetalness: glossyMetalness / 100,
                 glossyRoughness: glossyRoughness / 100,
                 xrayOpacity: xrayOpacity / 100,
@@ -661,6 +668,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             applyBorder(plugin, borderStyle);
             await applyShading(plugin, shadingStyle, {
                 enableDepthShadow, transparency,
+                atomCount: info.atomCount,
                 glossyMetalness: glossyMetalness / 100, glossyRoughness: glossyRoughness / 100,
                 xrayOpacity: xrayOpacity / 100,
             });
