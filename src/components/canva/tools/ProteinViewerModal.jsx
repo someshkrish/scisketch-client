@@ -9,6 +9,7 @@ import { PluginConfig } from 'molstar/lib/mol-plugin/config';
 import { Asset } from 'molstar/lib/mol-util/assets';
 import { Color } from 'molstar/lib/mol-util/color';
 import 'molstar/lib/mol-plugin-ui/skin/light.scss';
+import { CustomCartoonRepresentationProvider } from "../../../molstar/CustomCartoon";
 import { StructureSelectionQueries as Q } from 'molstar/lib/mol-plugin-state/helpers/structure-selection-query';
 import { StructureSelection } from 'molstar/lib/mol-model/structure';
 import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder';
@@ -631,6 +632,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         
         plugin._polymerRepRef = null;
         plugin._ligandRepRefs = [];
+        plugin._ionRepRefs = [];
         // Define base queries
         const polymerExpr = Q.standardPolymer?.expression || Q.polymer.expression;
         const ligExpr = Q.Ligand?.expression || Q.ligand?.expression;
