@@ -171,27 +171,42 @@ async function applyStyle(plugin, structKey) {
             const hasCustomCartoon = !!plugin.representation.structure.registry.get('custom-cartoon');
             const targetType = (repType === 'custom-cartoon' && !hasCustomCartoon) ? 'cartoon' : repType;
 
-            const rep = await plugin.builders.structure.representation.addRepresentation(polymerComponent, {
+            const { sizeTheme, ...typeParamsToApply } = repParams;
+
+            const repProps = {
                 type: targetType,
-                typeParams: { ...repParams, quality: 'high' },
+                typeParams: { ...typeParamsToApply, quality: 'high' },
                 colorTheme: { name: 'sequence-id', params: {} },
-            }, { tags: [REP_TAGS.polymer] });
+            };
+            if (sizeTheme) repProps.sizeTheme = sizeTheme;
+
+            const rep = await plugin.builders.structure.representation.addRepresentation(polymerComponent, repProps, { tags: [REP_TAGS.polymer] });
             
             plugin._polymerRepRef = rep?.ref ?? null;
             await build.commit();
         } else {
             const build = plugin.build();
-            build.to(polymerRepRef).update({
+            const { sizeTheme, ...typeParamsToApply } = repParams;
+
+            const updateObj = {
                 ...params,
                 type: {
                     name: repType,
                     params: {
                         ...(params.type?.params || {}),
-                        ...repParams,
+                        ...typeParamsToApply,
                         quality: 'high',
                     },
                 },
-            });
+            };
+
+            if (sizeTheme) {
+                updateObj.sizeTheme = sizeTheme;
+            } else if (updateObj.sizeTheme && updateObj.sizeTheme.name !== 'uniform') {
+                updateObj.sizeTheme = { name: 'uniform', params: {} };
+            }
+
+            build.to(polymerRepRef).update(updateObj);
             await build.commit();
         }
     } catch (e) {
