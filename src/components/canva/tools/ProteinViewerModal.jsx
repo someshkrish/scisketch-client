@@ -9,9 +9,18 @@ import { PluginConfig } from 'molstar/lib/mol-plugin/config';
 import { Asset } from 'molstar/lib/mol-util/assets';
 import { Color } from 'molstar/lib/mol-util/color';
 import 'molstar/lib/mol-plugin-ui/skin/light.scss';
-import { CustomCartoonRepresentationProvider } from "../../../molstar/CustomCartoon";
 import { StructureSelectionQueries as Q } from 'molstar/lib/mol-plugin-state/helpers/structure-selection-query';
 import { StructureSelection } from 'molstar/lib/mol-model/structure';
+import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder';
+
+// ── Constants for representation management ──────────────────────────────────
+const REP_TAGS = {
+    polymer: 'rep-polymer',
+    ligand: 'rep-ligand',
+    ion: 'rep-ion'
+};
+const ION_FIXED_COLOR = Color(0xC9CED6); // Light gray
+const ION_SIZE_FACTOR = 0.18;           // Slightly larger ion spheres
 
 // ── Structure style & colour-scheme lists ─────────────────────────────────────
 
@@ -138,61 +147,50 @@ async function applyStyle(plugin, structKey) {
     const repParams = MOLSTAR_REP_PARAMS[structKey] || {};
 
     try {
-        // Find all representation nodes in the state tree and update their type
+        const polymerComponent = plugin._polymerComponent;
+        if (!polymerComponent) {
+            console.warn("[Mol*] No polymer component found to apply style");
+            return;
+        }
+
+        const polymerRepRef = plugin._polymerRepRef;
         const state = plugin.state.data;
-        const cells = state.cells;
-        if (!cells) return;
+        const cell = polymerRepRef ? state.cells.get(polymerRepRef) : null;
+        const params = cell?.transform?.params;
 
-        const build = plugin.build();
-        let hasUpdates = false;
+        // Determine if we need to RECREATE (e.g. type changed or missing rep)
+        const needsRecreate = !cell || (params?.type?.name !== repType);
 
-        // Match representation transforms (safer traversal)
-        cells.forEach((cell, ref) => {
-            // Guard: if we have a specific polymer ref, only update that one
-            const polymerRef = plugin._polymerRepRef;
-            if (polymerRef && ref !== polymerRef) return;
-
-            const transform = cell?.transform;
-            if (!transform) return;
-
-            const transformerId = transform.transformer?.id;
-            if (!transformerId) return;
-
-            // Match representation transforms (safer traversal)
-            if (transformerId === "ms-plugin.structure-representation-3d") {
-                const params = transform.params;
-                if (params && params.type) {
-                    // Dynamic quality for surfaces
-                    const quality = "high";
-
-                    // Only spread old params if we are staying within the same Mol* rep type.
-                    // If switching from e.g. Ball-and-Stick (Visuals: balls+sticks) to Backbone (Trace line),
-                    // we MUST NOT spread the old visuals or we get extra balls on the trace.
-                    const isSameType = params.type?.name === repType;
-
-                    build.to(ref).update({
-                        ...params,
-                        type: {
-                            name: repType,
-                            params: {
-                                ...(isSameType ? (params.type?.params || {}) : {}),
-                                ...repParams,
-                                quality: quality,
-                            },
-                        },
-                        sizeTheme: repParams.sizeTheme ? {
-                            name: repParams.sizeTheme.name,
-                            params: {
-                                ...repParams.sizeTheme.params,
-                            }
-                        } : { name: 'physical', params: { scale: 1 } },
-                    });
-                    hasUpdates = true;
-                }
+        if (needsRecreate) {
+            const build = plugin.build();
+            if (polymerRepRef) {
+                build.delete(polymerRepRef);
             }
-        });
+            
+            const hasCustomCartoon = !!plugin.representation.structure.registry.get('custom-cartoon');
+            const targetType = (repType === 'custom-cartoon' && !hasCustomCartoon) ? 'cartoon' : repType;
 
-        if (hasUpdates) {
+            const rep = await plugin.builders.structure.representation.addRepresentation(polymerComponent, {
+                type: targetType,
+                typeParams: { ...repParams, quality: 'high' },
+                colorTheme: { name: 'sequence-id', params: {} },
+            }, { tags: [REP_TAGS.polymer] });
+            
+            plugin._polymerRepRef = rep?.ref ?? null;
+            await build.commit();
+        } else {
+            const build = plugin.build();
+            build.to(polymerRepRef).update({
+                ...params,
+                type: {
+                    name: repType,
+                    params: {
+                        ...(params.type?.params || {}),
+                        ...repParams,
+                        quality: 'high',
+                    },
+                },
+            });
             await build.commit();
         }
     } catch (e) {
@@ -206,10 +204,8 @@ async function applyColor(plugin, colorKey, overlayColor) {
     try {
         const themeToUse = colorKey === "uniform" ? "uniform" : (MOLSTAR_COLOR_MAP[colorKey] || "sequence-id");
         const activeOverlay = colorKey === "uniform" ? overlayColor : null;
-        
         const colorThemeName = activeOverlay ? "uniform" : themeToUse;
-
-        // Build color params for uniform overlay or custom themes
+        
         let extraColorParams = {};
         if (overlayColor) {
             const hex = overlayColor.replace("#", "");
@@ -220,11 +216,8 @@ async function applyColor(plugin, colorKey, overlayColor) {
         } else if (THEME_PALETTES[colorKey]) {
             const colors = THEME_PALETTES[colorKey].map(hex => Color(parseInt(hex.replace("#", ""), 16)));
             if (["hydrophobicity", "temperature"].includes(colorKey)) {
-                extraColorParams = {
-                    list: { kind: 'interpolate', colors }
-                };
+                extraColorParams = { list: { kind: 'interpolate', colors } };
             } else if (colorKey === 'element') {
-                // BioRender-like element theme: Carbon teal, O red, N blue, S yellow, P orange
                 extraColorParams = {
                     colorMap: {
                         'C': Color(parseInt("4CCFD9", 16)),
@@ -235,48 +228,34 @@ async function applyColor(plugin, colorKey, overlayColor) {
                     }
                 };
             } else {
-                // Categorical themes (Chain, Molecule, Residue, Seq, SecStr) use 'palette'
                 extraColorParams = {
                     palette: {
                         name: 'color-list',
-                        params: {
-                            list: { kind: 'set', colors }
-                        }
+                        params: { list: { kind: 'set', colors } }
                     }
                 };
             }
         }
 
-        // Find all representation nodes in the state tree and update their colorTheme
-        const state = plugin.state.data;
-        const cells = state.cells;
-
-        if (!cells) return;
-
         const build = plugin.build();
         let hasUpdates = false;
 
-        cells.forEach((cell, ref) => {
-            const transform = cell?.transform;
-            if (!transform) return;
-
-            const transformerId = transform.transformer?.id;
-            if (!transformerId) return;
-
-            if (transformerId === "ms-plugin.structure-representation-3d") {
-                const params = transform.params;
-                if (params && params.colorTheme) {
-                    build.to(ref).update({
-                        ...params,
-                        colorTheme: {
-                            name: colorThemeName,
-                            params: extraColorParams,
-                        },
-                    });
-                    hasUpdates = true;
-                }
+        const polymerRepRef = plugin._polymerRepRef;
+        if (polymerRepRef) {
+            const state = plugin.state.data;
+            const cell = state.cells.get(polymerRepRef);
+            const params = cell?.transform?.params;
+            if (params) {
+                build.to(polymerRepRef).update({
+                    ...params,
+                    colorTheme: {
+                        name: colorThemeName,
+                        params: extraColorParams,
+                    },
+                });
+                hasUpdates = true;
             }
-        });
+        }
 
         if (hasUpdates) {
             await build.commit();
@@ -401,8 +380,10 @@ async function applyShading(plugin, shadingKey, opts = {}) {
         cells.forEach((cell, ref) => {
             const transform = cell?.transform;
             if (!transform) return;
+
             const tid = transform.transformer?.id;
 
+            // Apply shading to ALL structure representations (polymer + ligand + ion)
             if (tid?.includes("representation") || tid === "ms-plugin.structure-representation-3d") {
                 const params = transform.params;
                 if (params && params.type) {
@@ -429,6 +410,74 @@ async function applyShading(plugin, shadingKey, opts = {}) {
         if (hasUpdates) await build.commit();
     } catch (e) {
         console.error("[Mol*] applyShading error:", e);
+    }
+}
+
+async function enforceNonPolymerAppearance(plugin) {
+    if (!plugin) return;
+    const build = plugin.build();
+    let hasUpdates = false;
+
+    // Fixed ligand/non-standard color theme (Green C, Red O)
+    const ligandColorTheme = { 
+        name: 'element-symbol', 
+        params: { 
+            colorMap: { 
+                'C': Color(0x22C55E), // Green
+                'O': Color(0xEF4444)  // Red
+            } 
+        } 
+    };
+
+    // 1. Enforce Ligands -> ball-and-stick
+    const ligRepRefs = plugin._ligandRepRefs || [];
+    console.log("Ligand rep refs", ligRepRefs);
+    ligRepRefs.forEach(ref => {
+        const state = plugin.state.data;
+        const cell = state.cells.get(ref);
+        const params = cell?.transform?.params;
+        if (params) {
+            console.log("Ligand params", params);
+            build.to(ref).update({
+                ...params,
+                type: {
+                    name: 'ball-and-stick',
+                    params: {
+                        sizeFactor: 0.3,
+                        sizeAspectRatio: 0.5,
+                        multipleBonds: 'off',
+                        aromaticBonds: false,
+                        adjustCylinderLength: true,
+                        colorMode: 'uniform'
+                    },
+                },
+                colorTheme: ligandColorTheme,
+            });
+            hasUpdates = true;
+        }
+    });
+
+    // 2. Enforce Ions -> spacefill
+    const ionRepRefs = plugin._ionRepRefs || [];
+    ionRepRefs.forEach(ref => {
+        const state = plugin.state.data;
+        const cell = state.cells.get(ref);
+        const params = cell?.transform?.params;
+        if (params) {
+            build.to(ref).update({
+                ...params,
+                type: {
+                    name: 'spacefill',
+                    params: { sizeFactor: ION_SIZE_FACTOR },
+                },
+                colorTheme: { name: 'uniform', params: { value: ION_FIXED_COLOR } },
+            });
+            hasUpdates = true;
+        }
+    });
+
+    if (hasUpdates) {
+        await build.commit();
     }
 }
 
@@ -549,6 +598,8 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                 glossyRoughness: glossyRoughness / 100,
                 xrayOpacity: xrayOpacity / 100,
             });
+            // Enforce ligands and ions after all other passes (last write wins)
+            await enforceNonPolymerAppearance(instanceRef.current);
         };
 
         updateAll();
@@ -569,97 +620,165 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         const model = await plugin.builders.structure.createModel(trajectory);
 
         let structure;
-        try {
-            structure = await plugin.builders.structure.createStructure(model, {
-                name: 'assembly', params: { id: '1' }
+        structure = await plugin.builders.structure.createStructure(model, {
+            name: 'assembly', params: { id: '1' }
+        });
+
+        // Initialize tracking refs on plugin
+        plugin._polymerComponent = null;
+        plugin._ligandComponents = [];
+        plugin._ionComponent = null;
+        
+        plugin._polymerRepRef = null;
+        plugin._ligandRepRefs = [];
+        // Define base queries
+        const polymerExpr = Q.standardPolymer?.expression || Q.polymer.expression;
+        const ligExpr = Q.Ligand?.expression || Q.ligand?.expression;
+        const nonStdExpr = Q.nonStandardPolymer?.expression || Q.modified?.expression;
+        const branchedExpr = Q.branched?.expression;
+        const ionExpr = Q.ion?.expression;
+
+        // 1. Compute floating ligand exclusion zone (connectors)
+        let filteredPolymerExpr = polymerExpr;
+        const ligList = [ligExpr, nonStdExpr, branchedExpr].filter(Boolean);
+        
+        if (ligList.length > 0) {
+            // Combine all ligand-like expressions
+            const combinedLigands = ligList.length === 1 ? ligList[0] : MS.struct.combinator.merge(ligList);
+            
+            // Find all polymer residues within 2.0 Angstroms of the ligands
+            const connectorResidues = MS.struct.modifier.includeSurroundings({
+                0: combinedLigands,
+                radius: 2.0,
+                asWholeResidues: true
             });
-        } catch (e) {
-            console.warn(`[Mol*] Assembly fallback to model`);
-            structure = await plugin.builders.structure.createStructure(model, {
-                name: 'model', params: {}
+
+            // Exclude these connector residues from the polymer
+            filteredPolymerExpr = MS.struct.modifier.exceptBy({
+                0: polymerExpr,
+                by: connectorResidues
             });
         }
 
-        // ── Use component pipeline instead of addRepresentation ──────────────────
+        // 2. Create the filtered polymer component
         const components = await plugin.builders.structure.tryCreateComponentFromExpression(
             structure,
-            Q.polymer.expression,
+            filteredPolymerExpr,
             'polymer',
             { label: 'Polymer' }
         );
+        plugin._polymerComponent = components || null;
         
-        // Corrected keys from diagnostic logs: Ligand (capital L), nonStandardPolymer, branched
-        const ligExpression = Q.Ligand?.expression || Q.ligand?.expression;
-        const ligComponents = ligExpression 
-            ? await plugin.builders.structure.tryCreateComponentFromExpression(
-                structure, ligExpression, 'ligand', { label: 'Ligand' })
+        // 3. Create independent ligand components
+        const ligComponents = ligExpr 
+            ? await plugin.builders.structure.tryCreateComponentFromExpression(structure, ligExpr, 'ligand', { label: 'Ligand' })
             : null;
 
-        const nonStdExpression = Q.nonStandardPolymer?.expression || Q.modified?.expression;
-        const nonStdComponents = nonStdExpression
-            ? await plugin.builders.structure.tryCreateComponentFromExpression(
-                structure, nonStdExpression, 'modified', { label: 'Modified' })
+        const nonStdComponents = nonStdExpr
+            ? await plugin.builders.structure.tryCreateComponentFromExpression(structure, nonStdExpr, 'modified', { label: 'Modified' })
             : null;
 
-        const branchedComponents = Q.branched?.expression
-            ? await plugin.builders.structure.tryCreateComponentFromExpression(
-                structure, Q.branched.expression, 'branched', { label: 'Branched' })
+        const branchedComponents = branchedExpr
+            ? await plugin.builders.structure.tryCreateComponentFromExpression(structure, branchedExpr, 'branched', { label: 'Branched' })
             : null;
 
-        const ionComponents = Q.ion?.expression
-            ? await plugin.builders.structure.tryCreateComponentFromExpression(
-                structure, Q.ion.expression, 'ion', { label: 'Ion' })
+        const ionComponents = ionExpr
+            ? await plugin.builders.structure.tryCreateComponentFromExpression(structure, ionExpr, 'ion', { label: 'Ion' })
             : null;
+
+        console.log("ligands", ligComponents);
+        console.log("nonStdComponents", nonStdComponents);
+        console.log("branchedComponents", branchedComponents);
+        console.log("ionComponents", ionComponents);
+
+        plugin._ligandComponents = [ligComponents, nonStdComponents, branchedComponents].filter(Boolean);
+        plugin._ionComponent = ionComponents || null;
 
         // Polymer → cartoon
         const hasCustomCartoon = !!plugin.representation.structure.registry.get('custom-cartoon');
-        let polymerRepRef = null;
         if (components) {
             const rep = await plugin.builders.structure.representation.addRepresentation(components, {
                 type: hasCustomCartoon ? 'custom-cartoon' : 'cartoon',
                 typeParams: { ...MOLSTAR_REP_PARAMS.ribbon },
                 colorTheme: { name: 'sequence-id', params: {} },
-            });
-            polymerRepRef = rep?.ref ?? null;
+            }, { tags: [REP_TAGS.polymer] });
+            plugin._polymerRepRef = rep?.ref ?? null;
         }
-        plugin._polymerRepRef = polymerRepRef;
-        console.log('[Mol*] _polymerRepRef:', polymerRepRef);
+
+        // Fixed ligand/non-standard color theme (Green C, Red O)
+        const ligandColorTheme = { 
+            name: 'element-symbol', 
+            params: { 
+                colorMap: { 
+                    'C': Color(0x22C55E), // Green
+                    'O': Color(0xEF4444)  // Red
+                } 
+            } 
+        };
+
 
         // Ligands → ball-and-stick
         if (ligComponents) {
-            await plugin.builders.structure.representation.addRepresentation(ligComponents, {
+            const rep = await plugin.builders.structure.representation.addRepresentation(ligComponents, {
                 type: 'ball-and-stick',
-                typeParams: { sizeFactor: 0.3, sizeAspectRatio: 0.5 },
-                colorTheme: { name: 'element-symbol', params: {} },
-            });
+                typeParams: { 
+                    sizeFactor: 0.3, 
+                    sizeAspectRatio: 0.5,
+                    multipleBonds: 'off',
+                    aromaticBonds: false,
+                    adjustCylinderLength: true,
+                    includeParent: false,
+                    visuals: ['element-sphere', 'intra-bond']
+                },
+                colorTheme: ligandColorTheme,
+            }, { tags: [REP_TAGS.ligand] });
+            if (rep) plugin._ligandRepRefs.push(rep.ref);
         }
 
         // Modified residues → ball-and-stick
         if (nonStdComponents) {
-            await plugin.builders.structure.representation.addRepresentation(nonStdComponents, {
+            const rep = await plugin.builders.structure.representation.addRepresentation(nonStdComponents, {
                 type: 'ball-and-stick',
-                typeParams: { sizeFactor: 0.25, sizeAspectRatio: 0.5 },
-                colorTheme: { name: 'element-symbol', params: {} },
-            });
+                typeParams: { 
+                    sizeFactor: 0.25, 
+                    sizeAspectRatio: 0.5,
+                    multipleBonds: 'off',
+                    aromaticBonds: false
+                },
+                colorTheme: ligandColorTheme,
+            }, { tags: [REP_TAGS.ligand] });
+            if (rep) plugin._ligandRepRefs.push(rep.ref);
         }
 
         // Branched → ball-and-stick
         if (branchedComponents) {
-            await plugin.builders.structure.representation.addRepresentation(branchedComponents, {
+            const rep = await plugin.builders.structure.representation.addRepresentation(branchedComponents, {
                 type: 'ball-and-stick',
-                typeParams: { sizeFactor: 0.25, sizeAspectRatio: 0.5 },
-                colorTheme: { name: 'element-symbol', params: {} },
-            });
+                typeParams: { 
+                    sizeFactor: 0.25, 
+                    sizeAspectRatio: 0.5,
+                    multipleBonds: 'off',
+                    aromaticBonds: false
+                },
+                colorTheme: ligandColorTheme,
+            }, { tags: [REP_TAGS.ligand] });
+            if (rep) plugin._ligandRepRefs.push(rep.ref);
         }
 
         // Ions → spacefill
         if (ionComponents) {
-            await plugin.builders.structure.representation.addRepresentation(ionComponents, {
+            const rep = await plugin.builders.structure.representation.addRepresentation(ionComponents, {
                 type: 'spacefill',
-                typeParams: { sizeFactor: 0.4 },
-                colorTheme: { name: 'element-symbol', params: {} },
-            });
+                typeParams: { sizeFactor: ION_SIZE_FACTOR },
+                colorTheme: { name: 'uniform', params: { value: ION_FIXED_COLOR } },
+            }, { tags: [REP_TAGS.ion] });
+            if (rep) plugin._ionRepRefs.push(rep.ref);
         }
+
+        // Final enforcement
+        await enforceNonPolymerAppearance(plugin);
+
+        console.log("plugin", plugin);
     }, []);
 
     // ── Initialize Mol* viewer ────────────────────────────────────────────────
