@@ -533,8 +533,8 @@ function extractStructureInfo(plugin, id) {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
-    const [pdbId, setPdbId]                   = useState("1CRN");
+const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", initialFile = null }) => {
+    const [pdbId, setPdbId]                   = useState(initialPdbId);
     const [isLoading, setIsLoading]           = useState(false);
     const [error, setError]                   = useState(null);
     const [structureInfo, setStructureInfo]    = useState(null);
@@ -556,7 +556,10 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
     const [glossyRoughness, setGlossyRoughness]  = useState(15);
     const [xrayOpacity, setXrayOpacity]          = useState(50);
 
-    const resetEditStyles = () => {
+    const resetAllStyles = () => {
+        setStructureStyle("ribbon");
+        setColorStyle("sequence");
+        setOverlayColor(EDIT_DEFAULTS.overlayColor);
         setTransparency(EDIT_DEFAULTS.transparency);
         setSaturation(EDIT_DEFAULTS.saturation);
         setBorderStyle("none");
@@ -565,8 +568,13 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         setGlossyMetalness(80); setGlossyRoughness(15);
         setXrayOpacity(50);
     };
+    // Keep the old alias for the "Reset styles" button in the panel
+    const resetEditStyles = resetAllStyles;
 
-    const viewerWrapperRef   = useRef(null);
+    const fileInputRef        = useRef(null);
+    const initialPdbIdRef     = useRef(initialPdbId);
+    const initialFileRef      = useRef(initialFile);
+    const viewerWrapperRef    = useRef(null);
     const viewerContainerRef = useRef(null);
     const instanceRef        = useRef(null);
     const initAttemptedRef   = useRef(false);
@@ -586,8 +594,19 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             if (viewerContainerRef.current) {
                 viewerContainerRef.current.innerHTML = "";
             }
+            // Clear state so it doesn't bleed into next open
+            setPdbId("");
+            setStructureInfo(null);
+            setError(null);
+        } else {
+            // Sync latest prop values into refs so initViewer can read them fresh
+            initialPdbIdRef.current = initialPdbId;
+            initialFileRef.current  = initialFile;
+            setPdbId(initialPdbId || "");
+            // Always start with default styles for every new structure
+            resetAllStyles();
         }
-    }, [isOpen]);
+    }, [isOpen, initialPdbId, initialFile]);
 
     // ── Init after modal paint ────────────────────────────────────────────────
     useEffect(() => {
@@ -625,14 +644,8 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         enableDepthShadow, transparency, glossyMetalness, glossyRoughness, xrayOpacity
     ]);
 
-    // ── Helper: load a PDB structure into the plugin ──────────────────────────
-    const loadStructure = useCallback(async (plugin, id) => {
-        const url = `https://files.rcsb.org/download/${id.toUpperCase()}.cif`;
-        const data = await plugin.builders.data.download(
-            { url: Asset.Url(url), isBinary: false },
-            { state: { isGhost: true } }
-        );
-        const trajectory = await plugin.builders.structure.parseTrajectory(data, 'mmcif');
+    // ── Helper: process trajectory and build representations ──────────────────
+    const processTrajectory = async (plugin, trajectory) => {
         const model = await plugin.builders.structure.createModel(trajectory);
 
         let structure;
@@ -794,8 +807,33 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
 
         // Final enforcement
         await enforceNonPolymerAppearance(plugin);
+    };
 
-        console.log("plugin", plugin);
+    // ── Helper: load a PDB structure into the plugin ──────────────────────────
+    const loadStructure = useCallback(async (plugin, id) => {
+        const url = `https://files.rcsb.org/download/${id.toUpperCase()}.cif`;
+        const data = await plugin.builders.data.download(
+            { url: Asset.Url(url), isBinary: false },
+            { state: { isGhost: true } }
+        );
+        const trajectory = await plugin.builders.structure.parseTrajectory(data, 'mmcif');
+        await processTrajectory(plugin, trajectory);
+    }, []);
+
+    // ── Helper: load a custom file into the plugin ───────────────────────────
+    const loadFromFile = useCallback(async (plugin, file) => {
+        const isBinary = file.name.endsWith('.bcif');
+        const format = file.name.endsWith('.cif') || file.name.endsWith('.bcif') ? 'mmcif' : 'pdb';
+
+        // Read the file ourselves — Asset.File is unreliable in browser
+        const fileContent = await (isBinary ? file.arrayBuffer() : file.text());
+
+        const data = await plugin.builders.data.rawData(
+            { data: fileContent, label: file.name },
+            { state: { isGhost: true } }
+        );
+        const trajectory = await plugin.builders.structure.parseTrajectory(data, format);
+        await processTrajectory(plugin, trajectory);
     }, []);
 
     // ── Initialize Mol* viewer ────────────────────────────────────────────────
@@ -857,28 +895,52 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             }
 
             instanceRef.current = plugin;
-            currentPdbRef.current = pdbId.toUpperCase();
 
-            // Load the default PDB structure
-            await loadStructure(plugin, pdbId);
+            // Read from refs so we always get the latest prop values
+            const idToLoad   = initialPdbIdRef.current || pdbId;
+            const fileToLoad = initialFileRef.current;
 
-            // Wait for structure hierarchy to populate
-            await new Promise(r => setTimeout(r, 500));
+            if (idToLoad) currentPdbRef.current = idToLoad.toUpperCase();
 
-            const info = extractStructureInfo(plugin, pdbId);
-            setStructureInfo(info);
+            let info;
+            if (fileToLoad) {
+                // Load from custom file passed via prop
+                await loadFromFile(plugin, fileToLoad);
+                await new Promise(r => setTimeout(r, 500));
+                info = extractStructureInfo(plugin, fileToLoad.name);
+                setStructureInfo(info);
+                setPdbId(fileToLoad.name);
+            } else if (idToLoad) {
+                // Load from PDB ID
+                await loadStructure(plugin, idToLoad);
+                await new Promise(r => setTimeout(r, 500));
+                info = extractStructureInfo(plugin, idToLoad);
+                setStructureInfo(info);
+            } else {
+                // No structure to load — viewer stays blank
+                setIsLoading(false);
+                return;
+            }
             
-            // Explicitly apply initial styles
-            await applyStyle(plugin, structureStyle);
-            await applyColor(plugin, colorStyle, overlayColor);
-            applyBorder(plugin, borderStyle);
-            await applyShading(plugin, shadingStyle, {
-                enableDepthShadow, transparency,
+            // Apply hardcoded defaults rather than state — state updates from
+            // resetAllStyles() are async and the useCallback closure can still
+            // hold stale values at this point.
+            const INIT_STYLE   = "ribbon";
+            const INIT_COLOR   = "sequence";
+            const INIT_BORDER  = "none";
+            const INIT_SHADING = "flat";
+
+            await applyStyle(plugin, INIT_STYLE);
+            await applyColor(plugin, INIT_COLOR, null);
+            applyBorder(plugin, INIT_BORDER);
+            await applyShading(plugin, INIT_SHADING, {
+                enableDepthShadow: false,
+                transparency: 0,
                 atomCount: info?.atomCount,
-                structureStyle,
-                glossyMetalness: glossyMetalness / 100,
-                glossyRoughness: glossyRoughness / 100,
-                xrayOpacity: xrayOpacity / 100,
+                structureStyle: INIT_STYLE,
+                glossyMetalness: 0.8,
+                glossyRoughness: 0.15,
+                xrayOpacity: 0.5,
             });
 
             structReadyRef.current = true;
@@ -900,6 +962,9 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
         setError(null);
         setStructureInfo(null);
         structReadyRef.current = false;
+        // Clear prop refs so they don't interfere with future opens
+        initialFileRef.current   = null;
+        initialPdbIdRef.current  = "";
 
         try {
             // Clear existing data
@@ -1017,46 +1082,6 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
             setError("Failed to capture high-quality SVG. Please try again.");
         }
     }, [pdbId, onInsert]);
-
-    const handleDownloadSVG = useCallback(async () => {
-        const plugin = instanceRef.current;
-        if (!plugin) return;
-        try {
-            let dataUrl;
-            if (plugin?.helpers?.viewportScreenshot) {
-                dataUrl = await plugin.helpers.viewportScreenshot.getImageDataUri({
-                    transparent: true,
-                });
-            }
-
-            if (!dataUrl) throw new Error("Could not capture snapshot");
-
-            const img = new Image();
-            img.onload = () => {
-                const width = img.width;
-                const height = img.height;
-                const svgString = `
-                    <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-                        <image width="${width}" height="${height}" href="${dataUrl}" />
-                    </svg>
-                `.trim();
-                
-                const blob = new Blob([svgString], { type: 'image/svg+xml' });
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = `${pdbId.toUpperCase()}_icon.svg`;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                URL.revokeObjectURL(url);
-            };
-            img.src = dataUrl;
-        } catch (e) {
-            console.error("[Mol*] Download error:", e);
-            setError("Failed to download SVG. Please try again.");
-        }
-    }, [pdbId]);
 
     const toggleExpand = useCallback(() => {
         setIsExpanded(prev => !prev);
@@ -1437,13 +1462,6 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert }) => {
                         Please remember to cite your protein structure properly.
                     </div>
                     <div className="flex items-center gap-3">
-                        <button
-                            onClick={handleDownloadSVG}
-                            disabled={isLoading || !structureInfo}
-                            className="disabled:opacity-50 disabled:cursor-not-allowed text-gray-700 px-6 py-2 rounded-lg font-medium border border-gray-300 hover:bg-gray-50 transition-all flex items-center gap-2"
-                        >
-                            Download SVG
-                        </button>
                         <button
                             onClick={handleSnapshot}
                             disabled={isLoading || !structureInfo}
