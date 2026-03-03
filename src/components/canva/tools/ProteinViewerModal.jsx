@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { X, Camera, RefreshCw, Search, Maximize2, Minimize2, ChevronDown, ChevronRight } from "lucide-react";
+import { X, Camera, RefreshCw, Search, Maximize2, Minimize2, ChevronDown } from "lucide-react";
 import RangeSlider from "../../ui/RangeSlider";
 import { brand, pdb as pdbColors } from "../../../theme/colors";
 import { createPluginUI } from 'molstar/lib/mol-plugin-ui';
@@ -106,12 +106,12 @@ const MOLSTAR_REP_PARAMS = {
         linearSegments: 12,        // more segments = smoother curve (default 8)
         radialSegments: 24,        // more segments = rounder cross-section
     },
-    tube:             { probeRadius: 0, radiusOffset: 0 },
+    tube:             { probeRadius: 0, radiusOffset: 0, sizeTheme: { name: 'uniform', params: {} } },
     trace:            { probeRadius: 0, radiusOffset: 0 },
     lines:            { sizeFactor: 0.05, sizeAspectRatio: 1.0, probeRadius: 0, radiusOffset: 0, multipleBonds: "off", aromaticBonds: false },
     licorice:         { sizeFactor: 0.2, sizeAspectRatio: 1.0, adjustCylinderLength: true, probeRadius: 0, radiusOffset: 0, multipleBonds: "off", aromaticBonds: false },
     "ball-stick":     { sizeFactor: 0.3, sizeAspectRatio: 0.5, adjustCylinderLength: true, probeRadius: 0, radiusOffset: 0, multipleBonds: "off", aromaticBonds: false },
-    vdw:              { sizeFactor: 1.75, sizeTheme: { name: 'uniform'}, probeRadius: 0, radiusOffset: 0 },
+    vdw:              { sizeFactor: 1.75, sizeTheme: { name: 'uniform', params: {} }, probeRadius: 0, radiusOffset: 0 },
     sas:              { probeRadius: 0.0, radiusOffset: 1.4, sizeTheme: { name: 'physical', params: { scale: 2.5 } } },
     ses:              { probeRadius: 1.4, sizeTheme: { name: 'physical', params: { scale: 1.2 } } },
     "quick-surface":  { smoothness: 2, radiusOffset: 0.5, sizeTheme: { name: 'physical', params: { scale: 1.5 } }, resolution: 1.0 },
@@ -536,6 +536,7 @@ function extractStructureInfo(plugin, id) {
 const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", initialFile = null }) => {
     const [pdbId, setPdbId]                   = useState(initialPdbId);
     const [isLoading, setIsLoading]           = useState(false);
+    const [isApplyingStyle, setIsApplyingStyle] = useState(false);
     const [error, setError]                   = useState(null);
     const [structureInfo, setStructureInfo]    = useState(null);
     const [structureStyle, setStructureStyle]  = useState("ribbon");
@@ -620,21 +621,29 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
     useEffect(() => {
         if (!structReadyRef.current || !instanceRef.current) return;
         
+
         const updateAll = async () => {
-            await applyStyle(instanceRef.current, structureStyle);
-            await applyColor(instanceRef.current, colorStyle, overlayColor);
-            applyBorder(instanceRef.current, borderStyle);
-            await applyShading(instanceRef.current, shadingStyle, {
-                enableDepthShadow,
-                transparency,
-                atomCount: structureInfo?.atomCount,
-                structureStyle,
-                glossyMetalness: glossyMetalness / 100,
-                glossyRoughness: glossyRoughness / 100,
-                xrayOpacity: xrayOpacity / 100,
-            });
-            // Enforce ligands and ions after all other passes (last write wins)
-            await enforceNonPolymerAppearance(instanceRef.current);
+            setIsApplyingStyle(true);
+            // Yield so React can paint the overlay before the blocking Mol* work
+            await new Promise(r => setTimeout(r, 0));
+            try {
+                await applyStyle(instanceRef.current, structureStyle);
+                await applyColor(instanceRef.current, colorStyle, overlayColor);
+                applyBorder(instanceRef.current, borderStyle);
+                await applyShading(instanceRef.current, shadingStyle, {
+                    enableDepthShadow,
+                    transparency,
+                    atomCount: structureInfo?.atomCount,
+                    structureStyle,
+                    glossyMetalness: glossyMetalness / 100,
+                    glossyRoughness: glossyRoughness / 100,
+                    xrayOpacity: xrayOpacity / 100,
+                });
+                // Enforce ligands and ions after all other passes (last write wins)
+                await enforceNonPolymerAppearance(instanceRef.current);
+            } finally {
+                setIsApplyingStyle(false);
+            }
         };
 
         updateAll();
@@ -1147,7 +1156,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                                     color: pdbColors.activeOption,
                                 }}
                             >
-                                {isLoading ? <RefreshCw size={14} className="animate-spin" /> : "Load"}
+                                {isLoading ? <RefreshCw size={14} className="smooth-spin" /> : "Load"}
                             </button>
                         </form>
 
@@ -1325,18 +1334,52 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                             .msp-plugin .msp-layout-bottom { display: none !important; }
                             .msp-plugin .msp-highlight-toast-wrapper { display: none !important; }
                             .msp-plugin .msp-highlight-info { display: none !important; }
+                            .msp-plugin .msp-log-entry { display: none !important; }
+                            .msp-plugin .msp-layout-bottom .msp-log { display: none !important; }
+                            .msp-plugin .msp-toast-container { display: none !important; }
+                            .msp-task-state { display: none !important; }
+                            @keyframes smooth-spin {
+                                from { transform: rotate(0deg); }
+                                to   { transform: rotate(360deg); }
+                            }
+                            .smooth-spin {
+                                animation: smooth-spin 0.6s linear infinite;
+                            }
+                            .css-spinner {
+                                width: 20px;
+                                height: 20px;
+                                border-radius: 50%;
+                                border: 2.5px solid #e5e7eb;
+                                border-top-color: var(--spinner-color, #6366f1);
+                                animation: smooth-spin 0.6s linear infinite;
+                                will-change: transform;
+                            }
                         `}</style>
 
                         {isLoading && (
                             <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-sm z-10">
                                 <div className="bg-white p-4 rounded-xl shadow-lg flex items-center gap-3">
                                     <RefreshCw
-                                        className="animate-spin"
+                                        className="smooth-spin"
                                         size={24}
                                         style={{ color: pdbColors.spinnerColor }}
                                     />
                                     <span className="font-medium text-gray-700">
                                         Loading {pdbId.toUpperCase()}…
+                                    </span>
+                                </div>
+                            </div>
+                        )}
+
+                        {isApplyingStyle && !isLoading && (
+                            <div className="absolute inset-0 flex items-center justify-center bg-white/50 backdrop-blur-[2px] z-10 transition-opacity duration-200">
+                                <div className="bg-white p-4 rounded-xl shadow-lg flex items-center gap-3">
+                                    <div
+                                        className="css-spinner"
+                                        style={{ '--spinner-color': pdbColors.spinnerColor }}
+                                    />
+                                    <span className="font-medium text-gray-600 text-sm">
+                                        Applying style…
                                     </span>
                                 </div>
                             </div>
@@ -1675,6 +1718,28 @@ const COLOR_ICONS = {};
 
 const StyleSection = ({ title, children, defaultExpanded = true }) => {
     const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+    const contentRef = useRef(null);
+    const [maxH, setMaxH] = useState(defaultExpanded ? 'none' : '0px');
+
+    useEffect(() => {
+        if (!contentRef.current) return;
+        if (isExpanded) {
+            // measure actual height, animate to it, then switch to 'none' so nested content can grow
+            const h = contentRef.current.scrollHeight;
+            setMaxH(`${h}px`);
+            const timer = setTimeout(() => setMaxH('none'), 280);
+            return () => clearTimeout(timer);
+        } else {
+            // collapse: first set explicit height so transition can animate from it
+            const h = contentRef.current.scrollHeight;
+            setMaxH(`${h}px`);
+            // force reflow then animate to 0
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => setMaxH('0px'));
+            });
+        }
+    }, [isExpanded]);
+
     return (
         <div className="border-b" style={{ borderColor: brand.border }}>
             <button
@@ -1687,17 +1752,28 @@ const StyleSection = ({ title, children, defaultExpanded = true }) => {
                 >
                     {title}
                 </h3>
-                {isExpanded ? (
-                    <ChevronDown size={14} className="text-gray-400 group-hover:text-gray-600" />
-                ) : (
-                    <ChevronRight size={14} className="text-gray-400 group-hover:text-gray-600" />
-                )}
+                <ChevronDown
+                    size={14}
+                    className="text-gray-400 group-hover:text-gray-600"
+                    style={{
+                        transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+                        transform: isExpanded ? 'rotate(0deg)' : 'rotate(-90deg)',
+                    }}
+                />
             </button>
-            {isExpanded && (
+            <div
+                ref={contentRef}
+                style={{
+                    maxHeight: maxH,
+                    overflow: maxH === 'none' ? 'visible' : 'hidden',
+                    opacity: isExpanded ? 1 : 0,
+                    transition: 'max-height 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease',
+                }}
+            >
                 <div className="px-3 pb-3">
                     {children}
                 </div>
-            )}
+            </div>
         </div>
     );
 };
