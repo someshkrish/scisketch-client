@@ -9,7 +9,13 @@
 - **`useLayoutEffect`**: Used for precise DOM read/measurements before the browser paints (e.g., tooltips and canvas dimensions).
 - **`useReducer`**: Employed in `CanvaSlide.jsx` (via `useReducer(slidesReducer, null, initializer)`) to handle complex state logic involving multiple sub-values (managing slides, history, dimensions, and adding/removing shapes).
 
-## 2. Custom Hooks
+## 2. Protein Viewer (PDB) Integration
+- **`src/components/pdb/`**: A dedicated module for protein structure visualization using Mol*.
+- **`ProteinViewerModal.jsx`**: Handles 3D rendering, styling (ribbon, sequence coloring), and snapshot export to canvas.
+- **`PdbPanel.jsx`**: Provides search and upload interface for PDB structures within the sidebar.
+- **Improved UX**: Includes loading overlays during "Save & Insert" operations to provide visual feedback during high-latency snapshot captures.
+
+## 3. Custom Hooks
 - **`useSelection` (`components/canva/tools/Selection.js`)**: A custom hook acting as a React functional wrapper around a `Selection` class. It manages scene graph selections efficiently and links the imperative Object-Oriented structure to React's lifecycle.
 - **`useMessageBox` (`components/ui/MessageBox.jsx`)**: An imperative notification hook. It maintains a queue of messages and provides functions like `showMessage` and `dismiss`, along with a `MessageBoxPortal` to render toast/dialog notifications globally or locally.
 

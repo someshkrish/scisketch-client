@@ -20,6 +20,12 @@ This folder contains the primary UI orchestration for two major product flows:
 - Uses CSV/Excel parsers (`papaparse`, `xlsx`) and generates Plotly-compatible traces/layout.
 - Delegates UI to `dataset-graph/Sidebar`, `GraphCreatorPanel`, `TableView`, and `GraphView`.
 
+### 3) Protein Visualization (PDB) flow
+- `pdb/PdbPanel.jsx` (triggered from `SideBar`) allows users to search the PDB database or upload `.pdb`/`.cif` files.
+- `pdb/ProteinViewerModal.jsx` renders the 3D structure using Mol*.
+- Upon "Save & Insert", it captures a high-resolution snapshot and inserts it as an `image` node into the active slide's scene graph.
+- Includes a dedicated `isSaving` state to show a loading overlay during the export process.
+
 ## State Ownership and Data Movement
 
 ### Slide/canvas state
@@ -47,6 +53,8 @@ This folder contains the primary UI orchestration for two major product flows:
 - `CanvaSlide.jsx`: root orchestrator for illustration editing session.
 - `Canvas.jsx`: viewport/canvas settings wrapper around `canva/CanvasArea.jsx`.
 - `SideBar.jsx`: left vertical tool launcher.
+- `pdb/PdbPanel.jsx`: sidebar panel for protein discovery and loading.
+- `pdb/ProteinViewerModal.jsx`: modal-based Mol* 3D viewer and styler.
 - `ui/ShortcutsHelp.jsx`: bottom-left shortcuts helper FAB with OS-aware icon (Mac command / Windows logo / Linux icon) and hover menu listing keyboard shortcuts.
 - `DatasetAndGraphIllustrationPage.jsx`: end-to-end graphing workflow page.
 

@@ -10,6 +10,7 @@ This folder contains specialized tools that enhance canvas editing capabilities:
 - Alignment guidelines for shape-to-shape positioning
 - **Snapping system** for magnetic alignment (NEW)
 - Selection helpers and measurement tools
+- **PDB Snapshots**: Captured via `pdb/ProteinViewerModal.jsx` and inserted as Konva `Image` nodes.
 
 ## Snapping System (SnappingHelper.jsx)
 
