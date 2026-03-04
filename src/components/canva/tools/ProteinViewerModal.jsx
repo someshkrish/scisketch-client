@@ -115,7 +115,7 @@ const MOLSTAR_REP_PARAMS = {
     sas:              { probeRadius: 0.0, radiusOffset: 1.4, sizeTheme: { name: 'physical', params: { scale: 2.5 } } },
     ses:              { probeRadius: 1.4, sizeTheme: { name: 'physical', params: { scale: 1.2 } } },
     "quick-surface":  { smoothness: 2, radiusOffset: 0.5, sizeTheme: { name: 'physical', params: { scale: 1.5 } }, resolution: 1.0 },
-    "contact-surface":{ sizeTheme: { name: 'physical', params: { scale: 1 } } },
+    "contact-surface":{ probeRadius: 1.4, sizeTheme: { name: 'physical', params: { scale: 1 } } },
 };
 
 /** Map our colour keys → Mol* colorTheme names */
@@ -159,33 +159,7 @@ async function applyStyle(plugin, structKey) {
         const cell = polymerRepRef ? state.cells.get(polymerRepRef) : null;
         const params = cell?.transform?.params;
 
-        // Determine if we need to RECREATE (e.g. type changed or missing rep)
-        const needsRecreate = !cell || (params?.type?.name !== repType);
-
-        if (needsRecreate) {
-            const build = plugin.build();
-            if (polymerRepRef) {
-                build.delete(polymerRepRef);
-            }
-            
-            const hasCustomCartoon = !!plugin.representation.structure.registry.get('custom-cartoon');
-            const targetType = (repType === 'custom-cartoon' && !hasCustomCartoon) ? 'cartoon' : repType;
-
-            const { sizeTheme, ...typeParamsToApply } = repParams;
-
-            const repProps = {
-                type: targetType,
-                typeParams: { ...typeParamsToApply, quality: 'high' },
-                colorTheme: { name: 'sequence-id', params: {} },
-            };
-            if (sizeTheme) repProps.sizeTheme = sizeTheme;
-
-            const rep = await plugin.builders.structure.representation.addRepresentation(polymerComponent, repProps, { tags: [REP_TAGS.polymer] });
-            
-            plugin._polymerRepRef = rep?.ref ?? null;
-            await build.commit();
-        } else {
-            const build = plugin.build();
+        const build = plugin.build();
             const { sizeTheme, ...typeParamsToApply } = repParams;
 
             const updateObj = {
@@ -208,7 +182,6 @@ async function applyStyle(plugin, structKey) {
 
             build.to(polymerRepRef).update(updateObj);
             await build.commit();
-        }
     } catch (e) {
         console.error("[Mol*] applyStyle error:", e);
     }
@@ -1168,9 +1141,9 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                                 {structureInfo.atomCount > 0 && (
                                     <span>{structureInfo.atomCount.toLocaleString()} atoms</span>
                                 )}
-                                {structureInfo.chainCount > 0 && (
+                                {/* {structureInfo.chainCount > 0 && (
                                     <span>{structureInfo.chainCount} chain(s): {structureInfo.chains}</span>
-                                )}
+                                )} */}
                             </div>
                         )}
                     </div>
