@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { X, Camera, RefreshCw, Search, Maximize2, Minimize2, ChevronDown, HelpCircle, Mouse, Move, ZoomIn } from "lucide-react";
-import RangeSlider from "../../ui/RangeSlider";
+
 import { brand, pdb as pdbColors } from "../../../theme/colors";
 import { createPluginUI } from 'molstar/lib/mol-plugin-ui';
 import { DefaultPluginUISpec } from 'molstar/lib/mol-plugin-ui/spec';
@@ -62,8 +62,6 @@ const BORDER_STYLES = [
 const SHADING_STYLES = [
     { key: "flat",   label: "Flat" },
     { key: "toon",   label: "Toon" },
-    { key: "xray",   label: "X-Ray" },
-    { key: "glossy", label: "Glossy" },
 ];
 
 // ── Raw Mol* representation + colour-theme maps ──────────────────────────────
@@ -287,8 +285,6 @@ async function applyShading(plugin, shadingKey, opts = {}) {
     if (!plugin) return;
     try {
         const isToon = shadingKey === "toon";
-        const isXray = shadingKey === "xray";
-        const isGlossy = shadingKey === "glossy";
         const enableDepthCue = !!opts.enableDepthShadow;
         const structureStyle = opts.structureStyle || 'ribbon';
 
@@ -296,11 +292,8 @@ async function applyShading(plugin, shadingKey, opts = {}) {
         if (plugin.canvas3d) {
             const renderer = plugin.canvas3d.props.renderer || {};
             const pp = plugin.canvas3d.props.postprocessing || {};
-            
-            // Simplified: depth cue depends only on the user toggle, no atom count restrictions
-            const activeDepthCue = enableDepthCue;
 
-            const lightProps = activeDepthCue ? {
+            const lightProps = enableDepthCue ? {
                 ambientIntensity: 0.53,
                 lightIntensity: 0.70,
                 lightColor: Color(0xFFFFFF),
@@ -310,7 +303,6 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                 lightColor: Color(0xFFFFFF),
             };
 
-            // Scale fog intensity based on representation type
             // Surfaces and ribbons need stronger fog to be visible
             const isSurfaceOrRibbon = ['sas', 'ses', 'quick-surface', 'contact-surface', 'ribbon', 'gaussian-surface'].includes(structureStyle);
             const fogIntensity = isSurfaceOrRibbon ? 42 : 25;
@@ -321,18 +313,16 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                     celSteps: isToon ? 3 : 0,
                     ...lightProps,
                 },
-                cameraFog: activeDepthCue ? {
+                cameraFog: enableDepthCue ? {
                     name: "on",
-                    params: { 
-                        intensity: fogIntensity,
-                    }
+                    params: { intensity: fogIntensity }
                 } : { name: "off", params: {} },
                 postprocessing: { 
                     ...pp, 
-                    occlusion: activeDepthCue ? {
+                    occlusion: enableDepthCue ? {
                         name: 'on',
                         params: {
-                            samples: 24, // Optimized high-quality: always use 24 samples
+                            samples: 24,
                             multiScale: { name: 'off', params: {} },
                             radius: 2.0,
                             bias: 1.25,
@@ -348,7 +338,6 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                 },
             });
 
-            // Immediate update for fog/postprocessing
             plugin.canvas3d.commit(true);
         }
 
@@ -359,11 +348,7 @@ async function applyShading(plugin, shadingKey, opts = {}) {
 
         const build = plugin.build();
         let hasUpdates = false;
-
-        let materialOverride = { metalness: 0, roughness: 1, bumpiness: 0 };
-        if (isGlossy) materialOverride = { metalness: opts.glossyMetalness ?? 0.8, roughness: opts.glossyRoughness ?? 0.15, bumpiness: 0 };
-
-        const alpha = ((100 - (opts.transparency ?? 0)) / 100);
+        const materialOverride = { metalness: 0, roughness: 1, bumpiness: 0 };
 
         cells.forEach((cell, ref) => {
             const transform = cell?.transform;
@@ -371,7 +356,6 @@ async function applyShading(plugin, shadingKey, opts = {}) {
 
             const tid = transform.transformer?.id;
 
-            // Apply shading to ALL structure representations (polymer + ligand + ion)
             if (tid?.includes("representation") || tid === "ms-plugin.structure-representation-3d") {
                 const params = transform.params;
                 if (params && params.type) {
@@ -383,8 +367,8 @@ async function applyShading(plugin, shadingKey, opts = {}) {
                                 ...(params.type?.params || {}),
                                 flatShaded: false,
                                 celShaded: isToon,
-                                xrayShaded: isXray ? "inverted" : false,
-                                alpha: isXray ? (opts.xrayOpacity ?? 0.5) : alpha,
+                                xrayShaded: false,
+                                alpha: 1,
                                 material: materialOverride,
                             },
                         },
@@ -519,31 +503,17 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
     const [isExpanded, setIsExpanded]          = useState(false);
     const [showViewerTip, setShowViewerTip]    = useState(false);
 
-    // ── Edit panel state ──────────────────────────────────────────────────────
-    const EDIT_DEFAULTS = { overlayColor: null, transparency: 0, saturation: 100 };
-    const [overlayColor, setOverlayColor]     = useState(EDIT_DEFAULTS.overlayColor);
-    const [transparency, setTransparency]     = useState(EDIT_DEFAULTS.transparency);
-    const [saturation, setSaturation]         = useState(EDIT_DEFAULTS.saturation);
-
-    // ── Shading sub-controls ─────────────────────────────────────────────────
-    const [glossyMetalness, setGlossyMetalness]  = useState(80);
-    const [glossyRoughness, setGlossyRoughness]  = useState(15);
-    const [xrayOpacity, setXrayOpacity]          = useState(50);
+    // ── Color overlay state ───────────────────────────────────────────────────
+    const [overlayColor, setOverlayColor]     = useState(null);
 
     const resetAllStyles = () => {
         setStructureStyle("ribbon");
         setColorStyle("sequence");
-        setOverlayColor(EDIT_DEFAULTS.overlayColor);
-        setTransparency(EDIT_DEFAULTS.transparency);
-        setSaturation(EDIT_DEFAULTS.saturation);
+        setOverlayColor(null);
         setBorderStyle("none");
         setShadingStyle("flat");
         setEnableDepthShadow(false);
-        setGlossyMetalness(80); setGlossyRoughness(15);
-        setXrayOpacity(50);
     };
-    // Keep the old alias for the "Reset styles" button in the panel
-    const resetEditStyles = resetAllStyles;
 
     const fileInputRef        = useRef(null);
     const initialPdbIdRef     = useRef(initialPdbId);
@@ -597,7 +567,6 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
 
         const updateAll = async () => {
             setIsApplyingStyle(true);
-            // Yield so React can paint the overlay before the blocking Mol* work
             await new Promise(r => setTimeout(r, 0));
             try {
                 await applyStyle(instanceRef.current, structureStyle);
@@ -605,14 +574,8 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                 applyBorder(instanceRef.current, borderStyle);
                 await applyShading(instanceRef.current, shadingStyle, {
                     enableDepthShadow,
-                    transparency,
-                    atomCount: structureInfo?.atomCount,
                     structureStyle,
-                    glossyMetalness: glossyMetalness / 100,
-                    glossyRoughness: glossyRoughness / 100,
-                    xrayOpacity: xrayOpacity / 100,
                 });
-                // Enforce ligands and ions after all other passes (last write wins)
                 await enforceNonPolymerAppearance(instanceRef.current);
             } finally {
                 setIsApplyingStyle(false);
@@ -621,10 +584,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
 
         updateAll();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [
-        structureStyle, colorStyle, overlayColor, borderStyle, shadingStyle,
-        enableDepthShadow, transparency, glossyMetalness, glossyRoughness, xrayOpacity
-    ]);
+    }, [structureStyle, colorStyle, overlayColor, borderStyle, shadingStyle, enableDepthShadow]);
 
     // ── Helper: process trajectory and build representations ──────────────────
     const processTrajectory = async (plugin, trajectory) => {
@@ -917,12 +877,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
             applyBorder(plugin, INIT_BORDER);
             await applyShading(plugin, INIT_SHADING, {
                 enableDepthShadow: false,
-                transparency: 0,
-                atomCount: info?.atomCount,
                 structureStyle: INIT_STYLE,
-                glossyMetalness: 0.8,
-                glossyRoughness: 0.15,
-                xrayOpacity: 0.5,
             });
 
             structReadyRef.current = true;
@@ -933,7 +888,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
             setIsLoading(false);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pdbId, structureStyle, colorStyle, overlayColor, borderStyle, shadingStyle, enableDepthShadow, transparency, glossyMetalness, glossyRoughness, xrayOpacity]);
+    }, [pdbId, structureStyle, colorStyle, overlayColor, borderStyle, shadingStyle, enableDepthShadow]);
 
     // ── Load a different PDB ──────────────────────────────────────────────────
     const loadPdb = useCallback(async (id) => {
@@ -968,11 +923,8 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
             await applyColor(plugin, colorStyle, overlayColor);
             applyBorder(plugin, borderStyle);
             await applyShading(plugin, shadingStyle, {
-                enableDepthShadow, transparency,
-                atomCount: info.atomCount,
+                enableDepthShadow,
                 structureStyle,
-                glossyMetalness: glossyMetalness / 100, glossyRoughness: glossyRoughness / 100,
-                xrayOpacity: xrayOpacity / 100,
             });
 
             structReadyRef.current = true;
@@ -983,7 +935,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
             setIsLoading(false);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [structureStyle, colorStyle, overlayColor, transparency, borderStyle, shadingStyle, enableDepthShadow, glossyMetalness, glossyRoughness, xrayOpacity, loadStructure]);
+    }, [structureStyle, colorStyle, overlayColor, borderStyle, shadingStyle, enableDepthShadow, loadStructure]);
 
     const handleSearch = (e) => {
         e.preventDefault();
@@ -1301,11 +1253,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                     <div
                         ref={viewerWrapperRef}
                         className="flex-1 bg-white min-w-0 overflow-hidden"
-                        style={{
-                            position: "relative",
-                            filter: `saturate(${saturation / 100})`,
-                            transition: "filter 0.25s ease",
-                        }}
+                        style={{ position: "relative" }}
                     >
                         <div
                             ref={viewerContainerRef}
@@ -1463,82 +1411,6 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                                 {showViewerTip ? <X size={16} /> : <HelpCircle size={16} />}
                             </button>
                         </div>
-                    </div>
-
-                    {/* ── Right Edit Panel ── */}
-                    <div
-                        className="w-[260px] flex flex-col shrink-0 overflow-y-auto"
-                        style={{ borderLeft: `1px solid ${pdbColors.editPanelBorder}` }}
-                    >
-                        <div className="px-4 pt-4 pb-2 flex items-center justify-between">
-                            <h3 className="text-sm font-bold" style={{ color: brand.primary }}>Style</h3>
-                            <button
-                                onClick={resetEditStyles}
-                                className="text-xs font-semibold cursor-pointer hover:underline transition-colors"
-                                style={{ color: pdbColors.resetText }}
-                            >
-                                Reset styles
-                            </button>
-                        </div>
-
-
-
-                        <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                            <EditPanelSlider
-                                label="Transparency"
-                                value={transparency}
-                                onChange={setTransparency}
-                                min={0}
-                                max={100}
-                            />
-                        </div>
-
-                        <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                            <EditPanelSlider
-                                label="Saturation"
-                                value={saturation}
-                                onChange={setSaturation}
-                                min={0}
-                                max={100}
-                            />
-                        </div>
-
-
-
-                        {shadingStyle === "glossy" && (
-                            <>
-                                <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                                    <EditPanelSlider
-                                        label="Metalness"
-                                        value={glossyMetalness}
-                                        onChange={setGlossyMetalness}
-                                        min={0}
-                                        max={100}
-                                    />
-                                </div>
-                                <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                                    <EditPanelSlider
-                                        label="Roughness"
-                                        value={glossyRoughness}
-                                        onChange={setGlossyRoughness}
-                                        min={0}
-                                        max={100}
-                                    />
-                                </div>
-                            </>
-                        )}
-
-                        {shadingStyle === "xray" && (
-                            <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                                <EditPanelSlider
-                                    label="X-Ray Opacity"
-                                    value={xrayOpacity}
-                                    onChange={setXrayOpacity}
-                                    min={0}
-                                    max={100}
-                                />
-                            </div>
-                        )}
                     </div>
                 </div>
 
@@ -1895,39 +1767,7 @@ const ColorOption = ({ colorKey, title, active, onClick, overlayColor }) => {
 };
 
 
-// ── Edit panel slider ─────────────────────────────────────────────────────────
 
-const EditPanelSlider = ({ label, value, onChange, min = 0, max = 100, badge = false }) => {
-    const pct = ((value - min) / (max - min)) * 100;
-    return (
-        <div>
-            <div className="flex items-center gap-1.5 mb-2">
-                <span className="text-xs font-semibold" style={{ color: "#374151" }}>{label}</span>
-            </div>
-            <div className="flex items-center gap-3">
-                <input
-                    type="number"
-                    min={min}
-                    max={max}
-                    value={value}
-                    onChange={(e) => {
-                        const v = Math.max(min, Math.min(max, Number(e.target.value) || 0));
-                        onChange(v);
-                    }}
-                    className="w-14 text-center text-sm font-medium border rounded-lg py-1.5 focus:outline-none"
-                    style={{ borderColor: brand.border }}
-                />
-                <RangeSlider
-                    value={value}
-                    onChange={onChange}
-                    min={min}
-                    max={max}
-                    className="flex-1"
-                />
-            </div>
-        </div>
-    );
-};
 
 // ── Colour swatch row ─────────────────────────────────────────────────────────
 
@@ -1935,27 +1775,5 @@ const OVERLAY_SWATCHES = [
     "#60A5FA", "#A78BFA", "#F472B6", "#FB7185", "#FB923C",
     "#FCD34D", "#4ADE80", "#22D3EE", "#C4B5FD", "#94A3B8"
 ];
-
-
-const ColorSwatchRow = ({ activeColor, onSelect, palette }) => {
-    const swatches = palette || OVERLAY_SWATCHES;
-    return (
-    <div className="flex items-center gap-2 flex-wrap">
-        {swatches.map((c) => (
-            <button
-                key={c}
-                onClick={() => onSelect(c)}
-                className="w-8 h-8 rounded-md cursor-pointer transition-all"
-                style={{
-                    background: c,
-                    outline: activeColor === c ? `2.5px solid ${c}` : "none",
-                    outlineOffset: activeColor === c ? "2px" : "0",
-                    transform: activeColor === c ? "scale(1.1)" : "scale(1)",
-                }}
-            />
-        ))}
-    </div>
-    );
-};
 
 export default ProteinViewerModal;
