@@ -502,6 +502,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
     const [enableDepthShadow, setEnableDepthShadow] = useState(false);
     const [isExpanded, setIsExpanded]          = useState(false);
     const [showViewerTip, setShowViewerTip]    = useState(false);
+    const [openSection, setOpenSection]        = useState("representations");
 
     // ── Color overlay state ───────────────────────────────────────────────────
     const [overlayColor, setOverlayColor]     = useState(null);
@@ -1117,7 +1118,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                         className="w-[280px] flex flex-col shrink-0 overflow-y-auto"
                         style={{ borderRight: `1px solid ${brand.border}` }}
                     >
-                        <StyleSection title="Representations">
+                        <StyleSection title="Representations" sectionKey="representations" openSection={openSection} onToggle={setOpenSection}>
                             <div className="grid grid-cols-3 gap-1.5">
                                 {STRUCTURE_STYLES.filter(s => !["vdw","sas","ses","quick-surface","contact-surface"].includes(s.key)).map(s => (
                                     <StyleOption
@@ -1132,7 +1133,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                             </div>
                         </StyleSection>
 
-                        <StyleSection title="Surfaces">
+                        <StyleSection title="Surfaces" sectionKey="surfaces" openSection={openSection} onToggle={setOpenSection}>
                             <div className="grid grid-cols-3 gap-1.5">
                                 {STRUCTURE_STYLES.filter(s => ["vdw","sas","ses","quick-surface","contact-surface"].includes(s.key)).map(s => (
                                     <StyleOption
@@ -1147,7 +1148,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                             </div>
                         </StyleSection>
 
-                        <StyleSection title="Color Style">
+                        <StyleSection title="Color Style" sectionKey="color" openSection={openSection} onToggle={setOpenSection}>
                             <div className="grid grid-cols-2 gap-1.5">
                                 {COLOR_STYLES.map(c => (
                                     <div key={c.key}>
@@ -1183,7 +1184,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                             </div>
                         </StyleSection>
 
-                        <StyleSection title="Border Style">
+                        <StyleSection title="Border Style" sectionKey="border" openSection={openSection} onToggle={setOpenSection}>
                             <div className="grid grid-cols-3 gap-1.5">
                                 {BORDER_STYLES.map(b => (
                                     <StyleOption
@@ -1197,7 +1198,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                             </div>
                         </StyleSection>
 
-                        <StyleSection title="Shading Style">
+                        <StyleSection title="Shading Style" sectionKey="shading" openSection={openSection} onToggle={setOpenSection}>
                             <div className="grid grid-cols-3 gap-1.5">
                                 {SHADING_STYLES.map(s => (
                                     <StyleOption
@@ -1634,24 +1635,21 @@ const COLOR_ICONS = {};
 
 // ── Sidebar helper components ─────────────────────────────────────────────────
 
-const StyleSection = ({ title, children, defaultExpanded = true }) => {
-    const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+const StyleSection = ({ title, children, sectionKey, openSection, onToggle }) => {
+    const isExpanded = openSection === sectionKey;
     const contentRef = useRef(null);
-    const [maxH, setMaxH] = useState(defaultExpanded ? 'none' : '0px');
+    const [maxH, setMaxH] = useState(isExpanded ? 'none' : '0px');
 
     useEffect(() => {
         if (!contentRef.current) return;
         if (isExpanded) {
-            // measure actual height, animate to it, then switch to 'none' so nested content can grow
             const h = contentRef.current.scrollHeight;
             setMaxH(`${h}px`);
             const timer = setTimeout(() => setMaxH('none'), 280);
             return () => clearTimeout(timer);
         } else {
-            // collapse: first set explicit height so transition can animate from it
             const h = contentRef.current.scrollHeight;
             setMaxH(`${h}px`);
-            // force reflow then animate to 0
             requestAnimationFrame(() => {
                 requestAnimationFrame(() => setMaxH('0px'));
             });
@@ -1661,7 +1659,7 @@ const StyleSection = ({ title, children, defaultExpanded = true }) => {
     return (
         <div className="border-b" style={{ borderColor: brand.border }}>
             <button
-                onClick={() => setIsExpanded(!isExpanded)}
+                onClick={() => onToggle(isExpanded ? null : sectionKey)}
                 className="w-full px-3 py-2.5 flex items-center justify-between hover:bg-gray-50 transition-colors group cursor-pointer"
             >
                 <h3
