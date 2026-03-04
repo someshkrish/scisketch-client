@@ -4,47 +4,49 @@
 
 /* Animated Shift Background */
 @keyframes gradient-shift {
-    0% {
-        background-position: 0% 0%;
-    }
-    25% {
-        background-position: 100% 0%;
-    }
-    50% {
-        background-position: 100% 100%;
-    }
-    75% {
-        background-position: 0% 100%;
-    }
-    100% {
-        background-position: 0% 0%;
-    }
+  0% {
+    background-position: 0% 0%;
+  }
+
+  25% {
+    background-position: 100% 0%;
+  }
+
+  50% {
+    background-position: 100% 100%;
+  }
+
+  75% {
+    background-position: 0% 100%;
+  }
+
+  100% {
+    background-position: 0% 0%;
+  }
 }
 
 .animate-gradient-shift {
-    background: linear-gradient(
-        -45deg,
-        #e1edf9, #e4f0fa, #e7f1fb, #eaf2fc,
-        #f5f0ff, #f6f2ff, #f7f4ff, #f8f5ff,
-        #fdf2f8, #fef3f9, #fef4fa, #fef5fb,
-        #f0fff4, #f1fff5, #f2fff6, #f3fff7,
-        #fef3c7, #fef4cc, #fef5d1, #fef6d6,
-        #f5dede, #f6e2e2, #f7e6e6, #f8eaea,
-        #dbecf7, #deeff8, #e1f2f9, #e4f5fa,
-        #d7e2f5, #dae5f6, #dde8f7, #e0ebf8,
-        #faf5ff, #fbf6ff, #fcf7ff, #fdf8ff,
-        #f2fbdc, #f3fcdf, #f4fde2, #f5fee5,
-        #fef9c3, #fefac8, #fefbcd, #fefcd2,
-        #fcecdc, #fdeedf, #fef0e2, #fef2e5,
-        #e1edf9
-    );
-    background-size: 1600% 1600%;
-    animation: gradient-shift 25s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
+  background: linear-gradient(-45deg,
+      #e1edf9, #e4f0fa, #e7f1fb, #eaf2fc,
+      #f5f0ff, #f6f2ff, #f7f4ff, #f8f5ff,
+      #fdf2f8, #fef3f9, #fef4fa, #fef5fb,
+      #f0fff4, #f1fff5, #f2fff6, #f3fff7,
+      #fef3c7, #fef4cc, #fef5d1, #fef6d6,
+      #f5dede, #f6e2e2, #f7e6e6, #f8eaea,
+      #dbecf7, #deeff8, #e1f2f9, #e4f5fa,
+      #d7e2f5, #dae5f6, #dde8f7, #e0ebf8,
+      #faf5ff, #fbf6ff, #fcf7ff, #fdf8ff,
+      #f2fbdc, #f3fcdf, #f4fde2, #f5fee5,
+      #fef9c3, #fefac8, #fefbcd, #fefcd2,
+      #fcecdc, #fdeedf, #fef0e2, #fef2e5,
+      #e1edf9);
+  background-size: 1600% 1600%;
+  animation: gradient-shift 25s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
 }
 
 /* Fallback background to prevent white flashes */
 .shift-background-container {
-    background: linear-gradient(45deg, #e3e9f0, #cfdfee, #c4dbf8);
+  background: linear-gradient(45deg, #e3e9f0, #cfdfee, #c4dbf8);
 }
 
 /* Custom range (global) */
@@ -54,20 +56,21 @@
   --range-thumb: 14px;
   --range-radius: 999px;
 
-  --range-fill: rgba(47, 143, 106, 0.45); /* muted green */
-  --range-track: #e5e7eb;                /* gray-200 */
+  --range-fill: rgba(47, 143, 106, 0.45);
+  --range-thumb-color: var(--range-fill);
+  --range-track: #e5e7eb;
   --percent: 50%;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
 
   appearance: none;
   -webkit-appearance: none;
-
+  width: 100%;
   height: var(--range-height);
   border-radius: var(--range-radius);
   background: var(--range-track);
   outline: none;
   padding: 0;
   margin: 0;
+  cursor: pointer;
 }
 
 /* ===================== WebKit ===================== */
@@ -75,11 +78,9 @@
 .range::-webkit-slider-runnable-track {
   height: var(--range-height);
   border-radius: var(--range-radius);
-  background: linear-gradient(
-    90deg,
-    var(--range-fill) var(--percent),
-    var(--range-track) var(--percent)
-  );
+  background: linear-gradient(90deg,
+      var(--range-fill) var(--percent),
+      var(--range-track) var(--percent));
 }
 
 .range::-webkit-slider-thumb {
@@ -90,16 +91,20 @@
   height: var(--range-thumb);
   border-radius: 50%;
 
-  background: var(--range-fill);
+  background: var(--range-thumb-color);
   border: none;
 
   /* auto-center thumb */
-  margin-top: calc(
-    (var(--range-height) - var(--range-thumb)) / 2
-  );
+  margin-top: calc((var(--range-height) - var(--range-thumb)) / 2);
 
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 0 0 0 rgba(47, 143, 106, 0);
+  transition: all 0.2s ease;
   cursor: pointer;
+}
+
+.range:hover::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(47, 143, 106, 0.15);
+  transform: scale(1.1);
 }
 
 /* ===================== Firefox ===================== */
@@ -127,40 +132,51 @@
 
 /* For IE/Edge (old) - optional best-effort */
 .range::-ms-track {
-    height: 8px;
-    background: transparent;
-    border-color: transparent;
-    color: transparent;
+  height: 8px;
+  background: transparent;
+  border-color: transparent;
+  color: transparent;
 }
+
 .range::-ms-fill-lower {
-    background: var(--fill-color, #0b7a3e);
-    border-radius: 999px;
+  background: var(--fill-color, #0b7a3e);
+  border-radius: 999px;
 }
+
 .range::-ms-fill-upper {
-    background: var(--track-color, #c9efd6);
-    border-radius: 999px;
+  background: var(--track-color, #c9efd6);
+  border-radius: 999px;
 }
+
 .range::-ms-thumb {
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: var(--fill-color, #0b7a3e);
-    border: none;
-    box-shadow: 0 2px 6px rgba(11, 122, 62, 0.2);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--fill-color, #0b7a3e);
+  border: none;
+  box-shadow: 0 2px 6px rgba(11, 122, 62, 0.2);
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: scale(0.9); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .animate-fadeIn {
   animation: fadeIn 0.15s ease-out;
 }
 
-.bg-color-green-dark{
-    background-color: #07634C;
+.bg-color-green-dark {
+  background-color: #07634C;
 }
-.bg-color-green-light{
-    background-color: #F2FBF7;
+
+.bg-color-green-light {
+  background-color: #F2FBF7;
 }
