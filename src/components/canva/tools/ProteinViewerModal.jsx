@@ -11,7 +11,6 @@ import { Color } from 'molstar/lib/mol-util/color';
 import 'molstar/lib/mol-plugin-ui/skin/light.scss';
 import { CustomCartoonRepresentationProvider } from "../../../molstar/CustomCartoon";
 import { StructureSelectionQueries as Q } from 'molstar/lib/mol-plugin-state/helpers/structure-selection-query';
-import { StructureSelection } from 'molstar/lib/mol-model/structure';
 import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder';
 
 // ── Constants for representation management ──────────────────────────────────
@@ -1067,11 +1066,6 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
 
     const toggleExpand = useCallback(() => {
         setIsExpanded(prev => !prev);
-        setTimeout(() => {
-            if (instanceRef.current?.canvas3d) {
-                instanceRef.current.canvas3d.handleResize();
-            }
-        }, 320);
     }, []);
 
     if (!isOpen) return null;
@@ -1311,6 +1305,8 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                             .msp-plugin .msp-layout-bottom .msp-log { display: none !important; }
                             .msp-plugin .msp-toast-container { display: none !important; }
                             .msp-task-state { display: none !important; }
+                            .msp-plugin canvas { cursor: grab; }
+                            .msp-plugin canvas:active { cursor: grabbing; }
                             @keyframes smooth-spin {
                                 from { transform: rotate(0deg); }
                                 to   { transform: rotate(360deg); }
