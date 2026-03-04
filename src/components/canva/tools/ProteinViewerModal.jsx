@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { X, Camera, RefreshCw, Search, Maximize2, Minimize2, ChevronDown } from "lucide-react";
+import { X, Camera, RefreshCw, Search, Maximize2, Minimize2, ChevronDown, HelpCircle, Mouse, Move, ZoomIn } from "lucide-react";
 import RangeSlider from "../../ui/RangeSlider";
 import { brand, pdb as pdbColors } from "../../../theme/colors";
 import { createPluginUI } from 'molstar/lib/mol-plugin-ui';
@@ -517,6 +517,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
     const [shadingStyle, setShadingStyle]      = useState("flat");
     const [enableDepthShadow, setEnableDepthShadow] = useState(false);
     const [isExpanded, setIsExpanded]          = useState(false);
+    const [showViewerTip, setShowViewerTip]    = useState(false);
 
     // ── Edit panel state ──────────────────────────────────────────────────────
     const EDIT_DEFAULTS = { overlayColor: null, transparency: 0, saturation: 100 };
@@ -1258,16 +1259,41 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                             </div>
                         </StyleSection>
 
+                        {/* Spacer so content doesn't hide behind floating depth shadow */}
+                        <div style={{ height: 350}} />
+
+                        {/* ── Depth Shadowing — fixed floating at bottom of left panel ── */}
                         <div
-                            className="p-3 m-3 rounded-lg text-xs"
                             style={{
-                                background: pdbColors.infoBg,
-                                border: `1px solid ${brand.border}`,
-                                color: pdbColors.infoText,
+                                position: 'sticky',
+                                bottom: 0,
+                                left: 0,
+                                right: 0,
+                                zIndex: 5,
+                                background: 'rgba(255,255,255,0.92)',
+                                backdropFilter: 'blur(8px)',
+                                WebkitBackdropFilter: 'blur(8px)',
+                                borderTop: `1px solid ${brand.border}`,
+                                padding: '10px 14px',
                             }}
                         >
-                            <strong>Tip:</strong> Use mouse to rotate, scroll to zoom,
-                            right-click to pan the 3D structure. Powered by Mol*.
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <span className="text-xs font-semibold" style={{ color: brand.primary }}>Depth Shadowing</span>
+                                    <p className="text-[10px] text-gray-500 leading-tight mt-0.5" style={{ maxWidth: 170 }}>
+                                        Ambient occlusion shadows. May impact performance.
+                                    </p>
+                                </div>
+                                <button
+                                    onClick={() => setEnableDepthShadow(!enableDepthShadow)}
+                                    className="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
+                                    style={{ backgroundColor: enableDepthShadow ? pdbColors.sliderFill : '#e5e7eb' }}
+                                >
+                                    <span
+                                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${enableDepthShadow ? 'translate-x-5' : 'translate-x-0'}`}
+                                    />
+                                </button>
+                            </div>
                         </div>
                     </div>
 
@@ -1313,6 +1339,10 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                             }
                             .smooth-spin {
                                 animation: smooth-spin 0.6s linear infinite;
+                            }
+                            @keyframes viewerTipIn {
+                                from { opacity: 0; transform: translateY(6px) scale(0.95); }
+                                to   { opacity: 1; transform: translateY(0) scale(1); }
                             }
                             .css-spinner {
                                 width: 20px;
@@ -1368,6 +1398,71 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                                 </div>
                             </div>
                         )}
+
+                        {/* ── Floating Viewer Controls (BioRender-style) ── */}
+                        <div style={{ position: 'absolute', bottom: 14, right: 14, zIndex: 20 }}>
+                            {showViewerTip && (
+                                <div
+                                    style={{
+                                        position: 'absolute',
+                                        bottom: 44,
+                                        right: 0,
+                                        width: 240,
+                                        background: brand.primary,
+                                        borderRadius: 10,
+                                        padding: '12px 14px',
+                                        boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+                                        animation: 'viewerTipIn 0.18s ease-out',
+                                    }}
+                                >
+                                    <div className="flex items-center justify-between mb-2">
+                                        <span style={{ color: '#fff', fontSize: 12, fontWeight: 700, letterSpacing: 0.3 }}>Viewer Controls</span>
+                                        <button
+                                            onClick={() => setShowViewerTip(false)}
+                                            style={{ color: 'rgba(255,255,255,0.6)', cursor: 'pointer', lineHeight: 0 }}
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    </div>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                            <Mouse size={14} style={{ color: brand.accent, flexShrink: 0 }} />
+                                            <span style={{ color: 'rgba(255,255,255,0.85)', fontSize: 11, lineHeight: '1.3' }}>Click and drag to rotate the structure</span>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                            <Move size={14} style={{ color: brand.accent, flexShrink: 0 }} />
+                                            <span style={{ color: 'rgba(255,255,255,0.85)', fontSize: 11, lineHeight: '1.3' }}>Right-click and drag (or Space+drag) to pan</span>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                            <ZoomIn size={14} style={{ color: brand.accent, flexShrink: 0 }} />
+                                            <span style={{ color: 'rgba(255,255,255,0.85)', fontSize: 11, lineHeight: '1.3' }}>Scroll to zoom in/out</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                            <button
+                                onClick={() => setShowViewerTip(v => !v)}
+                                style={{
+                                    width: 32,
+                                    height: 32,
+                                    borderRadius: '50%',
+                                    background: showViewerTip ? brand.accent : brand.primary,
+                                    color: '#fff',
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+                                    transition: 'background 0.2s ease, transform 0.15s ease',
+                                }}
+                                onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.1)'; }}
+                                onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; }}
+                                title="Viewer Controls"
+                            >
+                                {showViewerTip ? <X size={16} /> : <HelpCircle size={16} />}
+                            </button>
+                        </div>
                     </div>
 
                     {/* ── Right Edit Panel ── */}
@@ -1408,25 +1503,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                             />
                         </div>
 
-                        <div className="px-4 py-3" style={{ borderBottom: `1px solid ${brand.border}` }}>
-                            <div className="flex items-center justify-between mb-2">
-                                <div className="flex items-center gap-1.5">
-                                    <span className="text-xs font-semibold" style={{ color: "#374151" }}>Depth Shadowing</span>
-                                </div>
-                                <button
-                                    onClick={() => setEnableDepthShadow(!enableDepthShadow)}
-                                    className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none`}
-                                    style={{ backgroundColor: enableDepthShadow ? pdbColors.sliderFill : "#e5e7eb" }}
-                                >
-                                    <span
-                                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${enableDepthShadow ? 'translate-x-5' : 'translate-x-0'}`}
-                                    />
-                                </button>
-                            </div>
-                            <p className="text-[10px] text-gray-500 leading-tight">
-                                High-quality depth shadows and ambient occlusion. May impact performance on large structures.
-                            </p>
-                        </div>
+
 
                         {shadingStyle === "glossy" && (
                             <>
