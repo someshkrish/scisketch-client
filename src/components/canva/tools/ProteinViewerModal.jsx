@@ -562,9 +562,27 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
     }, [isOpen]);
 
     // ── Main Effect Loop: Keep everything in sync ─────────────────────────────
+    const prevDepsRef = useRef(null);
     useEffect(() => {
         if (!structReadyRef.current || !instanceRef.current) return;
-        
+
+        const currentDeps = { structureStyle, colorStyle, overlayColor, borderStyle, shadingStyle, enableDepthShadow };
+        const prev = prevDepsRef.current;
+        prevDepsRef.current = currentDeps;
+
+        // If only enableDepthShadow changed, skip the overlay — it's fast
+        const onlyDepthChanged = prev
+            && prev.structureStyle === currentDeps.structureStyle
+            && prev.colorStyle === currentDeps.colorStyle
+            && prev.overlayColor === currentDeps.overlayColor
+            && prev.borderStyle === currentDeps.borderStyle
+            && prev.shadingStyle === currentDeps.shadingStyle
+            && prev.enableDepthShadow !== currentDeps.enableDepthShadow;
+
+        if (onlyDepthChanged) {
+            applyShading(instanceRef.current, shadingStyle, { enableDepthShadow, structureStyle });
+            return;
+        }
 
         const updateAll = async () => {
             setIsApplyingStyle(true);
