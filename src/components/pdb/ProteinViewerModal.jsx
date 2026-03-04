@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { X, Camera, RefreshCw, Search, Maximize2, Minimize2, ChevronDown, HelpCircle, Mouse, Move, ZoomIn } from "lucide-react";
 
-import { brand, pdb as pdbColors } from "../../../theme/colors";
+import { brand, pdb as pdbColors } from "../../theme/colors";
 import { createPluginUI } from 'molstar/lib/mol-plugin-ui';
 import { DefaultPluginUISpec } from 'molstar/lib/mol-plugin-ui/spec';
 import { renderReact18 } from 'molstar/lib/mol-plugin-ui/react18';
@@ -9,7 +9,7 @@ import { PluginConfig } from 'molstar/lib/mol-plugin/config';
 import { Asset } from 'molstar/lib/mol-util/assets';
 import { Color } from 'molstar/lib/mol-util/color';
 import 'molstar/lib/mol-plugin-ui/skin/light.scss';
-import { CustomCartoonRepresentationProvider } from "../../../molstar/CustomCartoon";
+import { CustomCartoonRepresentationProvider } from "../../molstar/CustomCartoon";
 import { StructureSelectionQueries as Q } from 'molstar/lib/mol-plugin-state/helpers/structure-selection-query';
 import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder';
 

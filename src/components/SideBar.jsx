@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { LuShapes } from "react-icons/lu";
 import IconsTemplatesPanel from "./IconsTemplatesPanel";
-import PdbPanel from "./PdbPanel";
+import PdbPanel from "./pdb/PdbPanel";
 import { tw } from '../theme/colors';
 
 const Sidebar = ({showRuler, onAddShape}) => {
