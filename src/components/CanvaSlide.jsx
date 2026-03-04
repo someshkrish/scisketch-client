@@ -218,7 +218,13 @@ export function CanvaSlide ({
       version: '2.0',
       layers: slides
     };
-    localStorage.setItem(LS_KEY, JSON.stringify(convertedState));
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(convertedState));
+    } catch (e) {
+      // QuotaExceededError — the state (with embedded base64 images) is too
+      // large for localStorage.  Silently ignore so the app keeps working.
+      console.warn('[CanvaSlide] localStorage save skipped — quota exceeded', e);
+    }
   }, [state]);
 
   return (

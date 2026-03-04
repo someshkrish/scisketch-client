@@ -503,6 +503,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
     const [isExpanded, setIsExpanded]          = useState(false);
     const [showViewerTip, setShowViewerTip]    = useState(false);
     const [openSection, setOpenSection]        = useState("representations");
+    const [isSaving, setIsSaving]              = useState(false);
 
     // ── Color overlay state ───────────────────────────────────────────────────
     const [overlayColor, setOverlayColor]     = useState(null);
@@ -965,65 +966,71 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
     const handleSnapshot = useCallback(async () => {
         const plugin = instanceRef.current;
         if (!plugin) return;
+        setIsSaving(true);
         try {
             let dataUrl;
 
-            // Capture at high resolution (4x scale) for "high quality"
-            const captureScale = 4;
-            
-            if (plugin?.helpers?.viewportScreenshot) {
-                // transparent: true ensures background is ignored
-                // High captureScale for "high quality"
-                dataUrl = await plugin.helpers.viewportScreenshot.getImageDataUri({
+            const screenshotHelper = plugin?.helpers?.viewportScreenshot;
+
+            if (screenshotHelper) {
+                // Save original values so we can restore after capture
+                const origValues = { ...screenshotHelper.values };
+
+                // Set transparent + ultra-hd resolution via the helper's behavior
+                screenshotHelper.behaviors.values.next({
+                    ...origValues,
                     transparent: true,
-                    // Note: Mol* viewportScreenshot might not natively support 'scale' in this helper,
-                    // but we can try to pass it if the underlying implementation supports it or
-                    // handle resizing if needed.
+                    resolution: { name: 'ultra-hd', params: {} },
                 });
-                
-                // If scaled capture is available, use it
-                if (plugin.canvas3d) {
-                    const canvas = plugin.canvas3d.webgl?.gl?.canvas;
-                    if (canvas && canvas.toDataURL) {
-                        // For higher quality, we can try to resize or just use the high-scale output if Mol* supports it
-                        // Standard viewportScreenshot usually captures at actual pixel size.
-                    }
-                }
+
+                // getImageDataUri() reads from behaviors.values internally
+                dataUrl = await screenshotHelper.getImageDataUri();
+
+                // Restore original settings
+                screenshotHelper.behaviors.values.next(origValues);
             }
 
-            if (!dataUrl && plugin?.canvas3d) {
-                plugin.canvas3d.commit(true);
-                const canvas = plugin.canvas3d.webgl?.gl?.canvas;
-                if (canvas && canvas.toDataURL) {
-                    dataUrl = canvas.toDataURL("image/png");
+            // Fallback: grab directly from the WebGL canvas
+            if (!dataUrl) {
+                const canvas3d = plugin.canvas3d;
+                if (canvas3d) {
+                    canvas3d.setProps({ transparentBackground: true });
+                    canvas3d.commit(true);
+                    await new Promise(r => requestAnimationFrame(r));
+                    canvas3d.commit(true);
+
+                    const glCanvas = canvas3d.webgl?.gl?.canvas;
+                    if (glCanvas && glCanvas.toDataURL) {
+                        dataUrl = glCanvas.toDataURL("image/png");
+                    }
+
+                    canvas3d.setProps({ transparentBackground: false });
+                    canvas3d.commit(true);
                 }
             }
 
             if (!dataUrl) throw new Error("Could not capture snapshot");
 
-            // Wrap PNG in SVG for vector-like container behavior
+            // Load the image to get dimensions, then insert with reasonable display size
             const img = new Image();
             img.onload = () => {
                 const width = img.width;
                 const height = img.height;
                 
-                // High quality SVG wrapper
-                const svgString = `
-                    <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-                        <image width="${width}" height="${height}" href="${dataUrl}" />
-                    </svg>
-                `.trim();
-                
-                const svgDataUrl = `data:image/svg+xml;base64,${btoa(svgString)}`;
+                // Scale down to a reasonable display size (max 400px on either side)
+                const maxDisplay = 400;
+                const scale = Math.min(maxDisplay / width, maxDisplay / height, 1);
+                const displayW = Math.round(width * scale);
+                const displayH = Math.round(height * scale);
 
                 onInsert({
                     id:       `protein-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
                     type:     "image",
-                    url:      svgDataUrl,
+                    url:      dataUrl,
                     x:        100 + Math.random() * 50,
                     y:        100 + Math.random() * 50,
-                    width:    Math.min(width / captureScale,  400),
-                    height:   Math.min(height / captureScale, 400),
+                    width:    displayW,
+                    height:   displayH,
                     rotation: 0,
                     isPdb:    true,
                     pdbId:    pdbId.toUpperCase(),
@@ -1033,6 +1040,8 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
         } catch (e) {
             console.error("[Mol*] Snapshot error:", e);
             setError("Failed to capture high-quality SVG. Please try again.");
+        } finally {
+            setIsSaving(false);
         }
     }, [pdbId, onInsert]);
 
@@ -1351,6 +1360,20 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                             </div>
                         )}
 
+                        {isSaving && (
+                            <div className="absolute inset-0 flex items-center justify-center bg-white/60 backdrop-blur-sm z-10 transition-opacity duration-200">
+                                <div className="bg-white p-4 rounded-xl shadow-lg flex items-center gap-3">
+                                    <div
+                                        className="css-spinner"
+                                        style={{ '--spinner-color': pdbColors.spinnerColor }}
+                                    />
+                                    <span className="font-medium text-gray-600 text-sm">
+                                        Saving…
+                                    </span>
+                                </div>
+                            </div>
+                        )}
+
                         {error && !isLoading && (
                             <div className="absolute inset-0 flex items-center justify-center bg-white/70 z-10">
                                 <div className="bg-red-50 border border-red-200 p-6 rounded-xl max-w-md text-center">
@@ -1451,7 +1474,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                             onMouseLeave={e => e.currentTarget.style.background = pdbColors.btnBg}
                         >
                             <Camera size={18} />
-                            Save as new icon
+                            Save & Insert
                         </button>
                     </div>
                 </div>
