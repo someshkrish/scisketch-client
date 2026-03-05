@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { ruler as R } from '../../../theme/colors';
+import { ruler as R } from '@/theme/colors';
 
 const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
   const [, forceUpdate] = useState(0);

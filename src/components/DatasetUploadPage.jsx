@@ -4,7 +4,7 @@ import { FaFileExcel, FaFileCsv } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
-import { brand, tw } from '../theme/colors';
+import { brand, tw } from '@/theme/colors';
 
 const DataProcessingBackground = ({ isUploading }) => {
     const canvasRef = useRef(null);

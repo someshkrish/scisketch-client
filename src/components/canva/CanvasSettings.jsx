@@ -1,10 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { PiFrameCornersBold } from "react-icons/pi";
 import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
-import { Tooltip } from '../ui/ToolTip';
-import { NumericInput } from '../ui/NumericInput';
+import { Tooltip, NumericInput } from '@/ui';
 import { HexColorPicker, RgbaColorPicker, HslaColorPicker } from "react-colorful";
-import { tw, pickerPalette, brand } from '../../theme/colors';
+import { tw, pickerPalette, brand } from '@/theme/colors';
 
 // Layout Presets
 export const CANVAS_PRESETS = [
@@ -632,10 +631,9 @@ export function CanvasSettings({
 
           <div className="h-5 border-l border-gray-300" />
 
-          {/* Done button */}
           <button
             onClick={handleDone}
-            className={`flex items-center gap-1 px-3 py-1 bg-[${brand.accent}] text-white text-sm rounded-md hover:bg-blue-700 transition-colors font-medium`}
+            className={`flex items-center gap-1 px-3 py-1 bg-[${brand.accent}] text-white text-sm rounded-md transition-colors font-medium`}
           >
             <Check size={14} />
             <span>Done</span>

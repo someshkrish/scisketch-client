@@ -1,7 +1,5 @@
 import { useState, useRef, useLayoutEffect, useEffect } from "react";
-import CanvasArea from "./canva/CanvasArea";
-import ZoomSlider from "./canva/ZoomSlider";
-import { CanvasSettings } from "./canva/CanvasSettings";
+import { CanvasArea, ZoomSlider, CanvasSettings } from "@/components/canva";
 
 export default function Canvas({
   showRuler, 

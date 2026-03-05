@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Search, X, Star, Loader2 } from "lucide-react";
-import { SHAPES_DATA, LINES_DATA } from "../data/shapesAndLines.jsx";
-import { tw } from '../theme/colors';
+import { SHAPES_DATA, LINES_DATA } from "@/data/shapesAndLines";
+import { tw } from '@/theme/colors';
 
 // Load all SVGs using Webpack's require.context (replaces Vite's import.meta.glob)
 const svgContext = require.context('./Assets/Assets', true, /\.svg$/);

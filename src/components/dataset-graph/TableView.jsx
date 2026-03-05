@@ -1,6 +1,6 @@
 import React from 'react';
 import { MdTableChart } from "react-icons/md";
-import { tw } from '../../theme/colors';
+import { tw } from '@/theme/colors';
 
 const TableView = ({
     datasets,
