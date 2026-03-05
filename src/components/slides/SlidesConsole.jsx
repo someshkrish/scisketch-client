@@ -1,7 +1,7 @@
 import { useState, useCallback } from "react";
 import { Plus, Play, ChevronUp, ChevronDown } from "lucide-react";
-import SlidesList from "./SlidesList";
-import { tw } from '../../theme/colors';
+import { SlidesList } from "@/components/slides";
+import { tw } from '@/theme/colors';
 
 export default function SlidesConsole({
   slides = [],

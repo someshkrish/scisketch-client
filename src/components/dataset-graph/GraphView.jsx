@@ -1,6 +1,6 @@
 import React from 'react';
 import Plot from 'react-plotly.js';
-import { tw } from '../../theme/colors';
+import { tw } from '@/theme/colors';
 
 const GraphView = ({ currentGraph }) => {
     if (!currentGraph) return null;

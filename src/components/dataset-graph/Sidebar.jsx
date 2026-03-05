@@ -3,8 +3,8 @@ import { HiDatabase } from "react-icons/hi";
 import { MdTableChart, MdOutlineAutoGraph } from "react-icons/md";
 import { BsFileEarmarkBarGraphFill } from "react-icons/bs";
 import { FiChevronDown, FiChevronRight, FiChevronsLeft, FiChevronsRight, FiPlus } from "react-icons/fi";
-import KebabMenu from "../KebabMenu";
-import { tw, brand } from '../../theme/colors';
+import { KebabMenu } from "@/components";
+import { tw, brand } from '@/theme/colors';
 
 const Sidebar = ({ 
     isSidebarOpen, 

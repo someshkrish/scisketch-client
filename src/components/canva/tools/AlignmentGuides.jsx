@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Layer, Line, Circle, Group, Rect } from 'react-konva';
-import { canvas as C } from '../../../theme/colors';
+import { canvas as C } from '@/theme/colors';
 import {
   getShapeWorldBounds,
   collectAlignmentPositions,

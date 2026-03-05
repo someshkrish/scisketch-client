@@ -18,6 +18,9 @@ module.exports = (env, argv) => {
         devtool: isDev ? 'eval-cheap-module-source-map' : 'source-map',
         resolve: {
             extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],
+            alias: {
+                '@': path.resolve(__dirname, 'src'),
+            },
             fallback: {
                 path: false,
                 fs: false,

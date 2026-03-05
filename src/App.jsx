@@ -1,8 +1,7 @@
 import './App.css'
 import { Routes, Route } from 'react-router-dom'
-import IllustrationPage from './IllustrationPage.jsx';
-import GraphPage from './components/DatasetUploadPage.jsx';
-import DatasetAndGraphIllustrationPage from './components/DatasetAndGraphIllustrationPage.jsx';
+import { IllustrationPage } from '@/index';
+import { DatasetUploadPage as GraphPage, DatasetAndGraphIllustrationPage } from '@/components';
 
 function App() {
     return (

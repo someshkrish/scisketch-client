@@ -1,4 +1,4 @@
-import SlideCard from "./SlideCard";
+import { SlideCard } from "@/components/slides";
 
 export default function SlidesList({
   slides,

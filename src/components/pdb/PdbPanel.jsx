@@ -1,8 +1,8 @@
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, Upload, X, ArrowRight, FlaskConical } from 'lucide-react';
-import ProteinViewerModal from './ProteinViewerModal';
-import { brand, pdb as pdbColors } from '../../theme/colors';
+import { ProteinViewerModal } from '@/components/pdb';
+import { brand, pdb as pdbColors } from '@/theme/colors';
 
 // ── Themed mini-modal: Enter PDB ID ──────────────────────────────────────────
 

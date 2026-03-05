@@ -1,5 +1,5 @@
 import React from "react";
-import { ui } from "../../theme/colors";
+import { ui } from "@/theme/colors";
 
 /**
  * A reusable range slider component that follows the project's custom theme.

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Line } from "react-konva";
-import { grid as gridColors } from '../../../theme/colors';
+import { grid as gridColors } from '@/theme/colors';
 
 const Grid = ({ stageRef, gridSize, canvasOffsetX, canvasOffsetY}) => {
   const stage = stageRef.current;
