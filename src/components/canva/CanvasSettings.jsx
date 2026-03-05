@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { PiFrameCornersBold } from "react-icons/pi";
 import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
-import { Tooltip } from '../ui/ToolTip';
-import { NumericInput } from '../ui/NumericInput';
+import { Tooltip } from '../../ui/ToolTip';
+import { NumericInput } from '../../ui/NumericInput';
 import { HexColorPicker, RgbaColorPicker, HslaColorPicker } from "react-colorful";
 import { tw, pickerPalette, brand } from '../../theme/colors';
 

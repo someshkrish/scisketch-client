@@ -3,9 +3,9 @@ import Konva from "konva";
 import { Stage, Layer, Rect, Transformer, Group } from "react-konva";
 import { formatNumber, fromPx } from "./CanvasSettings";
 import { ShapeContextMenu } from "../toolbar/ShapeToolbar";
-import { ResizeTooltip } from "../ui/ResizeTooltip";
-import { KonvaShapeRenderer } from '../utils/ShapeUtils';
-import { sceneGraphToRenderTree, getTopLevelGroup, updateGroupTransform, updateNodeTransform, removeNodeFromSceneGraph, updateNodeProperties, groupSelectedNodes, ungroupOneLevel, addNodeToSceneGraph } from '../utils/SceneGraphUtils';
+import { ResizeTooltip } from "../../ui/ResizeTooltip";
+import { KonvaShapeRenderer } from '../../utils/ShapeUtils';
+import { sceneGraphToRenderTree, getTopLevelGroup, updateGroupTransform, updateNodeTransform, removeNodeFromSceneGraph, updateNodeProperties, groupSelectedNodes, ungroupOneLevel, addNodeToSceneGraph } from '../../utils/SceneGraphUtils';
 import { useSelection } from './tools/Selection';
 import Ruler from "./tools/Ruler";
 import Grid from "./tools/Grid";
@@ -13,7 +13,7 @@ import AlignmentGuides from "./tools/AlignmentGuides";
 import { createSnapContext, computeSnapOffset, SNAP_CONFIG } from "./tools/SnappingHelper";
 import { collectAlignmentPositions } from "./tools/AlignmentUtils";
 import TransformPanel from "../toolbar/TransformPanel";
-import { useMessageBox } from "../ui/MessageBox";
+import { useMessageBox } from "../../ui/MessageBox";
 import { canvas as C } from '../../theme/colors';
 
 // ── Theme Colours (from centralized theme) ─────────────────

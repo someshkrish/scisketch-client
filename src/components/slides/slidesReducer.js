@@ -1,7 +1,7 @@
 import {
   figureToSceneGraph,
   addNodeToSceneGraph
-} from "../utils/SceneGraphUtils";
+} from "../../utils/SceneGraphUtils";
 
 // Utility function to generate consistent IDs
 const generateId = () => {

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { FiChevronDown } from "react-icons/fi";
-import { brand } from '../../theme/colors';
+import { brand } from '../theme/colors';
 
 const MultiSelectDropdown = ({ label, options, value = [], onChange, placeholder = "Select..." }) => {
   const [isOpen, setIsOpen] = useState(false);

@@ -6,7 +6,7 @@
  */
 
 import { useRef, useEffect } from 'react';
-import { getTopLevelGroup, getGroupNodes } from '../../utils/SceneGraphUtils';
+import { getTopLevelGroup, getGroupNodes } from '../../../utils/SceneGraphUtils';
 
 export class Selection {
   constructor(sceneGraph) {
@@ -224,11 +224,11 @@ export class Selection {
  */
 export function useSelection(sceneGraph) {
   const selectionRef = useRef(new Selection(sceneGraph));
-  
+
   // Update scene graph reference when it changes
   useEffect(() => {
     selectionRef.current.updateSceneGraph(sceneGraph);
   }, [sceneGraph]);
-  
+
   return selectionRef.current;
 }

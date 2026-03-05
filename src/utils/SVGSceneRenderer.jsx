@@ -4,7 +4,7 @@
  */
 
 import { SVGShapeRenderer } from './ShapeUtils';
-import { shapes as shapeColors } from '../../theme/colors';
+import { shapes as shapeColors } from '../theme/colors';
 
 /**
  * Render scene graph hierarchically in SVG (like Konva Groups)

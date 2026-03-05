@@ -1,5 +1,5 @@
 import { ChevronUp, ChevronDown } from "lucide-react";
-import { brand } from '../../theme/colors';
+import { brand } from '../theme/colors';
 
 const STEP = 0.01;
 const SHIFT_MULTIPLIER = 10;

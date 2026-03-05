@@ -7,7 +7,7 @@ import {
   HelpCircle,
   X,
 } from "lucide-react";
-import { brand, feedback, tw } from '../../theme/colors';
+import { brand, feedback, tw } from '../theme/colors';
 
 /* ──────────────────────────────────────────────────────────────
    Theme tokens — aligned with the SciSketch canvas palette
