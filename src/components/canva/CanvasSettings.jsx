@@ -632,10 +632,9 @@ export function CanvasSettings({
 
           <div className="h-5 border-l border-gray-300" />
 
-          {/* Done button */}
           <button
             onClick={handleDone}
-            className={`flex items-center gap-1 px-3 py-1 bg-[${brand.accent}] text-white text-sm rounded-md hover:bg-blue-700 transition-colors font-medium`}
+            className={`flex items-center gap-1 px-3 py-1 bg-[${brand.accent}] text-white text-sm rounded-md transition-colors font-medium`}
           >
             <Check size={14} />
             <span>Done</span>
