@@ -1,9 +1,8 @@
 import React, { useRef } from 'react';
 import { FiChevronDown } from "react-icons/fi";
-import CustomDropdown from "../../ui/CustomDropdown";
-import MultiSelectDropdown from "../../ui/MultiSelectDropdown";
-import { CHART_CATEGORIES, flattenChartTypes, getSelectedCategory } from "../../utils/chartConstants";
-import { brand } from '../../theme/colors';
+import { CustomDropdown, MultiSelectDropdown } from "@/ui";
+import { CHART_CATEGORIES, flattenChartTypes, getSelectedCategory } from "@/utils";
+import { brand } from '@/theme/colors';
 
 const GraphCreatorPanel = ({
     selectedGraphType,

@@ -1,4 +1,4 @@
-import { renderSceneGraphSVG, getSVGDefinitionsFromSceneGraph } from '../../utils/SVGSceneRenderer';
+import { renderSceneGraphSVG, getSVGDefinitionsFromSceneGraph } from '@/utils';
 
 /**
  * Slide Thumbnail Component

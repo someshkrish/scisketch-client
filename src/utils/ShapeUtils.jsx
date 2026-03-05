@@ -1,6 +1,6 @@
 import { Circle, Rect, Text, Image as KonvaImage, Arrow as KonvaArrow } from "react-konva";
 import useImage from "use-image";
-import { shapes as shapeColors } from '../theme/colors';
+import { shapes as shapeColors } from '@/theme/colors';
 
 // ============================================================================
 // SHARED GRADIENT UTILITIES

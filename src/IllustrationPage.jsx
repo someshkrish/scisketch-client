@@ -1,8 +1,6 @@
 import './App.css'
-import TopNav from "./components/TopBar.jsx";
-import {CanvaSlide} from "./components/CanvaSlide.jsx";
-import { useCallback, useRef, useState } from "react";
-import ShortcutsHelp from "./ui/ShortcutsHelp.jsx";
+import { TopBar as TopNav, CanvaSlide } from '@/components';
+import { ShortcutsHelp } from '@/ui';
 
 function IllustrationPage() {
     const [showRuler, setShowRuler] = useState(false);

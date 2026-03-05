@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { ui } from '../theme/colors';
+import { ui } from '@/theme/colors';
 
 export function ResizeTooltip({ data, containerRef }){
 const ref = useRef(null);

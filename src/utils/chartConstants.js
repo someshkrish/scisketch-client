@@ -1,11 +1,11 @@
-import { tw } from '../theme/colors';
+import { tw } from '@/theme/colors';
 
 export const THEME = {
-  panelBg:   tw.bgSecondary,     // Sage Green Panel
-  surface:   "bg-white",         // White cards
-  textMain:  tw.textPrimary,     // Dark Jungle Green
-  textMuted: tw.textPrimary,     // Dark Jungle Green (more visible)
-  line:      tw.borderBorder     // Guide line color
+    panelBg: tw.bgSecondary,     // Sage Green Panel
+    surface: "bg-white",         // White cards
+    textMain: tw.textPrimary,     // Dark Jungle Green
+    textMuted: tw.textPrimary,     // Dark Jungle Green (more visible)
+    line: tw.borderBorder     // Guide line color
 };
 
 export const CHART_CATEGORIES = {

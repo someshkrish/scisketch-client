@@ -4,7 +4,7 @@ import SideBar from "./SideBar";
 import SlidesConsole from "./slides/SlidesConsole";
 import initialFigure from "./shapes.json";
 import { slidesReducer } from "./slides/slidesReducer";
-import { brand } from '../theme/colors';
+import { brand } from '@/theme/colors';
 
 const LS_KEY = "slidesState";
 

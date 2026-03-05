@@ -25,7 +25,7 @@ import {
   X,
   RotateCcw
 } from 'lucide-react';
-import { shapes } from '../../theme/colors';
+import { shapes } from '@/theme/colors';
 
 export const ShapeContextMenu = ({
   position,

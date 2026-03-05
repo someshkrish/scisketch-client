@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AiOutlineCloudUpload } from "react-icons/ai";
 import { IoMdRedo, IoMdUndo } from "react-icons/io";
 import { MdOutlineMenu } from "react-icons/md";
-import { Tooltip } from "../ui/ToolTip";
+import { Tooltip } from "@/ui";
 
 const DEFAULT_FILE_NAME = "Untitled Illustration";
 

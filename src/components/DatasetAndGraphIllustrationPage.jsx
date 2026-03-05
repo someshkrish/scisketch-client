@@ -8,7 +8,7 @@ import Sidebar from "./dataset-graph/Sidebar";
 import GraphCreatorPanel from "./dataset-graph/GraphCreatorPanel";
 import TableView from "./dataset-graph/TableView";
 import GraphView from "./dataset-graph/GraphView";
-import { brand, tw, chart } from '../theme/colors';
+import { brand, tw, chart } from '@/theme/colors';
 
 
 

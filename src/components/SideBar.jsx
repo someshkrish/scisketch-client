@@ -8,9 +8,9 @@ import {
     Dna,
 } from "lucide-react";
 import { LuShapes } from "react-icons/lu";
-import IconsTemplatesPanel from "./IconsTemplatesPanel";
-import PdbPanel from "./pdb/PdbPanel";
-import { tw } from '../theme/colors';
+import { IconsTemplatesPanel } from "@/components";
+import { PdbPanel } from "@/components/pdb";
+import { tw } from '@/theme/colors';
 
 const Sidebar = ({showRuler, onAddShape}) => {
     const [activePanel, setActivePanel] = useState(null);

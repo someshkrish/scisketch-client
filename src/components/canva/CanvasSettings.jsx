@@ -1,10 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { PiFrameCornersBold } from "react-icons/pi";
 import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
-import { Tooltip } from '../../ui/ToolTip';
-import { NumericInput } from '../../ui/NumericInput';
+import { Tooltip, NumericInput } from '@/ui';
 import { HexColorPicker, RgbaColorPicker, HslaColorPicker } from "react-colorful";
-import { tw, pickerPalette, brand } from '../../theme/colors';
+import { tw, pickerPalette, brand } from '@/theme/colors';
 
 // Layout Presets
 export const CANVAS_PRESETS = [

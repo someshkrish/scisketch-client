@@ -6,7 +6,7 @@
  */
 
 import { useRef, useEffect } from 'react';
-import { getTopLevelGroup, getGroupNodes } from '../../../utils/SceneGraphUtils';
+import { getTopLevelGroup, getGroupNodes } from '@/utils';
 
 export class Selection {
   constructor(sceneGraph) {

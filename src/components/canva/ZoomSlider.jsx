@@ -1,9 +1,7 @@
 import React, { useMemo, useRef, useState, useEffect } from "react";
 import { ZoomIn, ZoomOut, Maximize, MoreVertical } from "lucide-react";
-import { Tooltip } from "../../ui/ToolTip";
-import { MenuItem } from "../../ui/MenuItem";
-import RangeSlider from "../../ui/RangeSlider";
-import { ui } from '../../theme/colors';
+import { Tooltip, MenuItem, RangeSlider } from '@/ui';
+import { ui } from '@/theme/colors';
 
 /**
  * - 100% zoom is always at the center of the slider

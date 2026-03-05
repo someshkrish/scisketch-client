@@ -2,19 +2,32 @@ import { useState, useEffect, useRef } from "react";
 import Konva from "konva";
 import { Stage, Layer, Rect, Transformer, Group } from "react-konva";
 import { formatNumber, fromPx } from "./CanvasSettings";
-import { ShapeContextMenu } from "../toolbar/ShapeToolbar";
-import { ResizeTooltip } from "../../ui/ResizeTooltip";
-import { KonvaShapeRenderer } from '../../utils/ShapeUtils';
-import { sceneGraphToRenderTree, getTopLevelGroup, updateGroupTransform, updateNodeTransform, removeNodeFromSceneGraph, updateNodeProperties, groupSelectedNodes, ungroupOneLevel, addNodeToSceneGraph } from '../../utils/SceneGraphUtils';
-import { useSelection } from './tools/Selection';
-import Ruler from "./tools/Ruler";
-import Grid from "./tools/Grid";
-import AlignmentGuides from "./tools/AlignmentGuides";
-import { createSnapContext, computeSnapOffset, SNAP_CONFIG } from "./tools/SnappingHelper";
-import { collectAlignmentPositions } from "./tools/AlignmentUtils";
-import TransformPanel from "../toolbar/TransformPanel";
-import { useMessageBox } from "../../ui/MessageBox";
-import { canvas as C } from '../../theme/colors';
+import { ShapeContextMenu } from "@/components/toolbar";
+import { ResizeTooltip, useMessageBox } from '@/ui';
+import { 
+  KonvaShapeRenderer, 
+  sceneGraphToRenderTree, 
+  getTopLevelGroup, 
+  updateGroupTransform, 
+  updateNodeTransform, 
+  removeNodeFromSceneGraph, 
+  updateNodeProperties, 
+  groupSelectedNodes, 
+  ungroupOneLevel, 
+  addNodeToSceneGraph 
+} from '@/utils';
+import { 
+  useSelection, 
+  Ruler, 
+  Grid, 
+  AlignmentGuides, 
+  createSnapContext, 
+  computeSnapOffset, 
+  SNAP_CONFIG, 
+  collectAlignmentPositions 
+} from './tools';
+import { TransformPanel } from '@/components/toolbar';
+import { canvas as C } from '@/theme/colors';
 
 // ── Theme Colours (from centralized theme) ─────────────────
 const SELECTION_FILL          = C.selectionFill;
