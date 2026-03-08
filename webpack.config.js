@@ -97,7 +97,7 @@ module.exports = (env, argv) => {
             proxy: [
                 {
                     context: ['/api'],
-                    target: 'http://localhost:8080',
+                    target: isDev ? (process.env.DOCKER_ENV ? 'http://scisketch-server:8080' : 'http://localhost:8080') : 'http://localhost:8080',
                     pathRewrite: { '^/api': '' },
                     changeOrigin: true,
                 },

@@ -328,7 +328,7 @@ const PdbPanel = ({ isOpen, onClose, onAddShape }) => {
                         >
                             <div className="flex flex-col gap-3">
                                 <div className="flex items-center justify-between">
-                                    <span className="text-sm font-black uppercase tracking-tighter italic mr-2" style={{ color: pdbColors.detailTitle }}>
+                                    <span className="text-sm font-black uppercase tracking-tighter mr-2" style={{ color: pdbColors.detailTitle }}>
                                         {hoveredItem.pdbId}
                                     </span>
                                     <div
