@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, Upload, X, ArrowRight, FlaskConical } from 'lucide-react';
-import { ProteinViewerModal } from '@/components/pdb';
+import { Search, Upload, X, ArrowRight, FlaskConical, Clock, Loader2 } from 'lucide-react';
+import { ProteinViewerModal, RecentProteinList } from '@/components/pdb';
 import { brand, pdb as pdbColors } from '@/theme/colors';
 
 // ── Themed mini-modal: Enter PDB ID ──────────────────────────────────────────
@@ -28,7 +28,7 @@ const PdbIdPrompt = ({ onConfirm, onCancel }) => {
                 {/* Header */}
                 <div
                     className="px-5 py-4 flex items-center justify-between"
-                    style={{ borderBottom: `1px solid ${brand.border}`, background: brand.secondary }}
+                    style={{ borderBottom: `1px solid ${pdbColors.panelHeaderBorder}`, background: pdbColors.panelHeaderBg }}
                 >
                     <div className="flex items-center gap-2.5">
                         <div
@@ -109,10 +109,14 @@ const PdbPanel = ({ isOpen, onClose, onAddShape }) => {
     const [isPdbPromptOpen, setIsPdbPromptOpen] = useState(false);
     const [initialPdbId, setInitialPdbId]   = useState('');
     const [initialFile, setInitialFile]     = useState(null);
+    const [editTarget, setEditTarget]       = useState(null);
+    const [hoveredItem, setHoveredItem]     = useState(null);
+    const [filter, setFilter]               = useState(null); // null (All), PDB_SEARCH, FILE_UPLOAD
     const fileInputRef                      = useRef(null);
 
     const openViewerWithId = (id) => {
         setInitialFile(null);
+        setEditTarget(null);
         setInitialPdbId(id);
         setIsPdbPromptOpen(false);
         setIsViewerOpen(true);
@@ -122,96 +126,264 @@ const PdbPanel = ({ isOpen, onClose, onAddShape }) => {
         const file = e.target.files?.[0];
         if (!file) return;
         setInitialPdbId('');
+        setEditTarget(null);
         setInitialFile(file);
         setIsViewerOpen(true);
         e.target.value = '';
+    };
+
+    const handleEdit = (item) => {
+        setHoveredItem(null); // UX Fix: Clear hover card
+        setInitialFile(null);
+        setInitialPdbId(item.pdbId);
+        setEditTarget(item);
+        setIsViewerOpen(true);
     };
 
     const handleViewerClose = () => {
         setIsViewerOpen(false);
         setInitialPdbId('');
         setInitialFile(null);
+        setEditTarget(null);
     };
 
     if (!isOpen) return null;
 
     return (
         <>
-            <div
-                className="absolute left-16 top-0 w-72 h-[450px] bg-white rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] flex flex-col overflow-hidden z-40 transition-all duration-300"
-                style={{ border: `1px solid ${brand.border}` }}
-            >
-                {/* Header */}
+            <div className="fixed left-20 top-1/2 -translate-y-1/2 z-40 group/panel">
+                {/* Main Modal Wrapper - overflow: hidden moved to inner content to allow detail panel to stick out */}
                 <div
-                    className="p-4 flex justify-between items-center"
-                    style={{ borderBottom: `1px solid ${brand.border}`, background: brand.secondary }}
+                    className="w-[340px] h-[600px] rounded-xl flex flex-col relative"
+                    style={{
+                        background: pdbColors.panelBg,
+                        border: `1px solid ${pdbColors.panelBorder}`,
+                        boxShadow: `0 8px 30px ${pdbColors.panelShadow}`,
+                    }}
                 >
-                    <h3 className="font-semibold" style={{ color: brand.primary }}>
-                        Import from PDB
-                    </h3>
-                    <button
-                        onClick={onClose}
-                        className="p-1 rounded-md transition-colors"
-                        style={{ color: brand.primary }}
-                    >
-                        <X size={16} />
-                    </button>
-                </div>
-
-                {/* Content */}
-                <div className="p-4 flex-1 overflow-y-auto flex flex-col gap-4">
-                    {/* Info Card */}
-                    <div
-                        className="text-xs p-3 rounded-lg text-center font-medium"
-                        style={{ background: pdbColors.infoBg, color: pdbColors.infoText }}
-                    >
-                        Create custom protein icons with our PDB builder!
-                    </div>
-
-                    {/* Recent List */}
-                    <div className="flex-1">
-                        <h4 className="text-sm font-medium mb-2" style={{ color: brand.primary }}>
-                            Recent Structures
-                        </h4>
+                    {/* Inner content with clipping for corners */}
+                    <div className="flex flex-col h-full overflow-hidden rounded-xl">
+                        {/* Header */}
                         <div
-                            className="text-xs italic p-4 text-center rounded-lg"
-                            style={{ color: '#6b7280', border: `1px dashed ${brand.border}` }}
+                            className="p-4 flex justify-between items-center"
+                            style={{ borderBottom: `1px solid ${pdbColors.panelHeaderBorder}`, background: pdbColors.panelHeaderBg }}
                         >
-                            No recent structures viewed.
+                            <h3 className="font-semibold" style={{ color: brand.primary }}>
+                                Import from PDB
+                            </h3>
+                            <button
+                                onClick={onClose}
+                                className="p-1 rounded-md transition-colors"
+                                style={{ color: brand.primary }}
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        {/* Content */}
+                        <div className="p-4 flex-1 overflow-y-auto flex flex-col gap-4 min-h-0">
+                            {/* Structures List */}
+                            <div className="flex-1 overflow-y-auto min-h-0">
+                                <div className="flex items-center justify-between mb-3 sticky top-0 bg-white pb-1 z-10">
+                                    <h4 className="text-sm font-medium flex items-center gap-2" style={{ color: brand.primary }}>
+                                        Structures
+                                    </h4>
+                                    
+                                    <div className="flex items-center gap-1">
+                                        <div className="flex rounded-md p-0.5" style={{ background: pdbColors.filterBg }}>
+                                            <button 
+                                                onClick={() => setFilter(null)}
+                                                className="px-2 py-1 text-[10px] font-bold rounded transition-all"
+                                                style={!filter ? {
+                                                    background: pdbColors.filterActiveBg,
+                                                    color: pdbColors.filterActiveText,
+                                                    boxShadow: `inset 0 0 0 1px ${pdbColors.filterActiveBorder}`,
+                                                } : {
+                                                    color: pdbColors.filterText,
+                                                }}
+                                            >
+                                                All
+                                            </button>
+                                            <button 
+                                                onClick={() => setFilter('PDB_SEARCH')}
+                                                className="px-2 py-1 text-[10px] font-bold rounded transition-all"
+                                                style={filter === 'PDB_SEARCH' ? {
+                                                    background: pdbColors.filterActiveBg,
+                                                    color: pdbColors.filterActiveText,
+                                                    boxShadow: `inset 0 0 0 1px ${pdbColors.filterActiveBorder}`,
+                                                } : {
+                                                    color: pdbColors.filterText,
+                                                }}
+                                            >
+                                                Search
+                                            </button>
+                                            <button 
+                                                onClick={() => setFilter('FILE_UPLOAD')}
+                                                className="px-2 py-1 text-[10px] font-bold rounded transition-all"
+                                                style={filter === 'FILE_UPLOAD' ? {
+                                                    background: pdbColors.filterActiveBg,
+                                                    color: pdbColors.filterActiveText,
+                                                    boxShadow: `inset 0 0 0 1px ${pdbColors.filterActiveBorder}`,
+                                                } : {
+                                                    color: pdbColors.filterText,
+                                                }}
+                                            >
+                                                Uploads
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <RecentProteinList 
+                                    sourceType={filter}
+                                    onHover={setHoveredItem}
+                                    onEdit={handleEdit}
+                                    onSelect={(item) => {
+                                        setHoveredItem(null); // UX Fix: Clear hover card
+                                        // Add to canvas
+                                        const handleSelect = (item) => {
+                                            if (item.status !== 'COMPLETED') return;
+                                            
+                                            const imageUrl = `/api/s3/download/${item.originalImageKey}`;
+                                            const img = new Image();
+                                            img.onload = () => {
+                                                const MAX_SIZE = 512;
+                                                let width = img.width;
+                                                let height = img.height;
+
+                                                if (width > MAX_SIZE || height > MAX_SIZE) {
+                                                    const ratio = width / height;
+                                                    if (width > height) {
+                                                        width = MAX_SIZE;
+                                                        height = MAX_SIZE / ratio;
+                                                    } else {
+                                                        height = MAX_SIZE;
+                                                        width = MAX_SIZE * ratio;
+                                                    }
+                                                }
+
+                                                onAddShape({
+                                                    id: `protein-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+                                                    type: "image",
+                                                    url: imageUrl,
+                                                    x: 100 + Math.random() * 50,
+                                                    y: 100 + Math.random() * 50,
+                                                    width: width,
+                                                    height: height,
+                                                    rotation: 0,
+                                                    isPdb: true,
+                                                    pdbId: item.pdbId.toUpperCase(),
+                                                });
+                                                onClose();
+                                            };
+                                            img.src = imageUrl;
+                                        };
+                                        handleSelect(item);
+                                    }} 
+                                />
+                            </div>
+
+                            {/* Action Buttons */}
+                            <div className="flex flex-row gap-2">
+                                <button
+                                    onClick={() => setIsPdbPromptOpen(true)}
+                                    className="flex-1 py-2.5 px-2 bg-slate-800 rounded-lg font-medium text-[11px] transition-colors flex items-center justify-center gap-1.5"
+                                    style={{ background: pdbColors.btnBg, color: pdbColors.btnText }}
+                                    onMouseEnter={(e) => (e.currentTarget.style.background = pdbColors.btnHover)}
+                                    onMouseLeave={(e) => (e.currentTarget.style.background = pdbColors.btnBg)}
+                                >
+                                    <Search size={14} />
+                                    Retrieve PDB
+                                </button>
+
+                                <input
+                                    type="file"
+                                    accept=".pdb,.ent,.cif,.bcif"
+                                    ref={fileInputRef}
+                                    onChange={handleFileChange}
+                                    className="hidden"
+                                />
+                                <button
+                                    onClick={() => fileInputRef.current?.click()}
+                                    className="flex-1 py-2.5 px-2 bg-white rounded-lg font-medium text-[11px] transition-colors flex items-center justify-center gap-1.5 border border-slate-200"
+                                    style={{ color: brand.primary }}
+                                    onMouseEnter={(e) => (e.currentTarget.style.background = brand.secondary)}
+                                    onMouseLeave={(e) => (e.currentTarget.style.background = '#fff')}
+                                >
+                                    <Upload size={14} />
+                                    Upload File
+                                </button>
+                            </div>
                         </div>
                     </div>
 
-                    {/* Action Buttons */}
-                    <div className="flex flex-col gap-3">
-                        <button
-                            onClick={() => setIsPdbPromptOpen(true)}
-                            className="w-full py-2.5 px-4 rounded-lg font-medium text-sm transition-colors flex items-center justify-center gap-2"
-                            style={{ background: pdbColors.btnBg, color: pdbColors.btnText }}
-                            onMouseEnter={(e) => (e.currentTarget.style.background = pdbColors.btnHover)}
-                            onMouseLeave={(e) => (e.currentTarget.style.background = pdbColors.btnBg)}
+                    {/* Hover Detail Panel - Rendered sibling to the main modal to escape overflow-hidden */}
+                    {hoveredItem && (
+                        <div
+                            className="absolute left-[calc(100%+12px)] top-0 w-64 rounded-xl p-4 z-[100] pointer-events-none animate-in fade-in slide-in-from-left-2 duration-200"
+                            style={{
+                                background: pdbColors.detailCardBg,
+                                border: `1px solid ${pdbColors.detailCardBorder}`,
+                                boxShadow: `0 8px 30px ${pdbColors.detailCardShadow}`,
+                            }}
                         >
-                            <Search size={16} />
-                            Retrieve from PDB
-                        </button>
+                            <div className="flex flex-col gap-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-sm font-black uppercase tracking-tighter mr-2" style={{ color: pdbColors.detailTitle }}>
+                                        {hoveredItem.pdbId}
+                                    </span>
+                                    <div
+                                        className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap"
+                                        style={{ background: pdbColors.badgeBg, color: pdbColors.badgeText }}
+                                    >
+                                        <Clock className="w-3 h-3" style={{ color: pdbColors.badgeIcon }} />
+                                        {new Date(hoveredItem.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                                    </div>
+                                </div>
+                                
+                                {hoveredItem.title && (
+                                    <h5 className="text-[11px] font-bold leading-tight line-clamp-2" style={{ color: pdbColors.detailText }} title={hoveredItem.title}>
+                                        {hoveredItem.title.toUpperCase() === hoveredItem.title 
+                                            ? hoveredItem.title.charAt(0) + hoveredItem.title.slice(1).toLowerCase() 
+                                            : hoveredItem.title}
+                                    </h5>
+                                )}
 
-                        <input
-                            type="file"
-                            accept=".pdb,.ent,.cif,.bcif"
-                            ref={fileInputRef}
-                            onChange={handleFileChange}
-                            className="hidden"
-                        />
-                        <button
-                            onClick={() => fileInputRef.current?.click()}
-                            className="w-full py-2.5 px-4 bg-white rounded-lg font-medium text-sm transition-colors flex items-center justify-center gap-2"
-                            style={{ border: `1px solid ${brand.border}`, color: brand.primary }}
-                            onMouseEnter={(e) => (e.currentTarget.style.background = brand.secondary)}
-                            onMouseLeave={(e) => (e.currentTarget.style.background = '#fff')}
-                        >
-                            <Upload size={16} />
-                            Upload custom PDB file
-                        </button>
-                    </div>
+                                <div
+                                    className="aspect-square w-full rounded-lg overflow-hidden flex items-center justify-center"
+                                    style={{ background: pdbColors.subtleBg, border: `1px solid ${pdbColors.subtleBorder}` }}
+                                >
+                                    {hoveredItem.status === 'COMPLETED' ? (
+                                        <div className="w-full h-full relative">
+                                            <img 
+                                                src={`/api/s3/download/${hoveredItem.thumbnailKey}`} 
+                                                alt={hoveredItem.pdbId}
+                                                className="w-full h-full object-contain p-2 transition-opacity duration-300"
+                                                onLoad={(e) => e.currentTarget.style.opacity = '1'}
+                                                style={{ opacity: 0 }}
+                                            />
+                                            {/* Minimal placeholder while image loads */}
+                                            <div className="absolute inset-0 flex items-center justify-center -z-10">
+                                                <Loader2 className="w-5 h-5 animate-spin opacity-20" style={{ color: pdbColors.spinnerColor }} />
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="flex flex-col items-center justify-center gap-2 w-full h-full">
+                                            <Loader2 className="w-6 h-6 animate-spin" style={{ color: pdbColors.spinnerColor }} />
+                                            <span className="text-[10px] font-medium" style={{ color: pdbColors.tileMuted }}>Generating preview...</span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                
+                                <div className="pt-2 mt-1" style={{ borderTop: `1px solid ${pdbColors.subtleBorder}` }}>
+                                    <span className="text-[9px] flex items-center gap-1.5 uppercase font-black tracking-tight" style={{ color: pdbColors.detailMeta }}>
+                                        <ArrowRight className="w-2.5 h-2.5" style={{ color: pdbColors.detailHint }} />
+                                        Click to insert into canvas
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -231,6 +403,7 @@ const PdbPanel = ({ isOpen, onClose, onAddShape }) => {
                     onClose={handleViewerClose}
                     initialPdbId={initialPdbId}
                     initialFile={initialFile}
+                    editTarget={editTarget}
                     onInsert={(imageObj) => {
                         onAddShape(imageObj);
                         handleViewerClose();

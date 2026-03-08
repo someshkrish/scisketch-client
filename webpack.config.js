@@ -94,6 +94,14 @@ module.exports = (env, argv) => {
             hot: true,
             open: false,
             historyApiFallback: true,
+            proxy: [
+                {
+                    context: ['/api'],
+                    target: isDev ? (process.env.DOCKER_ENV ? 'http://scisketch-server:8080' : 'http://localhost:8080') : 'http://localhost:8080',
+                    pathRewrite: { '^/api': '' },
+                    changeOrigin: true,
+                },
+            ],
             client: {
                 overlay: { errors: true, warnings: false },
             },
