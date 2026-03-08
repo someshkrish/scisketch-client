@@ -792,19 +792,26 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
 
     // ── Helper: load a PDB structure into the plugin ──────────────────────────
     const loadStructure = useCallback(async (plugin, id) => {
-        const url = `https://files.rcsb.org/download/${id.toUpperCase()}.cif`;
+        // Only append .cif if it's a 4-character PDB ID and doesn't have an extension already
+        const hasExtension = id.includes('.');
+        const url = hasExtension 
+            ? `https://files.rcsb.org/download/${id}`
+            : `https://files.rcsb.org/download/${id.toUpperCase()}.cif`;
+            
         const data = await plugin.builders.data.download(
             { url: Asset.Url(url), isBinary: false },
             { state: { isGhost: true } }
         );
-        const trajectory = await plugin.builders.structure.parseTrajectory(data, 'mmcif');
+        const format = url.toLowerCase().endsWith('.cif') ? 'mmcif' : 'pdb';
+        const trajectory = await plugin.builders.structure.parseTrajectory(data, format);
         await processTrajectory(plugin, trajectory);
     }, []);
 
     // ── Helper: load a custom file into the plugin ───────────────────────────
     const loadFromFile = useCallback(async (plugin, file) => {
-        const isBinary = file.name.endsWith('.bcif');
-        const format = file.name.endsWith('.cif') || file.name.endsWith('.bcif') ? 'mmcif' : 'pdb';
+        const fileName = file.name.toLowerCase();
+        const isBinary = fileName.endsWith('.bcif');
+        const format = fileName.endsWith('.cif') || fileName.endsWith('.bcif') ? 'mmcif' : 'pdb';
 
         // Read the file ourselves — Asset.File is unreliable in browser
         const fileContent = await (isBinary ? file.arrayBuffer() : file.text());
@@ -892,18 +899,22 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                 info = extractStructureInfo(plugin, fileToLoad.name);
                 setStructureInfo(info);
                 setPdbId(fileToLoad.name);
-            } else if (currentEditTarget && currentEditTarget.sourceType === 'FILE_UPLOAD' && currentEditTarget.pdbFileKey) {
+            } else if (currentEditTarget && String(currentEditTarget.sourceType).toUpperCase() === 'FILE_UPLOAD' && currentEditTarget.pdbFileKey) {
                 // Load from previously uploaded file stored in S3
                 const s3Url = `/api/s3/download/${currentEditTarget.pdbFileKey}`;
                 const response = await fetch(s3Url);
-                if (!response.ok) throw new Error("Failed to fetch PDB file from S3");
+                if (!response.ok) throw new Error(`Failed to fetch PDB file from S3: ${response.statusText}`);
                 const blob = await response.blob();
+                
+                // Create a virtual File object to reuse loadFromFile logic
                 const fileFromS3 = new File([blob], currentEditTarget.pdbId, { type: 'text/plain' });
                 
                 await loadFromFile(plugin, fileFromS3);
                 await new Promise(r => setTimeout(r, 500));
                 info = extractStructureInfo(plugin, currentEditTarget.pdbId);
                 setStructureInfo(info);
+                // Ensure pdbId state reflects the filename for future captures
+                if (currentEditTarget.pdbId) setPdbId(currentEditTarget.pdbId);
             } else if (idToLoad) {
                 // Load from PDB ID
                 await loadStructure(plugin, idToLoad);

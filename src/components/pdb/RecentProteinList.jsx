@@ -98,26 +98,41 @@ const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
         return () => observer.disconnect();
     }, [fetchRecents, hasMore, isFetchingMore, isLoading, page]);
 
+    // Reset and Load first page when filters change
     useEffect(() => {
         fetchRecents(0);
-        
+    }, [fetchRecents, sourceType]);
+
+    // Separate Polling Effect for Processing Items
+    useEffect(() => {
         const interval = setInterval(() => {
             setRecents(currentRecents => {
                 const hasProcessing = currentRecents.some(r => r.status === 'PROCESSING' || r.status === 'PENDING');
                 if (hasProcessing) {
-                    let url = '/api/protein/v1/list?page=0&size=10';
-                    if (sourceType) url += `&sourceType=${sourceType}`;
+                    // Fetch enough items to cover the current visible pages (page + 1 pages of 10 items each)
+                    let pollUrl = `/api/protein/v1/list?page=0&size=${10 * (page + 1)}`;
+                    if (sourceType) pollUrl += `&sourceType=${sourceType}`;
 
-                    fetch(url)
+                    fetch(pollUrl)
                         .then(res => res.ok ? res.json() : null)
                         .then(data => {
                             if (data && data.content) {
                                 setRecents(prev => {
                                     const updated = [...prev];
+                                    const existingIds = new Set(prev.map(i => i.id));
+                                    
                                     data.content.forEach(newItem => {
                                         const idx = updated.findIndex(item => item.id === newItem.id);
-                                        if (idx !== -1) updated[idx] = newItem;
-                                        else if (page === 0) updated.unshift(newItem); // Handle new items if on first page
+                                        if (idx !== -1) {
+                                            // Update existing item in place to maintain sorting/position
+                                            updated[idx] = newItem;
+                                        } else {
+                                            // Only add if it's not already there (prevents unshift duplicates)
+                                            if (!existingIds.has(newItem.id)) {
+                                                updated.unshift(newItem);
+                                                existingIds.add(newItem.id);
+                                            }
+                                        }
                                     });
                                     return updated;
                                 });
@@ -128,8 +143,9 @@ const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
                 return currentRecents;
             });
         }, 3000);
+
         return () => clearInterval(interval);
-    }, [fetchRecents, page, sourceType]);
+    }, [page, sourceType]);
 
     const handleSelect = (item) => {
         if (item.status === 'COMPLETED') {
