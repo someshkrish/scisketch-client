@@ -489,7 +489,7 @@ function extractStructureInfo(plugin, id) {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", initialFile = null }) => {
+const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", initialFile = null, editTarget = null }) => {
     const [pdbId, setPdbId]                   = useState(initialPdbId);
     const [isLoading, setIsLoading]           = useState(false);
     const [isApplyingStyle, setIsApplyingStyle] = useState(false);
@@ -520,12 +520,13 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
     const fileInputRef        = useRef(null);
     const initialPdbIdRef     = useRef(initialPdbId);
     const initialFileRef      = useRef(initialFile);
+    const editTargetRef       = useRef(editTarget);
     const viewerWrapperRef    = useRef(null);
     const viewerContainerRef = useRef(null);
     const instanceRef        = useRef(null);
     const initAttemptedRef   = useRef(false);
     const currentPdbRef      = useRef(null);
-    const structReadyRef     = useRef(false); // true once first structure has finished loading
+    const [isStructReady, setIsStructReady] = useState(false); // true once first structure has finished loading
 
     // ── Cleanup on close ──────────────────────────────────────────────────────
     useEffect(() => {
@@ -536,7 +537,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
             instanceRef.current = null;
             initAttemptedRef.current = false;
             currentPdbRef.current = null;
-            structReadyRef.current = false;
+            setIsStructReady(false);
             if (viewerContainerRef.current) {
                 viewerContainerRef.current.innerHTML = "";
             }
@@ -544,15 +545,33 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
             setPdbId("");
             setStructureInfo(null);
             setError(null);
+            setIsStructReady(false);
         } else {
             // Sync latest prop values into refs so initViewer can read them fresh
             initialPdbIdRef.current = initialPdbId;
             initialFileRef.current  = initialFile;
+            editTargetRef.current   = editTarget;
             setPdbId(initialPdbId || "");
-            // Always start with default styles for every new structure
-            resetAllStyles();
+            // If editing, restore styles from metadata
+            if (editTarget && editTarget.styleMetadata) {
+                try {
+                    const meta = JSON.parse(editTarget.styleMetadata);
+                    if (meta.structureStyle) setStructureStyle(meta.structureStyle);
+                    if (meta.colorStyle) setColorStyle(meta.colorStyle);
+                    if (meta.borderStyle) setBorderStyle(meta.borderStyle);
+                    if (meta.shadingStyle) setShadingStyle(meta.shadingStyle);
+                    if (meta.enableDepthShadow !== undefined) setEnableDepthShadow(meta.enableDepthShadow);
+                    if (meta.overlayColor) setOverlayColor(meta.overlayColor);
+                } catch (e) {
+                    console.error("Failed to parse style metadata:", e);
+                    resetAllStyles();
+                }
+            } else {
+                // Always start with default styles for every new structure
+                resetAllStyles();
+            }
         }
-    }, [isOpen, initialPdbId, initialFile]);
+    }, [isOpen, initialPdbId, initialFile, editTarget]);
 
     // ── Init after modal paint ────────────────────────────────────────────────
     useEffect(() => {
@@ -565,7 +584,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
     // ── Main Effect Loop: Keep everything in sync ─────────────────────────────
     const prevDepsRef = useRef(null);
     useEffect(() => {
-        if (!structReadyRef.current || !instanceRef.current) return;
+        if (!isStructReady || !instanceRef.current) return;
 
         const currentDeps = { structureStyle, colorStyle, overlayColor, borderStyle, shadingStyle, enableDepthShadow };
         const prev = prevDepsRef.current;
@@ -604,7 +623,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
 
         updateAll();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [structureStyle, colorStyle, overlayColor, borderStyle, shadingStyle, enableDepthShadow]);
+    }, [isStructReady, structureStyle, colorStyle, overlayColor, borderStyle, shadingStyle, enableDepthShadow]);
 
     // ── Helper: process trajectory and build representations ──────────────────
     const processTrajectory = async (plugin, trajectory) => {
@@ -859,19 +878,32 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
             instanceRef.current = plugin;
 
             // Read from refs so we always get the latest prop values
-            const idToLoad   = initialPdbIdRef.current || pdbId;
-            const fileToLoad = initialFileRef.current;
+            const idToLoad      = initialPdbIdRef.current || pdbId;
+            const fileToLoad    = initialFileRef.current;
+            const currentEditTarget = editTargetRef.current;
 
             if (idToLoad) currentPdbRef.current = idToLoad.toUpperCase();
 
             let info;
             if (fileToLoad) {
-                // Load from custom file passed via prop
+                // Load from custom file passed via prop (fresh upload)
                 await loadFromFile(plugin, fileToLoad);
                 await new Promise(r => setTimeout(r, 500));
                 info = extractStructureInfo(plugin, fileToLoad.name);
                 setStructureInfo(info);
                 setPdbId(fileToLoad.name);
+            } else if (currentEditTarget && currentEditTarget.sourceType === 'FILE_UPLOAD' && currentEditTarget.pdbFileKey) {
+                // Load from previously uploaded file stored in S3
+                const s3Url = `/api/s3/download/${currentEditTarget.pdbFileKey}`;
+                const response = await fetch(s3Url);
+                if (!response.ok) throw new Error("Failed to fetch PDB file from S3");
+                const blob = await response.blob();
+                const fileFromS3 = new File([blob], currentEditTarget.pdbId, { type: 'text/plain' });
+                
+                await loadFromFile(plugin, fileFromS3);
+                await new Promise(r => setTimeout(r, 500));
+                info = extractStructureInfo(plugin, currentEditTarget.pdbId);
+                setStructureInfo(info);
             } else if (idToLoad) {
                 // Load from PDB ID
                 await loadStructure(plugin, idToLoad);
@@ -884,23 +916,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                 return;
             }
             
-            // Apply hardcoded defaults rather than state — state updates from
-            // resetAllStyles() are async and the useCallback closure can still
-            // hold stale values at this point.
-            const INIT_STYLE   = "ribbon";
-            const INIT_COLOR   = "sequence";
-            const INIT_BORDER  = "none";
-            const INIT_SHADING = "flat";
-
-            await applyStyle(plugin, INIT_STYLE);
-            await applyColor(plugin, INIT_COLOR, null);
-            applyBorder(plugin, INIT_BORDER);
-            await applyShading(plugin, INIT_SHADING, {
-                enableDepthShadow: false,
-                structureStyle: INIT_STYLE,
-            });
-
-            structReadyRef.current = true;
+            setIsStructReady(true);
             setIsLoading(false);
         } catch (e) {
             console.error("[Mol*] Init failed:", e);
@@ -918,7 +934,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
         setIsLoading(true);
         setError(null);
         setStructureInfo(null);
-        structReadyRef.current = false;
+        setIsStructReady(false);
         // Clear prop refs so they don't interfere with future opens
         initialFileRef.current   = null;
         initialPdbIdRef.current  = "";
@@ -947,7 +963,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                 structureStyle,
             });
 
-            structReadyRef.current = true;
+            setIsStructReady(true);
         } catch (e) {
             console.error("[Mol*] load error:", e);
             setError("Please ensure the Protein ID is valid and try again.");
@@ -963,34 +979,36 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
         if (t) loadPdb(t);
     };
 
-    const handleSnapshot = useCallback(async () => {
+    const dataURLtoBlob = (dataurl) => {
+        const arr = dataurl.split(','), mime = arr[0].match(/:(.*?);/)[1];
+        const bstr = atob(arr[1]);
+        const len = bstr.length;
+        const u8arr = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+            u8arr[i] = bstr.charCodeAt(i);
+        }
+        return new Blob([u8arr], {type:mime});
+    };
+
+    const handleSnapshot = useCallback(async (isOverwrite = false) => {
         const plugin = instanceRef.current;
         if (!plugin) return;
         setIsSaving(true);
         try {
             let dataUrl;
-
             const screenshotHelper = plugin?.helpers?.viewportScreenshot;
 
             if (screenshotHelper) {
-                // Save original values so we can restore after capture
                 const origValues = { ...screenshotHelper.values };
-
-                // Set transparent + ultra-hd resolution via the helper's behavior
                 screenshotHelper.behaviors.values.next({
                     ...origValues,
                     transparent: true,
                     resolution: { name: 'ultra-hd', params: {} },
                 });
-
-                // getImageDataUri() reads from behaviors.values internally
                 dataUrl = await screenshotHelper.getImageDataUri();
-
-                // Restore original settings
                 screenshotHelper.behaviors.values.next(origValues);
             }
 
-            // Fallback: grab directly from the WebGL canvas
             if (!dataUrl) {
                 const canvas3d = plugin.canvas3d;
                 if (canvas3d) {
@@ -1011,39 +1029,77 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
 
             if (!dataUrl) throw new Error("Could not capture snapshot");
 
-            // Load the image to get dimensions, then insert with reasonable display size
+            // --- Style Metadata for Edit Restoration ---
+            const styleMetadata = JSON.stringify({
+                structureStyle,
+                colorStyle,
+                borderStyle,
+                shadingStyle,
+                enableDepthShadow,
+                overlayColor
+            });
+
+            // --- Async Upload to Server ---
+            const blob = dataURLtoBlob(dataUrl);
+            const formData = new FormData();
+            formData.append("styleMetadata", styleMetadata);
+            formData.append("pdbId", pdbId);
+            formData.append("file", blob, "snapshot.png");
+
+            // --- Source Tracking ---
+            const sourceType = (initialFile || (editTarget && editTarget.sourceType === 'FILE_UPLOAD')) 
+                ? 'FILE_UPLOAD' 
+                : 'PDB_SEARCH';
+            formData.append("sourceType", sourceType);
+
+            // If we have a local file (first save) or it was an uploaded file (edit),
+            // we should ideally send the file if we want it persisted or re-persisted.
+            // For now, if initialFile exists, we send it.
+            if (initialFile) {
+                formData.append("pdbFile", initialFile);
+            }
+
+            if (isOverwrite && editTarget) {
+                formData.append("id", editTarget.id);
+            }
+
+            // Await processing to get the cropped version
+            const response = await fetch('/api/protein/v1/recent', {
+                method: 'POST',
+                body: formData
+            });
+
+            if (!response.ok) throw new Error("Failed to process snapshot");
+            
+            const savedItem = await response.json();
+            const finalImageUrl = `/api/s3/download/${savedItem.originalImageKey}`;
+
+            // --- Canvas Insertion using Processed (Cropped) Image ---
             const img = new Image();
             img.onload = () => {
                 const width = img.width;
                 const height = img.height;
-                
-                // Scale down to a reasonable display size (max 400px on either side)
-                const maxDisplay = 400;
-                const scale = Math.min(maxDisplay / width, maxDisplay / height, 1);
-                const displayW = Math.round(width * scale);
-                const displayH = Math.round(height * scale);
-
                 onInsert({
                     id:       `protein-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
                     type:     "image",
-                    url:      dataUrl,
+                    url:      finalImageUrl, // Use the server-processed (cropped) image
                     x:        100 + Math.random() * 50,
                     y:        100 + Math.random() * 50,
-                    width:    displayW,
-                    height:   displayH,
+                    width:    width,
+                    height:   height,
                     rotation: 0,
                     isPdb:    true,
                     pdbId:    pdbId.toUpperCase(),
                 });
             };
-            img.src = dataUrl;
+            img.src = finalImageUrl;
         } catch (e) {
             console.error("[Mol*] Snapshot error:", e);
-            setError("Failed to capture high-quality SVG. Please try again.");
+            setError("Failed to capture snapshot. Please try again.");
         } finally {
             setIsSaving(false);
         }
-    }, [pdbId, onInsert]);
+    }, [pdbId, onInsert, editTarget, structureStyle, colorStyle, borderStyle, shadingStyle, enableDepthShadow, overlayColor]);
 
     const toggleExpand = useCallback(() => {
         setIsExpanded(prev => !prev);
@@ -1361,15 +1417,16 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                         )}
 
                         {isSaving && (
-                            <div className="absolute inset-0 flex items-center justify-center bg-white/60 backdrop-blur-sm z-10 transition-opacity duration-200">
-                                <div className="bg-white p-4 rounded-xl shadow-lg flex items-center gap-3">
-                                    <div
-                                        className="css-spinner"
-                                        style={{ '--spinner-color': pdbColors.spinnerColor }}
-                                    />
-                                    <span className="font-medium text-gray-600 text-sm">
-                                        Saving…
-                                    </span>
+                            <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/60 backdrop-blur-[2px] animate-in fade-in duration-300">
+                                <div className="bg-white p-6 rounded-2xl shadow-xl border border-slate-100 flex flex-col items-center gap-4">
+                                    <div className="relative">
+                                        <div className="w-12 h-12 border-4 border-slate-100 border-t-blue-500 rounded-full animate-spin"></div>
+                                        <Camera className="absolute inset-0 m-auto text-blue-500" size={18} />
+                                    </div>
+                                    <div className="text-center">
+                                        <p className="text-sm font-bold text-slate-800">Processing Snapshot</p>
+                                        <p className="text-[10px] text-slate-400 mt-1 uppercase tracking-widest font-black">Cropping & optimizing...</p>
+                                    </div>
                                 </div>
                             </div>
                         )}
@@ -1465,17 +1522,39 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
                         Please remember to cite your protein structure properly.
                     </div>
                     <div className="flex items-center gap-3">
-                        <button
-                            onClick={handleSnapshot}
-                            disabled={isLoading || !structureInfo}
-                            className="disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2 rounded-lg font-medium shadow-sm transition-all flex items-center gap-2"
-                            style={{ background: pdbColors.btnBg }}
-                            onMouseEnter={e => e.currentTarget.style.background = pdbColors.btnHover}
-                            onMouseLeave={e => e.currentTarget.style.background = pdbColors.btnBg}
-                        >
-                            <Camera size={18} />
-                            Save & Insert
-                        </button>
+                        {editTarget ? (
+                            <>
+                                <button
+                                    onClick={() => handleSnapshot(false)}
+                                    disabled={isLoading || !structureInfo}
+                                    className="disabled:opacity-50 disabled:cursor-not-allowed bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-2 rounded-lg font-medium transition-all flex items-center gap-2 border border-slate-200"
+                                >
+                                    <Camera size={18} />
+                                    Save as New
+                                </button>
+                                <button
+                                    onClick={() => handleSnapshot(true)}
+                                    disabled={isLoading || !structureInfo}
+                                    className="disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2 rounded-lg font-medium shadow-sm transition-all flex items-center gap-2"
+                                    style={{ background: brand.accent }}
+                                >
+                                    <RefreshCw size={18} />
+                                    Overwrite & Update
+                                </button>
+                            </>
+                        ) : (
+                            <button
+                                onClick={handleSnapshot}
+                                disabled={isLoading || !structureInfo}
+                                className="disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2 rounded-lg font-medium shadow-sm transition-all flex items-center gap-2"
+                                style={{ background: pdbColors.btnBg }}
+                                onMouseEnter={e => e.currentTarget.style.background = pdbColors.btnHover}
+                                onMouseLeave={e => e.currentTarget.style.background = pdbColors.btnBg}
+                            >
+                                <Camera size={18} />
+                                Save & Insert
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>
