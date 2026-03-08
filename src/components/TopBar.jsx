@@ -1,7 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { AiOutlineCloudUpload } from "react-icons/ai";
 import { IoMdRedo, IoMdUndo } from "react-icons/io";
 import { MdOutlineMenu } from "react-icons/md";
+import { Upload } from "lucide-react";
+import { useAuth } from "@/auth/AuthContext";
+import { brand } from "@/theme/colors";
+import ProfileMenu from "./ProfileMenu";
 import { Tooltip } from "@/ui";
 
 const DEFAULT_FILE_NAME = "Untitled Illustration";
@@ -17,6 +21,7 @@ export default function TopNav({
 }) {
     const [isEditing, setIsEditing] = useState(false);
     const [draftFileName, setDraftFileName] = useState(fileName || DEFAULT_FILE_NAME);
+    const { profile } = useAuth();
 
     useEffect(() => {
         if (!isEditing) {
@@ -46,81 +51,109 @@ export default function TopNav({
     };
 
     return (
-        <div className={`absolute ${showRuler ? "top-6" : "top-3"} ${showRuler ? "left-6" : "left-3"} flex items-center
-                        bg-white/60 backdrop-blur-2xl shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
-                        rounded-xl px-3 py-1 w-fit z-40`}>
-            {/* Left side */}
-            <div className="flex items-center space-x-2">
-                <button className="p-1.5 hover:bg-gray-100 rounded-full">
-                    <MdOutlineMenu size={20} />
+        <>
+            <div 
+                className={`absolute ${showRuler ? "top-6" : "top-3"} ${showRuler ? "left-6" : "left-3"} z-40 flex h-[42px] items-center
+                            bg-white/60 backdrop-blur-2xl shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
+                            rounded-xl px-3 py-1 w-fit`}
+            >
+                {/* Left side */}
+                <div className="flex items-center space-x-1">
+                    <button className="p-1 hover:bg-gray-100 rounded-full">
+                        <MdOutlineMenu size={18} />
+                    </button>
+
+                    <img
+                        src="/big%20logo%202.png"
+                        alt="SCI Logo"
+                        className="h-9 w-9 object-contain mr-1 -my-1"
+                    />
+                </div>
+
+                {/* Separator */}
+                <div className="h-4 border-l border-gray-300 mx-3"></div>
+
+                {/* Editable Middle */}
+                <div className="px-2">
+                    {isEditing ? (
+                        <input
+                            type="text"
+                            value={draftFileName}
+                            onChange={(e) => setDraftFileName(e.target.value)}
+                            onBlur={handleBlur}
+                            onKeyDown={handleKeyDown}
+                            autoFocus
+                            className="border-none outline-none bg-transparent text-gray-700 font-medium text-xs"
+                        />
+                    ) : (
+                        <span
+                            onClick={() => {
+                                setDraftFileName(fileName || DEFAULT_FILE_NAME);
+                                setIsEditing(true);
+                            }}
+                            className="text-gray-700 font-medium text-xs cursor-text"
+                        >
+                            {fileName}
+                        </span>
+                    )}
+                </div>
+
+                {/* Separator */}
+                {/* Right side */}
+                <div className="flex items-center space-x-1">
+                    <button className="p-1 hover:bg-gray-100 rounded-full">
+                        <AiOutlineCloudUpload size={18}/>
+                    </button>
+                    <div className="h-4 border-l border-gray-300 mx-3"></div>
+
+                    <Tooltip label="Undo">
+                        <button
+                            onClick={onUndo}
+                            disabled={!canUndo}
+                            className={`p-1 rounded-full ${
+                                canUndo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"
+                            }`}
+                        >
+                            <IoMdUndo size={18}/>
+                        </button>
+                    </Tooltip>
+                    <Tooltip label="Redo">
+                        <button
+                            onClick={onRedo}
+                            disabled={!canRedo}
+                            className={`p-1 rounded-full ${
+                                canRedo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"
+                            }`}
+                        >
+                            <IoMdRedo size={18}/>
+                        </button>
+                    </Tooltip>
+                </div>
+            </div>
+
+            <div
+                className={`absolute ${showRuler ? "top-6" : "top-3"} ${showRuler ? "right-6" : "right-3"} z-40 flex h-[42px] items-center gap-3 rounded-xl px-3 backdrop-blur-2xl shadow-[0_0_12px_0_rgba(0,0,0,0.15)]`}
+                style={{ 
+                    background: 'rgba(255,255,255,0.78)',
+                }}
+            >
+                <button
+                    type="button"
+                    className="flex h-[32px] items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition-transform hover:-translate-y-0.5"
+                    style={{
+                        background: brand.primary,
+                        color: brand.white,
+                    }}
+                >
+                    <Upload size={12} />
+                    Export
                 </button>
 
-                <img
-                    src="/big%20logo%202.png"
-                    alt="SCI Logo"
-                    className="h-12 w-12 object-contain mr-2 -my-2"
+                <ProfileMenu
+                    profile={profile}
+                    screenRightOffset={showRuler ? 24 : 12}
                 />
             </div>
-
-            {/* Separator */}
-            <div className="h-5 border-l border-gray-300 mx-4"></div>
-
-            {/* Editable Middle */}
-            <div className="px-4">
-                {isEditing ? (
-                    <input
-                        type="text"
-                        value={draftFileName}
-                        onChange={(e) => setDraftFileName(e.target.value)}
-                        onBlur={handleBlur}
-                        onKeyDown={handleKeyDown}
-                        autoFocus
-                        className="border-none outline-none bg-transparent text-gray-700 font-medium text-sm"
-                    />
-                ) : (
-                    <span
-                        onClick={() => {
-                            setDraftFileName(fileName || DEFAULT_FILE_NAME);
-                            setIsEditing(true);
-                        }}
-                        className="text-gray-700 font-medium text-sm cursor-text"
-                    >
-                        {fileName}
-                    </span>
-                )}
-            </div>
-
-            {/* Separator */}
-            {/* Right side */}
-            <div className="flex items-center space-x-2">
-                <button className="p-1.5 hover:bg-gray-100 rounded-full">
-                    <AiOutlineCloudUpload size={20}/>
-                </button>
-                <div className="h-5 border-l border-gray-300 mx-4"></div>
-
-                <Tooltip label="Undo">
-                    <button
-                        onClick={onUndo}
-                        disabled={!canUndo}
-                        className={`p-1.5 rounded-full ${
-                            canUndo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"
-                        }`}
-                    >
-                        <IoMdUndo size={20}/>
-                    </button>
-                </Tooltip>
-                <Tooltip label="Redo">
-                    <button
-                        onClick={onRedo}
-                        disabled={!canRedo}
-                        className={`p-1.5 rounded-full ${
-                            canRedo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"
-                        }`}
-                    >
-                        <IoMdRedo size={20}/>
-                    </button>
-                </Tooltip>
-            </div>
-        </div>
+        </>
     );
 }

@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { LogOut, User2, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
-import { brand } from '@/theme/colors';
+import { brand, profile as profileColors } from '@/theme/colors';
 
 function getInitials(name) {
     if (!name) return 'SS';
@@ -13,10 +14,14 @@ function getInitials(name) {
         .join('');
 }
 
-export default function ProfileMenu({ profile }) {
+export default function ProfileMenu({ profile, className = '', screenRightOffset = 16 }) {
     const navigate = useNavigate();
     const { logout } = useAuth();
     const [open, setOpen] = useState(false);
+    const menuRef = useRef(null);
+    const buttonRef = useRef(null);
+    const panelRef = useRef(null);
+    const [panelPosition, setPanelPosition] = useState({ top: 0, right: screenRightOffset });
 
     const providerLabel = useMemo(() => {
         if (!profile?.providers?.length) return 'Manual';
@@ -25,6 +30,42 @@ export default function ProfileMenu({ profile }) {
             .join(', ');
     }, [profile]);
 
+    useEffect(() => {
+        const handlePointerDown = (event) => {
+            const insideButton = menuRef.current?.contains(event.target);
+            const insidePanel = panelRef.current?.contains(event.target);
+            if (!insideButton && !insidePanel) {
+                setOpen(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handlePointerDown);
+        return () => document.removeEventListener('mousedown', handlePointerDown);
+    }, []);
+
+    useEffect(() => {
+        if (!open) return undefined;
+
+        const updatePanelPosition = () => {
+            const rect = buttonRef.current?.getBoundingClientRect();
+            if (!rect) return;
+
+            setPanelPosition({
+                top: rect.bottom + 10,
+                right: screenRightOffset,
+            });
+        };
+
+        updatePanelPosition();
+        window.addEventListener('resize', updatePanelPosition);
+        window.addEventListener('scroll', updatePanelPosition, true);
+
+        return () => {
+            window.removeEventListener('resize', updatePanelPosition);
+            window.removeEventListener('scroll', updatePanelPosition, true);
+        };
+    }, [open, screenRightOffset]);
+
     const handleLogout = async () => {
         setOpen(false);
         await logout();
@@ -32,14 +73,21 @@ export default function ProfileMenu({ profile }) {
     };
 
     return (
-        <div className="absolute top-5 right-5 z-[60]">
+        <div className={`relative z-[60] ${className}`} ref={menuRef}>
             <button
+                ref={buttonRef}
                 type="button"
                 onClick={() => setOpen(prev => !prev)}
-                className="flex items-center gap-3 rounded-2xl bg-white/90 backdrop-blur-xl px-3 py-2 shadow-[0_18px_50px_rgba(0,0,0,0.12)] border border-white/70 hover:-translate-y-0.5 transition-transform"
+                aria-label="Open profile menu"
+                className="flex h-[32px] w-[32px] items-center justify-center rounded-full backdrop-blur-xl transition-transform hover:-translate-y-0.5"
+                style={{
+                    background: profileColors.chipBg,
+                    border: `1px solid ${profileColors.chipBorder}`,
+                    boxShadow: `0 4px 12px ${profileColors.chipShadow}`,
+                }}
             >
                 <div
-                    className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold"
+                    className="h-[26px] w-[26px] rounded-full flex shrink-0 items-center justify-center text-[0.7rem] font-semibold"
                     style={{
                         background: `linear-gradient(135deg, ${brand.primary} 0%, ${brand.accent} 100%)`,
                         color: brand.white,
@@ -47,69 +95,82 @@ export default function ProfileMenu({ profile }) {
                 >
                     {getInitials(profile?.displayName)}
                 </div>
-                <div className="text-left hidden sm:block">
-                    <div className="text-sm font-semibold leading-none" style={{ color: brand.primary }}>
-                        {profile?.displayName}
-                    </div>
-                    <div className="text-xs mt-1" style={{ color: '#5B6770' }}>
-                        {profile?.email}
-                    </div>
-                </div>
             </button>
 
             {open && (
-                <div
-                    className="absolute right-0 mt-3 w-72 rounded-3xl bg-white border shadow-[0_24px_80px_rgba(0,0,0,0.16)] overflow-hidden"
-                    style={{ borderColor: brand.border }}
-                >
-                    <div className="px-5 py-5" style={{ background: `linear-gradient(180deg, ${brand.surfaceLight} 0%, #FFFFFF 100%)` }}>
-                        <div className="flex items-center gap-4">
-                            <div
-                                className="w-14 h-14 rounded-full flex items-center justify-center text-lg font-semibold"
+                createPortal(
+                    <div
+                        ref={panelRef}
+                        className="fixed w-[280px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border z-[140]"
+                        style={{
+                            top: panelPosition.top,
+                            right: panelPosition.right,
+                            background: profileColors.menuBg,
+                            borderColor: profileColors.menuBorder,
+                            boxShadow: `0 26px 82px ${profileColors.menuShadow}`,
+                        }}
+                    >
+                        <div
+                            className="px-4 py-4"
+                            style={{ background: `linear-gradient(180deg, ${profileColors.menuHeaderBg} 0%, ${profileColors.menuBg} 100%)` }}
+                        >
+                            <div className="flex items-center gap-3">
+                                <div
+                                    className="h-12 w-12 rounded-full flex shrink-0 items-center justify-center text-[0.9rem] font-semibold"
+                                    style={{
+                                        background: `linear-gradient(135deg, ${brand.primary} 0%, ${brand.accent} 100%)`,
+                                        color: brand.white,
+                                    }}
+                                >
+                                    {getInitials(profile?.displayName)}
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="truncate text-[0.88rem] font-semibold" style={{ color: profileColors.menuText }}>
+                                        {profile?.displayName}
+                                    </div>
+                                    <div className="mt-0.5 truncate text-[0.7rem]" style={{ color: profileColors.menuSubtext }}>
+                                        {profile?.email}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="px-4 py-2.5 space-y-1.5">
+                            <div className="flex items-center gap-2.5 text-[11px]" style={{ color: profileColors.menuSubtext }}>
+                                <User2 className="w-3 h-3" style={{ color: profileColors.menuMetaIcon }} />
+                                <span>Signed in profile</span>
+                            </div>
+                            <div className="flex items-center gap-2.5 text-[11px]" style={{ color: profileColors.menuSubtext }}>
+                                <ShieldCheck className="w-3 h-3" style={{ color: profileColors.menuMetaIcon }} />
+                                <span>{providerLabel}</span>
+                            </div>
+                        </div>
+
+                        <div className="mx-4 h-px" style={{ background: profileColors.menuRule }} />
+
+                        <div className="px-4 py-3">
+                            <button
+                                type="button"
+                                onClick={handleLogout}
+                                className="w-full flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-[0.85rem] font-semibold transition-colors"
                                 style={{
-                                    background: `linear-gradient(135deg, ${brand.primary} 0%, ${brand.accent} 100%)`,
-                                    color: brand.white,
+                                    background: profileColors.actionBg,
+                                    color: profileColors.actionText,
+                                }}
+                                onMouseEnter={(event) => {
+                                    event.currentTarget.style.background = profileColors.actionHover;
+                                }}
+                                onMouseLeave={(event) => {
+                                    event.currentTarget.style.background = profileColors.actionBg;
                                 }}
                             >
-                                {getInitials(profile?.displayName)}
-                            </div>
-                            <div>
-                                <div className="text-sm font-semibold" style={{ color: brand.primary }}>
-                                    {profile?.displayName}
-                                </div>
-                                <div className="text-xs mt-1" style={{ color: '#5B6770' }}>
-                                    {profile?.email}
-                                </div>
-                            </div>
+                                <LogOut className="w-3.5 h-3.5" />
+                                Sign out
+                            </button>
                         </div>
-                    </div>
-
-                    <div className="px-5 py-4 space-y-3">
-                        <div className="flex items-center gap-3 text-sm" style={{ color: '#45525C' }}>
-                            <User2 className="w-4 h-4" />
-                            <span>Signed in profile</span>
-                        </div>
-                        <div className="flex items-center gap-3 text-sm" style={{ color: '#45525C' }}>
-                            <ShieldCheck className="w-4 h-4" />
-                            <span>{providerLabel}</span>
-                        </div>
-                    </div>
-
-                    <div className="px-4 pb-4">
-                        <button
-                            type="button"
-                            onClick={handleLogout}
-                            className="w-full flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold transition-colors"
-                            style={{
-                                background: brand.primary,
-                                color: brand.white,
-                            }}
-                        >
-                            <LogOut className="w-4 h-4" />
-                            Sign out
-                        </button>
-                    </div>
-                </div>
+                    </div>,
+                    document.body
+                )
             )}
         </div>
     );

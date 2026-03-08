@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, RefreshCw, Clock, CheckCircle2, XCircle, MoreVertical, Edit, Trash2, AlertTriangle } from 'lucide-react';
+import { feedback, pdb as pdbColors } from '@/theme/colors';
 
 const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
     const [recents, setRecents] = useState([]);
@@ -10,13 +11,30 @@ const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
     const [hasMore, setHasMore] = useState(true);
     const [error, setError] = useState(null);
     const [menuOpenId, setMenuOpenId] = useState(null);
+    const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
     const [confirmDeleteId, setConfirmDeleteId] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
     
     const observerTarget = useRef(null);
     const dropdownRef = useRef(null);
 
-    const fetchRecents = async (pageNum = 0) => {
+    // ... (fetchRecents logic) ...
+
+    const handleMenuToggle = (e, item) => {
+        e.stopPropagation();
+        if (menuOpenId === item.id) {
+            setMenuOpenId(null);
+        } else {
+            const rect = e.currentTarget.getBoundingClientRect();
+            setMenuPosition({
+                top: rect.bottom + window.scrollY + 4,
+                left: rect.left + window.scrollX
+            });
+            setMenuOpenId(item.id);
+        }
+    };
+
+    const fetchRecents = useCallback(async (pageNum = 0) => {
         try {
             if (pageNum === 0) setIsLoading(true);
             else setIsFetchingMore(true);
@@ -49,7 +67,7 @@ const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
             setIsLoading(false);
             setIsFetchingMore(false);
         }
-    };
+    }, [sourceType]);
 
     // Handle outside click to close dropdown
     useEffect(() => {
@@ -78,7 +96,7 @@ const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
         }
 
         return () => observer.disconnect();
-    }, [hasMore, isFetchingMore, isLoading, page]);
+    }, [fetchRecents, hasMore, isFetchingMore, isLoading, page]);
 
     useEffect(() => {
         fetchRecents(0);
@@ -111,7 +129,7 @@ const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
             });
         }, 3000);
         return () => clearInterval(interval);
-    }, [sourceType]);
+    }, [fetchRecents, page, sourceType]);
 
     const handleSelect = (item) => {
         if (item.status === 'COMPLETED') {
@@ -144,7 +162,7 @@ const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
 
     if (isLoading && page === 0) return (
         <div className="flex justify-center items-center p-8">
-            <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
+            <Loader2 className="w-6 h-6 animate-spin" style={{ color: pdbColors.spinnerColor }} />
         </div>
     );
 
@@ -166,17 +184,26 @@ const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
                 {recents.map((item) => (
                     <div 
                         key={item.id}
-                        className={`group relative aspect-square bg-white rounded-lg border transition-all cursor-pointer flex items-center justify-center p-1 ${
-                            menuOpenId === item.id ? 'border-blue-400 shadow-sm' : 'border-slate-200 hover:border-blue-400 hover:shadow-sm'
-                        }`}
+                        className="group relative aspect-square rounded-lg transition-all cursor-pointer flex items-center justify-center p-1"
+                        style={{
+                            background: item.status === 'COMPLETED' ? pdbColors.tileBg : '#FFFFFF',
+                            border: `1px solid ${menuOpenId === item.id ? pdbColors.tileHoverBorder : pdbColors.tileBorder}`,
+                            boxShadow: menuOpenId === item.id ? `0 4px 14px ${pdbColors.tileHoverShadow}` : 'none',
+                        }}
                         onClick={() => handleSelect(item)}
                         onMouseEnter={() => onHover(item)}
                         onMouseLeave={() => onHover(null)}
                     >
-                        {item.status === 'PROCESSING' ? (
-                            <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
+                        {item.status === 'PROCESSING' || item.status === 'PENDING' ? (
+                            <div className="flex flex-col items-center justify-center gap-2 aspect-square w-full">
+                                <Loader2 className="w-5 h-5 animate-spin" style={{ color: pdbColors.spinnerColor }} />
+                                <span className="text-[10px] text-slate-400 font-medium">Processing...</span>
+                            </div>
                         ) : item.status === 'FAILED' ? (
-                            <XCircle className="w-4 h-4 text-red-400" />
+                            <div className="flex flex-col items-center justify-center gap-2 aspect-square w-full">
+                                <XCircle className="w-5 h-5 text-red-400" />
+                                <span className="text-[10px] text-red-400 font-medium">Failed</span>
+                            </div>
                         ) : (
                             <img 
                                 src={`/api/s3/download/${item.iconKey || item.thumbnailKey}`} 
@@ -188,67 +215,79 @@ const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
                         {item.status === 'COMPLETED' && (
                             <>
                                 <div className="absolute top-0.5 right-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <CheckCircle2 className="w-3 h-3 text-green-500 fill-white" />
+                                    <CheckCircle2 className="w-3 h-3 fill-white" style={{ color: pdbColors.badgeText }} />
                                 </div>
                                 <button
-                                    className="absolute top-0.5 left-0.5 w-5 h-5 bg-white/90 rounded border border-slate-100 shadow-sm flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-white transition-opacity z-10"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        setMenuOpenId(menuOpenId === item.id ? null : item.id);
+                                    className="absolute top-0.5 left-0.5 w-5 h-5 rounded border shadow-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10"
+                                    style={{
+                                        background: 'rgba(255,255,255,0.95)',
+                                        borderColor: pdbColors.subtleBorder,
                                     }}
+                                    onClick={(e) => handleMenuToggle(e, item)}
                                 >
-                                    <MoreVertical size={12} className="text-slate-500" />
+                                    <MoreVertical size={12} style={{ color: pdbColors.tileHint }} />
                                 </button>
                             </>
-                        )}
-
-                        {/* Dropdown Menu */}
-                        {menuOpenId === item.id && (
-                            <div 
-                                ref={dropdownRef}
-                                className="absolute top-6 left-0.5 w-32 bg-white rounded-lg shadow-xl border border-slate-100 z-[100] py-1 animate-in zoom-in-95 duration-100"
-                                onClick={(e) => e.stopPropagation()}
-                            >
-                                <button 
-                                    className="w-full px-3 py-1.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
-                                    onClick={() => {
-                                        setMenuOpenId(null);
-                                        onEdit(item);
-                                    }}
-                                >
-                                    <Edit size={12} className="text-blue-500" />
-                                    Edit
-                                </button>
-                                <div className="h-px bg-slate-50 mx-1 my-0.5" />
-                                <button 
-                                    className="w-full px-3 py-1.5 text-left text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2"
-                                    onClick={() => {
-                                        setMenuOpenId(null);
-                                        setConfirmDeleteId(item.id);
-                                    }}
-                                >
-                                    <Trash2 size={12} className="text-red-500" />
-                                    Delete
-                                </button>
-                            </div>
                         )}
                     </div>
                 ))}
             </div>
 
+            {menuOpenId && createPortal(
+                <div 
+                    ref={dropdownRef}
+                    className="fixed w-32 rounded-lg z-[150] py-1 animate-in zoom-in-95 duration-100"
+                    style={{
+                        top: menuPosition.top,
+                        left: menuPosition.left,
+                        background: pdbColors.detailCardBg,
+                        border: `1px solid ${pdbColors.detailCardBorder}`,
+                        boxShadow: `0 14px 34px ${pdbColors.detailCardShadow}`,
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    <button 
+                        className="w-full px-3 py-1.5 text-left text-xs font-medium flex items-center gap-2"
+                        style={{ color: pdbColors.detailText }}
+                        onClick={() => {
+                            const targetItem = recents.find(r => r.id === menuOpenId);
+                            setMenuOpenId(null);
+                            if (targetItem) onEdit(targetItem);
+                        }}
+                    >
+                        <Edit size={12} style={{ color: pdbColors.menuIcon }} />
+                        Edit
+                    </button>
+                    <div className="h-px mx-1 my-0.5" style={{ background: pdbColors.subtleBorder }} />
+                    <button 
+                        className="w-full px-3 py-1.5 text-left text-xs font-medium flex items-center gap-2"
+                        style={{ color: pdbColors.menuDanger }}
+                        onClick={() => {
+                            const targetId = menuOpenId;
+                            setMenuOpenId(null);
+                            setConfirmDeleteId(targetId);
+                        }}
+                    >
+                        <Trash2 size={12} style={{ color: pdbColors.menuDanger }} />
+                        Delete
+                    </button>
+                </div>,
+                document.body
+            )}
+
             {/* sentinel for infinite scroll */}
             <div ref={observerTarget} className="h-4 flex justify-center">
                 {isFetchingMore && (
-                    <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
+                    <Loader2 className="w-4 h-4 animate-spin" style={{ color: pdbColors.spinnerColor }} />
                 )}
             </div>
 
             {/* Delete Confirmation Modal */}
             {confirmDeleteId && createPortal(
                 <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px] animate-in fade-in duration-200">
-                    <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-slate-100 animate-in zoom-in-95 duration-200">
-                        <div className="w-12 h-12 bg-red-50 rounded-full flex items-center justify-center mb-4">
-                            <AlertTriangle className="text-red-500" size={24} />
+                    <div className="rounded-2xl max-w-sm w-full p-6 border animate-in zoom-in-95 duration-200" style={{ background: pdbColors.detailCardBg, borderColor: pdbColors.dangerBorder }}>
+                        <div className="w-12 h-12 rounded-full flex items-center justify-center mb-4" style={{ background: pdbColors.menuDangerBg }}>
+                            <AlertTriangle size={24} style={{ color: pdbColors.menuDanger }} />
                         </div>
                         <h3 className="text-lg font-bold text-slate-900 mb-2">Delete Structure?</h3>
                         <p className="text-sm text-slate-500 mb-6 leading-relaxed">
@@ -264,7 +303,8 @@ const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
                             </button>
                             <button 
                                 disabled={isDeleting}
-                                className="grow px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-xl text-sm font-bold shadow-md shadow-red-200 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                                className="grow px-4 py-2 text-white rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                                style={{ background: feedback.danger.bg }}
                                 onClick={() => handleDelete(confirmDeleteId)}
                             >
                                 {isDeleting ? <Loader2 size={14} className="animate-spin" /> : 'Delete'}

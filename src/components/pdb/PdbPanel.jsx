@@ -1,9 +1,8 @@
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, Upload, X, ArrowRight, FlaskConical, Clock } from 'lucide-react';
+import { Search, Upload, X, ArrowRight, FlaskConical, Clock, Loader2 } from 'lucide-react';
 import { ProteinViewerModal, RecentProteinList } from '@/components/pdb';
 import { brand, pdb as pdbColors } from '@/theme/colors';
-import { Filter } from 'lucide-react';
 
 // ── Themed mini-modal: Enter PDB ID ──────────────────────────────────────────
 
@@ -29,7 +28,7 @@ const PdbIdPrompt = ({ onConfirm, onCancel }) => {
                 {/* Header */}
                 <div
                     className="px-5 py-4 flex items-center justify-between"
-                    style={{ borderBottom: `1px solid ${brand.border}`, background: brand.secondary }}
+                    style={{ borderBottom: `1px solid ${pdbColors.panelHeaderBorder}`, background: pdbColors.panelHeaderBg }}
                 >
                     <div className="flex items-center gap-2.5">
                         <div
@@ -155,15 +154,19 @@ const PdbPanel = ({ isOpen, onClose, onAddShape }) => {
             <div className="fixed left-20 top-1/2 -translate-y-1/2 z-40 group/panel">
                 {/* Main Modal Wrapper - overflow: hidden moved to inner content to allow detail panel to stick out */}
                 <div
-                    className="w-[340px] h-[600px] bg-white rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] flex flex-col relative"
-                    style={{ border: `1px solid ${brand.border}` }}
+                    className="w-[340px] h-[600px] rounded-xl flex flex-col relative"
+                    style={{
+                        background: pdbColors.panelBg,
+                        border: `1px solid ${pdbColors.panelBorder}`,
+                        boxShadow: `0 8px 30px ${pdbColors.panelShadow}`,
+                    }}
                 >
                     {/* Inner content with clipping for corners */}
                     <div className="flex flex-col h-full overflow-hidden rounded-xl">
                         {/* Header */}
                         <div
                             className="p-4 flex justify-between items-center"
-                            style={{ borderBottom: `1px solid ${brand.border}`, background: brand.secondary }}
+                            style={{ borderBottom: `1px solid ${pdbColors.panelHeaderBorder}`, background: pdbColors.panelHeaderBg }}
                         >
                             <h3 className="font-semibold" style={{ color: brand.primary }}>
                                 Import from PDB
@@ -187,22 +190,43 @@ const PdbPanel = ({ isOpen, onClose, onAddShape }) => {
                                     </h4>
                                     
                                     <div className="flex items-center gap-1">
-                                        <div className="flex bg-slate-100 rounded-md p-0.5">
+                                        <div className="flex rounded-md p-0.5" style={{ background: pdbColors.filterBg }}>
                                             <button 
                                                 onClick={() => setFilter(null)}
-                                                className={`px-2 py-1 text-[10px] font-bold rounded transition-all ${!filter ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}
+                                                className="px-2 py-1 text-[10px] font-bold rounded transition-all"
+                                                style={!filter ? {
+                                                    background: pdbColors.filterActiveBg,
+                                                    color: pdbColors.filterActiveText,
+                                                    boxShadow: `inset 0 0 0 1px ${pdbColors.filterActiveBorder}`,
+                                                } : {
+                                                    color: pdbColors.filterText,
+                                                }}
                                             >
                                                 All
                                             </button>
                                             <button 
                                                 onClick={() => setFilter('PDB_SEARCH')}
-                                                className={`px-2 py-1 text-[10px] font-bold rounded transition-all ${filter === 'PDB_SEARCH' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}
+                                                className="px-2 py-1 text-[10px] font-bold rounded transition-all"
+                                                style={filter === 'PDB_SEARCH' ? {
+                                                    background: pdbColors.filterActiveBg,
+                                                    color: pdbColors.filterActiveText,
+                                                    boxShadow: `inset 0 0 0 1px ${pdbColors.filterActiveBorder}`,
+                                                } : {
+                                                    color: pdbColors.filterText,
+                                                }}
                                             >
                                                 Search
                                             </button>
                                             <button 
                                                 onClick={() => setFilter('FILE_UPLOAD')}
-                                                className={`px-2 py-1 text-[10px] font-bold rounded transition-all ${filter === 'FILE_UPLOAD' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}
+                                                className="px-2 py-1 text-[10px] font-bold rounded transition-all"
+                                                style={filter === 'FILE_UPLOAD' ? {
+                                                    background: pdbColors.filterActiveBg,
+                                                    color: pdbColors.filterActiveText,
+                                                    boxShadow: `inset 0 0 0 1px ${pdbColors.filterActiveBorder}`,
+                                                } : {
+                                                    color: pdbColors.filterText,
+                                                }}
                                             >
                                                 Uploads
                                             </button>
@@ -216,19 +240,44 @@ const PdbPanel = ({ isOpen, onClose, onAddShape }) => {
                                     onSelect={(item) => {
                                         setHoveredItem(null); // UX Fix: Clear hover card
                                         // Add to canvas
-                                        onAddShape({
-                                            id:       `protein-${Date.now()}`,
-                                            type:     "image",
-                                            url:      item.insertUrl,
-                                            x:        100 + Math.random() * 50,
-                                            y:        100 + Math.random() * 50,
-                                            width:    512,
-                                            height:   512,
-                                            rotation: 0,
-                                            isPdb:    true,
-                                            pdbId:    item.pdbId,
-                                        });
-                                        onClose();
+                                        const handleSelect = (item) => {
+                                            if (item.status !== 'COMPLETED') return;
+                                            
+                                            const imageUrl = `/api/s3/download/${item.originalImageKey}`;
+                                            const img = new Image();
+                                            img.onload = () => {
+                                                const MAX_SIZE = 512;
+                                                let width = img.width;
+                                                let height = img.height;
+
+                                                if (width > MAX_SIZE || height > MAX_SIZE) {
+                                                    const ratio = width / height;
+                                                    if (width > height) {
+                                                        width = MAX_SIZE;
+                                                        height = MAX_SIZE / ratio;
+                                                    } else {
+                                                        height = MAX_SIZE;
+                                                        width = MAX_SIZE * ratio;
+                                                    }
+                                                }
+
+                                                onAddShape({
+                                                    id: `protein-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+                                                    type: "image",
+                                                    url: imageUrl,
+                                                    x: 100 + Math.random() * 50,
+                                                    y: 100 + Math.random() * 50,
+                                                    width: width,
+                                                    height: height,
+                                                    rotation: 0,
+                                                    isPdb: true,
+                                                    pdbId: item.pdbId.toUpperCase(),
+                                                });
+                                                onClose();
+                                            };
+                                            img.src = imageUrl;
+                                        };
+                                        handleSelect(item);
                                     }} 
                                 />
                             </div>
@@ -269,43 +318,66 @@ const PdbPanel = ({ isOpen, onClose, onAddShape }) => {
 
                     {/* Hover Detail Panel - Rendered sibling to the main modal to escape overflow-hidden */}
                     {hoveredItem && (
-                        <div className="absolute left-[calc(100%+12px)] top-0 w-64 bg-white rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-slate-200 p-4 z-[100] pointer-events-none animate-in fade-in slide-in-from-left-2 duration-200">
+                        <div
+                            className="absolute left-[calc(100%+12px)] top-0 w-64 rounded-xl p-4 z-[100] pointer-events-none animate-in fade-in slide-in-from-left-2 duration-200"
+                            style={{
+                                background: pdbColors.detailCardBg,
+                                border: `1px solid ${pdbColors.detailCardBorder}`,
+                                boxShadow: `0 8px 30px ${pdbColors.detailCardShadow}`,
+                            }}
+                        >
                             <div className="flex flex-col gap-3">
                                 <div className="flex items-center justify-between">
-                                    <span className="text-sm font-black text-slate-800 uppercase tracking-tighter italic mr-2">{hoveredItem.pdbId}</span>
-                                    <div className="flex items-center gap-1 px-2 py-0.5 bg-blue-50 text-blue-600 rounded-full text-[10px] font-bold whitespace-nowrap">
-                                        <Clock className="w-3 h-3" />
+                                    <span className="text-sm font-black uppercase tracking-tighter italic mr-2" style={{ color: pdbColors.detailTitle }}>
+                                        {hoveredItem.pdbId}
+                                    </span>
+                                    <div
+                                        className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap"
+                                        style={{ background: pdbColors.badgeBg, color: pdbColors.badgeText }}
+                                    >
+                                        <Clock className="w-3 h-3" style={{ color: pdbColors.badgeIcon }} />
                                         {new Date(hoveredItem.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                                     </div>
                                 </div>
                                 
                                 {hoveredItem.title && (
-                                    <h5 className="text-[11px] font-bold text-slate-700 leading-tight line-clamp-2" title={hoveredItem.title}>
+                                    <h5 className="text-[11px] font-bold leading-tight line-clamp-2" style={{ color: pdbColors.detailText }} title={hoveredItem.title}>
                                         {hoveredItem.title.toUpperCase() === hoveredItem.title 
                                             ? hoveredItem.title.charAt(0) + hoveredItem.title.slice(1).toLowerCase() 
                                             : hoveredItem.title}
                                     </h5>
                                 )}
 
-                                <div className="aspect-square w-full bg-slate-50 rounded-lg overflow-hidden flex items-center justify-center border border-slate-100">
+                                <div
+                                    className="aspect-square w-full rounded-lg overflow-hidden flex items-center justify-center"
+                                    style={{ background: pdbColors.subtleBg, border: `1px solid ${pdbColors.subtleBorder}` }}
+                                >
                                     {hoveredItem.status === 'COMPLETED' ? (
-                                        <img 
-                                            src={`/api/s3/download/${hoveredItem.thumbnailKey}`} 
-                                            alt={hoveredItem.pdbId}
-                                            className="w-full h-full object-contain p-2"
-                                        />
+                                        <div className="w-full h-full relative">
+                                            <img 
+                                                src={`/api/s3/download/${hoveredItem.thumbnailKey}`} 
+                                                alt={hoveredItem.pdbId}
+                                                className="w-full h-full object-contain p-2 transition-opacity duration-300"
+                                                onLoad={(e) => e.currentTarget.style.opacity = '1'}
+                                                style={{ opacity: 0 }}
+                                            />
+                                            {/* Minimal placeholder while image loads */}
+                                            <div className="absolute inset-0 flex items-center justify-center -z-10">
+                                                <Loader2 className="w-5 h-5 animate-spin opacity-20" style={{ color: pdbColors.spinnerColor }} />
+                                            </div>
+                                        </div>
                                     ) : (
-                                        <div className="flex flex-col items-center gap-2">
-                                            <Loader2 className="w-5 h-5 animate-spin text-blue-400" />
-                                            <span className="text-[10px] text-slate-400">Processing...</span>
+                                        <div className="flex flex-col items-center justify-center gap-2 w-full h-full">
+                                            <Loader2 className="w-6 h-6 animate-spin" style={{ color: pdbColors.spinnerColor }} />
+                                            <span className="text-[10px] font-medium" style={{ color: pdbColors.tileMuted }}>Generating preview...</span>
                                         </div>
                                     )}
                                 </div>
 
                                 
-                                <div className="pt-2 border-t border-slate-100 mt-1">
-                                    <span className="text-[9px] text-slate-400 flex items-center gap-1.5 uppercase font-black tracking-tight">
-                                        <ArrowRight className="w-2.5 h-2.5 text-blue-500" />
+                                <div className="pt-2 mt-1" style={{ borderTop: `1px solid ${pdbColors.subtleBorder}` }}>
+                                    <span className="text-[9px] flex items-center gap-1.5 uppercase font-black tracking-tight" style={{ color: pdbColors.detailMeta }}>
+                                        <ArrowRight className="w-2.5 h-2.5" style={{ color: pdbColors.detailHint }} />
                                         Click to insert into canvas
                                     </span>
                                 </div>

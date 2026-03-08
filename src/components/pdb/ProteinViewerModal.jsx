@@ -1077,8 +1077,21 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
             // --- Canvas Insertion using Processed (Cropped) Image ---
             const img = new Image();
             img.onload = () => {
-                const width = img.width;
-                const height = img.height;
+                const MAX_SIZE = 512;
+                let width = img.width;
+                let height = img.height;
+
+                if (width > MAX_SIZE || height > MAX_SIZE) {
+                    const ratio = width / height;
+                    if (width > height) {
+                        width = MAX_SIZE;
+                        height = MAX_SIZE / ratio;
+                    } else {
+                        height = MAX_SIZE;
+                        width = MAX_SIZE * ratio;
+                    }
+                }
+
                 onInsert({
                     id:       `protein-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
                     type:     "image",

@@ -1,12 +1,11 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
-import { ProfileMenu } from '@/components';
 import { brand } from '@/theme/colors';
 
 export default function ProtectedAppLayout() {
     const location = useLocation();
-    const { status, profile } = useAuth();
+    const { status } = useAuth();
 
     if (status === 'loading') {
         return (
@@ -28,7 +27,6 @@ export default function ProtectedAppLayout() {
     return (
         <div className="relative min-h-screen">
             <Outlet />
-            <ProfileMenu profile={profile} />
         </div>
     );
 }
