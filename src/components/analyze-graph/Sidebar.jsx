@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { HiDatabase } from "react-icons/hi";
 import { MdTableChart, MdOutlineAutoGraph } from "react-icons/md";
 import { BsFileEarmarkBarGraphFill } from "react-icons/bs";
@@ -21,16 +21,19 @@ const Sidebar = ({
     viewMode, 
     showGraph, 
     handleFileUpload,
+    handleCreateEmptySheet,
     handleContextMenu,
     showContent
 }) => {
     const fileInputRef = useRef(null);
+    const [showAddMenu, setShowAddMenu] = useState(false);
+    const addMenuRef = useRef(null);
 
     return (
         <div 
             className={`
                 absolute top-20 left-0 h-[calc(100vh-80px)] 
-                ${tw.bgSecondary} shadow-lg 
+                bg-white shadow-lg 
                 rounded-tr-[20px] flex flex-col 
                 transition-all duration-300 ease-in-out
                 overflow-hidden
@@ -46,17 +49,44 @@ const Sidebar = ({
                         <input 
                             type="file" 
                             ref={fileInputRef}
-                            onChange={handleFileUpload} 
+                            onChange={(e) => { handleFileUpload(e); setShowAddMenu(false); }} 
                             accept=".csv, .xlsx, .xls" 
                             className="hidden" 
                         />
-                        <button 
-                            onClick={() => fileInputRef.current?.click()}
-                            className={`${tw.textPrimary} hover:bg-black/5 p-1.5 rounded-full transition-colors`}
-                            title="Add Another Dataset"
-                        >
-                            <FiPlus size={20}/>
-                        </button>
+                        <div className="relative" ref={addMenuRef}>
+                            <button 
+                                onClick={() => setShowAddMenu(v => !v)}
+                                className={`text-black hover:bg-black/5 p-1.5 rounded-full transition-colors`}
+                                title="Add Dataset"
+                            >
+                                <FiPlus size={20}/>
+                            </button>
+                            {showAddMenu && (
+                                <>
+                                    <div className="fixed inset-0 z-40" onClick={() => setShowAddMenu(false)} />
+                                    <div className="absolute left-0 top-9 z-50 bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden" style={{ minWidth: 180 }}>
+                                        <button
+                                            className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors text-left"
+                                            onClick={() => { handleCreateEmptySheet(); setShowAddMenu(false); }}
+                                        >
+                                            <FiPlus size={14} className="text-gray-500" />
+                                            New Empty Sheet
+                                        </button>
+                                        <div className="border-t border-gray-100" />
+                                        <button
+                                            className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors text-left"
+                                            onClick={() => { fileInputRef.current?.click(); setShowAddMenu(false); }}
+                                        >
+                                            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="text-gray-500 flex-shrink-0">
+                                                <path d="M2 12L2 13C2 13.5523 2.44772 14 3 14H13C13.5523 14 14 13.5523 14 13V12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                                                <path d="M8 2V10M8 2L5 5M8 2L11 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                                            </svg>
+                                            Upload File
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+                        </div>
                     </>
                 )}
 
@@ -87,7 +117,7 @@ const Sidebar = ({
                         
                         {/* Level 1: Dataset Header */}
                         <div
-                            className={`group flex justify-between items-center px-2 py-2 rounded-lg cursor-pointer transition-all duration-150 ease-in-out mb-1 ${
+                            className={`group flex flex-row flex-nowrap justify-between items-center px-2 py-2 rounded-lg cursor-pointer transition-all duration-150 ease-in-out mb-1 ${
                                 isDatasetActive
                                     ? `${tw.bgPrimary} ${tw.textSecondary} scale-[1.02] pl-3` 
                                     : 'hover:bg-black/5 hover:pl-3 bg-transparent' 
@@ -96,18 +126,19 @@ const Sidebar = ({
                         >
                             {/* Dataset Name -> Select Data */}
                             <div 
-                                className="flex items-center gap-2 overflow-hidden flex-1"
+                                className="flex flex-row items-center gap-2 overflow-hidden flex-1 min-w-0"
                                 onClick={() => selectDataset(datasetIndex)}
+                                style={{ display: 'flex', flexDirection: 'row', flexWrap: 'nowrap' }}
                             >
-                                <HiDatabase size={16} className={`flex-shrink-0 transition-colors duration-150 ${isDatasetActive ? tw.textSecondary : tw.textPrimary}`} />
-                                <div className={`font-semibold text-sm truncate transition-all duration-150 ${isDatasetActive ? `${tw.textSecondary} font-bold` : tw.textPrimary}`} title={dataset.name}>
+                                <HiDatabase size={14} style={{ flexShrink: 0 }} className={`transition-colors duration-150 ${isDatasetActive ? tw.textSecondary : 'text-black'}`} />
+                                <span style={{ display: 'inline-block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} className={`font-semibold text-sm transition-all duration-150 ${isDatasetActive ? `${tw.textSecondary} font-bold` : 'text-black'}`} title={dataset.name}>
                                     {dataset.name}
-                                </div>
+                                </span>
                             </div>
 
                             {/* Chevron -> Toggle Expansion */}
                             <div 
-                                className={`text-xs ${isDatasetActive ? `${tw.textSecondary} hover:bg-white/10` : `${tw.textPrimary} hover:bg-black/10`} p-1 rounded-full transition-colors`}
+                                className={`text-xs ${isDatasetActive ? `${tw.textSecondary} hover:bg-white/10` : `text-black hover:bg-black/10`} p-1 rounded-full transition-colors`}
                                 onClick={(e) => { e.stopPropagation(); toggleDatasetExpansion(datasetIndex); }}
                             >
                                 {dataset.expanded ? <FiChevronDown className={isDatasetActive ? tw.textSecondary : ''} /> : <FiChevronRight className={isDatasetActive ? tw.textSecondary : ''} />}
@@ -120,7 +151,7 @@ const Sidebar = ({
                             dataset.expanded ? 'max-h-[2000px] opacity-100 mt-1' : 'max-h-0 opacity-0' // Added pr-1 to prevent clip
                         }`}
                         >
-                            {dataset.items.map((item, itemIndex) => {
+                            {(dataset.items || []).map((item, itemIndex) => {
                                 const itemName = item.name || item.subdatasetname;
                                 if (!itemName || itemName.trim() === '') return null;
 
@@ -143,14 +174,18 @@ const Sidebar = ({
                                     >
                                         {/* Name Click -> Select Data */}
                                         <div 
-                                            className="flex items-center gap-2 overflow-hidden flex-1"
+                                            className="flex flex-row flex-nowrap items-center gap-2 overflow-hidden flex-1 min-w-0"
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 toggleColumn(datasetIndex, itemIndex, itemName);
                                             }} 
+                                            style={{ display: 'flex', flexDirection: 'row', flexWrap: 'nowrap' }}
                                         >
-                                            <MdTableChart size={15} className={`flex-shrink-0 transition-colors duration-150 ${isActive ? tw.textSecondary : tw.textPrimary}`} />
-                                            <span className={`font-medium text-xs truncate transition-all duration-150 ${isActive ? tw.textSecondary : tw.textPrimary}`} title={itemName}>
+                                            {item.isReport
+                                                ? <MdOutlineAutoGraph size={15} style={{ flexShrink: 0 }} className={`transition-colors duration-150 ${isActive ? tw.textSecondary : 'text-black'}`} />
+                                                : <MdTableChart size={15} style={{ flexShrink: 0 }} className={`transition-colors duration-150 ${isActive ? tw.textSecondary : 'text-black'}`} />
+                                            }
+                                            <span style={{ display: 'inline-block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} className={`font-medium text-xs transition-all duration-150 ${isActive ? tw.textSecondary : 'text-black'}`} title={itemName}>
                                                 {itemName}
                                             </span>
                                         </div>
@@ -160,7 +195,7 @@ const Sidebar = ({
                                             className="p-1 hover:bg-white/10 rounded-full transition-colors"
                                             onClick={(e) => { e.stopPropagation(); toggleSubDatasetExpansion(datasetIndex, itemIndex); }}
                                         >
-                                            {item.expanded ? <FiChevronDown size={14} className={isActive ? tw.textSecondary : tw.textPrimary}/> : <FiChevronRight size={14} className={isActive ? tw.textSecondary : tw.textPrimary}/>}
+                                            {item.expanded ? <FiChevronDown size={14} className={isActive ? tw.textSecondary : 'text-black'}/> : <FiChevronRight size={14} className={isActive ? tw.textSecondary : 'text-black'}/>}
                                         </div>
                                     </div>
 
@@ -170,7 +205,7 @@ const Sidebar = ({
                                             item.expanded ? 'max-h-[500px] opacity-100' : 'max-h-0 opacity-0'
                                         }`}
                                     >
-                                        {item.graphs.length > 0 && (
+                                        {(item.graphs || []).length > 0 && (
                                             <div className="pt-1 pb-1">
                                                 {item.graphs.map((graph, gIndex) => {
                                                     // Fix: Ensure graph is only active if parent dataset is also active
@@ -180,7 +215,7 @@ const Sidebar = ({
                                                     <div 
                                                         key={gIndex} 
                                                         className={`
-                                                            flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer group transition-all duration-150 ease-in-out mb-0.5
+                                                            flex flex-row flex-nowrap items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer group transition-all duration-150 ease-in-out mb-0.5
                                                             ${isGraphActive 
                                                                 ? `${tw.bgPrimary} ${tw.textSecondary} scale-[1.02] pl-3` // Removed shadow-lg
                                                                 : 'hover:bg-black/5 hover:pl-3 bg-transparent'
@@ -190,12 +225,17 @@ const Sidebar = ({
                                                             e.stopPropagation();
                                                             showGraph(graph, itemName, datasetIndex);
                                                         }}
+                                                        onContextMenu={(e) => { e.stopPropagation(); handleContextMenu(e, 'graph', datasetIndex, itemIndex, gIndex); }}
                                                     >
-                                                        <div className="flex items-center gap-2">
-                                                            <BsFileEarmarkBarGraphFill size={15} className={isGraphActive ? tw.textSecondary : tw.textPrimary} />
-                                                            <span className={`text-xs ${isGraphActive ? `${tw.textSecondary} font-bold` : `${tw.textPrimary} font-medium`} ${isGraphActive ? '' : 'group-hover:text-black'}`}>{graph.name}</span>
+                                                        <div className="flex flex-row flex-nowrap items-center gap-2 overflow-hidden flex-1 min-w-0" style={{ display: 'flex', flexDirection: 'row', flexWrap: 'nowrap' }}>
+                                                            <BsFileEarmarkBarGraphFill size={15} style={{ flexShrink: 0 }} className={isGraphActive ? tw.textSecondary : 'text-black'} />
+                                                            <span style={{ display: 'inline-block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} className={`text-xs transition-all duration-150 ${isGraphActive ? `${tw.textSecondary} font-bold` : `text-black font-medium`} ${isGraphActive ? '' : 'group-hover:text-black'}`}>{graph.name}</span>
                                                         </div>
-                                                        <KebabMenu type="graph" color={isGraphActive ? tw.textSecondary : "text-black"} />
+                                                        <button
+                                                            className={`px-1.5 py-0.5 text-base opacity-0 group-hover:opacity-100 transition-opacity rounded ${isGraphActive ? tw.textSecondary : 'text-black'}`}
+                                                            onClick={(e) => { e.stopPropagation(); handleContextMenu(e, 'graph', datasetIndex, itemIndex, gIndex); }}
+                                                            title="Graph options"
+                                                        >&#8942;</button>
                                                     </div>
                                                     );
                                                 })}
@@ -209,8 +249,8 @@ const Sidebar = ({
                                                 {item.analyses.map((analysis, aIndex) => (
                                                     <div key={aIndex} className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-black/5 cursor-pointer group">
                                                         <div className="flex items-center gap-2">
-                                                            <MdOutlineAutoGraph size={15} className={tw.textPrimary} />
-                                                            <span className={`text-xs ${tw.textPrimary} group-hover:text-black font-medium`}>{analysis.name}</span>
+                                                            <MdOutlineAutoGraph size={15} className="text-black" />
+                                                            <span className={`text-xs text-black group-hover:text-black font-medium`}>{analysis.name}</span>
                                                         </div>
                                                         <KebabMenu type="analyse" color="text-black" />
                                                     </div>
