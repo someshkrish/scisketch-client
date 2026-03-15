@@ -4,7 +4,7 @@ import SideBar from "./SideBar";
 import SlidesConsole from "./slides/SlidesConsole";
 import initialFigure from "./shapes.json";
 import { slidesReducer } from "./slides/slidesReducer";
-import { brand } from '../theme/colors';
+import { brand } from '@/theme/colors';
 
 const LS_KEY = "slidesState";
 
@@ -218,7 +218,13 @@ export function CanvaSlide ({
       version: '2.0',
       layers: slides
     };
-    localStorage.setItem(LS_KEY, JSON.stringify(convertedState));
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(convertedState));
+    } catch (e) {
+      // QuotaExceededError — the state (with embedded base64 images) is too
+      // large for localStorage.  Silently ignore so the app keeps working.
+      console.warn('[CanvaSlide] localStorage save skipped — quota exceeded', e);
+    }
   }, [state]);
 
   return (

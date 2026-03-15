@@ -1,8 +1,7 @@
 import React, { useMemo, useRef, useState, useEffect } from "react";
 import { ZoomIn, ZoomOut, Maximize, MoreVertical } from "lucide-react";
-import { Tooltip } from "../ui/ToolTip";
-import { MenuItem } from "../ui/MenuItem";
-import { ui } from '../../theme/colors';
+import { Tooltip, MenuItem, RangeSlider } from '@/ui';
+import { ui } from '@/theme/colors';
 
 /**
  * - 100% zoom is always at the center of the slider
@@ -118,21 +117,16 @@ export default function ZoomSlider({
       </Tooltip>
 
       {/* Slider */}
-      <input
-        type="range"
+      <RangeSlider
+        value={percentValue}
+        onChange={(v) => {
+          const newZoom = percentToZoom(v);
+          setZoom(newZoom);
+        }}
         min={0}
         max={100}
         step={0.1}
-        value={percentValue}
-        onChange={handleSliderChange}
-        className="range w-24"
-        style={{
-          "--percent": percentCSS,
-          "--range-fill": ui.rangeFill,
-          "--range-track": ui.rangeTrack,
-          "--range-height": "4px",
-          "--range-thumb": "14px",
-        }}
+        className="w-24"
       />
 
       {/* Zoom In */}

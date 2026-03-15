@@ -1,8 +1,7 @@
 import { useState, useRef } from "react";
 import { MoreHorizontal } from "lucide-react";
-import SlideMenu from "./SlideMenu";
-import SlideThumbnail from "./SlideThumbnail";
-import { tw } from '../../theme/colors';
+import { SlideMenu, SlideThumbnail } from "@/components/slides";
+import { tw } from '@/theme/colors';
 
 export default function SlideCard({
   slide,

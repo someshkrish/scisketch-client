@@ -1,5 +1,5 @@
 import React from 'react';
-import { shapes } from '../theme/colors';
+import { shapes } from '@/theme/colors';
 
 export const SHAPES_DATA = [
     {

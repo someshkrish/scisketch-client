@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { MenuItem } from "../ui/MenuItem";
+import { MenuItem } from "@/ui";
 
 export default function SlideMenu({
   anchorRef,

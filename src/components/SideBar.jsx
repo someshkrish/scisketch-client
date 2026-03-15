@@ -5,10 +5,12 @@ import {
     Type,
     ArrowRight,
     MoreHorizontal,
+    Dna,
 } from "lucide-react";
 import { LuShapes } from "react-icons/lu";
-import IconsTemplatesPanel from "./IconsTemplatesPanel";
-import { tw } from '../theme/colors';
+import { IconsTemplatesPanel } from "@/components";
+import { PdbPanel } from "@/components/pdb";
+import { tw } from '@/theme/colors';
 
 const Sidebar = ({showRuler, onAddShape}) => {
     const [activePanel, setActivePanel] = useState(null);
@@ -19,6 +21,7 @@ const Sidebar = ({showRuler, onAddShape}) => {
         { icon: Type, label: "Text", id: "text" },
         { icon: ArrowRight, label: "Lines", id: "lines" },
         { icon: LuShapes, label: "Shapes", id: "shapes" },
+        { icon: Dna, label: "Protein", id: "pdb" },
         { icon: MoreHorizontal, label: "More", id: "more" },
     ];
 
@@ -72,6 +75,11 @@ const Sidebar = ({showRuler, onAddShape}) => {
                     category={activePanel === "search" ? "icons" : activePanel}
                 />
             )}
+            <PdbPanel
+                isOpen={activePanel === "pdb"}
+                onClose={() => setActivePanel(null)}
+                onAddShape={onAddShape}
+            />
         </div>
     );
 };

@@ -1,10 +1,17 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Search, X, Star, Loader2 } from "lucide-react";
-import { SHAPES_DATA, LINES_DATA } from "../data/shapesAndLines.jsx";
-import { tw } from '../theme/colors';
+import { SHAPES_DATA, LINES_DATA } from "@/data/shapesAndLines";
+import { tw } from '@/theme/colors';
 
-// Load all SVGs lazily (default behavior of import.meta.glob without eager: true)
-const iconLoaders = import.meta.glob('./Assets/Assets/**/*.svg', { query: '?url', import: 'default' });
+// Load all SVGs using Webpack's require.context (replaces Vite's import.meta.glob)
+const svgContext = require.context('./Assets/Assets', true, /\.svg$/);
+const iconLoaders = {};
+svgContext.keys().forEach((key) => {
+    // key looks like "./CategoryName/file.svg"
+    // Map to match Vite's glob format: "./Assets/Assets/CategoryName/file.svg"
+    const fullPath = `./Assets/Assets${key.slice(1)}`;
+    iconLoaders[fullPath] = () => Promise.resolve(svgContext(key));
+});
 
 const AssetItem = ({ item, onClick, onDragStart }) => {
     const [src, setSrc] = useState(null);

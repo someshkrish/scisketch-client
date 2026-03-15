@@ -4,12 +4,12 @@ import { MdContentCopy, MdEdit, MdDelete } from "react-icons/md";
 import { useLocation } from "react-router-dom";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
-import Sidebar from "./Analyze-graph/Sidebar";
-import GraphCreatorPanel from "./Analyze-graph/GraphCreatorPanel";
-import TableView from "./Analyze-graph/TableView";
-import ReportTableView from "./Analyze-graph/ReportTableView";
-import GraphView from "./Analyze-graph/GraphView";
-import { tw, chart } from '../theme/colors';
+import Sidebar from "./analyze-graph/Sidebar";
+import GraphCreatorPanel from "./analyze-graph/GraphCreatorPanel";
+import TableView from "./analyze-graph/TableView";
+import ReportTableView from "./analyze-graph/ReportTableView";
+import GraphView from "./analyze-graph/GraphView";
+import { tw, chart } from "../theme/colors";
 
 const TABLE_DATASETS_STORAGE_KEY = 'scisketch.datasets.v1';
 

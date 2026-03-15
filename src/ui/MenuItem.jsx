@@ -1,5 +1,5 @@
 import { Check, ChevronRight } from "lucide-react";
-import { tw } from '../../theme/colors';
+import { tw } from '@/theme/colors';
 
 export function MenuItem({ label, checked, onClick, hasSubmenu }) {
   return (
