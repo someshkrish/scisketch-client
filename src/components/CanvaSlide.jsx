@@ -1,45 +1,72 @@
-import { useEffect, useReducer, useMemo, useCallback } from "react";
+import { useEffect, useReducer, useMemo, useCallback, useRef } from "react";
 import Canvas from "./Canvas";
 import SideBar from "./SideBar";
 import SlidesConsole from "./slides/SlidesConsole";
-import initialFigure from "./shapes.json";
 import { slidesReducer } from "./slides/slidesReducer";
 import { brand } from '@/theme/colors';
+import { syncSceneGraph, uploadThumbnail } from '@/illustration';
 
-const LS_KEY = "slidesState";
+// ──────────────────────────────────────────────────────────────────────────────
+// LocalStorage helpers — keyed per illustration so multiple illustrations don't
+// clobber each other.
+// ──────────────────────────────────────────────────────────────────────────────
 
-const loadState = () => {
+const lsKey = (illustrationId) =>
+  illustrationId ? `slidesState_${illustrationId}` : 'slidesState';
+
+const loadState = (illustrationId) => {
   try {
-    const raw = localStorage.getItem(LS_KEY);
+    const raw = localStorage.getItem(lsKey(illustrationId));
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 };
 
-// Utility function to generate consistent IDs
-const generateId = () => {
-  return `slide-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+const saveState = (illustrationId, convertedState) => {
+  try {
+    localStorage.setItem(lsKey(illustrationId), JSON.stringify(convertedState));
+  } catch (e) {
+    console.warn('[CanvaSlide] localStorage save skipped — quota exceeded', e);
+  }
 };
 
-export function CanvaSlide ({
+// ──────────────────────────────────────────────────────────────────────────────
+
+const generateId = () =>
+  `slide-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+export function CanvaSlide({
   showRuler,
   setShowRuler,
   onUndoRedoStateChange,
   onRegisterUndoRedoHandlers,
   onFileNameStateChange,
   onRegisterFileNameHandler,
+  // Cloud sync props
+  illustrationId,      // string | null — null means "new, still creating"
+  onSyncStatusChange,  // (status: 'idle'|'syncing'|'error') => void
+  onRegisterSyncHandler, // callback to expose manual sync trigger
 }) {
   const DEFAULT_ILLUSTRATION_NAME = "Untitled Illustration";
   const BASE_SLIDE_WIDTH = 960;
   const BASE_SLIDE_HEIGHT = 672;
   const BASE_SLIDE_COLOUR = brand.white;
 
+  // Keep a ref so the sync interval always sees the latest illustrationId
+  const illustrationIdRef = useRef(illustrationId);
+  useEffect(() => { illustrationIdRef.current = illustrationId; }, [illustrationId]);
+
+  // Keep a ref to latest state so the interval can read it without stale closure
+  const stateRef = useRef(null);
+
+  // Capture callback from CanvasArea
+  const captureRef = useRef(null);
+
   function createSlidesFromJson(jsonData) {
     if (!jsonData || !Array.isArray(jsonData.layers)) {
       const slideId = generateId();
       const rootId = `${slideId}-root`;
-      
       return {
         name: jsonData?.name ?? DEFAULT_ILLUSTRATION_NAME,
         slides: [{
@@ -71,27 +98,20 @@ export function CanvaSlide ({
         colour: BASE_SLIDE_COLOUR,
         width: BASE_SLIDE_WIDTH,
         height: BASE_SLIDE_HEIGHT,
-        history: {
-          undoStack: [],
-          redoStack: [],
-          limit: 10,
-        },
+        history: { undoStack: [], redoStack: [], limit: 10 },
       };
     }
 
-    const slides = jsonData.layers.map((layer, index) => {
-      return {
-        id: layer.id ?? generateId(),
-        order: index,
-        title: layer.title ?? `Slide ${index + 1}`,
-        active: index === 0,
-        colour: layer.colour ?? BASE_SLIDE_COLOUR,
-        width: jsonData.width ?? BASE_SLIDE_WIDTH,
-        height: jsonData.height ?? BASE_SLIDE_HEIGHT,
-        // Keep sceneGraph if it exists
-        ...(layer.sceneGraph && { sceneGraph: layer.sceneGraph })
-      };
-    });
+    const slides = jsonData.layers.map((layer, index) => ({
+      id: layer.id ?? generateId(),
+      order: index,
+      title: layer.title ?? `Slide ${index + 1}`,
+      active: index === 0,
+      colour: layer.colour ?? BASE_SLIDE_COLOUR,
+      width: jsonData.width ?? BASE_SLIDE_WIDTH,
+      height: jsonData.height ?? BASE_SLIDE_HEIGHT,
+      ...(layer.sceneGraph && { sceneGraph: layer.sceneGraph })
+    }));
 
     return {
       name: jsonData.name ?? DEFAULT_ILLUSTRATION_NAME,
@@ -99,133 +119,166 @@ export function CanvaSlide ({
       colour: jsonData.colour ?? BASE_SLIDE_COLOUR,
       width: jsonData.width ?? BASE_SLIDE_WIDTH,
       height: jsonData.height ?? BASE_SLIDE_HEIGHT,
-      history: {
-        undoStack: [],
-        redoStack: [],
-        limit: 10,
-      },
+      history: { undoStack: [], redoStack: [], limit: 10 },
     };
   }
 
   const initializer = () => {
-    const saved = loadState();
-    let localStorageDataAvailable = false;
-    
-    if (saved && saved.layers?.length) {
-      localStorageDataAvailable = true;
-    }
-    
-    const jsonData = JSON.parse(JSON.stringify(
-      localStorageDataAvailable ? saved : initialFigure
-    ));
-
-    const createdSlides = createSlidesFromJson(jsonData);
-    
-    return createdSlides;
+    // Try the illustration-specific LS key first
+    const saved = loadState(illustrationId);
+    // If not found, use empty object so createSlidesFromJson builds a fresh root slide
+    const jsonData = (saved && saved.layers?.length) ? saved : null;
+    return createSlidesFromJson(jsonData);
   };
 
   const [state, dispatch] = useReducer(slidesReducer, null, initializer);
-  
-  const activeSlide = useMemo(() => {
-    return state.slides.find(s => s.active);
-  }, [state.slides]);
+
+  // Keep stateRef in sync
+  useEffect(() => { stateRef.current = state; }, [state]);
+
+  const activeSlide = useMemo(() => state.slides.find(s => s.active), [state.slides]);
+
+  // ── Handlers ──────────────────────────────────────────────────────────────
 
   const handleAddShape = (shape) => {
     if (!activeSlide) return;
     dispatch({ type: "ADD_SHAPE", id: activeSlide.id, shape });
   };
 
-  const handleUndo = useCallback(() => {
-    dispatch({ type: "UNDO" });
-  }, []);
-
-  const handleRedo = useCallback(() => {
-    dispatch({ type: "REDO" });
-  }, []);
+  const handleUndo = useCallback(() => dispatch({ type: "UNDO" }), []);
+  const handleRedo = useCallback(() => dispatch({ type: "REDO" }), []);
 
   const handleFileNameUpdate = useCallback((name) => {
-    dispatch({
-      type: "UPDATE_ILLUSTRATION_NAME",
-      name,
-    });
+    dispatch({ type: "UPDATE_ILLUSTRATION_NAME", name });
   }, []);
 
+  // ── Register callbacks ────────────────────────────────────────────────────
+
   useEffect(() => {
-    if (!onRegisterUndoRedoHandlers) return;
-    onRegisterUndoRedoHandlers({ undo: handleUndo, redo: handleRedo });
+    onRegisterUndoRedoHandlers?.({ undo: handleUndo, redo: handleRedo });
   }, [handleRedo, handleUndo, onRegisterUndoRedoHandlers]);
 
   useEffect(() => {
     if (!onUndoRedoStateChange) return;
-
     const undoDepth = state.history?.undoStack?.length || 0;
     const redoDepth = state.history?.redoStack?.length || 0;
-
-    onUndoRedoStateChange({
-      canUndo: undoDepth > 0,
-      canRedo: redoDepth > 0,
-      undoDepth,
-      redoDepth,
-    });
+    onUndoRedoStateChange({ canUndo: undoDepth > 0, canRedo: redoDepth > 0, undoDepth, redoDepth });
   }, [onUndoRedoStateChange, state.history]);
 
   useEffect(() => {
-    if (!onRegisterFileNameHandler) return;
-    onRegisterFileNameHandler(handleFileNameUpdate);
+    onRegisterFileNameHandler?.(handleFileNameUpdate);
   }, [handleFileNameUpdate, onRegisterFileNameHandler]);
 
   useEffect(() => {
     if (!onFileNameStateChange) return;
-
-    const illustrationName = state.name || DEFAULT_ILLUSTRATION_NAME;
-    onFileNameStateChange(illustrationName);
+    onFileNameStateChange(state.name || DEFAULT_ILLUSTRATION_NAME);
   }, [onFileNameStateChange, state.name]);
+
+  // ── Keyboard shortcuts ────────────────────────────────────────────────────
 
   useEffect(() => {
     const onKeyDown = (e) => {
       const target = e.target;
-      const isTypingTarget =
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target?.isContentEditable;
-      if (isTypingTarget) return;
-
-      const isPrimaryModifierPressed = e.ctrlKey || e.metaKey;
-      if (!isPrimaryModifierPressed) return;
-
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target?.isContentEditable) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
       const key = (e.key || "").toLowerCase();
-
-      if (key === "z" && !e.shiftKey) {
-        e.preventDefault();
-        handleUndo();
-        return;
-      }
-
-      if ((key === "z" && e.shiftKey) || key === "y") {
-        e.preventDefault();
-        handleRedo();
-      }
+      if (key === "z" && !e.shiftKey) { e.preventDefault(); handleUndo(); }
+      else if ((key === "z" && e.shiftKey) || key === "y") { e.preventDefault(); handleRedo(); }
     };
-
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleRedo, handleUndo]);
 
+  // ── Local-storage persist ─────────────────────────────────────────────────
+
   useEffect(() => {
-    const { slides, history: _history, ...withOutLayers } = state;
-    const convertedState = {
-      ...withOutLayers,
-      version: '2.0',
-      layers: slides
-    };
-    try {
-      localStorage.setItem(LS_KEY, JSON.stringify(convertedState));
-    } catch (e) {
-      // QuotaExceededError — the state (with embedded base64 images) is too
-      // large for localStorage.  Silently ignore so the app keeps working.
-      console.warn('[CanvaSlide] localStorage save skipped — quota exceeded', e);
-    }
+    const { slides, history: _history, ...rest } = state;
+    saveState(illustrationIdRef.current, { ...rest, version: '2.0', layers: slides });
   }, [state]);
+
+  // ── Cloud sync every 60 seconds ───────────────────────────────────────────
+
+  const buildSyncPayload = useCallback((s) => {
+    const { slides, history: _history, ...rest } = s;
+    return { ...rest, version: '2.0', layers: slides };
+  }, []);
+
+  const b64toBlob = (b64Data, contentType = '', sliceSize = 512) => {
+    const byteCharacters = atob(b64Data.split(',')[1]);
+    const byteArrays = [];
+    for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
+      const slice = byteCharacters.slice(offset, offset + sliceSize);
+      const byteNumbers = new Array(slice.length);
+      for (let i = 0; i < slice.length; i++) {
+        byteNumbers[i] = slice.charCodeAt(i);
+      }
+      const byteArray = new Uint8Array(byteNumbers);
+      byteArrays.push(byteArray);
+    }
+    return new Blob(byteArrays, { type: contentType });
+  };
+
+  const isSyncingRef = useRef(false);
+
+  const runSync = useCallback(async () => {
+    if (isSyncingRef.current) return;
+    
+    const id = illustrationIdRef.current;
+    if (!id) return; // still creating — skip
+
+    const currentState = stateRef.current;
+    if (!currentState) return;
+
+    isSyncingRef.current = true;
+    onSyncStatusChange?.('syncing');
+    try {
+      const payload = buildSyncPayload(currentState);
+
+      let uploadPromises = [
+        syncSceneGraph(id, payload, currentState.name)
+      ];
+
+      // Also capture and upload thumbnail
+      if (captureRef.current) {
+        try {
+          const dataUrl = await captureRef.current();
+          if (dataUrl) {
+            const blob = b64toBlob(dataUrl, 'image/png');
+            uploadPromises.push(uploadThumbnail(id, blob));
+          }
+        } catch (e) {
+          console.warn('[CanvaSlide] Thumbnail capture failed:', e);
+        }
+      }
+
+      // Guarantee at least 1s of animation
+      await Promise.all([
+        Promise.all(uploadPromises),
+        new Promise(r => setTimeout(r, 1000))
+      ]);
+
+      onSyncStatusChange?.('idle');
+    } catch (err) {
+      console.error('[CanvaSlide] sync failed:', err);
+      onSyncStatusChange?.('error');
+      // Reset to idle after 5 s so the icon doesn't stay red forever
+      setTimeout(() => onSyncStatusChange?.('idle'), 5000);
+    } finally {
+      isSyncingRef.current = false;
+    }
+  }, [buildSyncPayload, onSyncStatusChange]);
+
+  useEffect(() => {
+    onRegisterSyncHandler?.(runSync);
+  }, [onRegisterSyncHandler, runSync]);
+
+  useEffect(() => {
+    const intervalId = setInterval(runSync, 60_000);
+    return () => clearInterval(intervalId);
+  }, [runSync]);
+
+  // ── Render ────────────────────────────────────────────────────────────────
 
   return (
     <>
@@ -234,37 +287,27 @@ export function CanvaSlide ({
         activeSlideId={activeSlide.id}
         order={activeSlide.order}
         showRuler={showRuler}
-        onAdd={() => dispatch({ type: "ADD_SLIDE"})}
+        onAdd={() => dispatch({ type: "ADD_SLIDE" })}
         onSelect={(id) => dispatch({ type: "SELECT_SLIDE", id })}
         onDelete={(id) => dispatch({ type: "REMOVE_SLIDE", id })}
-        onMove={(from, to) =>
-          dispatch({ type: "REORDER_SLIDES", from, to })
-        }
-        onRename={(id, title) =>
-          dispatch({ type: "RENAME_SLIDE", id, title })
-        }
+        onMove={(from, to) => dispatch({ type: "REORDER_SLIDES", from, to })}
+        onRename={(id, title) => dispatch({ type: "RENAME_SLIDE", id, title })}
       />
 
       <Canvas
         showRuler={showRuler}
         setShowRuler={setShowRuler}
         activeSlide={activeSlide}
+        onRegisterCapture={(fn) => { captureRef.current = fn; }}
         setSceneGraph={(id, sceneGraph, options = {}) =>
-          dispatch({
-            type: "UPDATE_SCENE_GRAPH",
-            slideId: id,
-            sceneGraph,
-            ...options,
-          })
+          dispatch({ type: "UPDATE_SCENE_GRAPH", slideId: id, sceneGraph, ...options })
         }
-        setColour={(id, colour) => 
-          dispatch({ type: "CHANGE_SLIDE_COLOUR", id, colour})
-        }
+        setColour={(id, colour) => dispatch({ type: "CHANGE_SLIDE_COLOUR", id, colour })}
         setDimensions={(width, height, syncAll = true, slideId = null) =>
           dispatch({ type: "UPDATE_CANVA_SIZE", width, height, syncAll, slideId })
         }
         setFigurePositionsOnAllSlides={(width, height, activeAnchor) =>
-          dispatch({ type: "UPDATE_FIGURE_POS_ON_ALL_SLIDES", width, height, activeAnchor})
+          dispatch({ type: "UPDATE_FIGURE_POS_ON_ALL_SLIDES", width, height, activeAnchor })
         }
       />
       <SideBar showRuler={showRuler} onAddShape={handleAddShape} />

@@ -8,7 +8,8 @@ export default function Canvas({
   setSceneGraph,
   setColour,
   setDimensions,
-  setFigurePositionsOnAllSlides
+  setFigurePositionsOnAllSlides,
+  onRegisterCapture
 }) {
   const MIN_SCALE = 0.1;
   const [gridSize, setGridSize] = useState(50);
@@ -91,6 +92,7 @@ export default function Canvas({
     <>
       {/* Canvas Area */}
       <CanvasArea
+        onRegisterCapture={onRegisterCapture}
         setSceneGraph={setSceneGraph}
         viewport={viewport}
         viewportOffsetRef={viewportOffsetRef}

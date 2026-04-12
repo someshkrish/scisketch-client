@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { ArrowRight, Loader2, Lock, Mail, UserCircle2 } from 'lucide-react';
 import { FaGoogle, FaMicrosoft } from 'react-icons/fa';
-import { SiZoho } from 'react-icons/si';
 import { useAuth } from '@/auth/AuthContext';
 import { brand } from '@/theme/colors';
 
@@ -10,17 +9,12 @@ const providerMeta = {
     google: {
         label: 'Google',
         icon: FaGoogle,
-        className: 'text-[#DB4437]',
+        className: 'text-[#6B8F78]',
     },
     microsoft: {
         label: 'Microsoft',
         icon: FaMicrosoft,
-        className: 'text-[#2563EB]',
-    },
-    zoho: {
-        label: 'Zoho',
-        icon: SiZoho,
-        className: 'text-[#E42527]',
+        className: 'text-[#6B8F78]',
     },
 };
 
@@ -36,8 +30,9 @@ export default function AuthPage() {
     const oauthProvider = useMemo(() => new URLSearchParams(location.search).get('oauth'), [location.search]);
 
     if (status === 'authenticated') {
-        return <Navigate to="/" replace />;
+        return <Navigate to="/dashboard" replace />;
     }
+
 
     const submitLabel = mode === 'login' ? 'Sign in' : 'Create account';
 
@@ -73,53 +68,17 @@ export default function AuthPage() {
 
     return (
         <div
-            className="min-h-screen px-6 py-8 md:px-10 lg:px-16"
+            className="flex min-h-screen items-center justify-center px-6 py-8 md:px-10 lg:px-16"
             style={{
                 background: 'linear-gradient(135deg, #F2F6F3 0%, #D9E7E0 42%, #EDF2E8 100%)',
             }}
         >
-            <div className="grid min-h-[calc(100vh-4rem)] grid-cols-1 overflow-hidden rounded-[36px] bg-white shadow-[0_30px_120px_rgba(24,39,32,0.12)] lg:grid-cols-[1.1fr_0.9fr]">
-                <section
-                    className="relative overflow-hidden px-8 py-10 md:px-12 md:py-14"
-                    style={{
-                        background: `radial-gradient(circle at top left, ${brand.surfaceLight} 0%, #F6FAF7 40%, #EEF2EC 100%)`,
-                    }}
-                >
-                    <div className="absolute inset-0 pointer-events-none">
-                        <div className="absolute -left-20 top-10 h-72 w-72 rounded-full bg-[#B8DCC9]/40 blur-3xl" />
-                        <div className="absolute bottom-0 right-0 h-80 w-80 rounded-full bg-[#D7E8DE]/55 blur-3xl" />
-                    </div>
-
-                    <div className="relative max-w-xl">
-                        <div className="flex items-center gap-4">
-                            <img src="/big%20logo%202.png" alt="SciSketch" className="h-16 w-16 object-contain" />
-                            <div>
-                                <div className="text-xs font-semibold uppercase tracking-[0.28em]" style={{ color: brand.accent }}>
-                                    SciSketch
-                                </div>
-                                <h1 className="mt-2 text-4xl font-semibold leading-tight md:text-5xl" style={{ color: brand.primary }}>
-                                    Sign in to keep your figures, proteins, and slides in one workspace.
-                                </h1>
-                            </div>
-                        </div>
-
-                        <p className="mt-8 max-w-lg text-base leading-7" style={{ color: '#56636B' }}>
-                            Manual sign-in is live with bcrypt-hashed passwords and JWT session cookies. Google, Microsoft, and Zoho entry points are surfaced here and can be turned on once provider URLs and credentials are configured on the server.
-                        </p>
-
-                        <div className="mt-10 grid gap-4 sm:grid-cols-3">
-                            <InsightCard title="Cookie JWT" text="All protected API routes validate the httpOnly session cookie in the Spring security filter." />
-                            <InsightCard title="Bcrypt" text="Manual credentials are stored as bcrypt hashes, not plaintext." />
-                            <InsightCard title="Provider-ready" text="Schema supports manual, Google, Microsoft, and Zoho identities per user." />
-                        </div>
-                    </div>
-                </section>
-
-                <section className="flex items-center justify-center px-6 py-10 md:px-10">
+                <section className="w-full max-w-md mx-auto">
                     <div className="w-full max-w-md">
                         <div className="rounded-[28px] border border-black/5 bg-white p-6 shadow-[0_18px_60px_rgba(0,0,0,0.08)]">
-                            <div className="inline-flex rounded-2xl p-1" style={{ background: brand.secondary }}>
-                                {['login', 'register'].map(tab => (
+                            <div className="flex justify-between items-center">
+                                <div className="inline-flex rounded-2xl p-1" style={{ background: brand.secondary }}>
+                                    {['login', 'register'].map(tab => (
                                     <button
                                         key={tab}
                                         type="button"
@@ -136,6 +95,8 @@ export default function AuthPage() {
                                         {tab === 'login' ? 'Sign in' : 'Create account'}
                                     </button>
                                 ))}
+                                </div>
+                                <img src="/big%20logo%202.png" alt="SciSketch Logo" className="h-9 w-28 object-contain" />
                             </div>
 
                             <div className="mt-6">
@@ -229,20 +190,6 @@ export default function AuthPage() {
                         </div>
                     </div>
                 </section>
-            </div>
-        </div>
-    );
-}
-
-function InsightCard({ title, text }) {
-    return (
-        <div className="rounded-3xl border border-white/70 bg-white/70 p-4 shadow-[0_10px_30px_rgba(0,0,0,0.04)] backdrop-blur">
-            <div className="text-sm font-semibold" style={{ color: brand.primary }}>
-                {title}
-            </div>
-            <p className="mt-2 text-sm leading-6" style={{ color: '#62707A' }}>
-                {text}
-            </p>
         </div>
     );
 }

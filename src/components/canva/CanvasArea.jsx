@@ -70,7 +70,8 @@ const CanvasArea = ({
   setStagePosition,
   stagePosition,
   setCanvaSettingInputState,
-  setFigurePositionsOnAllSlides
+  setFigurePositionsOnAllSlides,
+  onRegisterCapture
 }) => {
   const stageRef = useRef();
   const canvaRef = useRef();
@@ -157,6 +158,48 @@ const CanvasArea = ({
       setShowTransformPanel(false);
     }
   }, [activeSlide?.id, isCanvasSizeEditing]);
+
+  // Thumbnail Export helper
+  useEffect(() => {
+    if (onRegisterCapture) {
+      onRegisterCapture(() => {
+        const stage = stageRef.current;
+        if (!stage) return null;
+
+        const oldScaleX = stage.scaleX();
+        const oldScaleY = stage.scaleY();
+        const oldPos = stage.position();
+
+        const ignored = stage.find('.export-ignore');
+        ignored.forEach(node => node.hide());
+        if (selectionRectRef.current) selectionRectRef.current.hide();
+
+        stage.scale({ x: 1, y: 1 });
+        stage.position({ x: 0, y: 0 });
+
+        const pixelRatio = 400 / (canvaDimensionsRef.current?.width || 960);
+        
+        try {
+          // Add a tiny delay to ensure Konva finishes layout before capture
+          const dataUrl = stage.toDataURL({
+            x: offsetX,
+            y: offsetY,
+            width: canvaDimensionsRef.current?.width || 960,
+            height: canvaDimensionsRef.current?.height || 672,
+            pixelRatio: pixelRatio,
+            mimeType: 'image/png'
+          });
+
+          return dataUrl;
+        } finally {
+          stage.scale({ x: oldScaleX, y: oldScaleY });
+          stage.position(oldPos);
+          ignored.forEach(node => node.show());
+          stage.draw(); // Flush restore updates
+        }
+      });
+    }
+  }, [onRegisterCapture, offsetX, offsetY, canvaDimensionsRef]);
 
   /************************************************************************************************************************/
   /*******************************           CANVA CORE UTILS                 *********************************************/
@@ -1467,6 +1510,7 @@ const CanvasArea = ({
             onTransform={handleCanvasTransform}
           />
           <Transformer
+            name="export-ignore"
             listening={true}
             ref={canvaTransformerRef}
             rotateEnabled={false}
@@ -1599,6 +1643,7 @@ const CanvasArea = ({
         <Layer listening={!isCanvasSizeEditing}>
           {renderScene()}
           <Transformer
+            name="export-ignore"
             ref={transformerRef}
             visible={!isDragging}
             rotateEnabled={true}
@@ -1685,6 +1730,7 @@ const CanvasArea = ({
 
         {showGuidelines && (
           <AlignmentGuides
+            name="export-ignore"
             stageRef={stageRef}
             selectedIds={selectedIds}
             allShapes={shapes}
@@ -1698,7 +1744,7 @@ const CanvasArea = ({
         )}
 
         {showGrid && (
-          <Layer listening={false}>
+          <Layer name="export-ignore" listening={false}>
             <Grid
               stageRef={stageRef}
               gridSize={gridSize}

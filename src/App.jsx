@@ -4,6 +4,7 @@ import { IllustrationPage } from '@/index';
 import { DatasetUploadPage as GraphPage, DatasetAndGraphIllustrationPage } from '@/components';
 import AuthPage from '@/AuthPage';
 import ProtectedAppLayout from '@/auth/ProtectedAppLayout';
+import { DashboardPage } from '@/dashboard';
 
 function App() {
     return (
@@ -11,8 +12,9 @@ function App() {
             <Routes>
                 <Route path="/login" element={<AuthPage />} />
                 <Route element={<ProtectedAppLayout />}>
-                    <Route path="/" element={<IllustrationPage />} />
-                    <Route path="/upload" element={<GraphPage />} />
+                    <Route path="/dashboard" element={<DashboardPage />} />
+                    <Route path="/illustration" element={<IllustrationPage />} />
+                    <Route path="/graph" element={<GraphPage />} />
                     <Route path="/analysis" element={<DatasetAndGraphIllustrationPage />} />
                 </Route>
             </Routes>
