@@ -155,24 +155,37 @@ export default function TopNavBar() {
                         onMouseEnter={e => e.currentTarget.style.background = dashboard.sidebarActiveBg}
                         onMouseLeave={e => e.currentTarget.style.background = dashboard.sidebarBg}
                     >
-                        <div style={{
-                            width: '28px',
-                            height: '28px',
-                            borderRadius: '50%',
-                            background: `linear-gradient(135deg, ${brand.accent}, ${brand.primary})`,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                        }}>
-                            <span style={{
-                                fontFamily: 'Manrope, sans-serif',
-                                fontSize: '11px',
-                                fontWeight: 700,
-                                color: '#fff',
+                        {profile?.avatarUrl ? (
+                            <img
+                                src={profile.avatarUrl}
+                                alt="Profile"
+                                style={{
+                                    width: '28px',
+                                    height: '28px',
+                                    borderRadius: '50%',
+                                    objectFit: 'cover',
+                                }}
+                            />
+                        ) : (
+                            <div style={{
+                                width: '28px',
+                                height: '28px',
+                                borderRadius: '50%',
+                                background: `linear-gradient(135deg, ${brand.accent}, ${brand.primary})`,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
                             }}>
-                                {profile?.displayName?.[0]?.toUpperCase() ?? 'U'}
-                            </span>
-                        </div>
+                                <span style={{
+                                    fontFamily: 'Manrope, sans-serif',
+                                    fontSize: '11px',
+                                    fontWeight: 700,
+                                    color: '#fff',
+                                }}>
+                                    {profile?.displayName?.[0]?.toUpperCase() ?? 'U'}
+                                </span>
+                            </div>
+                        )}
                         <span style={{
                             fontFamily: 'Inter, sans-serif',
                             fontSize: '13px',

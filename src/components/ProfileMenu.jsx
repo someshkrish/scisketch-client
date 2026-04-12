@@ -86,15 +86,23 @@ export default function ProfileMenu({ profile, className = '', screenRightOffset
                     boxShadow: `0 4px 12px ${profileColors.chipShadow}`,
                 }}
             >
-                <div
-                    className="h-[26px] w-[26px] rounded-full flex shrink-0 items-center justify-center text-[0.7rem] font-semibold"
-                    style={{
-                        background: `linear-gradient(135deg, ${brand.primary} 0%, ${brand.accent} 100%)`,
-                        color: brand.white,
-                    }}
-                >
-                    {getInitials(profile?.displayName)}
-                </div>
+                {profile?.avatarUrl ? (
+                    <img
+                        src={profile.avatarUrl}
+                        alt="Profile"
+                        className="h-[26px] w-[26px] rounded-full object-cover shrink-0"
+                    />
+                ) : (
+                    <div
+                        className="h-[26px] w-[26px] rounded-full flex shrink-0 items-center justify-center text-[0.7rem] font-semibold"
+                        style={{
+                            background: `linear-gradient(135deg, ${brand.primary} 0%, ${brand.accent} 100%)`,
+                            color: brand.white,
+                        }}
+                    >
+                        {getInitials(profile?.displayName)}
+                    </div>
+                )}
             </button>
 
             {open && (
@@ -115,15 +123,23 @@ export default function ProfileMenu({ profile, className = '', screenRightOffset
                             style={{ background: `linear-gradient(180deg, ${profileColors.menuHeaderBg} 0%, ${profileColors.menuBg} 100%)` }}
                         >
                             <div className="flex items-center gap-3">
-                                <div
-                                    className="h-12 w-12 rounded-full flex shrink-0 items-center justify-center text-[0.9rem] font-semibold"
-                                    style={{
-                                        background: `linear-gradient(135deg, ${brand.primary} 0%, ${brand.accent} 100%)`,
-                                        color: brand.white,
-                                    }}
-                                >
-                                    {getInitials(profile?.displayName)}
-                                </div>
+                                {profile?.avatarUrl ? (
+                                    <img
+                                        src={profile.avatarUrl}
+                                        alt="Profile"
+                                        className="h-12 w-12 rounded-full object-cover shrink-0"
+                                    />
+                                ) : (
+                                    <div
+                                        className="h-12 w-12 rounded-full flex shrink-0 items-center justify-center text-[0.9rem] font-semibold"
+                                        style={{
+                                            background: `linear-gradient(135deg, ${brand.primary} 0%, ${brand.accent} 100%)`,
+                                            color: brand.white,
+                                        }}
+                                    >
+                                        {getInitials(profile?.displayName)}
+                                    </div>
+                                )}
                                 <div className="min-w-0">
                                     <div className="truncate text-[0.88rem] font-semibold" style={{ color: profileColors.menuText }}>
                                         {profile?.displayName}

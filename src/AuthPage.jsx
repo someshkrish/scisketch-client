@@ -103,9 +103,6 @@ export default function AuthPage() {
                                 <h2 className="text-2xl font-semibold" style={{ color: brand.primary }}>
                                     {submitLabel}
                                 </h2>
-                                <p className="mt-2 text-sm leading-6" style={{ color: '#64707A' }}>
-                                    Use manual sign-in or start an external provider flow from the buttons below.
-                                </p>
                             </div>
 
                             {oauthStatus === 'unconfigured' && oauthProvider && (
