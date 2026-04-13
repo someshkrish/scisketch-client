@@ -2,6 +2,8 @@ import { useState, useRef, useLayoutEffect, useEffect } from "react";
 import { CanvasArea, ZoomSlider, CanvasSettings } from "@/components/canva";
 
 export default function Canvas({
+  selectedBrush,
+  onBrushComplete,
   showRuler, 
   setShowRuler,
   activeSlide,
@@ -91,6 +93,8 @@ export default function Canvas({
     <>
       {/* Canvas Area */}
       <CanvasArea
+        selectedBrush={selectedBrush}
+        onBrushComplete={onBrushComplete}
         setSceneGraph={setSceneGraph}
         viewport={viewport}
         viewportOffsetRef={viewportOffsetRef}

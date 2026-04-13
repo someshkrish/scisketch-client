@@ -23,7 +23,8 @@ import {
   Sparkles,
   Eye,
   X,
-  RotateCcw
+  RotateCcw,
+  Activity
 } from 'lucide-react';
 import { shapes } from '@/theme/colors';
 
@@ -121,8 +122,16 @@ export const ShapeContextMenu = ({
         { id: 'paste', icon: Clipboard, label: 'Paste', action: () => onAction('paste') },
         { id: 'delete', icon: Trash2, label: 'Delete', action: () => onAction('delete'), danger: true }
       ]
+    },
+    selectedShape?.type === 'pattern-line' && {
+      id: 'curve',
+      icon: Activity,
+      label: selectedShape.tension > 0 ? 'Straight Mode' : 'Curve Mode',
+      action: () => onUpdateShape({ tension: selectedShape.tension > 0 ? 0 : 0.5 })
     }
+
   ];
+
 
   return (
     <>
@@ -318,6 +327,38 @@ export default function ShapeToolsDemo() {
   const handleContextMenu = (e) => {
     e.preventDefault();
     setContextMenu({ x: e.clientX, y: e.clientY });
+  };
+
+  const handleUpdateShape = (updates) => {
+    setSelectedShape((prev) => ({ ...prev, ...updates }));
+  };
+
+  const handleArrange = (direction) => {
+    console.log('Arrange:', direction);
+  };
+
+  const handleFlip = (orientation) => {
+    console.log('Flip:', orientation);
+  };
+
+  const handleCrop = (mode) => {
+    console.log('Crop:', mode);
+  };
+
+  const handleAction = (action) => {
+    if (action === 'edit') {
+      setShowEditPanel(true);
+    }
+
+    if (action === 'lock') {
+      setSelectedShape((prev) => ({ ...prev, locked: true }));
+    }
+
+    if (action === 'unlock') {
+      setSelectedShape((prev) => ({ ...prev, locked: false }));
+    }
+
+    console.log('Action:', action);
   };
 
 

@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useMemo, useCallback } from "react";
+import { useEffect, useReducer, useMemo, useCallback, useState } from "react";
 import Canvas from "./Canvas";
 import SideBar from "./SideBar";
 import SlidesConsole from "./slides/SlidesConsole";
@@ -125,6 +125,7 @@ export function CanvaSlide ({
   };
 
   const [state, dispatch] = useReducer(slidesReducer, null, initializer);
+  const [selectedBrush, setSelectedBrush] = useState(null);
   
   const activeSlide = useMemo(() => {
     return state.slides.find(s => s.active);
@@ -249,6 +250,8 @@ export function CanvaSlide ({
         showRuler={showRuler}
         setShowRuler={setShowRuler}
         activeSlide={activeSlide}
+        selectedBrush={selectedBrush}
+        onBrushComplete={() => setSelectedBrush(null)}
         setSceneGraph={(id, sceneGraph, options = {}) =>
           dispatch({
             type: "UPDATE_SCENE_GRAPH",
@@ -267,7 +270,7 @@ export function CanvaSlide ({
           dispatch({ type: "UPDATE_FIGURE_POS_ON_ALL_SLIDES", width, height, activeAnchor})
         }
       />
-      <SideBar showRuler={showRuler} onAddShape={handleAddShape} />
+      <SideBar showRuler={showRuler} onAddShape={handleAddShape} selectedBrush={selectedBrush} onSelectBrush={setSelectedBrush} />
     </>
   );
 }

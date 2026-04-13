@@ -6,11 +6,38 @@
 import { SVGShapeRenderer } from './ShapeUtils';
 import { shapes as shapeColors } from '@/theme/colors';
 
+const TRANSFORM_LIKE_KEYS = new Set([
+  'id',
+  'type',
+  'parent',
+  'children',
+  'transform',
+  'metadata',
+  'x',
+  'y',
+  'rotation',
+  'scaleX',
+  'scaleY',
+  'skewX',
+  'skewY'
+]);
+
+function sanitizeRenderableProperties(properties = {}) {
+  const sanitized = {};
+  Object.entries(properties).forEach(([key, value]) => {
+    if (!TRANSFORM_LIKE_KEYS.has(key)) {
+      sanitized[key] = value;
+    }
+  });
+  return sanitized;
+}
+
 /**
  * Render scene graph hierarchically in SVG (like Konva Groups)
  * This properly handles group transforms and nesting
  */
-export function renderSceneGraphSVG(sceneGraph) {
+export function renderSceneGraphSVG(sceneGraph, options = {}) {
+  const { idPrefix = '' } = options;
   if (!sceneGraph || !sceneGraph.nodes || !sceneGraph.root) {
     return [];
   }
@@ -50,15 +77,15 @@ export function renderSceneGraphSVG(sceneGraph) {
       const shape = {
         id: node.id,
         type: node.type,
+        ...sanitizeRenderableProperties(node.properties),
         x: node.transform.x,
         y: node.transform.y,
         rotation: node.transform.rotation || 0,
         scaleX: node.transform.scaleX || 1,
-        scaleY: node.transform.scaleY || 1,
-        ...node.properties
+        scaleY: node.transform.scaleY || 1
       };
       
-      return SVGShapeRenderer.render(shape);
+      return SVGShapeRenderer.render(shape, { idPrefix });
     }
     
     return null;
@@ -105,7 +132,8 @@ function buildSVGTransform(transform) {
 /**
  * Get all gradient and arrow marker definitions from scene graph
  */
-export function getSVGDefinitionsFromSceneGraph(sceneGraph) {
+export function getSVGDefinitionsFromSceneGraph(sceneGraph, options = {}) {
+  const { idPrefix = '' } = options;
   const gradientDefs = [];
   const arrowMarkers = [];
   
@@ -123,7 +151,7 @@ export function getSVGDefinitionsFromSceneGraph(sceneGraph) {
     } else if (node.type !== 'root') {
       // Check for gradients
       if (node.properties?.fill && typeof node.properties.fill === 'object' && node.properties.fill.type === 'linear-gradient') {
-        const gradientId = `gradient-${node.id}`;
+        const gradientId = `${idPrefix}gradient-${node.id}`;
         const { startPoint = [0, 0], endPoint = [0, 100], colorStops = [] } = node.properties.fill;
         
         const gradientDef = {
@@ -151,7 +179,7 @@ export function getSVGDefinitionsFromSceneGraph(sceneGraph) {
       // Check for arrows
       if (node.type === 'arrow') {
         arrowMarkers.push({
-          id: `arrow-${node.id}`,
+          id: `${idPrefix}arrow-${node.id}`,
           pointerLength: node.properties?.pointerLength || 10,
           pointerWidth: node.properties?.pointerWidth || 10,
           fill: node.properties?.fill || node.properties?.stroke || shapeColors.fallbackFill

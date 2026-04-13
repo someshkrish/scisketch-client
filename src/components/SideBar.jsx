@@ -1,58 +1,101 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
     Search,
     Upload,
     Type,
     ArrowRight,
+    Brush,
     MoreHorizontal,
     Dna,
 } from "lucide-react";
 import { LuShapes } from "react-icons/lu";
 import { IconsTemplatesPanel } from "@/components";
 import { PdbPanel } from "@/components/pdb";
+import { BrushPanel } from "@/components/BrushPanel";
 import { tw } from '@/theme/colors';
 
-const Sidebar = ({showRuler, onAddShape}) => {
+const Sidebar = ({showRuler, onAddShape, selectedBrush, onSelectBrush}) => {
     const [activePanel, setActivePanel] = useState(null);
+    const [closingPanel, setClosingPanel] = useState(null);
+    const closeTimerRef = useRef(null);
+    const PANEL_CLOSE_MS = 240;
+
+    const iconPanelIds = ["search", "shapes", "lines"];
+
+    const clearCloseTimer = () => {
+        if (closeTimerRef.current) {
+            clearTimeout(closeTimerRef.current);
+            closeTimerRef.current = null;
+        }
+    };
+
+    const closePanelWithAnimation = (panelId) => {
+        if (!panelId) return;
+        clearCloseTimer();
+        setClosingPanel(panelId);
+        closeTimerRef.current = setTimeout(() => {
+            setActivePanel((prev) => (prev === panelId ? null : prev));
+            setClosingPanel(null);
+            closeTimerRef.current = null;
+        }, PANEL_CLOSE_MS);
+    };
+
+    const handlePanelToggle = (nextPanelId) => {
+        if (activePanel === nextPanelId) {
+            closePanelWithAnimation(nextPanelId);
+            return;
+        }
+
+        if (activePanel) {
+            const currentPanel = activePanel;
+            closePanelWithAnimation(currentPanel);
+            clearCloseTimer();
+            setClosingPanel(currentPanel);
+            closeTimerRef.current = setTimeout(() => {
+                setActivePanel(nextPanelId);
+                setClosingPanel(null);
+                closeTimerRef.current = null;
+            }, PANEL_CLOSE_MS);
+            return;
+        }
+
+        setActivePanel(nextPanelId);
+    };
+
+    useEffect(() => {
+        return () => clearCloseTimer();
+    }, []);
 
     const sidebarItems = [
         { icon: Search, label: "Search", id: "search" },
         { icon: Upload, label: "Uploads", id: "uploads" },
         { icon: Type, label: "Text", id: "text" },
         { icon: ArrowRight, label: "Lines", id: "lines" },
+        { icon: Brush, label: "Brush", id: "brush" },
         { icon: LuShapes, label: "Shapes", id: "shapes" },
         { icon: Dna, label: "Protein", id: "pdb" },
         { icon: MoreHorizontal, label: "More", id: "more" },
     ];
 
     return (
-        <div className={`absolute ${showRuler ? "left-6" : "left-3"} top-1/2 transform -translate-y-1/2 flex z-40`}>
+        <div className={"absolute " + (showRuler ? "left-6" : "left-3") + " top-1/2 transform -translate-y-1/2 flex z-40"}>
             {/* Sidebar column */}
             <div className="
-                w-14 
-                bg-white/60 backdrop-blur-2xl 
-                border-y border-r border-gray-200/50 
+                w-14
+                bg-white/60 backdrop-blur-2xl
+                border-y border-r border-gray-200/50
                 rounded-xl
-                shadow-[0_8px_30px_rgb(0,0,0,0.04)] 
-                flex flex-col items-center 
+                shadow-[0_8px_30px_rgb(0,0,0,0.04)]
+                flex flex-col items-center
                 py-2 gap-5
             ">
                 {sidebarItems.map((item, index) => (
                     <div
                         key={index}
-                        className={`
-                            flex flex-col items-center justify-center cursor-pointer group w-full 
-                            ${item.color || "text-gray-900"}
-                        `}
-                        onClick={() =>
-                            setActivePanel((prev) => (prev === item.id ? null : item.id))
-                        }
+                        className={`flex flex-col items-center justify-center cursor-pointer group w-full ${item.color || "text-gray-900"}`}
+                        onClick={() => handlePanelToggle(item.id)}
                     >
-                        <div className={`
-                            p-2.5 rounded-xl transition-all duration-200 ease-out
-                            ${tw.groupHoverBgPrimary} ${tw.groupHoverTextSecondary} group-hover:scale-105
-                            ${activePanel === item.id ? `${tw.bgPrimary} ${tw.textSecondary} shadow-sm ring-1 ${tw.ringPrimary}` : 'hover:shadow-sm'}
-                        `}>
+                        <div className={`p-2.5 rounded-xl transition-all duration-200 ease-out ${tw.groupHoverBgPrimary} ${tw.groupHoverTextSecondary} group-hover:scale-105 ${activePanel === item.id ? `${tw.bgPrimary} ${tw.textSecondary} shadow-sm ring-1 ${tw.ringPrimary}` : 'hover:shadow-sm'}`}>
                             <item.icon
                                 size={20}
                                 strokeWidth={1.5}
@@ -67,12 +110,13 @@ const Sidebar = ({showRuler, onAddShape}) => {
             </div>
 
             {/* Toolbar panel area */}
-            {(activePanel === "search" || activePanel === "shapes" || activePanel === "lines") && (
-                <IconsTemplatesPanel 
-                    isOpen={true} 
-                    onClose={() => setActivePanel(null)} 
-                    onAddShape={onAddShape} 
-                    category={activePanel === "search" ? "icons" : activePanel}
+            {(iconPanelIds.includes(activePanel) || iconPanelIds.includes(closingPanel)) && (
+                <IconsTemplatesPanel
+                    isOpen={true}
+                    isClosing={iconPanelIds.includes(closingPanel)}
+                    onClose={() => closePanelWithAnimation(iconPanelIds.includes(activePanel) ? activePanel : closingPanel)}
+                    onAddShape={onAddShape}
+                    category={(iconPanelIds.includes(activePanel) ? activePanel : closingPanel) === "search" ? "icons" : (iconPanelIds.includes(activePanel) ? activePanel : closingPanel)}
                 />
             )}
             <PdbPanel
@@ -80,6 +124,16 @@ const Sidebar = ({showRuler, onAddShape}) => {
                 onClose={() => setActivePanel(null)}
                 onAddShape={onAddShape}
             />
+            
+            {(activePanel === "brush" || closingPanel === "brush") && (
+                <BrushPanel
+                    isOpen={true}
+                    isClosing={closingPanel === "brush"}
+                    selectedBrush={selectedBrush}
+                    onSelectBrush={onSelectBrush}
+                    onClose={() => closePanelWithAnimation("brush")}
+                />
+            )}
         </div>
     );
 };
