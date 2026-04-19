@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import Konva from "konva";
-import { Stage, Layer, Rect, Transformer, Group } from "react-konva";
+import { Stage, Layer, Rect, Transformer, Group, Line, Circle, Text } from "react-konva";
 import { formatNumber, fromPx } from "./CanvasSettings";
 import { ShapeContextMenu } from "@/components/toolbar";
 import { ResizeTooltip, useMessageBox } from '@/ui';
@@ -27,7 +27,19 @@ import {
   collectAlignmentPositions 
 } from './tools';
 import { TransformPanel } from '@/components/toolbar';
-import { canvas as C } from '@/theme/colors';
+import { brand, canvas as C } from '@/theme/colors';
+
+// SciSketch Imports
+import {
+  computeAllSectionLayouts,
+  getSectionInsertionIntent,
+} from '../../scisketch/engine/layoutEngine';
+import SectionNode from '../../nodes/SectionNode';
+import ImageNode from '../../nodes/ImageNode';
+import TextNode from '../../nodes/TextNode';
+
+const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
+const POSTER_HEADER_HEIGHT = 24;
 
 // ── Theme Colours (from centralized theme) ─────────────────
 const SELECTION_FILL          = C.selectionFill;
@@ -44,6 +56,7 @@ const INNER_STROKE_WHITE      = C.innerStrokeWhite;
 const ROTATE_CURSOR = "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><path d='M4,20 Q16,6 28,20' fill='none' stroke='black' stroke-width='2'/><path d='M4,20 L8,12 L11,18 Z' fill='black'/><path d='M28,20 L24,12 L21,18 Z' fill='black'/></svg>\") 16 16, auto";
 
 const CanvasArea = ({
+  mode = 'illustration',
   activeSlide,
   setSceneGraph,
   viewport,
@@ -70,7 +83,10 @@ const CanvasArea = ({
   setStagePosition,
   stagePosition,
   setCanvaSettingInputState,
-  setFigurePositionsOnAllSlides
+  setFigurePositionsOnAllSlides,
+  onRegisterCapture,
+  onAddSection,
+  onInsertSection
 }) => {
   const stageRef = useRef();
   const canvaRef = useRef();
@@ -116,6 +132,7 @@ const CanvasArea = ({
   const [aspectRatio, setAspectRatio] = useState(10 / 7);
   const [resizeTooltip, setResizeTooltip] = useState(null);
   const [activeSnapTargets, setActiveSnapTargets] = useState({ x: null, y: null }); // NEW: Active snap targets for visual feedback
+  const [posterInsertionPreview, setPosterInsertionPreview] = useState(null);
 
   // Imperative toast notifications
   const { showMessage, MessageBoxPortal } = useMessageBox();
@@ -157,6 +174,48 @@ const CanvasArea = ({
       setShowTransformPanel(false);
     }
   }, [activeSlide?.id, isCanvasSizeEditing]);
+
+  // Thumbnail Export helper
+  useEffect(() => {
+    if (onRegisterCapture) {
+      onRegisterCapture(() => {
+        const stage = stageRef.current;
+        if (!stage) return null;
+
+        const oldScaleX = stage.scaleX();
+        const oldScaleY = stage.scaleY();
+        const oldPos = stage.position();
+
+        const ignored = stage.find('.export-ignore');
+        ignored.forEach(node => node.hide());
+        if (selectionRectRef.current) selectionRectRef.current.hide();
+
+        stage.scale({ x: 1, y: 1 });
+        stage.position({ x: 0, y: 0 });
+
+        const pixelRatio = 400 / (canvaDimensionsRef.current?.width || 960);
+        
+        try {
+          // Add a tiny delay to ensure Konva finishes layout before capture
+          const dataUrl = stage.toDataURL({
+            x: offsetX,
+            y: offsetY,
+            width: canvaDimensionsRef.current?.width || 960,
+            height: canvaDimensionsRef.current?.height || 672,
+            pixelRatio: pixelRatio,
+            mimeType: 'image/png'
+          });
+
+          return dataUrl;
+        } finally {
+          stage.scale({ x: oldScaleX, y: oldScaleY });
+          stage.position(oldPos);
+          ignored.forEach(node => node.show());
+          stage.draw(); // Flush restore updates
+        }
+      });
+    }
+  }, [onRegisterCapture, offsetX, offsetY, canvaDimensionsRef]);
 
   /************************************************************************************************************************/
   /*******************************           CANVA CORE UTILS                 *********************************************/
@@ -1140,8 +1199,118 @@ const CanvasArea = ({
     );
   };
 
+  const getPosterCanvasSize = () => ({
+    width: canvaDimensionsRef?.current.width || 800,
+    height: canvaDimensionsRef?.current.height || 600,
+  });
+
+  const getPosterContentBounds = () => {
+    const { width, height } = getPosterCanvasSize();
+
+    return {
+      x: offsetX,
+      y: offsetY,
+      width,
+      height,
+    };
+  };
+
+  const getRenderedPosterSections = () => {
+    const baseLayouts = computeAllSectionLayouts(
+      activeSlide?.layoutState || {},
+      getPosterCanvasSize(),
+      activeSlide?.numCols || 1,
+      activeSlide?.numRows || 1
+    );
+
+    return Object.values(baseLayouts).map((layout) => ({
+      ...layout,
+      x: layout.x + offsetX,
+      y: layout.y + offsetY,
+    }));
+  };
+
+  const getPosterInsertionPreview = (worldPos) => {
+    const renderedSections = getRenderedPosterSections();
+    return getSectionInsertionIntent(
+      worldPos,
+      renderedSections,
+      renderedSections.length ? null : getPosterContentBounds()
+    );
+  };
+
+  // Render a poster section and its children
+  const renderPosterSection = (node) => {
+    const renderedLayout = getRenderedPosterSections().find((section) => section.id === node.id);
+    const layout = renderedLayout || {
+      ...getPosterContentBounds(),
+      col: 0,
+      row: 0,
+      colSpan: activeSlide?.numCols || 1,
+      rowSpan: activeSlide?.numRows || 1,
+    };
+    const childNodes = (node.children || [])
+      .map(childId => activeSlide.sceneGraph.nodes[childId])
+      .filter(Boolean);
+    const headerNode = childNodes.find(childNode => childNode.subType === 'header');
+    const contentNodes = childNodes.filter(childNode => childNode.subType !== 'header');
+
+    return (
+      <SectionNode
+        key={node.id}
+        node={node}
+        headerText={headerNode?.properties?.text || 'HEADER'}
+        isEmpty={contentNodes.length === 0}
+        {...layout}
+      >
+        {contentNodes.map(childNode => {
+          // Inside a section, we might have fixed headers or flexible content
+          // For now, simple vertical stack or relative positioning
+          if (childNode.subType === 'imageContainer') {
+            return (
+              <ImageNode
+                key={childNode.id}
+                url={childNode.properties?.url}
+                width={layout.width - 20}
+                height={120}
+                x={10}
+                y={POSTER_HEADER_HEIGHT + 16}
+              />
+            );
+          }
+
+          if (childNode.subType === 'text') {
+            return (
+              <TextNode
+                key={childNode.id}
+                text={childNode.properties?.text || 'Enter text here...'}
+                width={layout.width}
+                y={childNode.transform?.y || POSTER_HEADER_HEIGHT + 16}
+              />
+            );
+          }
+
+          return null;
+        })}
+      </SectionNode>
+    );
+  };
+
   // Render the entire scene
   const renderScene = () => {
+    if (mode === 'poster') {
+      const rootNode = activeSlide.sceneGraph?.nodes[activeSlide.sceneGraph.root];
+      if (!rootNode) return null;
+
+      return (rootNode.children || []).map(nodeId => {
+        const node = activeSlide.sceneGraph.nodes[nodeId];
+        if (node.subType === 'section') {
+          return renderPosterSection(node);
+        }
+        return null; // Top-level only sections for now in posters
+      });
+    }
+
     return renderTree.map((item) => {
       if (item.type === 'group') {
         groupIdVsParentMap[item.id] = null; // Top-level groups have no parent
@@ -1388,26 +1557,66 @@ const CanvasArea = ({
 
   const cameraKey = `${stagePosition.x},${stagePosition.y},${scaleRef.current}`;
 
+  const dataTransferHasPosterComponent = (dataTransfer) => {
+    const types = Array.from(dataTransfer?.types || []);
+    return types.includes(POSTER_COMPONENT_MIME);
+  };
+
+  const readPosterComponentDrop = (dataTransfer) => {
+    const raw = dataTransfer.getData(POSTER_COMPONENT_MIME) || dataTransfer.getData("application/json");
+    if (!raw) return null;
+
+    try {
+      const payload = JSON.parse(raw);
+      return payload?.kind === "poster-component" ? payload : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const getDropWorldPosition = (e) => {
+    const stage = stageRef.current;
+    if (!stage) return null;
+
+    stage.setPointersPositions(e);
+    const pointer = stage.getPointerPosition();
+    if (!pointer) return null;
+
+    const transform = stage.getAbsoluteTransform().copy();
+    transform.invert();
+    return transform.point(pointer);
+  };
+
   const handleDrop = (e) => {
     e.preventDefault();
+    setPosterInsertionPreview(null);
+
+    const posterComponent = mode === 'poster'
+      ? readPosterComponentDrop(e.dataTransfer)
+      : null;
+
+    if (posterComponent?.componentType === 'section') {
+      const worldPos = getDropWorldPosition(e);
+      const preview = getPosterInsertionPreview(worldPos) || posterInsertionPreview;
+      const insertion = preview?.insertion || { type: "empty" };
+      if (onInsertSection) {
+        onInsertSection(insertion);
+      } else {
+        onAddSection?.();
+      }
+      return;
+    }
+
     const data = e.dataTransfer.getData("application/json");
     if (!data) return;
 
     try {
       const shape = JSON.parse(data);
-      const stage = stageRef.current;
-      if (stage) {
-        stage.setPointersPositions(e);
-        const pointer = stage.getPointerPosition();
+      const pos = getDropWorldPosition(e);
 
-        if (pointer) {
-          const transform = stage.getAbsoluteTransform().copy();
-          transform.invert();
-          const pos = transform.point(pointer);
-
-          shape.x = pos.x - (shape.width / 2);
-          shape.y = pos.y - (shape.height / 2);
-        }
+      if (pos) {
+        shape.x = pos.x - (shape.width / 2);
+        shape.y = pos.y - (shape.height / 2);
       }
 
       const beforeSceneGraph = activeSlide.sceneGraph;
@@ -1422,13 +1631,75 @@ const CanvasArea = ({
     }
   };
 
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    if (mode === 'poster' && dataTransferHasPosterComponent(e.dataTransfer)) {
+      e.dataTransfer.dropEffect = "copy";
+      const worldPos = getDropWorldPosition(e);
+      const preview = getPosterInsertionPreview(worldPos);
+      setPosterInsertionPreview(preview?.type === "empty" ? null : preview);
+    }
+  };
+
+  const handleDragLeave = (e) => {
+    const nextTarget = e.relatedTarget;
+    if (!nextTarget || !e.currentTarget.contains(nextTarget)) {
+      setPosterInsertionPreview(null);
+    }
+  };
+
+  const renderPosterInsertionPreview = () => {
+    if (mode !== 'poster' || !posterInsertionPreview || posterInsertionPreview.type === "empty") {
+      return null;
+    }
+
+    return (
+      <Group name="export-ignore" listening={false}>
+        <Rect
+          {...posterInsertionPreview.affectedBounds}
+          fill={brand.surfaceLight}
+          opacity={0.35}
+        />
+        <Line
+          points={[
+            posterInsertionPreview.guideLine.x1,
+            posterInsertionPreview.guideLine.y1,
+            posterInsertionPreview.guideLine.x2,
+            posterInsertionPreview.guideLine.y2,
+          ]}
+          stroke={brand.accent}
+          strokeWidth={2}
+        />
+        <Circle
+          x={posterInsertionPreview.plusPoint.x}
+          y={posterInsertionPreview.plusPoint.y}
+          radius={9}
+          fill={brand.slideActive}
+        />
+        <Text
+          text="+"
+          x={posterInsertionPreview.plusPoint.x - 5}
+          y={posterInsertionPreview.plusPoint.y - 8}
+          width={10}
+          height={14}
+          align="center"
+          verticalAlign="middle"
+          fill={brand.white}
+          fontSize={14}
+          fontStyle="bold"
+        />
+      </Group>
+    );
+  };
+
   return (
     <div
       className="flex-1 flex items-center justify-center h-screen relative"
       ref={containerRef}
       style={{ overflow: "hidden" }}
       onDrop={handleDrop}
-      onDragOver={(e) => e.preventDefault()}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
     >
       {showRuler && containerRef.current && (
         <Ruler
@@ -1467,6 +1738,7 @@ const CanvasArea = ({
             onTransform={handleCanvasTransform}
           />
           <Transformer
+            name="export-ignore"
             listening={true}
             ref={canvaTransformerRef}
             rotateEnabled={false}
@@ -1598,7 +1870,9 @@ const CanvasArea = ({
 
         <Layer listening={!isCanvasSizeEditing}>
           {renderScene()}
+          {renderPosterInsertionPreview()}
           <Transformer
+            name="export-ignore"
             ref={transformerRef}
             visible={!isDragging}
             rotateEnabled={true}
@@ -1685,6 +1959,7 @@ const CanvasArea = ({
 
         {showGuidelines && (
           <AlignmentGuides
+            name="export-ignore"
             stageRef={stageRef}
             selectedIds={selectedIds}
             allShapes={shapes}
@@ -1698,7 +1973,7 @@ const CanvasArea = ({
         )}
 
         {showGrid && (
-          <Layer listening={false}>
+          <Layer name="export-ignore" listening={false}>
             <Grid
               stageRef={stageRef}
               gridSize={gridSize}

@@ -6,4 +6,5 @@ export { default as DatasetUploadPage } from "./DatasetUploadPage";
 export { default as KebabMenu } from "./KebabMenu";
 export { default as DatasetAndGraphIllustrationPage } from "./DatasetAndGraphIllustrationPage";
 export { default as ProfileMenu } from "./ProfileMenu";
+export { default as PosterSideBar } from "./PosterSideBar";
 export * from "./CanvaSlide";

@@ -2,13 +2,17 @@ import { useState, useRef, useLayoutEffect, useEffect } from "react";
 import { CanvasArea, ZoomSlider, CanvasSettings } from "@/components/canva";
 
 export default function Canvas({
+  mode = 'illustration',
   showRuler, 
   setShowRuler,
   activeSlide,
   setSceneGraph,
   setColour,
   setDimensions,
-  setFigurePositionsOnAllSlides
+  setFigurePositionsOnAllSlides,
+  onAddSection,
+  onInsertSection,
+  onRegisterCapture
 }) {
   const MIN_SCALE = 0.1;
   const [gridSize, setGridSize] = useState(50);
@@ -91,12 +95,16 @@ export default function Canvas({
     <>
       {/* Canvas Area */}
       <CanvasArea
+        mode={mode}
+        onRegisterCapture={onRegisterCapture}
         setSceneGraph={setSceneGraph}
         viewport={viewport}
         viewportOffsetRef={viewportOffsetRef}
         zoom={zoom}
         canvaColour={activeSlide.colour}
         activeSlide={activeSlide}
+        onAddSection={onAddSection}
+        onInsertSection={onInsertSection}
         setDimensions={setDimensions}
         setZoom={setZoom}
         containerRef={containerRef}

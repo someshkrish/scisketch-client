@@ -293,3 +293,57 @@ export const pickerPalette = {
 
 // ── Rainbow Conic Gradient (Colour Picker) ───────────────
 export const rainbow = ['#ff6f61', '#e8932c', '#fdfd96', '#39e82c', '#779ecb', '#aa38e8'];
+
+// ── Dashboard / Home Page ────────────────────────────────
+// Sourced from the Stitch "Synthesis Pro" design spec.
+// All Dashboard components MUST import from here — no inline hex values.
+export const dashboard = {
+  // Layout backgrounds
+  sidebarBg: '#EFF1E9',           // secondary/panel — sidebar surface
+  sidebarActiveBg: '#E2E8E0',     // hovered / active nav item fill
+  sidebarActiveText: '#2D4A3E',   // on_primary — active nav link text
+  sidebarInactiveText: '#5A6B63', // subdued nav link text
+  topBarBg: '#FFFFFF',            // top nav background
+  topBarShadow: '0 1px 3px rgba(45, 74, 62, 0.06)', // subtle separator
+  pageBg: '#FAFAF8',              // surface — main page background
+
+  // Cards (split-height: preview + info)
+  cardPreviewBg: '#EBF0E8',       // tonal bg shown when no thumbnail
+  cardInfoBg: '#FFFFFF',          // bottom info section of card
+  cardShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.08)',
+  cardHoverShadow: '0 8px 16px -2px rgba(0, 0, 0, 0.10)',
+  cardRadius: '8px',
+
+  // Section headings
+  sectionTitle: '#181d1a',        // on_surface — section header text
+  sectionSubtitle: '#5A6B63',     // muted descriptor text
+
+  // Create New button — gradient CTA
+  createBtnGradientStart: '#163328', // primary (deep)
+  createBtnGradientEnd: '#2D4A3E',   // primary_container
+  createBtnText: '#FFFFFF',
+
+  // Placeholder / coming-soon sections
+  placeholderBg: '#F4F7F2',       // light sage tint
+  placeholderBorder: 'rgba(209, 213, 208, 0.4)', // border at 40% opacity
+  placeholderText: '#7A8C82',     // muted hint text
+
+  // 3-dot context menu
+  menuBg: '#FFFFFF',
+  menuShadow: '0 8px 24px rgba(24, 29, 26, 0.10)',
+  menuDanger: '#BA1A1A',          // error — delete action
+  menuDangerBg: '#FFDAD6',        // error_container
+
+  // Search bar
+  searchBg: '#F1F5EF',            // surface_container_low
+  searchText: '#2D4A3E',          // on_surface ≈ primary
+
+  // Tag / chip
+  chipBg: '#98F5C9',              // secondary_container
+  chipText: '#007350',            // on_secondary_container
+
+  // Empty state
+  emptyIcon: '#B0C4BA',
+  emptyText: '#7A8C82',
+};
+
