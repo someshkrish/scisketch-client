@@ -12,6 +12,7 @@ export default function Canvas({
   setFigurePositionsOnAllSlides,
   onAddSection,
   onInsertSection,
+  onResizeLayout,
   onRegisterCapture
 }) {
   const MIN_SCALE = 0.1;
@@ -105,6 +106,7 @@ export default function Canvas({
         activeSlide={activeSlide}
         onAddSection={onAddSection}
         onInsertSection={onInsertSection}
+        onResizeLayout={onResizeLayout}
         setDimensions={setDimensions}
         setZoom={setZoom}
         containerRef={containerRef}

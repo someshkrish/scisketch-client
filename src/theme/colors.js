@@ -92,6 +92,14 @@ export const canvas = {
   objectAlign: '#2F8F6A',
   spacingGuide: '#356BFF',
   rotationBound: '#4CAF8E',
+
+  // Resize handles (poster grid)
+  resizeHandleRest: '#a8d5b5',
+  resizeHandleHover: '#6FCF97',
+  resizeHandleActive: '#2F8F6A',
+  resizeHandlePill: '#FFFFFF',
+  resizeTooltipBg: '#2D4A3E',
+  resizeTooltipText: '#FFFFFF',
 };
 
 // ── Ruler & Grid ─────────────────────────────────────────

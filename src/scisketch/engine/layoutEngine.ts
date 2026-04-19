@@ -21,7 +21,7 @@ export type LayoutNode = {
 
 export type LayoutState = Record<string, LayoutNode>;
 
-export type AdjacencyMap = Record<string, { right?: string }>;
+
 
 export type CanvasSize = {
   width: number;
@@ -247,10 +247,6 @@ export function applySectionInsertion(
   let nextNumRows = Math.max(1, numRows);
 
   if (insertion.type === "left" || insertion.type === "right") {
-    while (next[targetId].colSpan < 2 || next[targetId].colSpan % 2 !== 0) {
-      next = expandAxisForEvenSplit(next, "x", [targetId]);
-      nextNumCols *= 2;
-    }
 
     const target = next[targetId];
     const splitSpan = target.colSpan / 2;
@@ -270,11 +266,6 @@ export function applySectionInsertion(
     };
 
     return { layoutState: next, numCols: nextNumCols, numRows: nextNumRows };
-  }
-
-  while (next[targetId].rowSpan < 2 || next[targetId].rowSpan % 2 !== 0) {
-    next = expandAxisForEvenSplit(next, "y", [targetId]);
-    nextNumRows *= 2;
   }
 
   const target = next[targetId];
@@ -408,28 +399,6 @@ export function getSectionInsertionIntent(
   return makePreview(type, target, { type, targetId: target.id, targetIds: [target.id] }, [target.id]);
 }
 
-export function resizeSection(
-  id: string,
-  delta: number,
-  layoutState: LayoutState,
-  adjacency: AdjacencyMap
-) {
-  if (!layoutState[id]) return layoutState;
-
-  const nextState = { ...layoutState };
-  nextState[id] = { ...nextState[id], colSpan: nextState[id].colSpan + delta };
-
-  const neighbor = adjacency[id]?.right;
-  if (neighbor && nextState[neighbor]) {
-    nextState[neighbor] = {
-      ...nextState[neighbor],
-      colSpan: Math.max(1, nextState[neighbor].colSpan - delta)
-    };
-  }
-
-  return nextState;
-}
-
 /**
  * Calculates responsive column width based on container width and number of columns.
  * Reserves GAP on the left and right edges → usable = containerWidth - 2*GAP.
@@ -437,4 +406,279 @@ export function resizeSection(
 export function calculateColWidth(containerWidth: number, numCols: number) {
   const usable = containerWidth - 2 * GAP;
   return Math.max(1, (usable - (numCols - 1) * GAP) / numCols);
+}
+
+// ── Resize Handle Types & Logic ─────────────────────────────────────────
+
+export type HandleOrientation = 'horizontal' | 'vertical';
+
+export type ResizeHandleDescriptor = {
+  id: string;                        // unique key: "v-3" or "h-2"
+  orientation: HandleOrientation;
+  gridLine: number;                  // column boundary (vertical) or row boundary (horizontal)
+  sideA: string[];                   // left (vertical) or top (horizontal) panel IDs
+  sideB: string[];                   // right (vertical) or bottom (horizontal) panel IDs
+  // Pixel-space rendering info (relative to canvas origin, NOT stage):
+  x: number;
+  y: number;
+  length: number;                    // line length in px
+};
+
+/**
+ * Check if two 1-D ranges [aStart, aEnd) and [bStart, bEnd) overlap.
+ */
+const rangesOverlap = (aStart: number, aEnd: number, bStart: number, bEnd: number) =>
+  aStart < bEnd && bStart < aEnd;
+
+/**
+ * Discovers all interior resize handles between adjacent panels.
+ *
+ * For each interior column boundary, finds panels on both sides that share
+ * overlapping row ranges and groups them into one handle. For each interior
+ * row boundary, does the same with column ranges.
+ *
+ * The handle's pixel extent covers the LARGER of the two sides' union bounds,
+ * per the spec.
+ */
+export function computeResizeHandles(
+  layoutState: LayoutState,
+  renderedLayouts: Record<string, RenderedSectionLayout>,
+  colWidth: number,
+  rowHeight: number
+): ResizeHandleDescriptor[] {
+  const nodes = Object.values(layoutState || {});
+  if (nodes.length < 2) return [];
+
+  const bounds = getGridBounds(layoutState);
+  if (!bounds) return [];
+
+  const handles: ResizeHandleDescriptor[] = [];
+
+  // Collect all unique column boundaries
+  const colBoundaries = new Set<number>();
+  nodes.forEach((n) => {
+    colBoundaries.add(n.col);
+    colBoundaries.add(n.col + n.colSpan);
+  });
+  const innerCols = Array.from(colBoundaries)
+    .filter((c) => c > bounds.minCol && c < bounds.maxCol - 0.001)
+    .sort((a, b) => a - b);
+
+  // ── Vertical handles (between left/right neighbors) ───────────────
+  for (const c of innerCols) {
+    const leftPanels = nodes.filter((n) => Math.abs(n.col + n.colSpan - c) < 0.001);
+    const rightPanels = nodes.filter((n) => Math.abs(n.col - c) < 0.001);
+    if (!leftPanels.length || !rightPanels.length) continue;
+
+    // Find all panels on both sides that have overlapping row ranges.
+    // We use a simple union approach: collect all panels that are connected
+    // through row-overlap across the boundary into one handle.
+    const usedLeft = new Set<string>();
+    const usedRight = new Set<string>();
+
+    for (const lp of leftPanels) {
+      if (usedLeft.has(lp.id)) continue;
+
+      const group = { left: [lp], right: [] as LayoutNode[] };
+      usedLeft.add(lp.id);
+
+      // Find all right panels overlapping with any left panel in the group
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const rp of rightPanels) {
+          if (usedRight.has(rp.id)) continue;
+          const overlaps = group.left.some((l) =>
+            rangesOverlap(l.row, l.row + l.rowSpan, rp.row, rp.row + rp.rowSpan)
+          );
+          if (overlaps) {
+            group.right.push(rp);
+            usedRight.add(rp.id);
+            changed = true;
+          }
+        }
+        // Find more left panels overlapping with newly added right panels
+        for (const lp2 of leftPanels) {
+          if (usedLeft.has(lp2.id)) continue;
+          const overlaps = group.right.some((r) =>
+            rangesOverlap(lp2.row, lp2.row + lp2.rowSpan, r.row, r.row + r.rowSpan)
+          );
+          if (overlaps) {
+            group.left.push(lp2);
+            usedLeft.add(lp2.id);
+            changed = true;
+          }
+        }
+      }
+
+      if (!group.right.length) continue;
+
+      // Compute pixel extent from rendered layouts
+      const allIds = [...group.left, ...group.right].map((n) => n.id);
+      const allRendered = allIds.map((id) => renderedLayouts[id]).filter(Boolean);
+      if (!allRendered.length) continue;
+
+      const minY = Math.min(...allRendered.map((r) => r.y));
+      const maxY = Math.max(...allRendered.map((r) => r.y + r.height));
+
+      // Handle x sits in the center of the GAP between left and right panels
+      const handleX = GAP + c * (colWidth + GAP) - GAP / 2;
+
+      handles.push({
+        id: `v-${c}-${lp.id}`,
+        orientation: 'vertical',
+        gridLine: c,
+        sideA: group.left.map((n) => n.id),
+        sideB: group.right.map((n) => n.id),
+        x: handleX,
+        y: minY,
+        length: maxY - minY,
+      });
+    }
+  }
+
+  // Collect all unique row boundaries
+  const rowBoundaries = new Set<number>();
+  nodes.forEach((n) => {
+    rowBoundaries.add(n.row);
+    rowBoundaries.add(n.row + n.rowSpan);
+  });
+  const innerRows = Array.from(rowBoundaries)
+    .filter((r) => r > bounds.minRow && r < bounds.maxRow - 0.001)
+    .sort((a, b) => a - b);
+
+  // ── Horizontal handles (between top/bottom neighbors) ─────────────
+  for (const r of innerRows) {
+    const topPanels = nodes.filter((n) => Math.abs(n.row + n.rowSpan - r) < 0.001);
+    const bottomPanels = nodes.filter((n) => Math.abs(n.row - r) < 0.001);
+    if (!topPanels.length || !bottomPanels.length) continue;
+
+    const usedTop = new Set<string>();
+    const usedBottom = new Set<string>();
+
+    for (const tp of topPanels) {
+      if (usedTop.has(tp.id)) continue;
+
+      const group = { top: [tp], bottom: [] as LayoutNode[] };
+      usedTop.add(tp.id);
+
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const bp of bottomPanels) {
+          if (usedBottom.has(bp.id)) continue;
+          const overlaps = group.top.some((t) =>
+            rangesOverlap(t.col, t.col + t.colSpan, bp.col, bp.col + bp.colSpan)
+          );
+          if (overlaps) {
+            group.bottom.push(bp);
+            usedBottom.add(bp.id);
+            changed = true;
+          }
+        }
+        for (const tp2 of topPanels) {
+          if (usedTop.has(tp2.id)) continue;
+          const overlaps = group.bottom.some((b) =>
+            rangesOverlap(tp2.col, tp2.col + tp2.colSpan, b.col, b.col + b.colSpan)
+          );
+          if (overlaps) {
+            group.top.push(tp2);
+            usedTop.add(tp2.id);
+            changed = true;
+          }
+        }
+      }
+
+      if (!group.bottom.length) continue;
+
+      const allIds = [...group.top, ...group.bottom].map((n) => n.id);
+      const allRendered = allIds.map((id) => renderedLayouts[id]).filter(Boolean);
+      if (!allRendered.length) continue;
+
+      const minX = Math.min(...allRendered.map((r) => r.x));
+      const maxX = Math.max(...allRendered.map((r) => r.x + r.width));
+
+      const handleY = GAP + r * (rowHeight + GAP) - GAP / 2;
+
+      handles.push({
+        id: `h-${r}-${tp.id}`,
+        orientation: 'horizontal',
+        gridLine: r,
+        sideA: group.top.map((n) => n.id),
+        sideB: group.bottom.map((n) => n.id),
+        x: minX,
+        y: handleY,
+        length: maxX - minX,
+      });
+    }
+  }
+
+  return handles;
+}
+
+/**
+ * Minimum pixel sizes for panels during resize.
+ */
+export const MIN_PANEL_WIDTH_PX = 80;
+export const MIN_PANEL_HEIGHT_PX = 60;
+
+/**
+ * Applies a resize drag delta to the layout state.
+ *
+ * @param layoutState  Current layout state
+ * @param handle       The handle being dragged
+ * @param deltaGridUnits  How many grid cells to move (+  = sideA grows, sideB shrinks)
+ * @param colWidth     Current pixel width of one grid column
+ * @param rowHeight    Current pixel height of one grid row
+ * @returns  New layout state, or null if delta clamped to 0 (no change)
+ */
+export function applyHandleResize(
+  layoutState: LayoutState,
+  handle: ResizeHandleDescriptor,
+  deltaGridUnits: number,
+  colWidth: number,
+  rowHeight: number
+): LayoutState | null {
+  if (deltaGridUnits === 0) return null;
+
+  const next = Object.fromEntries(
+    Object.entries(layoutState).map(([id, node]) => [id, { ...node }])
+  );
+
+  const isVertical = handle.orientation === 'vertical';
+  const spanKey = isVertical ? 'colSpan' : 'rowSpan';
+  const posKey = isVertical ? 'col' : 'row';
+
+  // Compute the minimum pixel size in grid units as a float
+  const unitSize = isVertical ? colWidth : rowHeight;
+  const minPx = isVertical ? MIN_PANEL_WIDTH_PX : MIN_PANEL_HEIGHT_PX;
+  const minSpan = Math.max(0.01, minPx / unitSize);
+
+  // Clamp: positive delta means sideA grows, sideB shrinks
+  // sideB panels' spans must not go below minSpan
+  const maxGrowA = Math.min(
+    ...handle.sideB.map((id) => (next[id]?.[spanKey] ?? 1) - minSpan)
+  );
+  // Negative delta means sideA shrinks, sideB grows
+  const maxShrinkA = Math.min(
+    ...handle.sideA.map((id) => (next[id]?.[spanKey] ?? 1) - minSpan)
+  );
+
+  const clamped = Math.max(-maxShrinkA, Math.min(maxGrowA, deltaGridUnits));
+  if (Math.abs(clamped) < 0.001) return null;
+
+  // Apply: sideA grows/shrinks
+  for (const id of handle.sideA) {
+    if (!next[id]) continue;
+    next[id][spanKey] += clamped;
+  }
+
+  // Apply: sideB shrinks/grows and shifts position
+  for (const id of handle.sideB) {
+    if (!next[id]) continue;
+    next[id][posKey] += clamped;
+    next[id][spanKey] -= clamped;
+  }
+
+  return next;
 }

@@ -244,6 +244,25 @@ export const posterReducer = (state, action) => {
     case "ADD_SECTION":
       return insertSection(state, action, "add-section");
 
+    case "RESIZE_SECTIONS": {
+      const beforeLayoutState = state.layoutState;
+      const nextState = {
+        ...state,
+        layoutState: action.layoutState,
+      };
+      return withHistoryEntry(nextState, createHistoryEntry({
+        beforeSceneGraph: state.sceneGraph,
+        afterSceneGraph: state.sceneGraph,
+        beforeLayoutState,
+        afterLayoutState: action.layoutState,
+        beforeNumCols: state.numCols,
+        afterNumCols: state.numCols,
+        beforeNumRows: state.numRows,
+        afterNumRows: state.numRows,
+        label: "resize-sections",
+      }));
+    }
+
     case "ADD_CONTENT": {
       const { parentId, contentType } = action;
       const parent = state.sceneGraph.nodes[parentId];

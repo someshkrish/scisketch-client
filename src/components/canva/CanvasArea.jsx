@@ -33,10 +33,14 @@ import { brand, canvas as C } from '@/theme/colors';
 import {
   computeAllSectionLayouts,
   getSectionInsertionIntent,
+  computeResizeHandles,
+  applyHandleResize,
+  GAP,
 } from '../../scisketch/engine/layoutEngine';
 import SectionNode from '../../nodes/SectionNode';
 import ImageNode from '../../nodes/ImageNode';
 import TextNode from '../../nodes/TextNode';
+import ResizeHandle from '../../nodes/ResizeHandle';
 
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
 const POSTER_HEADER_HEIGHT = 24;
@@ -86,7 +90,8 @@ const CanvasArea = ({
   setFigurePositionsOnAllSlides,
   onRegisterCapture,
   onAddSection,
-  onInsertSection
+  onInsertSection,
+  onResizeLayout
 }) => {
   const stageRef = useRef();
   const canvaRef = useRef();
@@ -133,6 +138,12 @@ const CanvasArea = ({
   const [resizeTooltip, setResizeTooltip] = useState(null);
   const [activeSnapTargets, setActiveSnapTargets] = useState({ x: null, y: null }); // NEW: Active snap targets for visual feedback
   const [posterInsertionPreview, setPosterInsertionPreview] = useState(null);
+
+  // Resize handle dragging state
+  const [hoveredHandleId, setHoveredHandleId] = useState(null);
+  const [previewLayoutState, setPreviewLayoutState] = useState(null);
+  const previewLayoutStateRef = useRef(null);
+  const resizeDragRef = useRef(null);
 
   // Imperative toast notifications
   const { showMessage, MessageBoxPortal } = useMessageBox();
@@ -641,6 +652,77 @@ const CanvasArea = ({
     rect.visible(false);
     rect.setAttrs({ x: 0, y: 0, width: 0, height: 0 });
     rect.getLayer() && rect.getLayer().batchDraw();
+  };
+
+  const releaseResizeDrag = () => {
+    if (resizeDragRef.current) {
+      if (previewLayoutStateRef.current && onResizeLayout) {
+        onResizeLayout(previewLayoutStateRef.current);
+      }
+      resizeDragRef.current = null;
+      setPreviewLayoutState(null);
+      previewLayoutStateRef.current = null;
+      setHoveredHandleId(null);
+      document.body.style.cursor = 'default';
+      setIsDragging(false);
+    }
+  };
+
+  const handleStageMouseUp = (e) => {
+    if (resizeDragRef.current) {
+      releaseResizeDrag();
+      return;
+    }
+    handleMouseUp(e);
+  };
+
+  useEffect(() => {
+    const onWindowMouseUp = () => {
+      releaseResizeDrag();
+    };
+    window.addEventListener('mouseup', onWindowMouseUp);
+    return () => window.removeEventListener('mouseup', onWindowMouseUp);
+  }, [previewLayoutState, onResizeLayout]);
+
+  const handleStageMouseMove = (e) => {
+    if (resizeDragRef.current) {
+      e.evt.preventDefault();
+      const pointer = stageRef.current.getPointerPosition();
+      if (!pointer) return;
+
+      const transform = stageRef.current.getAbsoluteTransform().copy();
+      transform.invert();
+      const worldPos = transform.point(pointer);
+
+      const dragInfo = resizeDragRef.current;
+      const { handle, startPos, startLayoutState, colWidth, rowHeight } = dragInfo;
+
+      const isVertical = handle.orientation === 'vertical';
+      
+      const deltaPx = isVertical ? (worldPos.x - startPos.x) : (worldPos.y - startPos.y);
+      const unitSize = isVertical ? (colWidth + GAP) : (rowHeight + GAP);
+      
+      const deltaGridUnits = deltaPx / unitSize;
+
+      const nextState = applyHandleResize(
+        startLayoutState,
+        handle,
+        deltaGridUnits,
+        colWidth,
+        rowHeight
+      );
+
+      const finalState = nextState || startLayoutState;
+      setPreviewLayoutState(finalState);
+      previewLayoutStateRef.current = finalState;
+      
+      // Update tooltip
+      const newDeltas = Math.abs(deltaGridUnits);
+      const isShrink = (isVertical && deltaGridUnits < 0) || (!isVertical && deltaGridUnits < 0);
+      setResizeTooltip(Math.abs(deltaGridUnits) < 0.01 ? null : `${isShrink ? '-' : '+'}${newDeltas.toFixed(2)} units`);
+      return;
+    }
+    handleMouseMove(e);
   };
 
   useEffect(() => {
@@ -1217,7 +1299,7 @@ const CanvasArea = ({
 
   const getRenderedPosterSections = () => {
     const baseLayouts = computeAllSectionLayouts(
-      activeSlide?.layoutState || {},
+      previewLayoutState || activeSlide?.layoutState || {},
       getPosterCanvasSize(),
       activeSlide?.numCols || 1,
       activeSlide?.numRows || 1
@@ -1692,6 +1774,71 @@ const CanvasArea = ({
     );
   };
 
+  const handleResizeDragStart = (handle, e) => {
+    const pointer = stageRef.current.getPointerPosition();
+    const transform = stageRef.current.getAbsoluteTransform().copy();
+    transform.invert();
+    const startPos = transform.point(pointer);
+    
+    // Calculate current row/col pixel dimensions
+    const cSize = getPosterCanvasSize();
+    const usableW = cSize.width - 2 * GAP;
+    const colWidth = Math.max(1, (usableW - (activeSlide.numCols - 1) * GAP) / activeSlide.numCols);
+    const usableH = cSize.height - 2 * GAP;
+    const rowHeight = Math.max(1, (usableH - (activeSlide.numRows - 1) * GAP) / activeSlide.numRows);
+
+    resizeDragRef.current = {
+      handle,
+      startPos,
+      startLayoutState: activeSlide.layoutState,
+      colWidth,
+      rowHeight
+    };
+    
+    setIsDragging(true);
+    setHoveredHandleId(handle.id);
+  };
+
+  const renderResizeHandles = () => {
+    if (mode !== 'poster' || isCanvasSizeEditing || !activeSlide?.layoutState) return null;
+    
+    // Wait until we have a rendered layout map
+    const renderedSections = getRenderedPosterSections();
+    if (!renderedSections.length) return null;
+
+    const layoutMap = {};
+    renderedSections.forEach(s => { layoutMap[s.id] = s; });
+
+    // Calculate current column and row width/height for layoutEngine computations
+    const cSize = getPosterCanvasSize();
+    const usableW = cSize.width - 2 * GAP;
+    const colWidth = Math.max(1, (usableW - (activeSlide.numCols - 1) * GAP) / activeSlide.numCols);
+    const usableH = cSize.height - 2 * GAP;
+    const rowHeight = Math.max(1, (usableH - (activeSlide.numRows - 1) * GAP) / activeSlide.numRows);
+
+    const handles = computeResizeHandles(
+      activeSlide.layoutState,
+      layoutMap,
+      colWidth,
+      rowHeight
+    );
+
+    return handles.map(handle => (
+      <ResizeHandle
+        key={handle.id}
+        handle={handle}
+        isHovered={hoveredHandleId === handle.id}
+        isDragging={resizeDragRef.current?.handle.id === handle.id}
+        tooltipText={resizeTooltip}
+        offsetX={offsetX}
+        offsetY={offsetY}
+        onDragStart={handleResizeDragStart}
+        onMouseEnter={(h) => setHoveredHandleId(h.id)}
+        onMouseLeave={() => setHoveredHandleId(null)}
+      />
+    ));
+  };
+
   return (
     <div
       className="flex-1 flex items-center justify-center h-screen relative"
@@ -1722,8 +1869,9 @@ const CanvasArea = ({
         x={stagePosition.x}
         y={stagePosition.y}
         onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
+        onMouseMove={handleStageMouseMove}
+        onMouseUp={handleStageMouseUp}
+        onTouchStart={handleMouseDown}
       >
         <Layer>
           <Rect
@@ -1870,6 +2018,7 @@ const CanvasArea = ({
 
         <Layer listening={!isCanvasSizeEditing}>
           {renderScene()}
+          {renderResizeHandles()}
           {renderPosterInsertionPreview()}
           <Transformer
             name="export-ignore"

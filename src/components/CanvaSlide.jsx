@@ -216,6 +216,10 @@ export function CanvaSlide({
     dispatch({ type: "INSERT_SECTION", insertion, ...options });
   };
 
+  const handleResizeLayout = (layoutState) => {
+    dispatch({ type: "RESIZE_SECTIONS", layoutState });
+  };
+
   const handleAddContent = (parentId, contentType, text = "") => {
     dispatch({ type: "ADD_CONTENT", parentId, contentType, text });
   };
@@ -382,6 +386,7 @@ export function CanvaSlide({
         activeSlide={activeSlide}
         onAddSection={handleAddSection}
         onInsertSection={handleInsertSection}
+        onResizeLayout={handleResizeLayout}
         onRegisterCapture={(fn) => { captureRef.current = fn; }}
         setSceneGraph={(id, sceneGraph, options = {}) =>
           dispatch({ type: "UPDATE_SCENE_GRAPH", slideId: id, sceneGraph, ...options })
