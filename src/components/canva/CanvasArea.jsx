@@ -1817,7 +1817,7 @@ const CanvasArea = ({
     const rowHeight = Math.max(1, (usableH - (activeSlide.numRows - 1) * GAP) / activeSlide.numRows);
 
     const handles = computeResizeHandles(
-      activeSlide.layoutState,
+      previewLayoutState || activeSlide.layoutState,
       layoutMap,
       colWidth,
       rowHeight
