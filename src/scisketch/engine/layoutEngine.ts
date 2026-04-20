@@ -511,6 +511,11 @@ export function getSectionInsertionIntent(
   if (!pointer || !fallbackBounds) return null;
 
   if (!renderedSections.length) {
+    if (hasTopTitle) {
+      // Valid bounds generated from the Title element were injected in CanvasArea.
+      // An insertion when only the title exists shouldn't overlap it, but extend below it.
+      return makePreview("bottom", fallbackBounds, { type: "bottom", targetIds: [], outer: true }, []);
+    }
     return makePreview("empty", fallbackBounds, { type: "empty" }, []);
   }
 

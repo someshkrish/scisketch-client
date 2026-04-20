@@ -1332,10 +1332,18 @@ const CanvasArea = ({
       return !isTopTitle;
     });
 
+    let explicitFallback = null;
+    if (!renderedSections.length && allRendered.length > 0) {
+      const titleBounds = allRendered[0]; // Title is the only thing rendered
+      explicitFallback = { x: titleBounds.x, y: titleBounds.y, width: titleBounds.width, height: titleBounds.height };
+    } else if (!allRendered.length) {
+      explicitFallback = getPosterContentBounds();
+    }
+
     return getSectionInsertionIntent(
       worldPos,
       renderedSections,
-      allRendered.length ? null : getPosterContentBounds(),
+      explicitFallback,
       hasTopTitle,
       cycleIndex
     );
