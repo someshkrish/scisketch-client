@@ -140,6 +140,12 @@ const CanvasArea = ({
   const [resizeTooltip, setResizeTooltip] = useState(null);
   const [activeSnapTargets, setActiveSnapTargets] = useState({ x: null, y: null }); // NEW: Active snap targets for visual feedback
   const [posterInsertionPreview, setPosterInsertionPreview] = useState(null);
+  
+  const [groupCycleIndex, setGroupCycleIndex] = useState(0);
+  const groupCycleIndexRef = useRef(0);
+  const lastModifierRef = useRef({ ctrl: false, meta: false });
+  const lastDragHoverPosRef = useRef(null);
+  const triggerPreviewUpdateRef = useRef(null);
 
   // Resize handle dragging state
   const [hoveredHandleId, setHoveredHandleId] = useState(null);
@@ -1314,20 +1320,32 @@ const CanvasArea = ({
     }));
   };
 
-  const getPosterInsertionPreview = (worldPos) => {
+  const getPosterInsertionPreview = (worldPos, cycleIndex = 0) => {
     const allRendered = getRenderedPosterSections();
+    let hasTopTitle = false;
+    
     // Filter out top-most Title from consideration as a drop target or for bounds calculations
     const renderedSections = allRendered.filter(section => {
       const node = activeSlide?.sceneGraph?.nodes[section.id];
       const isTopTitle = node?.subType === 'title' && section.row < 0.01;
+      if (isTopTitle) hasTopTitle = true;
       return !isTopTitle;
     });
 
     return getSectionInsertionIntent(
       worldPos,
       renderedSections,
-      allRendered.length ? null : getPosterContentBounds()
+      allRendered.length ? null : getPosterContentBounds(),
+      hasTopTitle,
+      cycleIndex
     );
+  };
+
+  triggerPreviewUpdateRef.current = () => {
+    if (lastDragHoverPosRef.current) {
+      const preview = getPosterInsertionPreview(lastDragHoverPosRef.current, groupCycleIndex);
+      setPosterInsertionPreview(preview?.type === "empty" ? null : preview);
+    }
   };
 
   // Render a poster layout block (section or title) and its children
@@ -1755,7 +1773,7 @@ const CanvasArea = ({
 
     if (posterComponent?.componentType === 'section' || posterComponent?.componentType === 'title') {
       const worldPos = getDropWorldPosition(e);
-      const preview = getPosterInsertionPreview(worldPos) || posterInsertionPreview;
+      const preview = getPosterInsertionPreview(worldPos, groupCycleIndexRef.current) || posterInsertionPreview;
       const insertion = preview?.insertion || { type: "empty" };
       if (onInsertSection) {
         onInsertSection(insertion, { subType: posterComponent.componentType });
@@ -1793,8 +1811,24 @@ const CanvasArea = ({
     e.preventDefault();
     if (mode === 'poster' && dataTransferHasPosterComponent(e.dataTransfer)) {
       e.dataTransfer.dropEffect = "copy";
+      
+      // Since HTML5 DnD completely blocks `keydown` events in most browsers, 
+      // we observe the modifier key states directly from the continuous dragover events.
+      // Simply tapping "Ctrl" or "Cmd" will cycle through the candidates seamlessly!
+      const isCtrlOrCmd = e.ctrlKey || e.metaKey;
+      if (isCtrlOrCmd !== lastModifierRef.current.ctrl) {
+        if (isCtrlOrCmd) {
+          groupCycleIndexRef.current += 1;
+          setGroupCycleIndex(groupCycleIndexRef.current); // trigger react side-effects
+        }
+        lastModifierRef.current.ctrl = isCtrlOrCmd;
+      }
+      
       const worldPos = getDropWorldPosition(e);
-      const preview = getPosterInsertionPreview(worldPos);
+      lastDragHoverPosRef.current = worldPos;
+      
+      // Use the synchronous ref calculation directly for buttery smooth live rendering
+      const preview = getPosterInsertionPreview(worldPos, groupCycleIndexRef.current);
       setPosterInsertionPreview(preview?.type === "empty" ? null : preview);
     }
   };

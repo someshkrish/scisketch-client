@@ -196,7 +196,8 @@ export function findGroupsContainingNode(nodes: RenderedSectionLayout[], seed: R
 export function findGroupAtEdge(
   renderedSections: RenderedSectionLayout[],
   pointer: { x: number; y: number },
-  edgeZone: number
+  edgeZone: number,
+  groupCycleIndex: number = 0
 ): { groupIds: string[]; edge: "top" | "bottom" | "left" | "right"; affectedBounds: { x: number; y: number; width: number; height: number } } | null {
   if (renderedSections.length < 2) return null;
 
@@ -207,26 +208,48 @@ export function findGroupAtEdge(
   if (!nearest) return null;
 
   const validGroups = findGroupsContainingNode(renderedSections, nearest);
-  let bestGroup: any = null;
+  const candidates: any[] = [];
 
   for (const contained of validGroups) {
-    if (bestGroup && contained.length >= bestGroup.panelCount) continue;
-
     const gBounds = getUnionBounds(contained);
     if (!gBounds) continue;
 
-    let edge: any = null;
-    if (Math.abs(pointer.y - gBounds.y) <= edgeZone && pointer.x >= gBounds.x && pointer.x <= gBounds.x + gBounds.width) edge = 'top';
-    else if (Math.abs(pointer.y - (gBounds.y + gBounds.height)) <= edgeZone && pointer.x >= gBounds.x && pointer.x <= gBounds.x + gBounds.width) edge = 'bottom';
-    else if (Math.abs(pointer.x - gBounds.x) <= edgeZone && pointer.y >= gBounds.y && pointer.y <= gBounds.y + gBounds.height) edge = 'left';
-    else if (Math.abs(pointer.x - (gBounds.x + gBounds.width)) <= edgeZone && pointer.y >= gBounds.y && pointer.y <= gBounds.y + gBounds.height) edge = 'right';
+    const groupPayload = { groupIds: contained.map(c=>c.id), affectedBounds: gBounds, panelCount: contained.length, width: gBounds.width, height: gBounds.height };
 
-    if (edge) {
-      bestGroup = { groupIds: contained.map(c=>c.id), edge, affectedBounds: gBounds, panelCount: contained.length };
+    if (Math.abs(pointer.y - gBounds.y) <= edgeZone && pointer.x >= gBounds.x && pointer.x <= gBounds.x + gBounds.width) {
+      candidates.push({ ...groupPayload, edge: 'top', dist: Math.abs(pointer.y - gBounds.y) });
+    }
+    if (Math.abs(pointer.y - (gBounds.y + gBounds.height)) <= edgeZone && pointer.x >= gBounds.x && pointer.x <= gBounds.x + gBounds.width) {
+      candidates.push({ ...groupPayload, edge: 'bottom', dist: Math.abs(pointer.y - (gBounds.y + gBounds.height)) });
+    }
+    if (Math.abs(pointer.x - gBounds.x) <= edgeZone && pointer.y >= gBounds.y && pointer.y <= gBounds.y + gBounds.height) {
+      candidates.push({ ...groupPayload, edge: 'left', dist: Math.abs(pointer.x - gBounds.x) });
+    }
+    if (Math.abs(pointer.x - (gBounds.x + gBounds.width)) <= edgeZone && pointer.y >= gBounds.y && pointer.y <= gBounds.y + gBounds.height) {
+      candidates.push({ ...groupPayload, edge: 'right', dist: Math.abs(pointer.x - (gBounds.x + gBounds.width)) });
     }
   }
 
-  return bestGroup;
+  if (!candidates.length) return null;
+
+  // Filter out candidates that are not perfectly collinear with the nearest edge
+  candidates.sort((a,b) => a.dist - b.dist);
+  const minDist = candidates[0].dist;
+  const tightCandidates = candidates.filter(c => Math.abs(c.dist - minDist) < 0.1);
+
+  // Sort deterministically so cycling order is predictable
+  // 1. Largest panel count first
+  // 2. Widest footprint
+  // 3. Tallest footprint
+  tightCandidates.sort((a, b) => {
+    if (b.panelCount !== a.panelCount) return b.panelCount - a.panelCount;
+    if (Math.abs(b.width - a.width) > 0.1) return b.width - a.width;
+    if (Math.abs(b.height - a.height) > 0.1) return b.height - a.height;
+    return a.edge.localeCompare(b.edge); // fallback
+  });
+
+  const selectedIndex = groupCycleIndex % tightCandidates.length;
+  return tightCandidates[selectedIndex];
 }
 
 export function applySectionInsertion(
@@ -480,7 +503,9 @@ const makePreview = (
 export function getSectionInsertionIntent(
   pointer: { x: number; y: number } | null,
   renderedSections: RenderedSectionLayout[],
-  occupiedBounds?: { x: number; y: number; width: number; height: number } | null
+  occupiedBounds?: { x: number; y: number; width: number; height: number } | null,
+  hasTopTitle?: boolean,
+  groupCycleIndex: number = 0
 ): SectionInsertionPreview | null {
   const fallbackBounds = occupiedBounds || getUnionBounds(renderedSections);
   if (!pointer || !fallbackBounds) return null;
@@ -491,15 +516,24 @@ export function getSectionInsertionIntent(
 
   const allIds = renderedSections.map((section) => section.id);
   const edgeZone = Math.max(24, Math.min(64, Math.min(fallbackBounds.width, fallbackBounds.height) * 0.08));
+  
+  // 1. Group-level outer check (PRIORITIZED to allow matching tight groups instead of entire canvas)
+  const groupEdgeZone = Math.max(24, Math.min(48, Math.min(fallbackBounds.width, fallbackBounds.height) * 0.06));
+  const groupAttempt = findGroupAtEdge(renderedSections, pointer, groupEdgeZone, groupCycleIndex);
+  if (groupAttempt) {
+    return makePreview(groupAttempt.edge, groupAttempt.affectedBounds, { type: groupAttempt.edge, targetIds: groupAttempt.groupIds, groupOuter: true, outer: false }, groupAttempt.groupIds);
+  }
+
+  // 2. Canvas-level outer check
   const isMultiSection = renderedSections.length > 1;
   const withinOccupiedX = pointer.x >= fallbackBounds.x - edgeZone && pointer.x <= fallbackBounds.x + fallbackBounds.width + edgeZone;
   const withinOccupiedY = pointer.y >= fallbackBounds.y - edgeZone && pointer.y <= fallbackBounds.y + fallbackBounds.height + edgeZone;
 
   if (isMultiSection && withinOccupiedX) {
-    if (Math.abs(pointer.y - fallbackBounds.y) <= edgeZone) {
+    if (!hasTopTitle && Math.abs(pointer.y - fallbackBounds.y) <= edgeZone) {
       return makePreview("top", fallbackBounds, { type: "top", targetIds: allIds, outer: true }, allIds);
     }
-    if (Math.abs(pointer.y - (fallbackBounds.y + fallbackBounds.height)) <= edgeZone) {
+    if (!hasTopTitle && Math.abs(pointer.y - (fallbackBounds.y + fallbackBounds.height)) <= edgeZone) {
       return makePreview("bottom", fallbackBounds, { type: "bottom", targetIds: allIds, outer: true }, allIds);
     }
   }
@@ -511,13 +545,6 @@ export function getSectionInsertionIntent(
     if (Math.abs(pointer.x - (fallbackBounds.x + fallbackBounds.width)) <= edgeZone) {
       return makePreview("right", fallbackBounds, { type: "right", targetIds: allIds, outer: true }, allIds);
     }
-  }
-
-  // Group-level outer check
-  const groupEdgeZone = Math.max(24, Math.min(48, Math.min(fallbackBounds.width, fallbackBounds.height) * 0.06));
-  const groupAttempt = findGroupAtEdge(renderedSections, pointer, groupEdgeZone);
-  if (groupAttempt) {
-    return makePreview(groupAttempt.edge, groupAttempt.affectedBounds, { type: groupAttempt.edge, targetIds: groupAttempt.groupIds, groupOuter: true, outer: false }, groupAttempt.groupIds);
   }
 
   const target = renderedSections
