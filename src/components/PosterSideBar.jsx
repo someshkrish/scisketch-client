@@ -7,7 +7,8 @@ import {
     ArrowUpToLine,
     Subtitles,
     LayoutGrid,
-    Space
+    Space,
+    PanelTop
 } from "lucide-react";
 import { brand } from '@/theme/colors';
 
@@ -41,6 +42,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide }) =
                     <div className="flex flex-col gap-2">
                         <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 pl-1">Layout</span>
                         <div className="grid grid-cols-2 gap-2">
+                            <ToolButton icon={PanelTop} label="Title" componentType="title" />
                             <ToolButton icon={AlignLeft} label="Section" componentType="section" />
                         </div>
                     </div>

@@ -42,6 +42,7 @@ export type SectionInsertion = {
   targetId?: string;
   targetIds?: string[];
   outer?: boolean;
+  groupOuter?: boolean;
 };
 
 export type SectionInsertionPreview = {
@@ -70,10 +71,10 @@ export function getGridBounds(layoutState: LayoutState) {
   };
 }
 
-export const isFirstRow    = (node: LayoutNode, ls: LayoutState) => { const b = getGridBounds(ls); return b ? node.row === b.minRow : true; };
-export const isLastRow     = (node: LayoutNode, ls: LayoutState) => { const b = getGridBounds(ls); return b ? node.row + node.rowSpan === b.maxRow : true; };
+export const isFirstRow = (node: LayoutNode, ls: LayoutState) => { const b = getGridBounds(ls); return b ? node.row === b.minRow : true; };
+export const isLastRow = (node: LayoutNode, ls: LayoutState) => { const b = getGridBounds(ls); return b ? node.row + node.rowSpan === b.maxRow : true; };
 export const isFirstColumn = (node: LayoutNode, ls: LayoutState) => { const b = getGridBounds(ls); return b ? node.col === b.minCol : true; };
-export const isLastColumn  = (node: LayoutNode, ls: LayoutState) => { const b = getGridBounds(ls); return b ? node.col + node.colSpan === b.maxCol : true; };
+export const isLastColumn = (node: LayoutNode, ls: LayoutState) => { const b = getGridBounds(ls); return b ? node.col + node.colSpan === b.maxCol : true; };
 
 export function computeLayout(
   nodeId: string,
@@ -91,7 +92,7 @@ export function computeLayout(
   const x = GAP + l.col * (colWidth + GAP);
   const y = GAP + l.row * (rowHeight + GAP);
 
-  const width  = l.colSpan * colWidth  + (l.colSpan - 1) * GAP;
+  const width = l.colSpan * colWidth + (l.colSpan - 1) * GAP;
   const height = l.rowSpan * rowHeight + (l.rowSpan - 1) * GAP;
 
   return { x, y, width, height };
@@ -158,6 +159,75 @@ const getOccupiedGridBounds = (layoutState: LayoutState) => {
 
   return { minCol, maxCol, minRow, maxRow };
 };
+
+export function findGroupsContainingNode(nodes: RenderedSectionLayout[], seed: RenderedSectionLayout): RenderedSectionLayout[][] {
+  const validGroups: RenderedSectionLayout[][] = [];
+  
+  const colBounds = Array.from(new Set(nodes.flatMap(s => [s.col, s.col + s.colSpan]))).sort((a,b)=>a-b);
+  const rowBounds = Array.from(new Set(nodes.flatMap(s => [s.row, s.row + s.rowSpan]))).sort((a,b)=>a-b);
+
+  const c1s = colBounds.filter(c => c <= seed.col + 0.001);
+  const c2s = colBounds.filter(c => c >= seed.col + seed.colSpan - 0.001);
+  const r1s = rowBounds.filter(r => r <= seed.row + 0.001);
+  const r2s = rowBounds.filter(r => r >= seed.row + seed.rowSpan - 0.001);
+
+  for (const minCol of c1s) {
+    for (const maxCol of c2s) {
+      for (const minRow of r1s) {
+        for (const maxRow of r2s) {
+          const contained = nodes.filter(p => 
+            p.col >= minCol - 0.001 && p.col + p.colSpan <= maxCol + 0.001 &&
+            p.row >= minRow - 0.001 && p.row + p.rowSpan <= maxRow + 0.001
+          );
+          if (contained.length <= 1) continue;
+
+          const area = contained.reduce((sum, p) => sum + (p.colSpan * p.rowSpan), 0);
+          const expectedArea = (maxCol - minCol) * (maxRow - minRow);
+          if (Math.abs(area - expectedArea) < 0.001) {
+             validGroups.push(contained);
+          }
+        }
+      }
+    }
+  }
+  return validGroups;
+}
+
+export function findGroupAtEdge(
+  renderedSections: RenderedSectionLayout[],
+  pointer: { x: number; y: number },
+  edgeZone: number
+): { groupIds: string[]; edge: "top" | "bottom" | "left" | "right"; affectedBounds: { x: number; y: number; width: number; height: number } } | null {
+  if (renderedSections.length < 2) return null;
+
+  const distances = renderedSections.map(s => ({ section: s, dist: getDistanceToRect(pointer, s) }));
+  distances.sort((a, b) => a.dist - b.dist);
+  const nearest = distances[0]?.section;
+  
+  if (!nearest) return null;
+
+  const validGroups = findGroupsContainingNode(renderedSections, nearest);
+  let bestGroup: any = null;
+
+  for (const contained of validGroups) {
+    if (bestGroup && contained.length >= bestGroup.panelCount) continue;
+
+    const gBounds = getUnionBounds(contained);
+    if (!gBounds) continue;
+
+    let edge: any = null;
+    if (Math.abs(pointer.y - gBounds.y) <= edgeZone && pointer.x >= gBounds.x && pointer.x <= gBounds.x + gBounds.width) edge = 'top';
+    else if (Math.abs(pointer.y - (gBounds.y + gBounds.height)) <= edgeZone && pointer.x >= gBounds.x && pointer.x <= gBounds.x + gBounds.width) edge = 'bottom';
+    else if (Math.abs(pointer.x - gBounds.x) <= edgeZone && pointer.y >= gBounds.y && pointer.y <= gBounds.y + gBounds.height) edge = 'left';
+    else if (Math.abs(pointer.x - (gBounds.x + gBounds.width)) <= edgeZone && pointer.y >= gBounds.y && pointer.y <= gBounds.y + gBounds.height) edge = 'right';
+
+    if (edge) {
+      bestGroup = { groupIds: contained.map(c=>c.id), edge, affectedBounds: gBounds, panelCount: contained.length };
+    }
+  }
+
+  return bestGroup;
+}
 
 export function applySectionInsertion(
   layoutState: LayoutState,
@@ -235,6 +305,67 @@ export function applySectionInsertion(
       numCols: Math.max(numCols + bandSpan, bounds.maxCol + bandSpan),
       numRows,
     };
+  }
+
+  if (insertion.groupOuter && insertion.targetIds?.length) {
+    const groupIds = new Set(insertion.targetIds);
+    const next = cloneLayoutState(layoutState);
+    
+    // Compute grid bounds of ONLY the group panels
+    const groupNodes = Object.values(next).filter(n => groupIds.has(n.id));
+    const gBounds = getOccupiedGridBounds(
+      Object.fromEntries(groupNodes.map(n => [n.id, n]))
+    );
+    
+    if (!gBounds) return { layoutState, numCols, numRows };
+
+    if (insertion.type === "top" || insertion.type === "bottom") {
+      const H = gBounds.maxRow - gBounds.minRow;
+      const splitSpan = H / 2;
+      
+      for (const node of groupNodes) {
+        node.rowSpan = node.rowSpan / 2;
+        if (insertion.type === "top") {
+          node.row = gBounds.minRow + splitSpan + (node.row - gBounds.minRow) / 2;
+        } else {
+          node.row = gBounds.minRow + (node.row - gBounds.minRow) / 2;
+        }
+      }
+      
+      next[newSectionId] = {
+        id: newSectionId,
+        col: gBounds.minCol,
+        row: insertion.type === "top" ? gBounds.minRow : gBounds.minRow + splitSpan,
+        colSpan: gBounds.maxCol - gBounds.minCol,
+        rowSpan: splitSpan,
+      };
+      
+      return { layoutState: next, numCols, numRows };
+    }
+
+    if (insertion.type === "left" || insertion.type === "right") {
+      const W = gBounds.maxCol - gBounds.minCol;
+      const splitSpan = W / 2;
+      
+      for (const node of groupNodes) {
+        node.colSpan = node.colSpan / 2;
+        if (insertion.type === "left") {
+          node.col = gBounds.minCol + splitSpan + (node.col - gBounds.minCol) / 2;
+        } else {
+          node.col = gBounds.minCol + (node.col - gBounds.minCol) / 2;
+        }
+      }
+
+      next[newSectionId] = {
+        id: newSectionId,
+        col: insertion.type === "left" ? gBounds.minCol : gBounds.minCol + splitSpan,
+        row: gBounds.minRow,
+        colSpan: splitSpan,
+        rowSpan: gBounds.maxRow - gBounds.minRow,
+      };
+
+      return { layoutState: next, numCols, numRows };
+    }
   }
 
   const targetId = insertion.targetId || insertion.targetIds?.[0];
@@ -380,6 +511,13 @@ export function getSectionInsertionIntent(
     if (Math.abs(pointer.x - (fallbackBounds.x + fallbackBounds.width)) <= edgeZone) {
       return makePreview("right", fallbackBounds, { type: "right", targetIds: allIds, outer: true }, allIds);
     }
+  }
+
+  // Group-level outer check
+  const groupEdgeZone = Math.max(24, Math.min(48, Math.min(fallbackBounds.width, fallbackBounds.height) * 0.06));
+  const groupAttempt = findGroupAtEdge(renderedSections, pointer, groupEdgeZone);
+  if (groupAttempt) {
+    return makePreview(groupAttempt.edge, groupAttempt.affectedBounds, { type: groupAttempt.edge, targetIds: groupAttempt.groupIds, groupOuter: true, outer: false }, groupAttempt.groupIds);
   }
 
   const target = renderedSections

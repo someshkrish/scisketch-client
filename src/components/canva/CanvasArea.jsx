@@ -38,12 +38,14 @@ import {
   GAP,
 } from '../../scisketch/engine/layoutEngine';
 import SectionNode from '../../nodes/SectionNode';
+import TitleNode from '../../nodes/TitleNode';
 import ImageNode from '../../nodes/ImageNode';
 import TextNode from '../../nodes/TextNode';
 import ResizeHandle from '../../nodes/ResizeHandle';
 
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
 const POSTER_HEADER_HEIGHT = 24;
+const GAP_REDUCER = 0.5; // Gap is reduced to half for titles
 
 // ── Theme Colours (from centralized theme) ─────────────────
 const SELECTION_FILL          = C.selectionFill;
@@ -1313,29 +1315,105 @@ const CanvasArea = ({
   };
 
   const getPosterInsertionPreview = (worldPos) => {
-    const renderedSections = getRenderedPosterSections();
+    const allRendered = getRenderedPosterSections();
+    // Filter out top-most Title from consideration as a drop target or for bounds calculations
+    const renderedSections = allRendered.filter(section => {
+      const node = activeSlide?.sceneGraph?.nodes[section.id];
+      const isTopTitle = node?.subType === 'title' && section.row < 0.01;
+      return !isTopTitle;
+    });
+
     return getSectionInsertionIntent(
       worldPos,
       renderedSections,
-      renderedSections.length ? null : getPosterContentBounds()
+      allRendered.length ? null : getPosterContentBounds()
     );
   };
 
-  // Render a poster section and its children
-  const renderPosterSection = (node) => {
+  // Render a poster layout block (section or title) and its children
+  const renderPosterLayoutBlock = (node) => {
     const renderedLayout = getRenderedPosterSections().find((section) => section.id === node.id);
-    const layout = renderedLayout || {
+    let layout = renderedLayout ? { ...renderedLayout } : {
       ...getPosterContentBounds(),
       col: 0,
       row: 0,
       colSpan: activeSlide?.numCols || 1,
       rowSpan: activeSlide?.numRows || 1,
     };
+
+    // Apply custom Title gap logic
+    if (node.subType === 'title') {
+      const isTopLeftMost = layout.col === 0 && layout.row === 0;
+      const isRightMost = layout.col + layout.colSpan >= (activeSlide?.numCols || 1);
+
+      if (isTopLeftMost) {
+        // Strip top, left, and (if spans all) right gaps
+        layout.x -= GAP;
+        layout.y -= GAP;
+        layout.width += GAP; // expansion for left
+        if (isRightMost) layout.width += GAP; // expansion for right
+        else layout.width += GAP / 2; // expansion into internal gap
+        
+        layout.height += GAP; // expansion for top
+        layout.height += GAP / 2; // expansion for bottom
+      } else {
+        // Normal Title: expansion by GAP/2 on all sides
+        layout.x -= GAP / 2;
+        layout.y -= GAP / 2;
+        layout.width += GAP;
+        layout.height += GAP;
+      }
+    }
+
     const childNodes = (node.children || [])
       .map(childId => activeSlide.sceneGraph.nodes[childId])
       .filter(Boolean);
-    const headerNode = childNodes.find(childNode => childNode.subType === 'header');
-    const contentNodes = childNodes.filter(childNode => childNode.subType !== 'header');
+    
+    const contentNodes = node.subType === 'title' 
+      ? childNodes // Title has no header, all children are content
+      : childNodes.filter(childNode => childNode.subType !== 'header');
+    
+    const headerNode = node.subType === 'title'
+      ? null
+      : childNodes.find(childNode => childNode.subType === 'header');
+
+    if (node.subType === 'title') {
+      return (
+        <TitleNode
+          key={node.id}
+          node={node}
+          isEmpty={contentNodes.length === 0}
+          {...layout}
+        >
+          {contentNodes.map(childNode => {
+            if (childNode.subType === 'imageContainer') {
+              return (
+                <ImageNode
+                  key={childNode.id}
+                  url={childNode.properties?.url}
+                  width={layout.width - 20}
+                  height={layout.height - 20}
+                  x={10}
+                  y={10}
+                />
+              );
+            }
+            if (childNode.subType === 'text') {
+              return (
+                <TextNode
+                  key={childNode.id}
+                  text={childNode.properties?.text || 'Enter title text here...'}
+                  width={layout.width - 20}
+                  x={10}
+                  y={childNode.transform?.y || 10}
+                />
+              );
+            }
+            return null;
+          })}
+        </TitleNode>
+      );
+    }
 
     return (
       <SectionNode
@@ -1346,8 +1424,6 @@ const CanvasArea = ({
         {...layout}
       >
         {contentNodes.map(childNode => {
-          // Inside a section, we might have fixed headers or flexible content
-          // For now, simple vertical stack or relative positioning
           if (childNode.subType === 'imageContainer') {
             return (
               <ImageNode
@@ -1386,10 +1462,10 @@ const CanvasArea = ({
 
       return (rootNode.children || []).map(nodeId => {
         const node = activeSlide.sceneGraph.nodes[nodeId];
-        if (node.subType === 'section') {
-          return renderPosterSection(node);
+        if (node.subType === 'section' || node.subType === 'title') {
+          return renderPosterLayoutBlock(node);
         }
-        return null; // Top-level only sections for now in posters
+        return null;
       });
     }
 
@@ -1677,14 +1753,14 @@ const CanvasArea = ({
       ? readPosterComponentDrop(e.dataTransfer)
       : null;
 
-    if (posterComponent?.componentType === 'section') {
+    if (posterComponent?.componentType === 'section' || posterComponent?.componentType === 'title') {
       const worldPos = getDropWorldPosition(e);
       const preview = getPosterInsertionPreview(worldPos) || posterInsertionPreview;
       const insertion = preview?.insertion || { type: "empty" };
       if (onInsertSection) {
-        onInsertSection(insertion);
+        onInsertSection(insertion, { subType: posterComponent.componentType });
       } else {
-        onAddSection?.();
+        onAddSection?.(null, null, { subType: posterComponent.componentType });
       }
       return;
     }

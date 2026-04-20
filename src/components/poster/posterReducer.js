@@ -64,8 +64,8 @@ const createHistoryEntry = ({
   const sceneChanged = !sceneGraphsEqual(beforeSceneGraph, afterSceneGraph);
   const layoutChanged = beforeLayoutState || afterLayoutState
     ? !layoutStatesEqual(beforeLayoutState, afterLayoutState) ||
-      beforeNumCols !== afterNumCols ||
-      beforeNumRows !== afterNumRows
+    beforeNumCols !== afterNumCols ||
+    beforeNumRows !== afterNumRows
     : false;
 
   if (!sceneChanged && !layoutChanged) return null;
@@ -117,39 +117,45 @@ const getSectionIds = (sceneGraph) =>
     .filter((node) => node.subType === "section")
     .map((node) => node.id);
 
-const createSectionSceneGraph = (sceneGraph, id, headerText) => {
-  const headerId = `${id}-header`;
+const createSectionSceneGraph = (sceneGraph, id, headerText, subType = "section") => {
   const createdAt = new Date().toISOString();
   const root = sceneGraph.nodes[sceneGraph.root];
 
   const sectionNode = {
     id,
     type: "group",
-    subType: "section",
+    subType,
     parent: sceneGraph.root,
-    children: [headerId],
+    children: subType === "title" ? [] : [`${id}-header`],
     transform: { x: 0, y: 0 },
     properties: {},
     metadata: { createdAt },
   };
 
-  const headerNode = {
-    id: headerId,
-    type: "text",
-    subType: "header",
-    parent: id,
-    children: [],
-    transform: { x: 0, y: 0 },
-    properties: { text: headerText || "HEADER" },
-    metadata: { createdAt },
+  const newNodes = {
+    ...sceneGraph.nodes,
+    [id]: sectionNode,
   };
+
+  if (subType !== "title") {
+    const headerId = `${id}-header`;
+    const headerNode = {
+      id: headerId,
+      type: "text",
+      subType: "header",
+      parent: id,
+      children: [],
+      transform: { x: 0, y: 0 },
+      properties: { text: headerText || "HEADER" },
+      metadata: { createdAt },
+    };
+    newNodes[headerId] = headerNode;
+  }
 
   return {
     ...sceneGraph,
     nodes: {
-      ...sceneGraph.nodes,
-      [id]: sectionNode,
-      [headerId]: headerNode,
+      ...newNodes,
       [sceneGraph.root]: {
         ...root,
         children: [...root.children, id],
@@ -165,7 +171,8 @@ const getDefaultSectionInsertion = (state) => {
 };
 
 const insertSection = (state, action, label) => {
-  const id = `section-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const subType = action.subType || "section";
+  const id = `${subType}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const beforeSceneGraph = state.sceneGraph;
   const beforeLayoutState = state.layoutState;
   const insertion = action.insertion || getDefaultSectionInsertion(state);
@@ -178,7 +185,7 @@ const insertSection = (state, action, label) => {
     id
   );
 
-  const nextSceneGraph = createSectionSceneGraph(beforeSceneGraph, id, action.headerText);
+  const nextSceneGraph = createSectionSceneGraph(beforeSceneGraph, id, action.headerText, subType);
   const nextState = {
     ...state,
     sceneGraph: nextSceneGraph,

@@ -9,7 +9,7 @@ export const rules = {
 };
 
 export function canDrop(parent: SceneNode, type: string, children: SceneNode[]): boolean {
-  if (parent.subType !== "section") return true;
+  if (parent.subType !== "section" && parent.subType !== "title") return true;
 
   if (type === "imageContainer") {
     // Only one image allowed
@@ -19,6 +19,11 @@ export function canDrop(parent: SceneNode, type: string, children: SceneNode[]):
   if (type === "text") {
     // No text if image exists (per spec)
     return !children.some(c => c.subType === "imageContainer");
+  }
+
+  if (parent.subType === "title") {
+    // Title doesn't allow headers
+    if (type === "header") return false;
   }
 
   if (type === "caption") {
@@ -38,16 +43,21 @@ export function canDrop(parent: SceneNode, type: string, children: SceneNode[]):
  * Ensures structural rules during creation or update.
  * Example: No text if image exists.
  */
-export function validateSection(children: SceneNode[]): { valid: boolean; error?: string } {
+export function validateSection(children: SceneNode[], subType?: string): { valid: boolean; error?: string } {
   const hasImage = children.some(c => c.subType === "imageContainer");
   const hasText = children.some(c => c.subType === "text");
+  const hasCaption = children.some(c => c.subType === "caption");
+  const hasHeader = children.some(c => c.subType === "header");
 
-  if (hasImage && hasText) {
-    return { valid: false, error: "Sections cannot contain both text and images." };
+  if (subType === "title") {
+    if (hasHeader) return { valid: false, error: "Titles cannot contain headers." };
   }
 
-  const captionsWithoutImages = children.filter(c => c.subType === "caption" && !hasImage);
-  if (captionsWithoutImages.length > 0) {
+  if (hasImage && hasText) {
+    return { valid: false, error: "Layout blocks cannot contain both text and images." };
+  }
+
+  if (hasCaption && !hasImage) {
     return { valid: false, error: "Captions require an image container." };
   }
 
