@@ -245,6 +245,43 @@ export const posterReducer = (state, action) => {
       return withHistoryEntry(nextState, historyEntry);
     }
 
+    case "UPDATE_NODE_PROPERTIES": {
+      const { nodeId, properties } = action;
+      if (!state.sceneGraph || !state.sceneGraph.nodes[nodeId]) {
+        return state;
+      }
+
+      const prevNode = state.sceneGraph.nodes[nodeId];
+      const nextNode = {
+        ...prevNode,
+        properties: {
+          ...(prevNode.properties || {}),
+          ...properties
+        }
+      };
+
+      const nextSceneGraph = {
+        ...state.sceneGraph,
+        nodes: {
+          ...state.sceneGraph.nodes,
+          [nodeId]: nextNode
+        }
+      };
+
+      const nextState = {
+        ...state,
+        sceneGraph: nextSceneGraph
+      };
+
+      const historyEntry = createHistoryEntry({
+        beforeSceneGraph: state.sceneGraph,
+        afterSceneGraph: nextSceneGraph,
+        label: "update-properties",
+      });
+
+      return withHistoryEntry(nextState, historyEntry);
+    }
+
     case "INSERT_SECTION":
       return insertSection(state, action, "insert-section");
 

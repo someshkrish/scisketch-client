@@ -10,6 +10,7 @@ interface TitleNodeProps {
   width: number;
   height: number;
   isEmpty?: boolean;
+  onClick?: (e: any) => void;
   children?: React.ReactNode;
 }
 
@@ -20,15 +21,30 @@ const TitleNode: React.FC<TitleNodeProps> = ({
   width,
   height,
   isEmpty = false,
+  onClick,
   children
 }) => {
+  const fillColor = node.properties?.fillColor || brand.primary;
+
   return (
-    <Group id={node.id} name="selectable poster-section" x={x} y={y}>
+    <Group 
+      id={node.id} 
+      name="selectable poster-section" 
+      x={x} y={y} 
+      onClick={onClick}
+      onMouseEnter={(e) => {
+        const container = e.target.getStage().container();
+        container.style.cursor = 'pointer';
+      }}
+      onMouseLeave={(e) => {
+        const container = e.target.getStage().container();
+        container.style.cursor = 'default';
+      }}
+    >
       <Rect
         width={width}
         height={height}
-        fill={brand.primary}
-        listening={false}
+        fill={fillColor}
       />
       {isEmpty && height > 60 && (
         <Group listening={false}>

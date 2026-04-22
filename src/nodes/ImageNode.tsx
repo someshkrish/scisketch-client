@@ -8,21 +8,40 @@ interface ImageNodeProps {
   height: number;
   x?: number;
   y?: number;
+  properties?: any;
+  id?: string;
+  onClick?: (e: any) => void;
 }
 
-const ImageNode: React.FC<ImageNodeProps> = ({ url, width, height, x = 0, y = 0 }) => {
+const ImageNode: React.FC<ImageNodeProps> = ({ url, width, height, x = 0, y = 0, properties, id, onClick }) => {
   const [img] = useImage(url || '');
 
+  const fillColor = properties?.fillColor || "#f8fafc";
+  const borderColor = properties?.borderColor || "#cbd5e1";
+  const borderWidth = properties?.borderWidth ?? 1;
+
   return (
-    <Group x={x} y={y}>
+    <Group 
+      id={id} 
+      x={x} y={y} 
+      onClick={onClick}
+      onMouseEnter={(e) => {
+        const container = e.target.getStage().container();
+        container.style.cursor = 'pointer';
+      }}
+      onMouseLeave={(e) => {
+        const container = e.target.getStage().container();
+        container.style.cursor = 'default';
+      }}
+    >
       {/* Background Rectangle */}
       <Rect
         width={width}
         height={height}
-        fill="#f8fafc"
-        stroke="#cbd5e1"
-        strokeWidth={1}
-        dash={[4, 4]}
+        fill={fillColor}
+        stroke={borderColor}
+        strokeWidth={borderWidth}
+        dash={(!properties?.borderColor && borderWidth === 1) ? [4, 4] : undefined}
       />
 
       {/* Placeholder "+" Icon if no image */}

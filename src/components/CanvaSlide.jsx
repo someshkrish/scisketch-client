@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useReducer, useMemo, useCallback, useRef } from "react";
 import Canvas from "./Canvas";
 import SideBar from "./SideBar";
 import PosterSideBar from "./PosterSideBar";
@@ -304,6 +304,8 @@ export function CanvaSlide({
     return new Blob(byteArrays, { type: contentType });
   };
 
+  const [selectedIds, setSelectedIds] = useState([]);
+
   const isSyncingRef = useRef(false);
 
   const runSync = useCallback(async () => {
@@ -387,6 +389,7 @@ export function CanvaSlide({
         onAddSection={handleAddSection}
         onInsertSection={handleInsertSection}
         onResizeLayout={handleResizeLayout}
+        onSelectionChange={setSelectedIds}
         onRegisterCapture={(fn) => { captureRef.current = fn; }}
         setSceneGraph={(id, sceneGraph, options = {}) =>
           dispatch({ type: "UPDATE_SCENE_GRAPH", slideId: id, sceneGraph, ...options })
@@ -403,6 +406,10 @@ export function CanvaSlide({
         <PosterSideBar 
             showRuler={showRuler} 
             activeSlide={activeSlide}
+            selectedIds={selectedIds}
+            onUpdateNodeProperties={(nodeId, properties) =>
+              dispatch({ type: "UPDATE_NODE_PROPERTIES", slideId: activeSlide.id, nodeId, properties })
+            }
         />
       ) : (
         <SideBar showRuler={showRuler} onAddShape={handleAddShape} />

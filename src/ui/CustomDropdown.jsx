@@ -1,33 +1,102 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { FiChevronDown } from "react-icons/fi";
 import { brand } from '@/theme/colors';
+import { MenuItem } from './MenuItem';
 
-const CustomDropdown = ({ label, options, value, onChange, placeholder = "Select..." }) => {
+const CustomDropdown = ({ 
+  label, 
+  options, 
+  value, 
+  onChange, 
+  placeholder = "Select...",
+  horizontal = false,
+  menuWidth = null,
+  menuAlign = "start", // "start" | "end"
+  itemClassName = "text-xs"
+}) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [position, setPosition] = useState({ top: 0, left: 0, width: 0 });
   const dropdownRef = useRef(null);
+  const buttonRef = useRef(null);
+  const menuRef = useRef(null);
+
+  const updatePosition = () => {
+    if (buttonRef.current) {
+      const rect = buttonRef.current.getBoundingClientRect();
+      const finalWidth = menuWidth || rect.width;
+      
+      let left = rect.left + window.scrollX;
+      if (menuAlign === "end") {
+        left = rect.right + window.scrollX - finalWidth;
+      }
+
+      setPosition({
+        top: rect.bottom + window.scrollY,
+        left: left,
+        width: finalWidth
+      });
+    }
+  };
+
+  useLayoutEffect(() => {
+    if (isOpen) {
+      updatePosition();
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target) && 
+          buttonRef.current && !buttonRef.current.contains(event.target) &&
+          menuRef.current && !menuRef.current.contains(event.target)) {
         setIsOpen(false);
       }
     };
+    
+    const handleScroll = (e) => {
+        // Don't close if we're scrolling inside the menu itself
+        if (isOpen && menuRef.current && menuRef.current.contains(e.target)) {
+            return;
+        }
+        if (isOpen) setIsOpen(false);
+    };
+
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", handleScroll);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", handleScroll);
+    };
+  }, [isOpen]);
 
   return (
-    <div className="flex flex-col gap-1 w-full relative" ref={dropdownRef}>
-      {label && <label className={`text-xs font-semibold text-[${brand.primary}]`}>{label}</label>}
+    <div className={`flex ${horizontal ? 'flex-row items-center justify-between gap-3' : 'flex-col gap-1'} w-full`} ref={dropdownRef}>
+      {label && <label className={`text-[11px] font-medium text-gray-600 whitespace-nowrap`}>{label}</label>}
       <button
-        onClick={(e) => { e.stopPropagation(); setIsOpen(!isOpen); }}
-        className={`w-full bg-white border rounded text-xs px-2 py-1.5 text-left focus:outline-none focus:ring-1 focus:ring-[${brand.primary}] font-medium transition-colors flex justify-between items-center ${value || isOpen ? `border-[${brand.primary}]` : `border-[${brand.border}]`} ${value ? `text-[${brand.primary}]` : 'text-gray-400'}`}
+        ref={buttonRef}
+        style={{ width: horizontal ? '120px' : '100%' }}
+        onClick={(e) => {
+          if (isOpen) buttonRef.current?.blur();
+          setIsOpen(!isOpen); 
+        }}
+        className={`bg-white border rounded text-xs px-2 py-1.5 text-left focus:outline-none font-medium transition-colors flex justify-between items-center ${value || isOpen ? `border-[${brand.accent}]` : `border-[${brand.border}]`} ${value ? `text-[${brand.primary}]` : 'text-gray-400'}`}
       >
-        <span className="truncate">{options.find(o => o.value === value)?.label || placeholder}</span>
+        <span className="truncate">
+          {options.find(o => {
+            if (typeof o.value === 'number' && typeof value === 'number') {
+              return Math.abs(o.value - value) < 0.1;
+            }
+            return o.value === value;
+          })?.label || placeholder}
+        </span>
         <FiChevronDown size={14} className={`transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
       </button>
       
-      {isOpen && (
+      {isOpen && createPortal(
         <>
           <style>{`
             .custom-scrollbar::-webkit-scrollbar {
@@ -45,31 +114,47 @@ const CustomDropdown = ({ label, options, value, onChange, placeholder = "Select
               background: ${brand.primary};
             }
           `}</style>
-          <div className={`absolute top-full left-0 right-0 z-50 mt-1 bg-white border border-[${brand.border}] rounded shadow-md overflow-hidden animate-fade-in-down max-h-48 overflow-y-auto w-full custom-scrollbar`}>
-            <div 
+          <div 
+            ref={menuRef}
+            onWheel={(e) => e.stopPropagation()}
+            className={`fixed z-[9999] mt-1 bg-white border border-[${brand.border}] rounded shadow-xl overflow-hidden animate-fade-in-down max-h-48 overflow-y-auto custom-scrollbar`}
+            style={{ 
+                top: `${position.top}px`, 
+                left: `${position.left}px`, 
+                width: `${position.width}px` 
+            }}
+          >
+            {/* <div 
                 onClick={() => { onChange(""); setIsOpen(false); }}
                 className={`px-3 py-2 text-xs text-gray-400 hover:bg-[${brand.secondary}] cursor-pointer transition-colors border-b border-gray-100 italic`}
             >
                 {placeholder}
-            </div>
-            {options.map((option) => (
-            <div
-                key={option.value}
-                onClick={(e) => {
+            </div> */}
+            {options.map((option, index) => {
+              const isChecked = (typeof option.value === 'number' && typeof value === 'number') 
+                ? Math.abs(option.value - value) < 0.1
+                : option.value === value;
+
+              return (
+                <MenuItem
+                  key={index}
+                  label={option.label}
+                  checked={isChecked}
+                  className={itemClassName}
+                  onClick={(e) => {
                     e.stopPropagation();
                     if (!option.disabled) {
-                        onChange(option.value);
-                        setIsOpen(false);
+                      onChange(option.value);
+                      setIsOpen(false);
+                      buttonRef.current?.blur();
                     }
-                }}
-                className={`px-3 py-2 text-xs text-[${brand.primary}] hover:bg-[${brand.secondary}] cursor-pointer transition-colors flex justify-between items-center ${option.disabled ? 'opacity-50 cursor-not-allowed bg-gray-50' : ''} ${value === option.value ? `bg-[${brand.secondary}] font-medium` : ''}`}
-            >
-                {option.label}
-                {option.subLabel && <span className="text-[10px] text-gray-500">{option.subLabel}</span>}
-            </div>
-            ))}
+                  }}
+                />
+              );
+            })}
           </div>
-        </>
+        </>,
+        document.body
       )}
     </div>
   );

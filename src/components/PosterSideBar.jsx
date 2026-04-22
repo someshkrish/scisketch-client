@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useRef } from "react";
 import {
     Type,
     AlignLeft,
@@ -11,13 +11,28 @@ import {
     PanelTop
 } from "lucide-react";
 import { brand } from '@/theme/colors';
+import { ColorPickerMenu, NumericInput } from '@/ui';
+import RangeSlider from '@/ui/RangeSlider';
+import CustomDropdown from '@/ui/CustomDropdown';
+import { DPI } from '@/scisketch/engine/layoutEngine';
+
 
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
 
-const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide }) => {
-    const selectedId = activeSlide?.selectedIds?.[0]; // Assuming selection is in activeSlide or similar
-    // Note: CanvasArea handles selection, but for the sidebar we might need it via context or props
-    // For now, let's assume we can add content to a section if one is targeted.
+const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, selectedIds, onUpdateNodeProperties }) => {
+    const selectedId = selectedIds?.[0]; 
+    const selectedNode = selectedId ? activeSlide?.sceneGraph?.nodes[selectedId] : null;
+
+    const isPosterComponent = selectedNode && 
+        ['section', 'title', 'header', 'text', 'imageContainer', 'caption'].includes(selectedNode.subType);
+
+    const updateProperty = (key, value) => {
+        console.log("Key: ", key);
+        console.log("Value: ", value);
+        if (!selectedId) return;
+        onUpdateNodeProperties(selectedId, { [key]: value });
+    };
+
 
     return (
         <div className={`absolute ${showRuler ? "left-6" : "left-3"} top-20 bottom-50 flex z-40`}>
@@ -59,10 +74,110 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide }) =
                     </div>
 
                 </div>
+
+                {isPosterComponent && (
+                    <>
+                        <div className="h-px bg-gray-200/50 w-full"></div>
+                        <div className="px-4 py-4 flex flex-col gap-4 bg-gray-50/50">
+                            <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 mb-1">Component Settings</span>
+                            
+                            <div className="flex flex-col gap-4">
+                                {/* Fill Color */}
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-medium text-gray-600">Fill Color</span>
+                                    <PropertyColorPicker 
+                                        color={selectedNode?.properties?.fillColor || (selectedNode.subType === 'title' ? brand.primary : '#ffffff')}
+                                        onChange={(c) => updateProperty('fillColor', c)}
+                                        showTransparentOption={true}
+                                    />
+                                </div>
+
+                                {/* Border Color (Not for title usually, but allow it) */}
+                                {selectedNode.subType !== 'title' && (
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-medium text-gray-600">Border Color</span>
+                                    <PropertyColorPicker 
+                                        color={selectedNode?.properties?.borderColor || brand.border}
+                                        onChange={(c) => updateProperty('borderColor', c)}
+                                        showTransparentOption={true}
+                                    />
+                                </div>
+                                )}
+
+                                {/* Border Width */}
+                                {selectedNode.subType !== 'title' && (
+                                <div className="flex flex-col gap-1">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[11px] font-medium text-gray-600">Border Width</span>
+                                        <span className="text-[10px] text-gray-400 font-mono">{selectedNode?.properties?.borderWidth ?? 1}</span>
+                                    </div>
+                                    <RangeSlider 
+                                        min={0} max={10} step={1}
+                                        value={selectedNode?.properties?.borderWidth ?? 1}
+                                        onChange={(v) => updateProperty('borderWidth', v)}
+                                    />
+                                </div>
+                                )}
+
+                                {/* Content Margin */}
+                                <CustomDropdown 
+                                    label="Content Margin"
+                                    horizontal={true}
+                                    menuAlign="end"
+                                    options={[
+                                        { label: "0\"", value: 0 },
+                                        { label: "0.25\"", value: 0.25 * DPI },
+                                        { label: "0.5\"", value: 0.5 * DPI },
+                                        { label: "0.75\"", value: 0.75 * DPI },
+                                        { label: "1\"", value: 1 * DPI },
+                                        { label: "1.25\"", value: 1.25 * DPI }
+                                    ]}
+                                    value={selectedNode?.properties?.contentMargin ?? (0 * DPI)}
+                                    onChange={(v) => updateProperty('contentMargin', v)}
+                                />
+                            </div>
+                        </div>
+                    </>
+                )}
             </div>
         </div>
     );
 };
+
+function PropertyColorPicker({ color, onChange, showTransparentOption }) {
+    const [open, setOpen] = useState(false);
+    const triggerRef = useRef(null);
+    
+    // Check if transparent
+    const isTrans = color === 'transparent' || !color;
+    
+    const bgStyle = isTrans ? { background: 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAIklEQVQIW2NkQAKrVq36zwjjgzhhYWGMYAEYB8RmROaABADeOQ8CXl/xfgAAAABJRU5ErkJggg==) repeat' } : { backgroundColor: color };
+
+    return (
+        <div className="relative">
+            <button
+                ref={triggerRef}
+                onClick={() => setOpen(!open)}
+                className="w-5 h-5 rounded hover:scale-110 transition-transform relative border border-gray-300 shadow-sm overflow-hidden"
+                style={bgStyle}
+                title="Change Color"
+            >
+                {isTrans && <div className="absolute top-1/2 left-0 right-0 h-[1.5px] bg-red-500 -rotate-45 -translate-y-1/2"></div>}
+            </button>
+            {open && (
+                <ColorPickerMenu 
+                    color={color}
+                    onChange={onChange}
+                    onClose={() => setOpen(false)}
+                    position="bottom"
+                    align="end"
+                    showTransparentOption={showTransparentOption}
+                    triggerRef={triggerRef}
+                />
+            )}
+        </div>
+    );
+}
 
 function ToolButton({ icon: Icon, label, componentType }) {
     const handleDragStart = (e) => {

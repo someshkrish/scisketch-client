@@ -1,15 +1,15 @@
 import { Check, ChevronRight } from "lucide-react";
 import { tw } from '@/theme/colors';
 
-export function MenuItem({ label, checked, onClick, hasSubmenu }) {
+export function MenuItem({ label, checked, onClick, hasSubmenu, className = "text-sm" }) {
   return (
     <button
       onClick={onClick}
-      className="
+      className={`
         w-full flex items-center justify-between
-        px-3 py-2 text-sm
+        px-3 py-1.5 ${className}
         hover:bg-gray-100
-      "
+      `}
     >
       <span>{label}</span>
       <div className="flex items-center gap-2">

@@ -11,6 +11,11 @@ export type NodeProperties = {
   height?: number;
   text?: string;
   url?: string;
+  locked?: boolean;
+  fillColor?: string;
+  borderColor?: string;
+  borderWidth?: number;
+  contentMargin?: number;
 };
 
 export type SceneNode = {

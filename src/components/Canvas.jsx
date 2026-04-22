@@ -13,7 +13,8 @@ export default function Canvas({
   onAddSection,
   onInsertSection,
   onResizeLayout,
-  onRegisterCapture
+  onRegisterCapture,
+  onSelectionChange
 }) {
   const MIN_SCALE = 0.1;
   const [gridSize, setGridSize] = useState(50);
@@ -107,6 +108,7 @@ export default function Canvas({
         onAddSection={onAddSection}
         onInsertSection={onInsertSection}
         onResizeLayout={onResizeLayout}
+        onSelectionChange={onSelectionChange}
         setDimensions={setDimensions}
         setZoom={setZoom}
         containerRef={containerRef}

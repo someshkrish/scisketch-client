@@ -44,7 +44,7 @@ import TextNode from '../../nodes/TextNode';
 import ResizeHandle from '../../nodes/ResizeHandle';
 
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
-const POSTER_HEADER_HEIGHT = 24;
+const POSTER_HEADER_HEIGHT = 1 * GAP;
 const GAP_REDUCER = 0.5; // Gap is reduced to half for titles
 
 // ── Theme Colours (from centralized theme) ─────────────────
@@ -93,7 +93,8 @@ const CanvasArea = ({
   onRegisterCapture,
   onAddSection,
   onInsertSection,
-  onResizeLayout
+  onResizeLayout,
+  onSelectionChange
 }) => {
   const stageRef = useRef();
   const canvaRef = useRef();
@@ -168,6 +169,7 @@ const CanvasArea = ({
   const updateSelection = (callback) => {
     callback(selection);
     setSelectionTick(t => t + 1);
+    onSelectionChange?.(selection.getNodeIds());
   };
 
   const cloneSceneGraphSnapshot = (sceneGraph) => {
@@ -543,6 +545,7 @@ const CanvasArea = ({
     if (!world) return;
 
     if (isCanvasSizeEditing) return; // Prevent selection rectangle if canvas size editing is active
+    if (mode === 'poster') return; // Disable selection rectangle in poster canvas
 
     selectionAreaRef.current = {
       x1: world.x,
@@ -1403,24 +1406,54 @@ const CanvasArea = ({
       ? null
       : childNodes.find(childNode => childNode.subType === 'header');
 
+    const contentMargin = node.properties?.contentMargin ?? 0;
+
+    const onBlockClick = (e) => {
+      e.cancelBubble = true;
+      const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
+      updateSelection((s) => {
+        if (!isMulti) {
+          s.set(node.id);
+        } else {
+          s.toggle(node.id);
+        }
+      });
+    };
+
     if (node.subType === 'title') {
       return (
         <TitleNode
           key={node.id}
           node={node}
           isEmpty={contentNodes.length === 0}
+          onClick={onBlockClick}
           {...layout}
         >
           {contentNodes.map(childNode => {
+            const marginX = contentMargin > 0 ? contentMargin : 10;
+            const marginY = contentMargin > 0 ? contentMargin : 10;
+            const contentW = layout.width - (2 * marginX);
+            const contentH = layout.height - (2 * marginY);
+
             if (childNode.subType === 'imageContainer') {
               return (
                 <ImageNode
                   key={childNode.id}
+                  id={childNode.id}
                   url={childNode.properties?.url}
-                  width={layout.width - 20}
-                  height={layout.height - 20}
-                  x={10}
-                  y={10}
+                  width={contentW}
+                  height={contentH}
+                  x={marginX}
+                  y={marginY}
+                  properties={childNode.properties}
+                  onClick={(e) => {
+                    e.cancelBubble = true;
+                    const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
+                    updateSelection((s) => {
+                      if (!isMulti) s.set(childNode.id);
+                      else s.toggle(childNode.id);
+                    });
+                  }}
                 />
               );
             }
@@ -1428,10 +1461,20 @@ const CanvasArea = ({
               return (
                 <TextNode
                   key={childNode.id}
+                  id={childNode.id}
                   text={childNode.properties?.text || 'Enter title text here...'}
-                  width={layout.width - 20}
-                  x={10}
-                  y={childNode.transform?.y || 10}
+                  width={contentW}
+                  x={marginX}
+                  y={childNode.transform?.y || marginY}
+                  properties={childNode.properties}
+                  onClick={(e) => {
+                    e.cancelBubble = true;
+                    const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
+                    updateSelection((s) => {
+                      if (!isMulti) s.set(childNode.id);
+                      else s.toggle(childNode.id);
+                    });
+                  }}
                 />
               );
             }
@@ -1447,18 +1490,36 @@ const CanvasArea = ({
         node={node}
         headerText={headerNode?.properties?.text || 'HEADER'}
         isEmpty={contentNodes.length === 0}
+        onClick={onBlockClick}
         {...layout}
       >
         {contentNodes.map(childNode => {
+          const marginX = contentMargin > 0 ? contentMargin : 10;
+          const marginY = contentMargin > 0 ? contentMargin : 16;
+          
+          const contentW = layout.width - (2 * marginX);
+          const startX = marginX;
+          const startY = POSTER_HEADER_HEIGHT + marginY;
+
           if (childNode.subType === 'imageContainer') {
             return (
               <ImageNode
                 key={childNode.id}
+                id={childNode.id}
                 url={childNode.properties?.url}
-                width={layout.width - 20}
-                height={120}
-                x={10}
-                y={POSTER_HEADER_HEIGHT + 16}
+                width={contentW}
+                height={layout.height - POSTER_HEADER_HEIGHT - (2 * marginY)}
+                x={startX}
+                y={startY}
+                properties={childNode.properties}
+                onClick={(e) => {
+                  e.cancelBubble = true;
+                  const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
+                  updateSelection((s) => {
+                    if (!isMulti) s.set(childNode.id);
+                    else s.toggle(childNode.id);
+                  });
+                }}
               />
             );
           }
@@ -1467,9 +1528,20 @@ const CanvasArea = ({
             return (
               <TextNode
                 key={childNode.id}
+                id={childNode.id}
                 text={childNode.properties?.text || 'Enter text here...'}
-                width={layout.width}
-                y={childNode.transform?.y || POSTER_HEADER_HEIGHT + 16}
+                width={contentW}
+                x={startX}
+                y={childNode.transform?.y || startY}
+                properties={childNode.properties}
+                onClick={(e) => {
+                  e.cancelBubble = true;
+                  const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
+                  updateSelection((s) => {
+                    if (!isMulti) s.set(childNode.id);
+                    else s.toggle(childNode.id);
+                  });
+                }}
               />
             );
           }
@@ -2141,15 +2213,16 @@ const CanvasArea = ({
           <Transformer
             name="export-ignore"
             ref={transformerRef}
-            visible={!isDragging}
-            rotateEnabled={true}
+            visible={(!isDragging) && (selectedIds.length > 0)}
+            rotateEnabled={mode !== 'poster'}
+            enabledAnchors={mode === 'poster' ? [] : undefined}
             rotationSnaps={[0, 90, 180, 270, 360, -90, -180, -270, -360]}
             rotationSnapTolerance={5}
             rotateAnchorCursor={ROTATE_CURSOR}
-            borderStroke={selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY}
-            borderStrokeWidth={1.5}
+            borderStroke={mode === 'poster' ? CANVAS_BORDER_GREEN : (selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY)}
+            borderStrokeWidth={mode === 'poster' ? 2 : 1.5}
             borderStrokeOpacity={0.9}
-            anchorSize={7}
+            anchorSize={mode === 'poster' ? 0 : 7}
             anchorFill={selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY}
             anchorStroke={ANCHOR_WHITE}
             anchorStrokeWidth={1}
