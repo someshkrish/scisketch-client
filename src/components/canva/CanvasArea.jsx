@@ -1427,6 +1427,7 @@ const CanvasArea = ({
           node={node}
           isEmpty={contentNodes.length === 0}
           onClick={onBlockClick}
+          zoom={zoom}
           {...layout}
         >
           {contentNodes.map(childNode => {
@@ -1491,6 +1492,7 @@ const CanvasArea = ({
         headerText={headerNode?.properties?.text || 'HEADER'}
         isEmpty={contentNodes.length === 0}
         onClick={onBlockClick}
+        zoom={zoom}
         {...layout}
       >
         {contentNodes.map(childNode => {
@@ -1940,24 +1942,24 @@ const CanvasArea = ({
             posterInsertionPreview.guideLine.y2,
           ]}
           stroke={brand.accent}
-          strokeWidth={2}
+          strokeWidth={2 / (zoom / 100)}
         />
         <Circle
           x={posterInsertionPreview.plusPoint.x}
           y={posterInsertionPreview.plusPoint.y}
-          radius={9}
+          radius={9 / (zoom / 100)}
           fill={brand.slideActive}
         />
         <Text
           text="+"
-          x={posterInsertionPreview.plusPoint.x - 5}
-          y={posterInsertionPreview.plusPoint.y - 8}
-          width={10}
-          height={14}
+          x={posterInsertionPreview.plusPoint.x - (5 / (zoom / 100))}
+          y={posterInsertionPreview.plusPoint.y - (8 / (zoom / 100))}
+          width={10 / (zoom / 100)}
+          height={14 / (zoom / 100)}
           align="center"
           verticalAlign="middle"
           fill={brand.white}
-          fontSize={14}
+          fontSize={14 / (zoom / 100)}
           fontStyle="bold"
         />
       </Group>
@@ -2025,6 +2027,7 @@ const CanvasArea = ({
         onDragStart={handleResizeDragStart}
         onMouseEnter={(h) => setHoveredHandleId(h.id)}
         onMouseLeave={() => setHoveredHandleId(null)}
+        zoom={zoom}
       />
     ));
   };
@@ -2095,7 +2098,7 @@ const CanvasArea = ({
             borderStrokeOpacity={0.8}
             borderDash={activeTransformerRef.current != null ? [4, 4] : null}
             anchorFill={ANCHOR_GREEN}
-            anchorCornerRadius={1}
+            anchorCornerRadius={1 / (zoom / 100)}
             keepRatio={false}
             anchorStroke="transparent"
             flipEnabled={false}
@@ -2222,36 +2225,37 @@ const CanvasArea = ({
             borderStroke={mode === 'poster' ? CANVAS_BORDER_GREEN : (selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY)}
             borderStrokeWidth={mode === 'poster' ? 2 : 1.5}
             borderStrokeOpacity={0.9}
-            anchorSize={mode === 'poster' ? 0 : 7}
+            anchorSize={mode === 'poster' ? 0 : 7 / (zoom / 100)}
             anchorFill={selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY}
             anchorStroke={ANCHOR_WHITE}
-            anchorStrokeWidth={1}
-            anchorCornerRadius={4}
+            anchorStrokeWidth={1 / (zoom / 100)}
+            anchorCornerRadius={4 / (zoom / 100)}
             innerStroke={INNER_STROKE_WHITE}
-            rotateAnchorOffset={18}
+            rotateAnchorOffset={18 / (zoom / 100)}
             rotateAnchorStroke={selectedGroupId ? TRANSFORMER_GROUP_DARK : ANCHOR_GREEN}
             rotateAnchorFill={selectedGroupId ? TRANSFORMER_GROUP_DARK : ANCHOR_GREEN}
             anchorStyleFunc={(anchor) => {
+              const invScale = 1 / (zoom / 100);
               if (anchor.hasName("top-center") || anchor.hasName("bottom-center")) {
-                anchor.width(16);
-                anchor.height(4);
-                anchor.offsetX(8);
-                anchor.offsetY(2);
+                anchor.width(16 * invScale);
+                anchor.height(4 * invScale);
+                anchor.offsetX(8 * invScale);
+                anchor.offsetY(2 * invScale);
                 anchor.fill(ANCHOR_WHITE);
                 anchor.stroke(selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY);
-                anchor.strokeWidth(1);
-                anchor.cornerRadius(2);
+                anchor.strokeWidth(1 * invScale);
+                anchor.cornerRadius(2 * invScale);
               }
 
               if (anchor.hasName("middle-left") || anchor.hasName("middle-right")) {
-                anchor.width(4);
-                anchor.height(16);
-                anchor.offsetX(2);
-                anchor.offsetY(8);
+                anchor.width(4 * invScale);
+                anchor.height(16 * invScale);
+                anchor.offsetX(2 * invScale);
+                anchor.offsetY(8 * invScale);
                 anchor.fill(ANCHOR_WHITE);
                 anchor.stroke(selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY);
-                anchor.strokeWidth(1);
-                anchor.cornerRadius(2);
+                anchor.strokeWidth(1 * invScale);
+                anchor.cornerRadius(2 * invScale);
               }
 
               if (
@@ -2260,14 +2264,14 @@ const CanvasArea = ({
                 anchor.hasName("bottom-left") ||
                 anchor.hasName("bottom-right")
               ) {
-                anchor.width(7);
-                anchor.height(7);
-                anchor.offsetX(3.5);
-                anchor.offsetY(3.5);
+                anchor.width(7 * invScale);
+                anchor.height(7 * invScale);
+                anchor.offsetX(3.5 * invScale);
+                anchor.offsetY(3.5 * invScale);
                 anchor.fill(selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY);
                 anchor.stroke(ANCHOR_WHITE);
-                anchor.strokeWidth(1);
-                anchor.cornerRadius(3.5);
+                anchor.strokeWidth(1 * invScale);
+                anchor.cornerRadius(3.5 * invScale);
               }
             }}
           />
@@ -2328,6 +2332,7 @@ const CanvasArea = ({
             ref={selectionRectRef}
             fill={SELECTION_FILL}
             stroke={SELECTION_STROKE}
+            strokeWidth={1}
             visible={false}
           />
         </Layer>

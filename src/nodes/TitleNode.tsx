@@ -12,6 +12,7 @@ interface TitleNodeProps {
   isEmpty?: boolean;
   onClick?: (e: any) => void;
   children?: React.ReactNode;
+  zoom?: number;
 }
 
 const TitleNode: React.FC<TitleNodeProps> = ({
@@ -22,8 +23,11 @@ const TitleNode: React.FC<TitleNodeProps> = ({
   height,
   isEmpty = false,
   onClick,
-  children
+  children,
+  zoom = 100
 }) => {
+  const invScale = 1 / (zoom / 100);
+
   const fillColor = node.properties?.fillColor || brand.primary;
 
   return (
@@ -50,28 +54,28 @@ const TitleNode: React.FC<TitleNodeProps> = ({
         <Group listening={false}>
           <Circle
             x={width / 2}
-            y={height / 2 - 15}
-            radius={18}
+            y={height / 2 - (11 * invScale)}
+            radius={14 * invScale}
             fill="white"
           />
           <Text
             text="+"
-            x={width / 2 - 8}
-            y={height / 2 - 28}
-            width={16}
-            height={24}
+            x={width / 2 - (6 * invScale)}
+            y={height / 2 - (22 * invScale)}
+            width={12 * invScale}
+            height={18 * invScale}
             align="center"
             verticalAlign="middle"
-            fontSize={24}
+            fontSize={18 * invScale}
             fill={brand.primary}
           />
           <Text
             text="Drag and drop content block"
             x={0}
-            y={height / 2 + 10}
+            y={height / 2 + (8 * invScale)}
             width={width}
             align="center"
-            fontSize={14}
+            fontSize={12 * invScale}
             fill="white"
           />
         </Group>

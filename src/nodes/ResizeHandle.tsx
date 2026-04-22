@@ -13,11 +13,12 @@ interface ResizeHandleProps {
   onDragStart: (handle: ResizeHandleDescriptor, e: any) => void;
   onMouseEnter: (handle: ResizeHandleDescriptor) => void;
   onMouseLeave: () => void;
+  zoom: number;
 }
 
-const PILL_WIDTH = 20;
-const PILL_HEIGHT = 8;
-const PILL_CORNER_RADIUS = 4;
+const PILL_WIDTH = 16;
+const PILL_HEIGHT = 5;
+const PILL_CORNER_RADIUS = 2.5;
 const HIT_ZONE = 12; // invisible hit area wider than the visible line
 
 const TOOLTIP_PADDING_X = 8;
@@ -35,17 +36,30 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
   onDragStart,
   onMouseEnter,
   onMouseLeave,
+  zoom
 }) => {
+  const scale = zoom / 100;
+  const invScale = 1 / scale;
+
   const isVertical = handle.orientation === 'vertical';
 
-  // Color states
-  const lineColor = isDragging
-    ? C.resizeHandleActive
-    : isHovered
-      ? C.resizeHandleHover
-      : C.resizeHandleRest;
+  const sPILL_WIDTH = PILL_WIDTH * invScale;
+  const sPILL_HEIGHT = PILL_HEIGHT * invScale;
+  const sPILL_CORNER_RADIUS = PILL_CORNER_RADIUS * invScale;
+  const sHIT_ZONE = HIT_ZONE * invScale;
+  const sTOOLTIP_PADDING_X = TOOLTIP_PADDING_X * invScale;
+  const sTOOLTIP_PADDING_Y = TOOLTIP_PADDING_Y * invScale;
+  const sTOOLTIP_FONT_SIZE = TOOLTIP_FONT_SIZE * invScale;
+  const sTOOLTIP_OFFSET = TOOLTIP_OFFSET * invScale;
 
-  const lineWidth = isDragging ? 3 : isHovered ? 2.5 : 2;
+  // Color states
+  const isActive = isHovered || isDragging;
+  const lineColor = isActive
+    ? C.resizeHandleHover
+    : C.resizeHandleRest;
+
+  const lineWidth = 2 * invScale;
+  const opacity = isActive ? 1 : 0.6;
 
   // Position — handle descriptor gives canvas-relative coords; we add stage offset
   const hx = handle.x + offsetX;
@@ -58,33 +72,33 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
 
   // Pill position (centered on line)
   const pillX = isVertical
-    ? hx - PILL_HEIGHT / 2
-    : hx + handle.length / 2 - PILL_WIDTH / 2;
+    ? hx - sPILL_HEIGHT / 2
+    : hx + handle.length / 2 - sPILL_WIDTH / 2;
   const pillY = isVertical
-    ? hy + handle.length / 2 - PILL_WIDTH / 2
-    : hy - PILL_HEIGHT / 2;
-  const pillW = isVertical ? PILL_HEIGHT : PILL_WIDTH;
-  const pillH = isVertical ? PILL_WIDTH : PILL_HEIGHT;
+    ? hy + handle.length / 2 - sPILL_WIDTH / 2
+    : hy - sPILL_HEIGHT / 2;
+  const pillW = isVertical ? sPILL_HEIGHT : sPILL_WIDTH;
+  const pillH = isVertical ? sPILL_WIDTH : sPILL_HEIGHT;
 
   // Hit zone (invisible wider rect for easier mouse targeting)
-  const hitX = isVertical ? hx - HIT_ZONE / 2 : hx;
-  const hitY = isVertical ? hy : hy - HIT_ZONE / 2;
-  const hitW = isVertical ? HIT_ZONE : handle.length;
-  const hitH = isVertical ? handle.length : HIT_ZONE;
+  const hitX = isVertical ? hx - sHIT_ZONE / 2 : hx;
+  const hitY = isVertical ? hy : hy - sHIT_ZONE / 2;
+  const hitW = isVertical ? sHIT_ZONE : handle.length;
+  const hitH = isVertical ? handle.length : sHIT_ZONE;
 
   // Cursor
   const cursor = isVertical ? 'col-resize' : 'row-resize';
 
   // Tooltip position
   const tooltipX = isVertical
-    ? hx + TOOLTIP_OFFSET
+    ? hx + sTOOLTIP_OFFSET
     : hx + handle.length / 2;
   const tooltipY = isVertical
     ? hy + handle.length / 2
-    : hy - TOOLTIP_OFFSET - 24;
+    : hy - sTOOLTIP_OFFSET - (sTOOLTIP_FONT_SIZE * 2);
 
   return (
-    <Group name="export-ignore resize-handle">
+    <Group name="export-ignore resize-handle" opacity={opacity}>
       {/* Invisible hit zone */}
       <Rect
         x={hitX}
@@ -130,38 +144,15 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
         height={pillH}
         fill={C.resizeHandlePill}
         stroke={lineColor}
-        strokeWidth={1.5}
-        cornerRadius={PILL_CORNER_RADIUS}
+        strokeWidth={1.5 * invScale}
+        cornerRadius={sPILL_CORNER_RADIUS}
         listening={false}
         shadowColor="rgba(0,0,0,0.12)"
-        shadowBlur={4}
-        shadowOffsetY={1}
+        shadowBlur={4 * invScale}
+        shadowOffsetY={1 * invScale}
       />
 
-      {/* Drag tooltip */}
-      {isDragging && tooltipText && (
-        <Group listening={false}>
-          <Rect
-            x={tooltipX - TOOLTIP_PADDING_X}
-            y={tooltipY - TOOLTIP_PADDING_Y}
-            width={tooltipText.length * 7 + TOOLTIP_PADDING_X * 2}
-            height={TOOLTIP_FONT_SIZE + TOOLTIP_PADDING_Y * 2}
-            fill={C.resizeTooltipBg}
-            cornerRadius={4}
-            shadowColor="rgba(0,0,0,0.15)"
-            shadowBlur={6}
-            shadowOffsetY={2}
-          />
-          <Text
-            x={tooltipX}
-            y={tooltipY}
-            text={tooltipText}
-            fontSize={TOOLTIP_FONT_SIZE}
-            fontFamily="Inter, system-ui, sans-serif"
-            fill={C.resizeTooltipText}
-          />
-        </Group>
-      )}
+
     </Group>
   );
 };

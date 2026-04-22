@@ -14,6 +14,7 @@ interface SectionNodeProps {
   isEmpty?: boolean;
   onClick?: (e: any) => void;
   children?: React.ReactNode;
+  zoom?: number;
 }
 
 const HEADER_HEIGHT = 1 * GAP;
@@ -27,8 +28,11 @@ const SectionNode: React.FC<SectionNodeProps> = ({
   headerText = 'HEADER',
   isEmpty = false,
   onClick,
-  children
+  children,
+  zoom = 100
 }) => {
+  const invScale = 1 / (zoom / 100);
+
   const bodyHeight = Math.max(0, height - HEADER_HEIGHT);
   const placeholderY = HEADER_HEIGHT + Math.max(0, bodyHeight / 2 - 28);
   
@@ -90,27 +94,27 @@ const SectionNode: React.FC<SectionNodeProps> = ({
           <Circle
             x={width / 2}
             y={placeholderY}
-            radius={18}
+            radius={14 * invScale}
             fill={brand.surfaceLight}
           />
           <Text
             text="+"
-            x={width / 2 - 8}
-            y={placeholderY - 15}
-            width={16}
-            height={24}
+            x={width / 2 - (6 * invScale)}
+            y={placeholderY - (11 * invScale)}
+            width={12 * invScale}
+            height={18 * invScale}
             align="center"
             verticalAlign="middle"
-            fontSize={24}
+            fontSize={18 * invScale}
             fill={brand.primary}
           />
           <Text
             text="Drag and drop content block"
             x={0}
-            y={placeholderY + 30}
+            y={placeholderY + (22 * invScale)}
             width={width}
             align="center"
-            fontSize={14}
+            fontSize={12 * invScale}
             fill={brand.primary}
           />
         </Group>

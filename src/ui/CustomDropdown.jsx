@@ -74,11 +74,11 @@ const CustomDropdown = ({
   }, [isOpen]);
 
   return (
-    <div className={`flex ${horizontal ? 'flex-row items-center justify-between gap-3' : 'flex-col gap-1'} w-full`} ref={dropdownRef}>
-      {label && <label className={`text-[11px] font-medium text-gray-600 whitespace-nowrap`}>{label}</label>}
+    <div className={`flex ${horizontal ? 'flex-row items-center gap-3' : 'flex-col gap-1'} w-full`} ref={dropdownRef}>
+      {label && <label className={`text-[11px] font-medium text-gray-600 whitespace-nowrap ${horizontal ? 'w-[80px]' : ''}`}>{label}</label>}
       <button
         ref={buttonRef}
-        style={{ width: horizontal ? '120px' : '100%' }}
+        style={{ width: horizontal ? 'calc(100% - 92px)' : '100%' }}
         onClick={(e) => {
           if (isOpen) buttonRef.current?.blur();
           setIsOpen(!isOpen); 

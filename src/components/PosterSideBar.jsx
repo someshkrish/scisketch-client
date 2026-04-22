@@ -81,60 +81,67 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                         <div className="px-4 py-4 flex flex-col gap-4 bg-gray-50/50">
                             <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 mb-1">Component Settings</span>
                             
-                            <div className="flex flex-col gap-4">
+                            <div className="flex flex-col gap-5">
                                 {/* Fill Color */}
-                                <div className="flex items-center justify-between">
-                                    <span className="text-[11px] font-medium text-gray-600">Fill Color</span>
-                                    <PropertyColorPicker 
-                                        color={selectedNode?.properties?.fillColor || (selectedNode.subType === 'title' ? brand.primary : '#ffffff')}
-                                        onChange={(c) => updateProperty('fillColor', c)}
-                                        showTransparentOption={true}
-                                    />
+                                <div className="flex items-center gap-3 min-h-[32px]">
+                                    <span className="text-[11px] font-medium text-gray-600 w-[80px]">Fill Color</span>
+                                    <div className="flex-1 flex justify-end">
+                                        <PropertyColorPicker 
+                                            color={selectedNode?.properties?.fillColor || (selectedNode.subType === 'title' ? brand.primary : '#ffffff')}
+                                            onChange={(c) => updateProperty('fillColor', c)}
+                                            showTransparentOption={true}
+                                        />
+                                    </div>
                                 </div>
 
-                                {/* Border Color (Not for title usually, but allow it) */}
+                                {/* Border Color */}
                                 {selectedNode.subType !== 'title' && (
-                                <div className="flex items-center justify-between">
-                                    <span className="text-[11px] font-medium text-gray-600">Border Color</span>
-                                    <PropertyColorPicker 
-                                        color={selectedNode?.properties?.borderColor || brand.border}
-                                        onChange={(c) => updateProperty('borderColor', c)}
-                                        showTransparentOption={true}
-                                    />
+                                <div className="flex items-center gap-3 min-h-[32px]">
+                                    <span className="text-[11px] font-medium text-gray-600 w-[80px]">Border Color</span>
+                                    <div className="flex-1 flex justify-end">
+                                        <PropertyColorPicker 
+                                            color={selectedNode?.properties?.borderColor || brand.border}
+                                            onChange={(c) => updateProperty('borderColor', c)}
+                                            showTransparentOption={true}
+                                        />
+                                    </div>
                                 </div>
                                 )}
 
                                 {/* Border Width */}
                                 {selectedNode.subType !== 'title' && (
-                                <div className="flex flex-col gap-1">
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-[11px] font-medium text-gray-600">Border Width</span>
-                                        <span className="text-[10px] text-gray-400 font-mono">{selectedNode?.properties?.borderWidth ?? 1}</span>
+                                <div className="flex items-center gap-3 min-h-[32px]">
+                                    <span className="text-[11px] font-medium text-gray-600 w-[80px] whitespace-nowrap">Border Width</span>
+                                    <div className="flex items-center gap-3 flex-1">
+                                        <RangeSlider 
+                                            min={0} max={10} step={1}
+                                            value={selectedNode?.properties?.borderWidth ?? 1}
+                                            onChange={(v) => updateProperty('borderWidth', v)}
+                                            className="flex-1"
+                                        />
+                                        <span className="text-[10px] text-gray-400 font-mono min-w-[8px] text-right">{selectedNode?.properties?.borderWidth ?? 1}</span>
                                     </div>
-                                    <RangeSlider 
-                                        min={0} max={10} step={1}
-                                        value={selectedNode?.properties?.borderWidth ?? 1}
-                                        onChange={(v) => updateProperty('borderWidth', v)}
-                                    />
                                 </div>
                                 )}
 
                                 {/* Content Margin */}
-                                <CustomDropdown 
-                                    label="Content Margin"
-                                    horizontal={true}
-                                    menuAlign="end"
-                                    options={[
-                                        { label: "0\"", value: 0 },
-                                        { label: "0.25\"", value: 0.25 * DPI },
-                                        { label: "0.5\"", value: 0.5 * DPI },
-                                        { label: "0.75\"", value: 0.75 * DPI },
-                                        { label: "1\"", value: 1 * DPI },
-                                        { label: "1.25\"", value: 1.25 * DPI }
-                                    ]}
-                                    value={selectedNode?.properties?.contentMargin ?? (0 * DPI)}
-                                    onChange={(v) => updateProperty('contentMargin', v)}
-                                />
+                                <div className="min-h-[32px] flex items-center">
+                                    <CustomDropdown 
+                                        label="Content Margin"
+                                        horizontal={true}
+                                        menuAlign="end"
+                                        options={[
+                                            { label: "0\"", value: 0 },
+                                            { label: "0.25\"", value: 0.25 * DPI },
+                                            { label: "0.5\"", value: 0.5 * DPI },
+                                            { label: "0.75\"", value: 0.75 * DPI },
+                                            { label: "1\"", value: 1 * DPI },
+                                            { label: "1.25\"", value: 1.25 * DPI }
+                                        ]}
+                                        value={selectedNode?.properties?.contentMargin ?? (0 * DPI)}
+                                        onChange={(v) => updateProperty('contentMargin', v)}
+                                    />
+                                </div>
                             </div>
                         </div>
                     </>
