@@ -13,6 +13,9 @@ import { syncSceneGraph, uploadThumbnail } from '@/sketch';
 // clobber each other.
 // ──────────────────────────────────────────────────────────────────────────────
 
+import { DPI } from '@/scisketch/engine/layoutEngine';
+
+
 const lsKey = (illustrationId) =>
   illustrationId ? `slidesState_${illustrationId}` : 'slidesState';
 
@@ -149,8 +152,8 @@ export function CanvaSlide({
         name: DEFAULT_ILLUSTRATION_NAME,
         version: '2.0',
         colour: BASE_SLIDE_COLOUR,
-        width: 800,
-        height: 600,
+        width: 48 * DPI,
+        height: 36 * DPI,
         layoutState: {},
         numCols: 1,
         numRows: 1,
@@ -305,6 +308,8 @@ export function CanvaSlide({
   };
 
   const [selectedIds, setSelectedIds] = useState([]);
+  const [gridSize, setGridSize] = useState(50);
+  const [zoom, setZoom] = useState(mode === 'poster' ? 16 : 100);
 
   const isSyncingRef = useRef(false);
 

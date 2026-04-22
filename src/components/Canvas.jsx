@@ -17,8 +17,9 @@ export default function Canvas({
   onSelectionChange
 }) {
   const MIN_SCALE = 0.1;
+  const POSTER_INITIAL_ZOOM = 16;
   const [gridSize, setGridSize] = useState(50);
-  const [zoom, setZoom] = useState(100);
+  const [zoom, setZoom] = useState(mode === 'poster' ? POSTER_INITIAL_ZOOM : 100);
   const [showGrid, setShowGrid] = useState(false);
   const [showGuidelines, setShowGuidelines] = useState(false);
   const [enableSnapping, setEnableSnapping] = useState(false);
@@ -30,7 +31,7 @@ export default function Canvas({
   const [canvasSize, setCanvasSize] = useState({
       widthPx: activeSlide.width,
       heightPx: activeSlide.height,
-      unit: "px",
+      unit: mode === 'poster' ? "in" : "px",
       lockAspect: true
   });
   const [canvaSettingInputState, setCanvaSettingInputState] = useState({
