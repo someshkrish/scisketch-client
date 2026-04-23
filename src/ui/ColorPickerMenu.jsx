@@ -4,12 +4,38 @@ import { HexColorPicker, RgbaColorPicker, HslaColorPicker } from "react-colorful
 import { pickerPalette, brand } from '@/theme/colors';
 
 const PRESET_COLORS = [
-  ...pickerPalette.grays,
-  ...pickerPalette.blues,
-  ...pickerPalette.greens,
-  ...pickerPalette.reds,
-  ...pickerPalette.ambers,
-  ...pickerPalette.violets,
+  // Row 1 (lightest/white tones)
+  { color: "#FFFFFF", name: "White" },
+  { color: "#F9FBFE", name: "Light Blue" },
+  { color: "#FEF9FB", name: "Light Pink" },
+  { color: "#FEFEF9", name: "Light Yellow" },
+  { color: "#F9FEF9", name: "Light Green" },
+  { color: "#F9FEFE", name: "Light Cyan" },
+  { color: "#FEF9FE", name: "Light Lavender" },
+  
+  // Row 2 (soft pastels)
+  { color: "#EFF4FC", name: "Soft Blue" },
+  { color: "#FCF0F4", name: "Soft Pink" },
+  { color: "#FDFCE8", name: "Soft Yellow" },
+  { color: "#EDFCEE", name: "Soft Mint" },
+  { color: "#EDFCFC", name: "Soft Cyan" },
+  { color: "#F3EDFC", name: "Soft Lavender" },
+  
+  // Row 3 (medium pastels)
+  { color: "#D6E4F7", name: "Medium Blue" },
+  { color: "#F7D6E4", name: "Medium Pink" },
+  { color: "#F7F4D6", name: "Medium Yellow" },
+  { color: "#D6F7DA", name: "Medium Green" },
+  { color: "#D6F4F7", name: "Medium Teal" },
+  { color: "#E4D6F7", name: "Medium Purple" },
+  
+  // Row 4 (deeper pastels)
+  { color: "#BBCFEE", name: "Dusty Blue" },
+  { color: "#EEBBCF", name: "Dusty Pink" },
+  { color: "#EEEABB", name: "Dusty Yellow" },
+  { color: "#BBEECC", name: "Dusty Green" },
+  { color: "#BBEAEE", name: "Dusty Teal" },
+  { color: "#CFBBEE", name: "Dusty Purple" }
 ];
 
 // position: "top", "bottom", "left", "right"
@@ -126,17 +152,17 @@ export function ColorPickerMenu({
         <>
             <div className="text-xs font-semibold text-gray-500 mb-2 px-1">Presets</div>
             
-            <div className="grid grid-cols-6 gap-2 mb-3">
-                {PRESET_COLORS.map((c) => (
+            <div className="grid grid-cols-7 gap-2 mb-3">
+                {PRESET_COLORS.map((item) => (
                     <button
-                        key={c}
-                        onClick={() => { onChange(c); onClose(); }}
+                        key={item.color}
+                        onClick={() => { onChange(item.color); onClose(); }}
                         className={`
                             w-full aspect-square rounded-full border border-black/5 hover:scale-110 transition-transform relative
-                            ${color === c ? 'ring-2 ring-offset-1 ring-blue-500' : ''}
+                            ${color === item.color ? 'ring-2 ring-offset-1 ring-blue-500' : ''}
                         `}
-                        style={{ backgroundColor: c }}
-                        title={c}
+                        style={{ backgroundColor: item.color }}
+                        title={item.name}
                     />
                 ))}
             </div>

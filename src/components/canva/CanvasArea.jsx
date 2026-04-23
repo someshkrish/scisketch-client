@@ -35,6 +35,9 @@ import {
   getSectionInsertionIntent,
   computeResizeHandles,
   applyHandleResize,
+  computeLayout,
+  calculateColWidth,
+  calculateRowHeight,
   GAP,
 } from '../../scisketch/engine/layoutEngine';
 import SectionNode from '../../nodes/SectionNode';
@@ -44,7 +47,6 @@ import TextNode from '../../nodes/TextNode';
 import ResizeHandle from '../../nodes/ResizeHandle';
 
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
-const POSTER_HEADER_HEIGHT = 1 * GAP;
 const GAP_REDUCER = 0.5; // Gap is reduced to half for titles
 
 // ── Theme Colours (from centralized theme) ─────────────────
@@ -1309,11 +1311,14 @@ const CanvasArea = ({
   };
 
   const getRenderedPosterSections = () => {
+    const posterGap = activeSlide?.settings?.gap ?? GAP;
+
     const baseLayouts = computeAllSectionLayouts(
       previewLayoutState || activeSlide?.layoutState || {},
       getPosterCanvasSize(),
       activeSlide?.numCols || 1,
-      activeSlide?.numRows || 1
+      activeSlide?.numRows || 1,
+      posterGap
     );
 
     return Object.values(baseLayouts).map((layout) => ({
@@ -1361,6 +1366,7 @@ const CanvasArea = ({
 
   // Render a poster layout block (section or title) and its children
   const renderPosterLayoutBlock = (node) => {
+    const posterGap = activeSlide?.settings?.gap ?? GAP;
     const renderedLayout = getRenderedPosterSections().find((section) => section.id === node.id);
     let layout = renderedLayout ? { ...renderedLayout } : {
       ...getPosterContentBounds(),
@@ -1377,20 +1383,20 @@ const CanvasArea = ({
 
       if (isTopLeftMost) {
         // Strip top, left, and (if spans all) right gaps
-        layout.x -= GAP;
-        layout.y -= GAP;
-        layout.width += GAP; // expansion for left
-        if (isRightMost) layout.width += GAP; // expansion for right
-        else layout.width += GAP / 2; // expansion into internal gap
+        layout.x -= posterGap;
+        layout.y -= posterGap;
+        layout.width += posterGap; // expansion for left
+        if (isRightMost) layout.width += posterGap; // expansion for right
+        else layout.width += posterGap / 2; // expansion into internal gap
         
-        layout.height += GAP; // expansion for top
-        layout.height += GAP / 2; // expansion for bottom
+        layout.height += posterGap; // expansion for top
+        layout.height += posterGap / 2; // expansion for bottom
       } else {
-        // Normal Title: expansion by GAP/2 on all sides
-        layout.x -= GAP / 2;
-        layout.y -= GAP / 2;
-        layout.width += GAP;
-        layout.height += GAP;
+        // Normal Title: expansion by posterGap/2 on all sides
+        layout.x -= posterGap / 2;
+        layout.y -= posterGap / 2;
+        layout.width += posterGap;
+        layout.height += posterGap;
       }
     }
 
@@ -1485,10 +1491,13 @@ const CanvasArea = ({
       );
     }
 
+    const posterHeaderHeight = activeSlide?.settings?.headerHeight ?? (1 * GAP);
+
     return (
       <SectionNode
         key={node.id}
         node={node}
+        headerHeight={posterHeaderHeight}
         headerText={headerNode?.properties?.text || 'HEADER'}
         isEmpty={contentNodes.length === 0}
         onClick={onBlockClick}
@@ -1501,7 +1510,7 @@ const CanvasArea = ({
           
           const contentW = layout.width - (2 * marginX);
           const startX = marginX;
-          const startY = POSTER_HEADER_HEIGHT + marginY;
+          const startY = posterHeaderHeight + marginY;
 
           if (childNode.subType === 'imageContainer') {
             return (
@@ -1510,7 +1519,7 @@ const CanvasArea = ({
                 id={childNode.id}
                 url={childNode.properties?.url}
                 width={contentW}
-                height={layout.height - POSTER_HEADER_HEIGHT - (2 * marginY)}
+                height={layout.height - posterHeaderHeight - (2 * marginY)}
                 x={startX}
                 y={startY}
                 properties={childNode.properties}
@@ -1847,6 +1856,7 @@ const CanvasArea = ({
 
   const handleDrop = (e) => {
     e.preventDefault();
+    if (mode === 'poster' && isCanvasSizeEditing) return;
     setPosterInsertionPreview(null);
 
     const posterComponent = mode === 'poster'
@@ -1891,6 +1901,10 @@ const CanvasArea = ({
 
   const handleDragOver = (e) => {
     e.preventDefault();
+    if (mode === 'poster' && isCanvasSizeEditing) {
+      e.dataTransfer.dropEffect = "none";
+      return;
+    }
     if (mode === 'poster' && dataTransferHasPosterComponent(e.dataTransfer)) {
       e.dataTransfer.dropEffect = "copy";
       
@@ -1916,6 +1930,7 @@ const CanvasArea = ({
   };
 
   const handleDragLeave = (e) => {
+    if (mode === 'poster' && isCanvasSizeEditing) return;
     const nextTarget = e.relatedTarget;
     if (!nextTarget || !e.currentTarget.contains(nextTarget)) {
       setPosterInsertionPreview(null);
@@ -1975,9 +1990,9 @@ const CanvasArea = ({
     // Calculate current row/col pixel dimensions
     const cSize = getPosterCanvasSize();
     const usableW = cSize.width - 2 * GAP;
-    const colWidth = Math.max(1, (usableW - (activeSlide.numCols - 1) * GAP) / activeSlide.numCols);
-    const usableH = cSize.height - 2 * GAP;
-    const rowHeight = Math.max(1, (usableH - (activeSlide.numRows - 1) * GAP) / activeSlide.numRows);
+    const posterGap = activeSlide?.settings?.gap ?? GAP;
+    const colWidth = calculateColWidth(activeSlide.width, activeSlide.numCols, posterGap);
+    const rowHeight = calculateRowHeight(activeSlide.height, activeSlide.numRows, posterGap);
 
     resizeDragRef.current = {
       handle,
@@ -2048,6 +2063,7 @@ const CanvasArea = ({
           cameraKey={cameraKey}
           guides={guides}
           setGuides={setGuides}
+          unit={canvasSize?.unit || "px"}
         />
       )}
 

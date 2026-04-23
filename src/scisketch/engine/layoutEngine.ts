@@ -79,42 +79,44 @@ export function computeLayout(
   nodeId: string,
   layoutState: LayoutState,
   colWidth: number,
-  rowHeight: number
+  rowHeight: number,
+  gap: number = GAP
 ) {
   const l = layoutState[nodeId];
   if (!l) return { x: 0, y: 0, width: 0, height: 0 };
 
-  // Shift every cell by +GAP so that the 0th row/column gets outer padding.
+  // Shift every cell by +gap so that the 0th row/column gets outer padding.
   // Because calculateColWidth/calculateRowHeight already shrank the usable
-  // area by 2*GAP, the last row's bottom edge and last column's right edge
-  // will also land exactly GAP pixels inside the canvas boundary.
-  const x = GAP + l.col * (colWidth + GAP);
-  const y = GAP + l.row * (rowHeight + GAP);
+  // area by 2*gap, the last row's bottom edge and last column's right edge
+  // will also land exactly gap pixels inside the canvas boundary.
+  const x = gap + l.col * (colWidth + gap);
+  const y = gap + l.row * (rowHeight + gap);
 
-  const width = l.colSpan * colWidth + (l.colSpan - 1) * GAP;
-  const height = l.rowSpan * rowHeight + (l.rowSpan - 1) * GAP;
+  const width = l.colSpan * colWidth + (l.colSpan - 1) * gap;
+  const height = l.rowSpan * rowHeight + (l.rowSpan - 1) * gap;
 
   return { x, y, width, height };
 }
 
-export function calculateRowHeight(containerHeight: number, numRows: number) {
-  // Reserve GAP on the top and bottom edges → usable = containerHeight - 2*GAP
-  const usable = containerHeight - 2 * GAP;
-  return Math.max(1, (usable - (numRows - 1) * GAP) / numRows);
+export function calculateRowHeight(containerHeight: number, numRows: number, gap: number = GAP) {
+  // Reserve gap on the top and bottom edges → usable = containerHeight - 2*gap
+  const usable = containerHeight - 2 * gap;
+  return Math.max(1, (usable - (numRows - 1) * gap) / numRows);
 }
 
 export function computeAllSectionLayouts(
   layoutState: LayoutState,
   canvasSize: CanvasSize,
   numCols: number,
-  numRows: number
+  numRows: number,
+  gap: number = GAP
 ): Record<string, RenderedSectionLayout> {
-  const colWidth = calculateColWidth(canvasSize.width, numCols);
-  const rowHeight = calculateRowHeight(canvasSize.height, numRows);
+  const colWidth = calculateColWidth(canvasSize.width, numCols, gap);
+  const rowHeight = calculateRowHeight(canvasSize.height, numRows, gap);
   const layouts: Record<string, RenderedSectionLayout> = {};
 
   Object.values(layoutState || {}).forEach((node) => {
-    const layout = computeLayout(node.id, layoutState, colWidth, rowHeight);
+    const layout = computeLayout(node.id, layoutState, colWidth, rowHeight, gap);
     layouts[node.id] = {
       ...node,
       ...layout,
@@ -255,8 +257,26 @@ export function applySectionInsertion(
   numCols: number,
   numRows: number,
   insertion: SectionInsertion,
-  newSectionId: string
-): { layoutState: LayoutState; numCols: number; numRows: number } {
+  newSectionId: string,
+  subType: string = "section"
+) {
+  if (subType === "title") {
+    let next = cloneLayoutState(layoutState);
+    // Shift all existing nodes down by 1 row
+    Object.keys(next).forEach(id => {
+      next[id].row += 1;
+    });
+    // Add the title at the top spanning all columns
+    next[newSectionId] = {
+      id: newSectionId,
+      col: 0,
+      row: 0,
+      colSpan: numCols,
+      rowSpan: 1
+    };
+    return { layoutState: next, numCols, numRows: numRows + 1 };
+  }
+
   const existing = Object.values(layoutState || {});
 
   if (!existing.length || insertion.type === "empty") {
@@ -571,9 +591,9 @@ export function getSectionInsertionIntent(
  * Calculates responsive column width based on container width and number of columns.
  * Reserves GAP on the left and right edges → usable = containerWidth - 2*GAP.
  */
-export function calculateColWidth(containerWidth: number, numCols: number) {
-  const usable = containerWidth - 2 * GAP;
-  return Math.max(1, (usable - (numCols - 1) * GAP) / numCols);
+export function calculateColWidth(containerWidth: number, numCols: number, gap: number = GAP) {
+  const usable = containerWidth - 2 * gap;
+  return Math.max(1, (usable - (numCols - 1) * gap) / numCols);
 }
 
 // ── Resize Handle Types & Logic ─────────────────────────────────────────

@@ -82,15 +82,25 @@ export default function Canvas({
     });
   }, [activeSlide.id, activeSlide.width, activeSlide.height]);
 
-  const resetZoom = () => {
-    if(zoom == 100) {
-      setStagePosition({
-        x: viewport.w / 2 - (canvasSize.widthPx / 2) * (zoom/100),
-        y: viewport.h / 2 - (canvasSize.heightPx / 2) * (zoom/100)
-      })
-    } else {
-      setZoom(100);
-    }
+  const fitToScreen = () => {
+    if (!viewport.w || !viewport.h) return;
+
+    const padding = 70;
+    const availableW = viewport.w - (padding * 2);
+    const availableH = viewport.h - (padding * 2);
+    
+    const zoomX = (availableW / canvasSize.widthPx) * 100;
+    const zoomY = (availableH / canvasSize.heightPx) * 100;
+    // Cap zoom at 1000% but also don't go too small if possible
+    const newZoom = Math.min(zoomX, zoomY, 1000); 
+    
+    setZoom(newZoom);
+    
+    // Calculate position to center the canvas at the new zoom
+    const centerX = viewport.w / 2 - (canvasSize.widthPx * (newZoom/100)) / 2;
+    const centerY = viewport.h / 2 - (canvasSize.heightPx * (newZoom/100)) / 2;
+    setStagePosition({ x: centerX, y: centerY });
+    
     pivotWorldRef.current = null;
   };
 
@@ -135,9 +145,10 @@ export default function Canvas({
       {/* Zoom Slider*/}
       {!isCanvasSizeEditing && (
         <ZoomSlider
+          mode={mode}
           zoom={zoom}
           setZoom={setZoom}
-          resetZoom={resetZoom}
+          resetZoom={fitToScreen}
           setShowGrid={setShowGrid}
           setShowRuler={setShowRuler}
           setShowGuidelines={setShowGuidelines}
@@ -157,6 +168,7 @@ export default function Canvas({
       )}
       {/* Canvas Settings */}
       <CanvasSettings
+        mode={mode}
         canvasSize={canvasSize} 
         setCanvasSize={setCanvasSize}
         isCanvasSizeEditing={isCanvasSizeEditing}

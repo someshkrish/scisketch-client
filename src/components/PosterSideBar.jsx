@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
     Type,
     AlignLeft,
@@ -8,23 +8,33 @@ import {
     Subtitles,
     LayoutGrid,
     Space,
-    PanelTop
+    PanelTop,
+    Settings2
 } from "lucide-react";
 import { brand } from '@/theme/colors';
 import { ColorPickerMenu, NumericInput } from '@/ui';
 import RangeSlider from '@/ui/RangeSlider';
 import CustomDropdown from '@/ui/CustomDropdown';
 import { DPI } from '@/scisketch/engine/layoutEngine';
+import { POSTER_THEMES } from './poster/posterReducer';
 
 
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
 
-const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, selectedIds, onUpdateNodeProperties }) => {
+const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, selectedIds, onUpdateNodeProperties, onUpdatePosterSettings, onBulkUpdateNodes, onUpdatePosterTheme }) => {
+    const [isGlobalSettingsOpen, setIsGlobalSettingsOpen] = useState(false);
     const selectedId = selectedIds?.[0]; 
     const selectedNode = selectedId ? activeSlide?.sceneGraph?.nodes[selectedId] : null;
 
     const isPosterComponent = selectedNode && 
         ['section', 'title', 'header', 'text', 'imageContainer', 'caption'].includes(selectedNode.subType);
+
+    // Auto-toggle off global settings when a component is selected
+    useEffect(() => {
+        if (selectedIds && selectedIds.length > 0) {
+            setIsGlobalSettingsOpen(false);
+        }
+    }, [selectedIds]);
 
     const updateProperty = (key, value) => {
         console.log("Key: ", key);
@@ -46,9 +56,17 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                 flex flex-col
                 overflow-hidden
             ">
-                <div className="px-4 py-2 border-b border-gray-100 flex items-center gap-2 text-gray-800">
-                    <LayoutGrid size={16} className="text-emerald-800" strokeWidth={2.5} />
-                    <span className="font-bold text-[14px]">Poster Components</span>
+                <div className="px-4 py-2 border-b border-gray-100 flex items-center justify-between text-gray-800">
+                    <div className="flex items-center gap-2">
+                        <LayoutGrid size={16} className="text-emerald-800" strokeWidth={2.5} />
+                        <span className="font-bold text-[14px]">Poster</span>
+                    </div>
+                    <button 
+                        onClick={() => setIsGlobalSettingsOpen(!isGlobalSettingsOpen)}
+                        className={`p-1.5 rounded-md transition-colors ${isGlobalSettingsOpen ? 'bg-emerald-50 text-emerald-700' : 'hover:bg-gray-100 text-gray-500'}`}
+                    >
+                        <Settings2 size={16} strokeWidth={isGlobalSettingsOpen ? 2.5 : 2} />
+                    </button>
                 </div>
 
                 <div className="flex-1 overflow-y-auto px-4 py-3 hide-scrollbar flex flex-col gap-5">
@@ -75,7 +93,95 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
 
                 </div>
 
-                {isPosterComponent && (
+                {isGlobalSettingsOpen ? (
+                    <>
+                        <div className="h-px bg-gray-200/50 w-full"></div>
+                        <div className="px-4 py-4 flex flex-col gap-4 bg-gray-50/50">
+                            <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 mb-1">Poster Settings</span>
+                            
+                            <div className="flex flex-col gap-5">
+                                {/* Color Theme */}
+                                <div className="min-h-[32px] flex items-center">
+                                    <CustomDropdown 
+                                        label="Color Theme"
+                                        horizontal={true}
+                                        menuAlign="end"
+                                        menuWidth={160}
+                                        options={POSTER_THEMES.map(t => ({
+                                            label: t.name,
+                                            value: t.name,
+                                            color: t.banner
+                                        }))}
+                                        value={activeSlide?.settings?.themeName || "Forest Green"}
+                                        onChange={(v) => {
+                                            const theme = POSTER_THEMES.find(t => t.name === v);
+                                            onUpdatePosterTheme(theme);
+                                        }}
+                                    />
+                                </div>
+                                
+                                {/* Section Margin (GAP) */}
+                                <div className="min-h-[32px] flex items-center">
+                                    <CustomDropdown 
+                                        label="Section Margin"
+                                        horizontal={true}
+                                        menuAlign="end"
+                                        options={[
+                                            { label: "0\"", value: 0 },
+                                            { label: "0.25\"", value: 0.25 * DPI },
+                                            { label: "0.5\"", value: 0.5 * DPI },
+                                            { label: "0.75\"", value: 0.75 * DPI },
+                                            { label: "1\"", value: 1 * DPI },
+                                            { label: "1.25\"", value: 1.25 * DPI }
+                                        ]}
+                                        value={activeSlide?.settings?.gap ?? (0.75 * DPI)}
+                                        onChange={(v) => onUpdatePosterSettings({ gap: v })}
+                                    />
+                                </div>
+
+                                {/* Content Margin (Bulk Apply) */}
+                                <div className="min-h-[32px] flex items-center">
+                                    <CustomDropdown 
+                                        label="Content Margin"
+                                        horizontal={true}
+                                        menuAlign="end"
+                                        options={[
+                                            { label: "0\"", value: 0 },
+                                            { label: "0.25\"", value: 0.25 * DPI },
+                                            { label: "0.5\"", value: 0.5 * DPI },
+                                            { label: "0.75\"", value: 0.75 * DPI },
+                                            { label: "1\"", value: 1 * DPI },
+                                            { label: "1.25\"", value: 1.25 * DPI }
+                                        ]}
+                                        value={activeSlide?.settings?.contentMargin ?? (0.75 * DPI)}
+                                        onChange={(v) => {
+                                            onUpdatePosterSettings({ contentMargin: v });
+                                            onBulkUpdateNodes(['section', 'title'], { contentMargin: v });
+                                        }}
+                                    />
+                                </div>
+
+                                {/* Header Height */}
+                                <div className="flex flex-col gap-2">
+                                    <div className="flex items-center gap-3 min-h-[32px]">
+                                        <span className="text-[11px] font-medium text-gray-600 w-[80px] whitespace-nowrap">Header Height</span>
+                                        <div className="flex items-center gap-3 flex-1">
+                                            <RangeSlider 
+                                                min={0.5} max={5} step={0.1}
+                                                value={(activeSlide?.settings?.headerHeight ?? (0.75 * DPI)) / DPI}
+                                                onChange={(v) => onUpdatePosterSettings({ headerHeight: v * DPI })}
+                                                className="flex-1"
+                                            />
+                                            <span className="text-[10px] text-gray-400 font-mono min-w-[32px] text-right">
+                                                {((activeSlide?.settings?.headerHeight ?? (0.75 * DPI)) / DPI).toFixed(2)}"
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </>
+                ) : isPosterComponent && (
                     <>
                         <div className="h-px bg-gray-200/50 w-full"></div>
                         <div className="px-4 py-4 flex flex-col gap-4 bg-gray-50/50">

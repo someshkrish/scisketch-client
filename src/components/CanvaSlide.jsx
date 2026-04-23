@@ -144,6 +144,11 @@ export function CanvaSlide({
           layoutState: saved.layoutState || {},
           numCols: saved.numCols || 1,
           numRows: saved.numRows || 1,
+          settings: saved.settings || {
+            gap: 0.75 * DPI,
+            headerHeight: 0.75 * DPI,
+            contentMargin: 0.25 * DPI
+          },
           history: createInitialHistory()
         };
       }
@@ -157,6 +162,11 @@ export function CanvaSlide({
         layoutState: {},
         numCols: 1,
         numRows: 1,
+        settings: {
+          gap: 0.75 * DPI,
+          headerHeight: 0.75 * DPI,
+          contentMargin: 0.25 * DPI
+        },
         sceneGraph: {
           root: 'root',
           nodes: {
@@ -195,6 +205,7 @@ export function CanvaSlide({
         width: state.width,
         height: state.height,
         colour: state.colour,
+        settings: state.settings,
         active: true
       };
     }
@@ -414,6 +425,15 @@ export function CanvaSlide({
             selectedIds={selectedIds}
             onUpdateNodeProperties={(nodeId, properties) =>
               dispatch({ type: "UPDATE_NODE_PROPERTIES", slideId: activeSlide.id, nodeId, properties })
+            }
+            onUpdatePosterSettings={(settings) => 
+              dispatch({ type: "UPDATE_POSTER_SETTINGS", slideId: activeSlide.id, settings })
+            }
+            onBulkUpdateNodes={(subTypes, properties) => 
+              dispatch({ type: "BULK_UPDATE_NODES", slideId: activeSlide.id, subTypes, properties })
+            }
+            onUpdatePosterTheme={(theme) => 
+              dispatch({ type: "UPDATE_POSTER_THEME", slideId: activeSlide.id, theme })
             }
         />
       ) : (

@@ -101,14 +101,38 @@ const withHistoryEntry = (state, entry) => {
   };
 };
 
+export const POSTER_THEMES = [
+  { name: "Berry Purple", banner: "#5C1040", header: "#8B2060", contrast: "#FFFFFF" },
+  { name: "Bright Blue", banner: "#0070CC", header: "#0070CC", contrast: "#FFFFFF" },
+  { name: "Bright Red", banner: "#B52020", header: "#C42828", contrast: "#FFFFFF" },
+  { name: "Bright Teal", banner: "#005F5F", header: "#006B6B", contrast: "#FFFFFF" },
+  { name: "Classic Blue", banner: "#1A3A8F", header: "#2B5CE6", contrast: "#FFFFFF" },
+  { name: "Classic Magenta", banner: "#8B2060", header: "#B03080", contrast: "#FFFFFF" },
+  { name: "Classic Purple", banner: "#3D1A8F", header: "#5E30C8", contrast: "#FFFFFF" },
+  { name: "Classic Red", banner: "#7A1010", header: "#A81A1A", contrast: "#FFFFFF" },
+  { name: "Classic Teal", banner: "#0A4A4A", header: "#0D6B6B", contrast: "#FFFFFF" },
+  { name: "Forest Green", banner: "#0F3320", header: "#1A5C35", contrast: "#FFFFFF" },
+  { name: "Navy Blue", banner: "#0D1F4E", header: "#1A4CC8", contrast: "#FFFFFF" },
+  { name: "Sunset Orange", banner: "#8F3010", header: "#9E5B00", contrast: "#FFFFFF" },
+];
+
 const ensurePosterLayoutDefaults = (state) => {
-  if (state.layoutState && state.numCols && state.numRows) return state;
+  const hasLayout = state.layoutState && state.numCols && state.numRows;
+  const hasSettings = !!state.settings;
+
+  if (hasLayout && hasSettings) return state;
 
   return {
     ...state,
     layoutState: state.layoutState || {},
     numCols: state.numCols || 1,
     numRows: state.numRows || 1,
+    settings: state.settings || {
+      gap: 0.75 * 96, // Default GAP in layoutEngine
+      headerHeight: 0.75 * 96,
+      contentMargin: 0.25 * 96,
+      themeName: "Forest Green"
+    }
   };
 };
 
@@ -117,7 +141,7 @@ const getSectionIds = (sceneGraph) =>
     .filter((node) => node.subType === "section")
     .map((node) => node.id);
 
-const createSectionSceneGraph = (sceneGraph, id, headerText, subType = "section") => {
+const createSectionSceneGraph = (sceneGraph, id, headerText, subType = "section", theme = null, settings = null) => {
   const createdAt = new Date().toISOString();
   const root = sceneGraph.nodes[sceneGraph.root];
 
@@ -128,7 +152,20 @@ const createSectionSceneGraph = (sceneGraph, id, headerText, subType = "section"
     parent: sceneGraph.root,
     children: subType === "title" ? [] : [`${id}-header`],
     transform: { x: 0, y: 0 },
-    properties: {},
+    properties: {
+        ...(subType === 'title' ? { 
+            fillColor: theme?.banner || brand.primary, 
+            textColor: theme?.contrast || "#ffffff",
+            contentMargin: settings?.contentMargin
+        } : {}),
+        ...(subType === 'section' ? { 
+            fillColor: "#FFFFFF", 
+            headerColor: theme?.header || brand.primary, 
+            headerTextColor: theme?.contrast || "#ffffff",
+            headerHeight: settings?.headerHeight,
+            contentMargin: settings?.contentMargin
+        } : {})
+    },
     metadata: { createdAt },
   };
 
@@ -172,6 +209,13 @@ const getDefaultSectionInsertion = (state) => {
 
 const insertSection = (state, action, label) => {
   const subType = action.subType || "section";
+
+  // Enforce single title constraint
+  if (subType === "title") {
+    const hasTitle = Object.values(state.sceneGraph.nodes).some(n => n.subType === 'title');
+    if (hasTitle) return state;
+  }
+
   const id = `${subType}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const beforeSceneGraph = state.sceneGraph;
   const beforeLayoutState = state.layoutState;
@@ -182,10 +226,14 @@ const insertSection = (state, action, label) => {
     state.numCols,
     state.numRows,
     insertion,
-    id
+    id,
+    subType
   );
 
-  const nextSceneGraph = createSectionSceneGraph(beforeSceneGraph, id, action.headerText, subType);
+  const themeName = state.settings?.themeName || "Forest Green";
+  const theme = POSTER_THEMES.find(t => t.name === themeName);
+
+  const nextSceneGraph = createSectionSceneGraph(beforeSceneGraph, id, action.headerText, subType, theme, state.settings);
   const nextState = {
     ...state,
     sceneGraph: nextSceneGraph,
@@ -422,6 +470,128 @@ export const posterReducer = (state, action) => {
           redoStack: history.redoStack.slice(0, -1),
           undoStack: [...history.undoStack, entry].slice(-limit),
         },
+      };
+    }
+
+    case "UPDATE_POSTER_SETTINGS": {
+      const nextSettings = {
+        ...(state.settings || {}),
+        ...action.settings
+      };
+      
+      const nextState = {
+        ...state,
+        settings: nextSettings
+      };
+
+      const historyEntry = createHistoryEntry({
+        beforeSceneGraph: state.sceneGraph,
+        afterSceneGraph: state.sceneGraph,
+        beforeLayoutState: state.layoutState,
+        afterLayoutState: state.layoutState,
+        label: "update-poster-settings",
+      });
+
+      return withHistoryEntry(nextState, historyEntry);
+    }
+
+    case "BULK_UPDATE_NODES": {
+      const { subTypes, properties } = action;
+      if (!state.sceneGraph) return state;
+
+      const nextNodes = { ...state.sceneGraph.nodes };
+      let changed = false;
+
+      Object.keys(nextNodes).forEach(nodeId => {
+        const node = nextNodes[nodeId];
+        if (subTypes.includes(node.subType)) {
+          nextNodes[nodeId] = {
+            ...node,
+            properties: {
+              ...(node.properties || {}),
+              ...properties
+            }
+          };
+          changed = true;
+        }
+      });
+
+      if (!changed) return state;
+
+      const nextSceneGraph = {
+        ...state.sceneGraph,
+        nodes: nextNodes
+      };
+
+      const nextState = {
+        ...state,
+        sceneGraph: nextSceneGraph
+      };
+
+      const historyEntry = createHistoryEntry({
+        beforeSceneGraph: state.sceneGraph,
+        afterSceneGraph: nextSceneGraph,
+        label: "bulk-update-properties",
+      });
+
+      return withHistoryEntry(nextState, historyEntry);
+    }
+
+    case "UPDATE_POSTER_THEME": {
+      const { theme } = action;
+      if (!theme) return state;
+
+      const nextNodes = { ...state.sceneGraph.nodes };
+      Object.keys(nextNodes).forEach(nodeId => {
+        const node = nextNodes[nodeId];
+        if (node.subType === "section") {
+          nextNodes[nodeId] = {
+            ...node,
+            properties: {
+              ...(node.properties || {}),
+              fillColor: "#FFFFFF",
+              headerColor: theme.header,
+              headerTextColor: theme.contrast
+            }
+          };
+        } else if (node.subType === "title") {
+          nextNodes[nodeId] = {
+            ...node,
+            properties: {
+              ...(node.properties || {}),
+              fillColor: theme.banner,
+              textColor: theme.contrast
+            }
+          };
+        }
+      });
+
+      const nextState = {
+        ...state,
+        colour: "#FFFFFF",
+        settings: {
+          ...(state.settings || {}),
+          themeName: theme.name
+        },
+        sceneGraph: {
+          ...state.sceneGraph,
+          nodes: nextNodes
+        }
+      };
+
+      const historyEntry = createHistoryEntry({
+        beforeSceneGraph: state.sceneGraph,
+        afterSceneGraph: nextState.sceneGraph,
+        label: "update-poster-theme",
+      });
+
+      return withHistoryEntry(nextState, historyEntry);
+    }
+
+    case "CHANGE_SLIDE_COLOUR": {
+      return {
+        ...state,
+        colour: action.colour
       };
     }
 

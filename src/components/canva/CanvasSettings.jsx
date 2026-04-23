@@ -1,19 +1,50 @@
 import { useState, useRef, useEffect } from 'react';
 import { PiFrameCornersBold } from "react-icons/pi";
 import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
-import { Tooltip, NumericInput, ColorPickerMenu } from '@/ui';
+import { Tooltip, NumericInput, ColorPickerMenu, CustomDropdown } from '@/ui';
 import { tw, pickerPalette, brand } from '@/theme/colors';
 
 // Layout Presets
 export const CANVAS_PRESETS = [
-  { label: "A4 Document", width: 794, height: 1123 },
-  { label: "US Letter", width: 816, height: 1056 },
-  { label: "2-Column Figure", width: 680, height: 500 },
   { label: "1-Column Figure", width: 340, height: 340 },
+  { label: "2-Column Figure", width: 680, height: 500 },
+  { label: "A4 Document", width: 794, height: 1123 },
+  { label: "Instagram Square", width: 1080, height: 1080 },
   { label: "Presentation 16:9", width: 1920, height: 1080 },
   { label: "Presentation 4:3", width: 1024, height: 768 },
-  { label: "Instagram Square", width: 1080, height: 1080 },
   { label: "Twitter/X Post", width: 1200, height: 675 },
+  { label: "US Letter", width: 816, height: 1056 },
+];
+
+export const POSTER_PRESETS = [
+  {
+    category: "Standard Portrait",
+    presets: [
+      { label: "24 × 36 in", width: 24, height: 36, unit: 'in' },
+      { label: "36 × 48 in", width: 36, height: 48, unit: 'in' },
+      { label: "A0 – 841 × 1189 mm", width: 841, height: 1189, unit: 'mm' },
+      { label: "A1 – 594 × 841 mm", width: 594, height: 841, unit: 'mm' },
+    ]
+  },
+  {
+    category: "Standard Landscape",
+    presets: [
+      { label: "48 × 36 in", width: 48, height: 36, unit: 'in' },
+      { label: "56 × 36 in", width: 56, height: 36, unit: 'in' },
+      { label: "60 × 36 in", width: 60, height: 36, unit: 'in' },
+      { label: "A0 Landscape – 1189 × 841 mm", width: 1189, height: 841, unit: 'mm' },
+    ]
+  },
+  {
+    category: "Other Common Sizes",
+    presets: [
+      { label: "20 × 30 in", width: 20, height: 30, unit: 'in' },
+      { label: "30 × 40 in", width: 30, height: 40, unit: 'in' },
+      { label: "42 × 60 in", width: 42, height: 60, unit: 'in' },
+      { label: "B0 – 1000 × 1414 mm", width: 1000, height: 1414, unit: 'mm' },
+      { label: "B1 – 707 × 1000 mm", width: 707, height: 1000, unit: 'mm' },
+    ]
+  }
 ];
 
 /* Unit helpers (keep DPI consistent across app) */
@@ -23,12 +54,14 @@ export const toPx = (value, unit) => {
   if (unit === "px") return value;
   if (unit === "in") return value * DPI;
   if (unit === "cm") return (value / 2.54) * DPI;
+  if (unit === "mm") return (value / 25.4) * DPI;
 };
 
 export const fromPx = (value, unit) => {
   if (unit === "px") return value;
   if (unit === "in") return value / DPI;
   if (unit === "cm") return (value / DPI) * 2.54;
+  if (unit === "mm") return (value / DPI) * 25.4;
 };
 
 // Aspect ratio presets
@@ -52,6 +85,7 @@ export const formatNumber = (value) => {
 
 
 export function CanvasSettings({ 
+  mode,
   canvasSize, 
   setCanvasSize, 
   isCanvasSizeEditing, 
@@ -98,25 +132,35 @@ export function CanvasSettings({
   const heightTimerRef = useRef(null);
 
   const handlePresetClick = (preset) => {
-    setShowPresetsMenu(false);
-    
-    // Set aspect ratio as Custom and clear any locks when a preset is selected
-    setSelectedAspect("Custom");
+    if (preset.unit) {
+      const pxWidth = toPx(preset.width, preset.unit);
+      const pxHeight = toPx(preset.height, preset.unit);
+      setCanvasSize(prev => ({ 
+        ...prev, 
+        widthPx: pxWidth, 
+        heightPx: pxHeight, 
+        unit: preset.unit === 'mm' ? 'cm' : preset.unit // mm not in dropdown, use cm if mm
+      }));
+      setDimensions(pxWidth, pxHeight, isSyncAllEnabled, activeSlide.id);
+    } else {
+      setShowPresetsMenu(false);
+      
+      // Set aspect ratio as Custom and clear any locks when a preset is selected
+      setSelectedAspect("Custom");
+      setSelectedPreset(preset.label);
+      
+      setCanvasSize(prev => ({
+        ...prev,
+        widthPx: preset.width,
+        heightPx: preset.height,
+        lockAspect: false
+      }));
+
+      setWidthInput(formatNumber(fromPx(preset.width, canvasSize.unit).toFixed(2)));
+      setHeightInput(formatNumber(fromPx(preset.height, canvasSize.unit).toFixed(2)));
+    }
     setSelectedPreset(preset.label);
-    
-    // Convert preset from px to chosen unit
-    const newWidth = toPx(fromPx(preset.width, 'px'), canvasSize.unit);
-    const newHeight = toPx(fromPx(preset.height, 'px'), canvasSize.unit);
-
-    setCanvasSize(prev => ({
-      ...prev,
-      widthPx: preset.width,
-      heightPx: preset.height,
-      lockAspect: false
-    }));
-
-    setWidthInput(formatNumber(fromPx(preset.width, canvasSize.unit).toFixed(2)));
-    setHeightInput(formatNumber(fromPx(preset.height, canvasSize.unit).toFixed(2)));
+    setShowPresetsMenu(false);
   };
 
   /* ---------- aspect ratio handlers ---------- */
@@ -219,18 +263,35 @@ export function CanvasSettings({
   };
 
   const handleReset = () => {
-    setCanvasSize({
-      widthPx: 960,
-      heightPx: 672,
-      unit: "px",
-      lockAspect: true
-    });
-    setWidthInput("960");
-    setHeightInput("672");
-    setSelectedAspect("Custom");
-    setSelectedPreset(null);
-    setIsCanvasSizeEditing(false);
-    setDimensions(960, 672, isSyncAllEnabled, activeSlide.id);
+    if (mode === 'poster') {
+      const pxWidth = toPx(48, "in");
+      const pxHeight = toPx(36, "in");
+      setCanvasSize({
+        widthPx: pxWidth,
+        heightPx: pxHeight,
+        unit: "in",
+        lockAspect: true
+      });
+      setWidthInput("48");
+      setHeightInput("36");
+      setSelectedAspect("Custom");
+      setSelectedPreset("48 × 36 in");
+      setIsCanvasSizeEditing(false);
+      setDimensions(pxWidth, pxHeight, false, activeSlide.id);
+    } else {
+      setCanvasSize({
+        widthPx: 960,
+        heightPx: 672,
+        unit: "px",
+        lockAspect: true
+      });
+      setWidthInput("960");
+      setHeightInput("672");
+      setSelectedAspect("Custom");
+      setSelectedPreset(null);
+      setIsCanvasSizeEditing(false);
+      setDimensions(960, 672, isSyncAllEnabled, activeSlide.id);
+    }
   };
 
   const handleDone = () => {
@@ -284,241 +345,85 @@ export function CanvasSettings({
         <>
           {/* Presets Dropdown */}
           <div className="relative">
-            <button
-              onClick={() => setShowPresetsMenu(!showPresetsMenu)}
-              className="
-                flex items-center gap-1 px-2 py-1 text-sm
-                text-gray-700 hover:bg-gray-100/50
-                rounded transition-colors
-              "
-            >
-              <PiFrameCornersBold size={16} className="text-gray-600" />
-              <span className="whitespace-nowrap">{selectedPreset || "Presets"}</span>
-              <ChevronDown
-                size={12}
-                className={`text-gray-500 transition-transform ${
-                  showPresetsMenu ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            {/* Presets menu */}
-            {showPresetsMenu && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setShowPresetsMenu(false)}
-                />
-
-                <div
-                  className="
-                    absolute bottom-10 left-0 mt-2 w-48 z-50
-                    bg-white rounded-lg shadow-xl
-                    border border-gray-200 py-1 overflow-hidden
-                  "
-                >
-                  <div className="px-3 py-1.5 text-xs font-semibold text-gray-500 bg-gray-50/50 border-b border-gray-100">
-                    Scientific
-                  </div>
-                  {CANVAS_PRESETS.slice(0, 4).map((preset) => {
-                    const isSelected = selectedPreset === preset.label;
-                    return (
-                      <button
-                        key={preset.label}
-                        onClick={() => handlePresetClick(preset)}
-                        className={`
-                          w-full px-3 py-2 text-left
-                          flex justify-between items-center transition-colors
-                          ${isSelected 
-                            ? `bg-[${brand.accent}]/10 text-[${brand.accent}] font-medium` 
-                            : 'text-gray-700 hover:bg-gray-100'
-                          }
-                        `}
-                      >
-                        <span className="text-sm">{preset.label}</span>
-                      </button>
-                    );
-                  })}
-                  
-                  <div className="px-3 py-1.5 text-xs font-semibold text-gray-500 bg-gray-50/50 border-y border-gray-100 mt-1">
-                    General
-                  </div>
-                  {CANVAS_PRESETS.slice(4).map((preset) => {
-                    const isSelected = selectedPreset === preset.label;
-                    return (
-                      <button
-                        key={preset.label}
-                        onClick={() => handlePresetClick(preset)}
-                        className={`
-                          w-full px-3 py-2 text-left
-                          flex justify-between items-center transition-colors
-                          ${isSelected 
-                            ? `bg-[${brand.accent}]/10 text-[${brand.accent}] font-medium` 
-                            : 'text-gray-700 hover:bg-gray-100'
-                          }
-                        `}
-                      >
-                        <span className="text-sm">{preset.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
+            <CustomDropdown
+              options={mode === 'poster' 
+                ? POSTER_PRESETS.flatMap(g => g.presets.map(p => ({ label: p.label, value: p.label })))
+                : CANVAS_PRESETS.map(p => ({ label: p.label, value: p.label }))
+              }
+              value={selectedPreset}
+              onChange={(v) => {
+                const preset = (mode === 'poster' ? POSTER_PRESETS.flatMap(g => g.presets) : CANVAS_PRESETS).find(p => p.label === v);
+                handlePresetClick(preset);
+              }}
+              placeholder="Presets"
+              menuWidth={200}
+              icon={PiFrameCornersBold}
+              direction="up"
+            />
           </div>
           
           <div className="h-5 border-l border-gray-300" />
 
           {/* Aspect Ratio Dropdown */}
           <div className="relative">
-            <button
-              onClick={() => setShowAspectMenu(!showAspectMenu)}
-              className="
-                flex items-center gap-1 px-2 py-1 text-sm
-                text-gray-700 hover:bg-gray-100/50
-                rounded transition-colors
-              "
-            >
-              <PiFrameCornersBold size={14} className="text-gray-600" />
-              <span>{selectedAspect}</span>
-              <ChevronDown
-                size={12}
-                className={`text-gray-500 transition-transform ${
-                  showAspectMenu ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            {/* Aspect ratio menu */}
-            {showAspectMenu && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setShowAspectMenu(false)}
-                />
-
-                <div
-                  className="
-                    absolute bottom-10 left-0 mt-2 w-36 z-50
-                    bg-white rounded-lg shadow-xl
-                    border border-gray-200 py-1
-                  "
-                >
-                  {ASPECT_PRESETS.map((preset) => {
-                    const selected = selectedAspect === preset.label;
-
-                    return (
-                      <button
-                        key={preset.label}
-                        onClick={() => handleAspectPresetClick(preset)}
-                        className={`
-                          w-full px-3 py-2 text-left text-sm
-                          flex items-center gap-2 transition-colors
-                          ${
-                            selected
-                              ? `bg-[${brand.accent}]/10 text-[${brand.accent}]`
-                              : 'text-gray-700 hover:bg-gray-100'
-                          }
-                        `}
-                      >
-                        <PiFrameCornersBold
-                          size={14}
-                          className={selected ? `text-[${brand.accent}]` : 'text-gray-500'}
-                        />
-                        <span>{preset.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
+            <CustomDropdown
+              options={ASPECT_PRESETS.map(p => ({ label: p.label, value: p.label }))}
+              value={selectedAspect}
+              onChange={(v) => {
+                const preset = ASPECT_PRESETS.find(p => p.label === v);
+                handleAspectPresetClick(preset);
+              }}
+              placeholder="Aspect"
+              menuWidth={120}
+              icon={PiFrameCornersBold}
+              direction="up"
+            />
           </div>
 
           <div className="h-5 border-l border-gray-300" />
 
           {/* Width input */}
-          <NumericInput
-            value={widthInput}
-            onChange={handleWidthChange}
-            min={90}
-            step={0.01}
-          />
+          <Tooltip label="Width">
+            <NumericInput
+              value={widthInput}
+              onChange={handleWidthChange}
+              min={90}
+              step={0.01}
+            />
+          </Tooltip>
 
           <span className="text-gray-500 text-sm">×</span>
 
           {/* Height input */}
-          <NumericInput
-            value={heightInput}
-            onChange={handleHeightChange}
-            min={90}
-            step={0.01}
-          />
+          <Tooltip label="Height">
+            <NumericInput
+              value={heightInput}
+              onChange={handleHeightChange}
+              min={90}
+              step={0.01}
+            />
+          </Tooltip>
           
           <div className="h-5 border-l border-gray-300" />
 
           {/* Unit dropdown */}
           <div className="relative">
-            <button
-              onClick={() => setShowUnitMenu(v => !v)}
-              className="
-                flex items-center gap-1 px-2 py-1 text-sm
-                text-gray-700 hover:bg-gray-100/50
-                rounded transition-colors
-              "
-            >
-              <span>{unit}</span>
-              <ChevronDown
-                size={12}
-                className={`text-gray-500 transition-transform ${
-                  showUnitMenu ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            {showUnitMenu && (
-              <>
-                {/* click outside */}
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setShowUnitMenu(false)}
-                />
-
-                <div
-                  className="
-                    absolute bottom-10 right-0 z-50 w-24
-                    bg-white rounded-lg shadow-xl
-                    border border-gray-200 py-1
-                  "
-                >
-                  {['px', 'in', 'cm'].map((u) => {
-                    const selected = unit === u;
-
-                    return (
-                      <button
-                        key={u}
-                        onClick={() => {
-                          setCanvasSize(s => ({ ...s, unit: u }));
-                          setWidthInput(fromPx(widthPx, u).toFixed(2));
-                          setHeightInput(fromPx(heightPx, u).toFixed(2));
-                          setShowUnitMenu(false);
-                        }}
-                        className={`
-                          w-full px-3 py-2 text-left text-sm
-                          transition-colors
-                          ${
-                            selected
-                              ? `bg-[${brand.accent}]/10 text-[${brand.accent}]`
-                              : 'text-gray-700 hover:bg-gray-100'
-                          }
-                        `}
-                      >
-                        {u}
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
+            <CustomDropdown
+              options={[
+                { label: 'px', value: 'px' },
+                { label: 'in', value: 'in' },
+                { label: 'cm', value: 'cm' }
+              ]}
+              value={unit}
+              onChange={(u) => {
+                setCanvasSize(s => ({ ...s, unit: u }));
+                setWidthInput(fromPx(widthPx, u).toFixed(2));
+                setHeightInput(fromPx(heightPx, u).toFixed(2));
+              }}
+              placeholder="Unit"
+              menuWidth={80}
+              direction="up"
+            />
           </div>
 
           <div className="h-5 border-l border-gray-300" />
@@ -553,25 +458,31 @@ export function CanvasSettings({
 
           <div className="h-5 border-l border-gray-300" />
 
-          {/* Sync All button */}
-          <Tooltip label="Apply to All Slides">
-            <button
-              onClick={handleSyncToAll}
-              className={`transition-colors ${
-                isSyncAllEnabled 
-                  ? `text-[${brand.accent}]` 
-                  : "text-gray-500 hover:text-gray-900"
-              }`}
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-layers">
-                 <polygon points="12 2 2 7 12 12 22 7 12 2"/>
-                 <polyline points="2 12 12 17 22 12"/>
-                 <polyline points="2 17 12 22 22 17"/>
-              </svg>
-            </button>
-          </Tooltip>
+          {mode !== 'poster' && (
+            <>
+              <div className="h-5 border-l border-gray-300" />
 
-          <div className="h-5 border-l border-gray-300" />
+              {/* Sync All button */}
+              <Tooltip label="Apply to All Slides">
+                <button
+                  onClick={handleSyncToAll}
+                  className={`transition-colors ${
+                    isSyncAllEnabled 
+                      ? `text-[${brand.accent}]` 
+                      : "text-gray-500 hover:text-gray-900"
+                  }`}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-layers">
+                    <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                    <polyline points="2 12 12 17 22 12"/>
+                    <polyline points="2 17 12 22 22 17"/>
+                  </svg>
+                </button>
+              </Tooltip>
+
+              <div className="h-5 border-l border-gray-300" />
+            </>
+          )}
 
           <button
             onClick={handleDone}
@@ -600,19 +511,20 @@ export function CanvasSettings({
           <div className="h-5 border-l border-gray-300" />
 
           {/* Color picker */}
-          <div className="relative">
+          <div className="relative flex items-center">
             {/* Hidden Input Removed - using react-colorful */}
             
-            <button
-              ref={colorInputRef}
-              onClick={handleButtonClick}
-              className="w-6 h-6 rounded-full shadow-sm hover:scale-110 transition-transform relative"
-              style={{ background: buttonBackground }}
-              title="Change Background Color"
-            >
-                {/* Active Indicator Ring */}
-                <div className="absolute inset-0 rounded-full border border-black/10"></div>
-            </button>
+            <Tooltip label="Background Colour">
+              <button
+                ref={colorInputRef}
+                onClick={handleButtonClick}
+                className="w-6 h-6 rounded-full shadow-sm hover:scale-110 transition-transform relative"
+                style={{ background: buttonBackground }}
+              >
+                  {/* Active Indicator Ring */}
+                  <div className="absolute inset-0 rounded-full border border-black/10"></div>
+              </button>
+            </Tooltip>
 
              {showColorPicker && (
                <ColorPickerMenu 

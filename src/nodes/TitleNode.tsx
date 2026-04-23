@@ -29,6 +29,7 @@ const TitleNode: React.FC<TitleNodeProps> = ({
   const invScale = 1 / (zoom / 100);
 
   const fillColor = node.properties?.fillColor || brand.primary;
+  const textColor = node.properties?.textColor || "#ffffff";
 
   return (
     <Group 
@@ -76,7 +77,7 @@ const TitleNode: React.FC<TitleNodeProps> = ({
             width={width}
             align="center"
             fontSize={12 * invScale}
-            fill="white"
+            fill={textColor}
           />
         </Group>
       )}

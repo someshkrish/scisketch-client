@@ -17,14 +17,13 @@ interface SectionNodeProps {
   zoom?: number;
 }
 
-const HEADER_HEIGHT = 1 * GAP;
-
-const SectionNode: React.FC<SectionNodeProps> = ({
+const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
   node,
   x,
   y,
   width,
   height,
+  headerHeight,
   headerText = 'HEADER',
   isEmpty = false,
   onClick,
@@ -32,14 +31,17 @@ const SectionNode: React.FC<SectionNodeProps> = ({
   zoom = 100
 }) => {
   const invScale = 1 / (zoom / 100);
+  const actualHeaderHeight = headerHeight ?? (1 * GAP);
 
-  const bodyHeight = Math.max(0, height - HEADER_HEIGHT);
-  const placeholderY = HEADER_HEIGHT + Math.max(0, bodyHeight / 2 - 28);
+  const bodyHeight = Math.max(0, height - actualHeaderHeight);
+  const placeholderY = actualHeaderHeight + Math.max(0, bodyHeight / 2 - 28);
   
   const fillColor = node.properties?.fillColor || '#ffffff';
   let borderColor = node.properties?.borderColor || brand.border; 
   const isDefaultBorder = !node.properties?.borderColor;
   const borderWidth = node.properties?.borderWidth ?? 1;
+  const headerColor = node.properties?.headerColor || brand.primary;
+  const headerTextColor = node.properties?.headerTextColor || "#ffffff";
 
   return (
     <Group 
@@ -65,23 +67,23 @@ const SectionNode: React.FC<SectionNodeProps> = ({
       />
       <Rect
         width={width}
-        height={HEADER_HEIGHT}
-        fill={brand.primary}
+        height={actualHeaderHeight}
+        fill={headerColor}
         listening={false}
       />
       <Text
         text={headerText}
         width={width}
-        height={HEADER_HEIGHT}
+        height={actualHeaderHeight}
         align="center"
         verticalAlign="middle"
         fontSize={48}
         fontStyle="bold"
-        fill="#ffffff"
+        fill={headerTextColor}
         listening={false}
       />
       <Rect
-        y={HEADER_HEIGHT}
+        y={actualHeaderHeight}
         width={width}
         height={bodyHeight}
         fill="transparent"
