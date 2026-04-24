@@ -262,6 +262,7 @@ export function applySectionInsertion(
 ) {
   if (subType === "title") {
     let next = cloneLayoutState(layoutState);
+    const hasExistingNodes = Object.keys(next).length > 0;
     // Shift all existing nodes down by 1 row
     Object.keys(next).forEach(id => {
       next[id].row += 1;
@@ -271,10 +272,14 @@ export function applySectionInsertion(
       id: newSectionId,
       col: 0,
       row: 0,
-      colSpan: numCols,
+      colSpan: Math.max(1, numCols),
       rowSpan: 1
     };
-    return { layoutState: next, numCols, numRows: numRows + 1 };
+    return { 
+      layoutState: next, 
+      numCols: Math.max(1, numCols), 
+      numRows: hasExistingNodes ? numRows + 1 : 1 
+    };
   }
 
   const existing = Object.values(layoutState || {});

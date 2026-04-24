@@ -203,7 +203,11 @@ const createSectionSceneGraph = (sceneGraph, id, headerText, subType = "section"
 
 const getDefaultSectionInsertion = (state) => {
   const sectionIds = getSectionIds(state.sceneGraph);
-  if (!sectionIds.length) return { type: "empty" };
+  if (!sectionIds.length) {
+    const hasTitle = Object.values(state.sceneGraph.nodes).some(n => n.subType === 'title');
+    if (hasTitle) return { type: "bottom", targetIds: [], outer: true };
+    return { type: "empty" };
+  }
   return { type: "bottom", targetIds: sectionIds, outer: true };
 };
 
