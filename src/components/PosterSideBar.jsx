@@ -216,7 +216,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                     )}
 
                                     {/* Fill Color / Background Color for sections, titles, and text nodes */}
-                                    {['section', 'title', 'text', 'caption'].includes(selectedNode.subType) && (
+                                    {['section', 'title', 'text', 'caption', 'imageContainer'].includes(selectedNode.subType) && (
                                         <div className="flex items-center gap-3">
                                             <span className="text-[11px] font-medium text-gray-600 w-[60px]">
                                                 {['section', 'text', 'caption'].includes(selectedNode.subType) ? 'Background' : 'Fill color'}
@@ -226,13 +226,13 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                     color={
                                                         selectedNode.subType === 'text' || selectedNode.subType === 'caption'
                                                             ? (selectedNode?.properties?.backgroundFill || 'transparent')
-                                                            : (selectedNode?.properties?.fillColor || (selectedNode.subType === 'section' ? '#FFFFFF' : brand.primary))
+                                                            : (selectedNode?.properties?.fillColor || (selectedNode.subType === 'section' ? '#FFFFFF' : (selectedNode.subType === 'imageContainer' ? 'transparent' : brand.primary)))
                                                     }
                                                     onChange={(c) => updateProperty(
                                                         selectedNode.subType === 'text' || selectedNode.subType === 'caption' ? 'backgroundFill' : 'fillColor', 
                                                         c
                                                     )}
-                                                    showTransparentOption={['text', 'caption'].includes(selectedNode.subType)}
+                                                    showTransparentOption={['text', 'caption', 'imageContainer'].includes(selectedNode.subType)}
                                                 />
                                             </div>
                                         </div>
@@ -257,6 +257,36 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                 value={selectedNode?.properties?.contentMargin ?? (0.75 * DPI)}
                                                 onChange={(v) => updateProperty('contentMargin', v)}
                                             />
+                                        </div>
+                                    )}
+
+                                    {/* Image Node Specific Controls */}
+                                    {selectedNode.subType === 'imageContainer' && (
+                                        <div className="flex items-center gap-3">
+                                            <span className="text-[11px] font-medium text-gray-600 w-[60px]">Image</span>
+                                            <div className="flex-1 flex justify-end">
+                                                <button 
+                                                    onClick={() => {
+                                                        const input = document.createElement('input');
+                                                        input.type = 'file';
+                                                        input.accept = 'image/*';
+                                                        input.onchange = (e) => {
+                                                            const file = e.target.files[0];
+                                                            if (file) {
+                                                                const reader = new FileReader();
+                                                                reader.onload = (re) => {
+                                                                    updateProperty('url', re.target.result);
+                                                                };
+                                                                reader.readAsDataURL(file);
+                                                            }
+                                                        };
+                                                        input.click();
+                                                    }}
+                                                    className="px-3 py-1 bg-[#F4F7F5] hover:bg-[#EAF1EC] text-[#2A3F34] text-[11px] font-semibold rounded-md transition-all border border-gray-200/60 shadow-sm"
+                                                >
+                                                    {selectedNode.properties?.url ? 'Change Image' : 'Add Image'}
+                                                </button>
+                                            </div>
                                         </div>
                                     )}
                                 </div>

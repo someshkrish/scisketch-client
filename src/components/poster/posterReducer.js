@@ -323,6 +323,11 @@ const insertContent = (state, action, label) => {
       };
       nextNodes[captionId] = captionNode;
       nextNodes[id].children = [captionId];
+      // Set default fill color to transparent
+      nextNodes[id].properties = {
+          ...nextNodes[id].properties,
+          fillColor: 'transparent'
+      };
   }
 
   // Update parent with new child and new nested layout

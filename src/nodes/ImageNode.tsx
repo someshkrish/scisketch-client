@@ -1,8 +1,7 @@
 import React from 'react';
-import { Circle, Group, Rect, Image, Text } from 'react-konva';
+import { Circle, Group, Rect, Image, Text, Path } from 'react-konva';
 import useImage from 'use-image';
 import { brand } from '../theme/colors';
-import TextNode from './TextNode';
 
 interface ImageNodeProps {
   id: string;
@@ -13,17 +12,10 @@ interface ImageNodeProps {
   y?: number;
   isSelected?: boolean;
   zoom?: number;
+  fillColor?: string;
   onUpdateProperties?: (props: any) => void;
   onAttachCaption?: () => void;
   hasCaption?: boolean;
-  captionText?: string;
-  onUpdateCaption?: (text: string) => void;
-  captionSpacingTop?: number;
-  captionProperties?: Record<string, any>;
-  captionSelected?: boolean;
-  captionEditing?: boolean;
-  onStartEditCaption?: () => void;
-  onCaptionClick?: (e: any) => void;
   onClick?: (e: any) => void;
 }
 
@@ -36,16 +28,9 @@ const ImageNode: React.FC<ImageNodeProps> = ({
   y = 0, 
   isSelected, 
   zoom = 100,
+  fillColor,
   onAttachCaption,
   hasCaption,
-  captionText,
-  captionSpacingTop = 0,
-  captionProperties,
-  captionSelected,
-  captionEditing,
-  onStartEditCaption,
-  onCaptionClick,
-  onUpdateCaption,
   onClick 
 }) => {
   const [img] = useImage(url || '');
@@ -53,15 +38,9 @@ const ImageNode: React.FC<ImageNodeProps> = ({
   const hasImage = Boolean(url && img);
   const isEmpty = !url;
 
-  const fillColor = "#fbfcfa";
-  const borderColor = isSelected ? brand.primary : brand.border;
-  const borderWidth = isSelected ? 2 * invScale : 1.25 * invScale;
-
-  const captionHeight = 42 * invScale;
-  const imageAreaHeight = hasCaption
-    ? Math.max(1, height - captionHeight - captionSpacingTop)
-    : height;
-  const placeholderInset = 8 * invScale;
+  const borderColor = isSelected ? 'transparent' : brand.border;
+  // Outer boundary is now zoom-aware and dotted
+  const borderWidth = isSelected ? 0 : 1 * invScale; 
 
   return (
     <Group 
@@ -77,103 +56,86 @@ const ImageNode: React.FC<ImageNodeProps> = ({
         container.style.cursor = 'default';
       }}
     >
-      {/* Background/Border */}
+      {/* Outer Boundary - Dotted and Background Fill */}
       <Rect
         width={width}
         height={height}
-        fill={fillColor}
-        stroke={isSelected ? borderColor : undefined}
-        strokeWidth={isSelected ? borderWidth : 0}
-        cornerRadius={4}
+        fill={fillColor || 'transparent'}
+        stroke={borderColor}
+        strokeWidth={borderWidth}
+        dash={isSelected ? undefined : [5 * invScale, 4 * invScale]}
+        cornerRadius={4 * invScale}
       />
 
       {/* Image Area */}
       <Group>
         {isEmpty && (
-          <>
-            <Rect
-              x={placeholderInset}
-              y={placeholderInset}
-              width={Math.max(0, width - placeholderInset * 2)}
-              height={Math.max(0, imageAreaHeight - placeholderInset * 2)}
-              stroke={brand.border}
-              strokeWidth={1.5 * invScale}
-              dash={[8 * invScale, 6 * invScale]}
-              cornerRadius={4 * invScale}
-              listening={false}
-            />
-            <Circle
-              x={width / 2}
-              y={Math.max(42 * invScale, imageAreaHeight / 2 - 18 * invScale)}
-              radius={28 * invScale}
-              fill="#F1F4EF"
-              listening={false}
-            />
-            <Text
-              text="+"
-              x={0}
-              y={Math.max(16 * invScale, imageAreaHeight / 2 - 42 * invScale)}
-              width={width}
-              align="center"
-              fontSize={28 * invScale}
-              fontStyle="bold"
-              fill="#647067"
-              listening={false}
-            />
-            <Text
-              text="Add image"
-              x={0}
-              y={Math.max(70 * invScale, imageAreaHeight / 2 + 16 * invScale)}
-              width={width}
-              align="center"
-              fontSize={12 * invScale}
-              fontFamily="Roboto"
-              fill="#647067"
-              listening={false}
-            />
-          </>
+            <Group 
+              onClick={(e) => {
+                e.cancelBubble = true;
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = 'image/*';
+                input.onchange = (e) => {
+                  const file = (e.target as HTMLInputElement).files?.[0];
+                  if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (re) => {
+                      onUpdateProperties?.({ url: re.target?.result });
+                    };
+                    reader.readAsDataURL(file);
+                  }
+                };
+                input.click();
+              }}
+              onMouseEnter={(e) => {
+                const container = e.target.getStage()?.container();
+                if (container) container.style.cursor = 'pointer';
+              }}
+              onMouseLeave={(e) => {
+                const container = e.target.getStage()?.container();
+                if (container) container.style.cursor = 'default';
+              }}
+            >
+              {/* Centered Circle and Icon - stays same size irrespective of zoom level */}
+              <Circle
+                x={width / 2}
+                y={height / 2 - 12 * invScale}
+                radius={18 * invScale}
+                fill="#f3f4f6"
+                listening={true}
+              />
+              <Path
+                x={width / 2 - 10 * invScale}
+                y={height / 2 - 12 * invScale - 9 * invScale}
+                data="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5-7l-3 3.72L9 13l-3 4h12l-4-5z"
+                fill="#5e6b75"
+                scaleX={0.85 * invScale}
+                scaleY={0.85 * invScale}
+                listening={false}
+              />
+              <Text
+                text="Add image"
+                x={0}
+                y={height / 2 + 15 * invScale}
+                width={width}
+                align="center"
+                fontSize={13 * invScale}
+                fontFamily="Roboto"
+                fill="#5e6b75"
+                listening={false}
+              />
+            </Group>
         )}
         {hasImage && (
             <Image
                 image={img}
                 width={width}
-                height={imageAreaHeight}
-                cornerRadius={[4, 4, hasCaption ? 0 : 4, hasCaption ? 0 : 4]}
+                height={height}
+                cornerRadius={4 * invScale}
             />
         )}
       </Group>
-
-      {/* Caption Area */}
-      {hasCaption && (
-        <Group y={imageAreaHeight + captionSpacingTop}>
-          <TextNode
-            id={`${id}-caption`}
-            subType="caption"
-            x={0}
-            y={0}
-            width={width}
-            height={captionHeight}
-            text={captionText}
-            fontSize={captionProperties?.fontSize}
-            fontWeight={captionProperties?.fontWeight}
-            fontFamily={captionProperties?.fontFamily}
-            textColor={captionProperties?.textColor}
-            backgroundFill={captionProperties?.fill}
-            textAlign={captionProperties?.textAlign}
-            verticalAlign={captionProperties?.verticalAlign}
-            lineHeight={captionProperties?.lineHeight}
-            onUpdateText={onUpdateCaption}
-            onStartEdit={onStartEditCaption}
-            isSelected={captionSelected}
-            isEditing={captionEditing}
-            onClick={(e) => {
-              e.cancelBubble = true;
-              onCaptionClick?.(e);
-            }}
-            zoom={zoom}
-          />
-        </Group>
-      )}
 
       {/* Add Caption Quick Button (visible if not hasCaption and selected) */}
       {isSelected && !hasCaption && (

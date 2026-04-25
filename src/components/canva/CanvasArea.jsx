@@ -167,6 +167,7 @@ const CanvasArea = ({
   const [previewLayoutState, setPreviewLayoutState] = useState(null);
   const previewLayoutStateRef = useRef(null);
   const resizeDragRef = useRef(null);
+  const imageCaptionResizeRef = useRef(null);
 
   // Imperative toast notifications
   const { showMessage, MessageBoxPortal } = useMessageBox();
@@ -211,13 +212,13 @@ const CanvasArea = ({
     }
   }, [activeSlide?.id, isCanvasSizeEditing]);
 
-  const handleUpdateNodeProperties = (nodeId, properties) => {
+  const handleUpdateNodeProperties = (nodeId, properties, options = {}) => {
     const beforeSceneGraph = activeSlide.sceneGraph;
     const nextSceneGraph = updateNodeProperties(beforeSceneGraph, nodeId, properties);
     pushSceneGraphUpdate(nextSceneGraph, {
-      trackHistory: true,
+      trackHistory: options.trackHistory ?? true,
       historyBeforeSceneGraph: beforeSceneGraph,
-      historyLabel: "update-properties",
+      historyLabel: options.historyLabel || "update-properties",
     });
   };
 
@@ -494,7 +495,7 @@ const CanvasArea = ({
 
     setResizeTooltip({
       width: Number(formatNumber(fromPx(node.width(), canvaDimensionsUnitRef.current).toFixed(2))),
-      height: Number(formatNumber(fromPx(node.height(), canvaDimensionsUnitRef.current).toFixed(2))),
+      height: Number(formatNumber(node.height(), canvaDimensionsUnitRef.current).toFixed(2)),
       unit: canvaDimensionsUnitRef.current,
       x: Math.max(0, stageRef.current.getPointerPosition().x),
       y: Math.max(0, stageRef.current.getPointerPosition().y),
@@ -708,9 +709,23 @@ const CanvasArea = ({
     }
   };
 
+  const releaseImageCaptionResize = () => {
+    if (imageCaptionResizeRef.current) {
+      const { nodeId, currentHeight } = imageCaptionResizeRef.current;
+      handleUpdateNodeProperties(nodeId, { captionHeight: currentHeight });
+      imageCaptionResizeRef.current = null;
+      setIsDragging(false);
+      document.body.style.cursor = 'default';
+    }
+  };
+
   const handleStageMouseUp = (e) => {
     if (resizeDragRef.current) {
       releaseResizeDrag();
+      return;
+    }
+    if (imageCaptionResizeRef.current) {
+      releaseImageCaptionResize();
       return;
     }
     handleMouseUp(e);
@@ -760,6 +775,25 @@ const CanvasArea = ({
       const newDeltas = Math.abs(deltaGridUnits);
       const isShrink = (isVertical && deltaGridUnits < 0) || (!isVertical && deltaGridUnits < 0);
       setResizeTooltip(Math.abs(deltaGridUnits) < 0.01 ? null : `${isShrink ? '-' : '+'}${newDeltas.toFixed(2)} units`);
+      return;
+    }
+
+    if (imageCaptionResizeRef.current) {
+      e.evt.preventDefault();
+      const pointer = stageRef.current.getPointerPosition();
+      if (!pointer) return;
+
+      const transform = stageRef.current.getAbsoluteTransform().copy();
+      transform.invert();
+      const worldPos = transform.point(pointer);
+
+      const { startY, startHeight, nodeId } = imageCaptionResizeRef.current;
+      const dy = worldPos.y - startY;
+      
+      const newHeight = Math.max(10, startHeight - dy);
+      imageCaptionResizeRef.current.currentHeight = newHeight;
+      
+      handleUpdateNodeProperties(nodeId, { captionHeight: newHeight }, { trackHistory: false });
       return;
     }
     handleMouseMove(e);
@@ -1599,7 +1633,7 @@ const CanvasArea = ({
             fontWeight={headerNode.properties?.fontWeight}
             fontFamily={headerNode.properties?.fontFamily}
             textColor={headerNode.properties?.textColor || node.properties?.headerTextColor || "#ffffff"}
-            backgroundFill={headerNode.properties?.backgroundFill || "transparent"}
+            backgroundFill={headerNode.properties?.fill || "transparent"}
             textAlign={headerNode.properties?.textAlign}
             verticalAlign={headerNode.properties?.verticalAlign}
             lineHeight={headerNode.properties?.lineHeight}
@@ -1624,7 +1658,7 @@ const CanvasArea = ({
                 verticalAlign: headerNode.properties?.verticalAlign || 'middle',
                 lineHeight: headerNode.properties?.lineHeight || 1,
                 textColor: headerNode.properties?.textColor || node.properties?.headerTextColor || "#ffffff",
-                backgroundFill: headerNode.properties?.backgroundFill || "transparent"
+                backgroundFill: headerNode.properties?.fill || "transparent"
               });
             }}
             isSelected={selectedIds.includes(headerNode.id)}
@@ -1651,69 +1685,123 @@ const CanvasArea = ({
                 .map(id => activeSlide.sceneGraph.nodes[id])
                 .find(n => n?.subType === 'caption');
 
+            const invScale = 1 / (zoom / 100);
+            const captionSpacingTop = contentMargin / 2;
+            const hasCaption = !!captionNode;
+            
+            const captionHeight = captionNode?.properties?.captionHeight ?? (42 * invScale);
+            const imageAreaHeight = hasCaption
+                ? Math.max(1, childLayout.height - captionHeight - captionSpacingTop)
+                : childLayout.height;
+
             return (
-              <ImageNode
-                key={childNode.id}
-                id={childNode.id}
-                url={childNode.properties?.url}
-                x={childLayout.x}
-                y={childLayout.y}
-                width={childLayout.width}
-                height={childLayout.height}
-                isSelected={selectedIds.includes(childNode.id)}
-                zoom={zoom}
-                onUpdateProperties={(props) => handleUpdateNodeProperties(childNode.id, props)}
-                onAttachCaption={() => onAttachCaption?.(childNode.id)}
-                hasCaption={!!captionNode}
-                captionText={captionNode?.properties?.text}
-                captionProperties={captionNode?.properties}
-                captionSelected={captionNode ? selectedIds.includes(captionNode.id) : false}
-                onUpdateCaption={(text) => captionNode && handleUpdateNodeProperties(captionNode.id, { text })}
-                onStartEditCaption={() => {
-                  if (!captionNode) return;
-                  const invScale = 1 / (zoom / 100);
-                  const captionHeight = 42 * invScale;
-                  const captionSpacingTop = contentMargin / 2;
-                  const imageAreaHeight = Math.max(1, childLayout.height - captionHeight - captionSpacingTop);
-                  
-                  setEditingNodeId(captionNode.id);
-                  setEditingNodeLayout({
-                    x: layout.x + childLayout.x,
-                    y: layout.y + childLayout.y + imageAreaHeight + captionSpacingTop,
-                    width: childLayout.width,
-                    height: captionHeight
-                  });
-                  setEditingNodeProps({
-                    fontSize: captionNode.properties?.fontSize || 24,
-                    fontFamily: captionNode.properties?.fontFamily || 'Roboto',
-                    fontWeight: captionNode.properties?.fontWeight || 'bold',
-                    textColor: captionNode.properties?.textColor || brand.primary,
-                    textAlign: captionNode.properties?.textAlign || 'left',
-                    verticalAlign: captionNode.properties?.verticalAlign || 'top',
-                    lineHeight: captionNode.properties?.lineHeight || 1,
-                    backgroundFill: captionNode.properties?.fill
-                  });
-                }}
-                captionEditing={editingNode?.id === captionNode?.id}
-                captionSpacingTop={contentMargin / 2}
-                onCaptionClick={(e) => {
-                    if (!captionNode) return;
-                    e.cancelBubble = true;
-                    const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
-                    updateSelection((s) => {
-                        if (!isMulti) s.set(captionNode.id);
-                        else s.toggle(captionNode.id);
-                    });
-                }}
-                onClick={(e) => {
+              <Group key={childNode.id} x={childLayout.x} y={childLayout.y}>
+                <ImageNode
+                  id={childNode.id}
+                  fillColor={childNode.properties?.fillColor}
+                  url={childNode.properties?.url}
+                  width={childLayout.width}
+                  height={imageAreaHeight}
+                  isSelected={selectedIds.includes(childNode.id)}
+                  zoom={zoom}
+                  onUpdateProperties={(props) => handleUpdateNodeProperties(childNode.id, props)}
+                  onAttachCaption={() => onAttachCaption?.(childNode.id)}
+                  hasCaption={hasCaption}
+                  onClick={(e) => {
                     e.cancelBubble = true;
                     const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
                     updateSelection((s) => {
                         if (!isMulti) s.set(childNode.id);
                         else s.toggle(childNode.id);
                     });
-                }}
-              />
+                  }}
+                />
+                
+                {hasCaption && (
+                  <>
+                    <ResizeHandle
+                        handle={{
+                            id: `caption-resize-${captionNode.id}`,
+                            orientation: 'horizontal',
+                            gridLine: 0,
+                            sideA: [childNode.id],
+                            sideB: [captionNode.id],
+                            x: 0,
+                            y: imageAreaHeight + (captionSpacingTop / 2),
+                            length: childLayout.width
+                        }}
+                        isHovered={hoveredHandleId === `caption-resize-${captionNode.id}`}
+                        isDragging={imageCaptionResizeRef.current?.nodeId === captionNode.id}
+                        zoom={zoom}
+                        onDragStart={() => {
+                            const pointer = stageRef.current.getPointerPosition();
+                            const transform = stageRef.current.getAbsoluteTransform().copy().invert();
+                            const worldPos = transform.point(pointer);
+                            imageCaptionResizeRef.current = {
+                                nodeId: captionNode.id,
+                                startY: worldPos.y,
+                                startHeight: captionHeight
+                            };
+                            setIsDragging(true);
+                        }}
+                        onMouseEnter={() => setHoveredHandleId(`caption-resize-${captionNode.id}`)}
+                        onMouseLeave={() => setHoveredHandleId(null)}
+                    />
+                    <Group y={imageAreaHeight + captionSpacingTop}>
+                        <TextNode
+                          id={captionNode.id}
+                          subType="caption"
+                          width={childLayout.width}
+                          height={captionHeight}
+                          text={captionNode.properties?.text}
+                          fontSize={captionNode.properties?.fontSize}
+                          fontWeight={captionNode.properties?.fontWeight}
+                          fontFamily={captionNode.properties?.fontFamily}
+                          textColor={captionNode.properties?.textColor}
+                          backgroundFill={captionNode.properties?.fill}
+                          textAlign={captionNode.properties?.textAlign}
+                          verticalAlign={captionNode.properties?.verticalAlign}
+                          lineHeight={captionNode.properties?.lineHeight}
+                          fontStyle={captionNode.properties?.fontStyle}
+                          textDecoration={captionNode.properties?.textDecoration}
+                          onUpdateText={(text) => handleUpdateNodeProperties(captionNode.id, { text })}
+                          onStartEdit={() => {
+                            setEditingNodeId(captionNode.id);
+                            setEditingNodeLayout({
+                              x: layout.x + childLayout.x,
+                              y: layout.y + childLayout.y + imageAreaHeight + captionSpacingTop,
+                              width: childLayout.width,
+                              height: captionHeight
+                            });
+                            setEditingNodeProps({
+                              fontSize: captionNode.properties?.fontSize || 24,
+                              fontFamily: captionNode.properties?.fontFamily || 'Roboto',
+                              fontWeight: captionNode.properties?.fontWeight || 'bold',
+                              fontStyle: captionNode.properties?.fontStyle,
+                              textDecoration: captionNode.properties?.textDecoration,
+                              textAlign: captionNode.properties?.textAlign || 'left',
+                              verticalAlign: captionNode.properties?.verticalAlign || 'top',
+                              lineHeight: captionNode.properties?.lineHeight || 1,
+                              textColor: captionNode.properties?.textColor || brand.primary,
+                              backgroundFill: captionNode.properties?.fill,
+                            });
+                          }}
+                          isSelected={selectedIds.includes(captionNode.id)}
+                          isEditing={editingNodeId === captionNode.id}
+                          onClick={(e) => {
+                              e.cancelBubble = true;
+                              const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
+                              updateSelection((s) => {
+                                  if (!isMulti) s.set(captionNode.id);
+                                  else s.toggle(captionNode.id);
+                              });
+                          }}
+                          zoom={zoom}
+                        />
+                    </Group>
+                  </>
+                )}
+              </Group>
             );
           }
 
@@ -1732,7 +1820,7 @@ const CanvasArea = ({
                 fontWeight={childNode.properties?.fontWeight}
                 fontFamily={childNode.properties?.fontFamily}
                 textColor={childNode.properties?.textColor}
-                backgroundFill={childNode.properties?.backgroundFill}
+                backgroundFill={childNode.properties?.fill}
                 textAlign={childNode.properties?.textAlign}
                 verticalAlign={childNode.properties?.verticalAlign}
                 lineHeight={childNode.properties?.lineHeight}
@@ -1757,7 +1845,7 @@ const CanvasArea = ({
                     verticalAlign: childNode.properties?.verticalAlign || 'top',
                     lineHeight: childNode.properties?.lineHeight || 1.15,
                     textColor: childNode.properties?.textColor || brand.primary,
-                    backgroundFill: childNode.properties?.backgroundFill,
+                    backgroundFill: childNode.properties?.fill,
                   });
                 }}
                 isSelected={selectedIds.includes(childNode.id)}
