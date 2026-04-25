@@ -66,9 +66,10 @@ const TextNode = ({
   zoom = 100,
   id = undefined,
 }) => {
-  const safeWidth = Math.max(0, width || 0);
-  const safeHeight = Math.max(0, height || 0);
-  const invScale = 1 / (zoom / 100);
+  const safeWidth = Math.max(1, width || 0);
+  const safeHeight = Math.max(1, height || 0);
+  const safeZoom = Math.max(0.1, zoom || 100);
+  const invScale = 1 / (safeZoom / 100);
   const flavor = TEXT_FLAVORS[subType] || TEXT_FLAVORS.text;
   const normalizedText = typeof text === 'string' ? text : '';
   const isEmpty = normalizedText.trim().length === 0;
@@ -151,7 +152,7 @@ const TextNode = ({
           stroke={brand.border}
           strokeWidth={1 * invScale}
           dash={[5 * invScale, 4 * invScale]}
-          cornerRadius={4 * invScale}
+          cornerRadius={4}
           listening={false}
         />
       )}
@@ -161,7 +162,7 @@ const TextNode = ({
           height={safeHeight}
           stroke={brand.slideActive}
           strokeWidth={1 * invScale}
-          cornerRadius={subType === 'header' ? [4, 4, 0, 0] : 4}
+          cornerRadius={4}
           listening={false}
         />
       )}
