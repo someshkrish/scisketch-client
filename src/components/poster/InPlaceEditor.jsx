@@ -5,7 +5,7 @@ const InPlaceEditor = ({
     initialText, 
     x, y, width, height, 
     fontSize, fontFamily, fontWeight, fontStyle, textDecoration,
-    textAlign, verticalAlign, lineHeight, textColor,
+    textAlign, verticalAlign, lineHeight, textColor, backgroundFill,
     onSave, onCancel 
 }) => {
     const textareaRef = useRef(null);
@@ -79,7 +79,7 @@ const InPlaceEditor = ({
                         textAlign: textAlign,
                         lineHeight: lineHeight,
                         color: textColor,
-                        backgroundColor: 'transparent',
+                        backgroundColor: backgroundFill || 'transparent',
                         border: 'none',
                         outline: 'none',
                         padding: padding + 'px',

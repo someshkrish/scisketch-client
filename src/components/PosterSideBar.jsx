@@ -215,17 +215,24 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                         </>
                                     )}
 
-                                    {/* Fill Color / Background Color */}
-                                    {['section', 'title'].includes(selectedNode.subType) && (
+                                    {/* Fill Color / Background Color for sections, titles, and text nodes */}
+                                    {['section', 'title', 'text', 'caption'].includes(selectedNode.subType) && (
                                         <div className="flex items-center gap-3">
                                             <span className="text-[11px] font-medium text-gray-600 w-[60px]">
-                                                {selectedNode.subType === 'title' ? 'Fill color' : 'Background'}
+                                                {['section', 'text', 'caption'].includes(selectedNode.subType) ? 'Background' : 'Fill color'}
                                             </span>
                                             <div className="flex-1 flex justify-end">
                                                 <PropertyColorPicker 
-                                                    color={selectedNode?.properties?.fillColor || (selectedNode.subType === 'section' ? '#FFFFFF' : brand.primary)}
-                                                    onChange={(c) => updateProperty('fillColor', c)}
-                                                    showTransparentOption={false}
+                                                    color={
+                                                        selectedNode.subType === 'text' || selectedNode.subType === 'caption'
+                                                            ? (selectedNode?.properties?.backgroundFill || 'transparent')
+                                                            : (selectedNode?.properties?.fillColor || (selectedNode.subType === 'section' ? '#FFFFFF' : brand.primary))
+                                                    }
+                                                    onChange={(c) => updateProperty(
+                                                        selectedNode.subType === 'text' || selectedNode.subType === 'caption' ? 'backgroundFill' : 'fillColor', 
+                                                        c
+                                                    )}
+                                                    showTransparentOption={['text', 'caption'].includes(selectedNode.subType)}
                                                 />
                                             </div>
                                         </div>

@@ -66,6 +66,8 @@ const TextNode = ({
   zoom = 100,
   id = undefined,
 }) => {
+  const safeWidth = Math.max(0, width || 0);
+  const safeHeight = Math.max(0, height || 0);
   const invScale = 1 / (zoom / 100);
   const flavor = TEXT_FLAVORS[subType] || TEXT_FLAVORS.text;
   const normalizedText = typeof text === 'string' ? text : '';
@@ -95,7 +97,7 @@ const TextNode = ({
       : backgroundFill;
   
   const padding = 10; 
-  const placeholderInset = 6 * invScale;
+  const placeholderInset = 2; // Fixed inset in world coordinates
 
   // Compute font style for Konva (handles bold and italic)
   const isBold = fontWeight === 'bold' || (isEmpty ? false : (!fontWeight && flavor.fontWeight === 'bold'));
@@ -133,8 +135,8 @@ const TextNode = ({
     >
       {actualBackgroundFill && (
         <Rect
-          width={width}
-          height={height}
+          width={safeWidth}
+          height={safeHeight}
           fill={actualBackgroundFill}
           cornerRadius={4}
           listening={false}
@@ -144,8 +146,8 @@ const TextNode = ({
         <Rect
           x={placeholderInset}
           y={placeholderInset}
-          width={Math.max(0, width - placeholderInset * 2)}
-          height={Math.max(0, height - placeholderInset * 2)}
+          width={Math.max(0, safeWidth - placeholderInset * 2)}
+          height={Math.max(0, safeHeight - placeholderInset * 2)}
           stroke={brand.border}
           strokeWidth={1 * invScale}
           dash={[5 * invScale, 4 * invScale]}
@@ -155,8 +157,8 @@ const TextNode = ({
       )}
       {isSelected && (
         <Rect
-          width={width}
-          height={height}
+          width={safeWidth}
+          height={safeHeight}
           stroke={brand.slideActive}
           strokeWidth={1 * invScale}
           cornerRadius={subType === 'header' ? [4, 4, 0, 0] : 4}
@@ -165,8 +167,8 @@ const TextNode = ({
       )}
       <Text
         text={actualText}
-        width={width}
-        height={height}
+        width={safeWidth}
+        height={safeHeight}
         fontSize={actualFontSize}
         fill={actualTextColor}
         fontStyle={konvaFontStyle}

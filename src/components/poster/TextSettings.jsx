@@ -36,6 +36,7 @@ const TextSettings = ({ properties, onUpdate }) => {
         fontFamily = 'Roboto',
         fontSize = 30,
         textColor = '#000000',
+        backgroundFill = 'transparent',
         lineHeight = 1,
         textAlign = 'left',
         verticalAlign = 'top',

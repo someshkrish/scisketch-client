@@ -1599,7 +1599,7 @@ const CanvasArea = ({
             fontWeight={headerNode.properties?.fontWeight}
             fontFamily={headerNode.properties?.fontFamily}
             textColor={headerNode.properties?.textColor || node.properties?.headerTextColor || "#ffffff"}
-            backgroundFill="transparent"
+            backgroundFill={headerNode.properties?.backgroundFill || "transparent"}
             textAlign={headerNode.properties?.textAlign}
             verticalAlign={headerNode.properties?.verticalAlign}
             lineHeight={headerNode.properties?.lineHeight}
@@ -1624,7 +1624,7 @@ const CanvasArea = ({
                 verticalAlign: headerNode.properties?.verticalAlign || 'middle',
                 lineHeight: headerNode.properties?.lineHeight || 1,
                 textColor: headerNode.properties?.textColor || node.properties?.headerTextColor || "#ffffff",
-                backgroundFill: "transparent"
+                backgroundFill: headerNode.properties?.backgroundFill || "transparent"
               });
             }}
             isSelected={selectedIds.includes(headerNode.id)}
@@ -1732,7 +1732,7 @@ const CanvasArea = ({
                 fontWeight={childNode.properties?.fontWeight}
                 fontFamily={childNode.properties?.fontFamily}
                 textColor={childNode.properties?.textColor}
-                backgroundFill={childNode.properties?.fill}
+                backgroundFill={childNode.properties?.backgroundFill}
                 textAlign={childNode.properties?.textAlign}
                 verticalAlign={childNode.properties?.verticalAlign}
                 lineHeight={childNode.properties?.lineHeight}
@@ -1757,7 +1757,7 @@ const CanvasArea = ({
                     verticalAlign: childNode.properties?.verticalAlign || 'top',
                     lineHeight: childNode.properties?.lineHeight || 1.15,
                     textColor: childNode.properties?.textColor || brand.primary,
-                    backgroundFill: childNode.properties?.fill
+                    backgroundFill: childNode.properties?.backgroundFill,
                   });
                 }}
                 isSelected={selectedIds.includes(childNode.id)}
