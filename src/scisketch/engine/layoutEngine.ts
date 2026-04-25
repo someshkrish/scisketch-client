@@ -904,45 +904,95 @@ export function healLayoutState(layoutState: LayoutState, deletedNode: LayoutNod
     );
   };
 
-  // Try neighbors by edge. We prioritize Vertical (Above/Below) then Horizontal.
-  // We do NOT return early anymore, allowing cumulative expansions if they don't collide.
-  let hasExpanded = false;
+  /**
+   * Try to heal along a specific edge.
+   * If 'perfectOnly' is true, only expand neighbors that EXACTLY match the secondary span.
+   */
+  /**
+   * Try to heal along a specific edge.
+   * If 'perfectOnly' is true, only expand neighbors that TOGETHER match the entire secondary span.
+   */
+  const tryHeal = (perfectOnly: boolean) => {
+    // Priority: Above -> Down, Below -> Up, Left -> Right, Right -> Left
+    // This order prefers vertical column stability for posters.
+    
+    const directions = [
+      { name: 'Above', axis: 'row', span: 'rowSpan', otherAxis: 'col', otherSpan: 'colSpan', expandDir: 1 },
+      { name: 'Below', axis: 'row', span: 'rowSpan', otherAxis: 'col', otherSpan: 'colSpan', expandDir: -1 },
+      { name: 'Left', axis: 'col', span: 'colSpan', otherAxis: 'row', otherSpan: 'rowSpan', expandDir: 1 },
+      { name: 'Right', axis: 'col', span: 'colSpan', otherAxis: 'row', otherSpan: 'rowSpan', expandDir: -1 },
+    ];
 
-  // 1. ABOVE neighbors expanding DOWN
-  const aboveNeighbors = Object.values(next).filter(n => Math.abs(n.row + n.rowSpan - row) < epsilon && overlaps(n.col, n.col + n.colSpan, col, col + colSpan));
-  for (const n of aboveNeighbors) {
-    if (!wouldCollide(n.col, n.row, n.colSpan, n.rowSpan + rowSpan, n.id)) {
-      next[n.id] = { ...n, rowSpan: n.rowSpan + rowSpan };
-      hasExpanded = true;
-    }
-  }
+    for (const dir of directions) {
+      const isVertical = dir.axis === 'row';
+      const targetEdge = dir.expandDir === 1 ? (isVertical ? row : col) : (isVertical ? row + rowSpan : col + colSpan);
+      
+      const neighbors = Object.values(next).filter(n => {
+        const edge = dir.expandDir === 1 ? n[dir.axis] + n[dir.span] : n[dir.axis];
+        const isAdjacent = Math.abs(edge - targetEdge) < epsilon && overlaps(n[dir.otherAxis], n[dir.otherAxis] + n[dir.otherSpan], deletedNode[dir.otherAxis], deletedNode[dir.otherAxis] + deletedNode[dir.otherSpan]);
+        return isAdjacent;
+      });
 
-  // 2. BELOW neighbors expanding UP
-  const belowNeighbors = Object.values(next).filter(n => Math.abs(n.row - (row + rowSpan)) < epsilon && overlaps(n.col, n.col + n.colSpan, col, col + colSpan));
-  for (const n of belowNeighbors) {
-    if (!wouldCollide(n.col, row, n.colSpan, n.rowSpan + rowSpan, n.id)) {
-      next[n.id] = { ...n, row: row, rowSpan: n.rowSpan + rowSpan };
-      hasExpanded = true;
-    }
-  }
+      if (neighbors.length === 0) continue;
 
-  // 3. LEFT neighbors expanding RIGHT
-  const leftNeighbors = Object.values(next).filter(n => Math.abs(n.col + n.colSpan - col) < epsilon && overlaps(n.row, n.row + n.rowSpan, row, row + rowSpan));
-  for (const n of leftNeighbors) {
-    if (!wouldCollide(n.col, n.row, n.colSpan + colSpan, n.rowSpan, n.id)) {
-      next[n.id] = { ...n, colSpan: n.colSpan + colSpan };
-      hasExpanded = true;
-    }
-  }
+      if (perfectOnly) {
+        // Check if the group of neighbors collectively covers the entire otherSpan of the deleted node
+        const otherStart = deletedNode[dir.otherAxis];
+        const otherEnd = otherStart + deletedNode[dir.otherSpan];
+        
+        // Simple coverage check: find min start and max end, and check if there are gaps
+        // For posters, we can usually just check if min/max match and sum of spans matches (no overlap assumed in clean grid)
+        let minS = Infinity, maxE = -Infinity, sumSpan = 0;
+        for (const n of neighbors) {
+          minS = Math.min(minS, n[dir.otherAxis]);
+          maxE = Math.max(maxE, n[dir.otherAxis] + n[dir.otherSpan]);
+          sumSpan += n[dir.otherSpan];
+        }
 
-  // 4. RIGHT neighbors expanding LEFT
-  const rightNeighbors = Object.values(next).filter(n => Math.abs(n.col - (col + colSpan)) < epsilon && overlaps(n.row, n.row + n.rowSpan, row, row + rowSpan));
-  for (const n of rightNeighbors) {
-    if (!wouldCollide(col, n.row, n.colSpan + colSpan, n.rowSpan, n.id)) {
-      next[n.id] = { ...n, col: col, colSpan: n.colSpan + colSpan };
-      hasExpanded = true;
+        const isPerfect = Math.abs(minS - otherStart) < epsilon && Math.abs(maxE - otherEnd) < epsilon && Math.abs(sumSpan - deletedNode[dir.otherSpan]) < epsilon;
+        if (!isPerfect) continue;
+      }
+
+      // If we reach here, we found valid neighbors to expand
+      let expanded = false;
+      for (const n of neighbors) {
+        let nextN = { ...n };
+        if (dir.name === 'Above') {
+          if (!wouldCollide(n.col, n.row, n.colSpan, n.rowSpan + rowSpan, n.id)) {
+            nextN.rowSpan += rowSpan;
+            expanded = true;
+          }
+        } else if (dir.name === 'Below') {
+          if (!wouldCollide(n.col, row, n.colSpan, n.rowSpan + rowSpan, n.id)) {
+            nextN.row = row;
+            nextN.rowSpan += rowSpan;
+            expanded = true;
+          }
+        } else if (dir.name === 'Left') {
+          if (!wouldCollide(n.col, n.row, n.colSpan + colSpan, n.rowSpan, n.id)) {
+            nextN.colSpan += colSpan;
+            expanded = true;
+          }
+        } else if (dir.name === 'Right') {
+          if (!wouldCollide(col, n.row, n.colSpan + colSpan, n.rowSpan, n.id)) {
+            nextN.col = col;
+            nextN.colSpan += colSpan;
+            expanded = true;
+          }
+        }
+        next[n.id] = nextN;
+      }
+      if (expanded) return true;
     }
-  }
+
+    return false;
+  };
+
+  // PASS 1: Try perfect matches first (individual or group that fills the boundary)
+  if (tryHeal(true)) return next;
+
+  // PASS 2: Try lenient matches
+  if (tryHeal(false)) return next;
 
   return next;
 }

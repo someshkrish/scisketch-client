@@ -536,21 +536,21 @@ export const posterReducer = (state, action) => {
       const beforeLayoutState = state.layoutState;
       const nextNodes = { ...state.sceneGraph.nodes };
       let nextLayoutState = state.layoutState;
-      
-      // If it's an imageContainer, find and remove its caption too
-      if (node.subType === 'imageContainer') {
-          node.children.forEach(childId => {
-              const child = nextNodes[childId];
-              if (child?.subType === 'caption') {
-                  delete nextNodes[childId];
-              }
-          });
-      }
 
-      // If it's a child of a layout block (section or title), heal its parent's nested layout
+      // Recursive deletion helper
+      const deleteRecursively = (id) => {
+        const n = nextNodes[id];
+        if (!n) return;
+        if (n.children && n.children.length > 0) {
+          n.children.forEach(childId => deleteRecursively(childId));
+        }
+        delete nextNodes[id];
+      };
+
+      // Heal the parent's layout if it exists
       const parent = nextNodes[node.parent];
-      if (parent && (parent.subType === 'section' || parent.subType === 'title')) {
-          const contentLayoutState = parent.properties?.contentLayoutState || {};
+      if (parent && parent.properties?.contentLayoutState) {
+          const contentLayoutState = parent.properties.contentLayoutState;
           const deletedNodeLayout = contentLayoutState[nodeId];
           
           let nextContentLayoutState = { ...contentLayoutState };
@@ -594,7 +594,8 @@ export const posterReducer = (state, action) => {
           };
       }
 
-      delete nextNodes[nodeId];
+      // Perform the actual deletion (recursively if it has children)
+      deleteRecursively(nodeId);
 
       const nextSceneGraph = {
         ...state.sceneGraph,
