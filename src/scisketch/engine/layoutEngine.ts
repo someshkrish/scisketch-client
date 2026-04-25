@@ -275,10 +275,10 @@ export function applySectionInsertion(
       colSpan: Math.max(1, numCols),
       rowSpan: 1
     };
-    return { 
-      layoutState: next, 
-      numCols: Math.max(1, numCols), 
-      numRows: hasExistingNodes ? numRows + 1 : 1 
+    return {
+      layoutState: next,
+      numCols: Math.max(1, numCols),
+      numRows: hasExistingNodes ? numRows + 1 : 1
     };
   }
 
@@ -707,7 +707,7 @@ export function computeResizeHandles(
 
       if (!group.right.length) continue;
 
-      // Compute pixel extent from rendered layouts
+      // Compute pixel extent and center from rendered layouts
       const allIds = [...group.left, ...group.right].map((n) => n.id);
       const allRendered = allIds.map((id) => renderedLayouts[id]).filter(Boolean);
       if (!allRendered.length) continue;
@@ -715,11 +715,17 @@ export function computeResizeHandles(
       const minY = Math.min(...allRendered.map((r) => r.y));
       const maxY = Math.max(...allRendered.map((r) => r.y + r.height));
 
-      // Handle x sits in the center of the GAP between left and right panels
-      const handleX = gap + c * (colWidth + gap) - gap / 2;
+      // Use actual rendered edges to find the center of the gap
+      const leftEdge = Math.max(...group.left.map(n => renderedLayouts[n.id]?.x + renderedLayouts[n.id]?.width || 0));
+      const rightEdge = Math.min(...group.right.map(n => renderedLayouts[n.id]?.x || 0));
+      const handleX = (leftEdge + rightEdge) / 2;
+
+      // Use a stable ID based on the panels involved rather than the coordinate 'c',
+      // which changes during drag and would cause React to remount the component.
+      const handleId = `v-${group.left.map(n => n.id).sort().join('_')}-${group.right.map(n => n.id).sort().join('_')}`;
 
       handles.push({
-        id: `v-${c}-${lp.id}`,
+        id: handleId,
         orientation: 'vertical',
         gridLine: c,
         sideA: group.left.map((n) => n.id),
@@ -792,10 +798,16 @@ export function computeResizeHandles(
       const minX = Math.min(...allRendered.map((r) => r.x));
       const maxX = Math.max(...allRendered.map((r) => r.x + r.width));
 
-      const handleY = gap + r * (rowHeight + gap) - gap / 2;
+      // Use actual rendered edges to find the center of the gap
+      const topEdge = Math.max(...group.top.map(n => renderedLayouts[n.id]?.y + renderedLayouts[n.id]?.height || 0));
+      const bottomEdge = Math.min(...group.bottom.map(n => renderedLayouts[n.id]?.y || 0));
+      const handleY = (topEdge + bottomEdge) / 2;
+
+      // Use a stable ID based on the panels involved
+      const handleId = `h-${group.top.map(n => n.id).sort().join('_')}-${group.bottom.map(n => n.id).sort().join('_')}`;
 
       handles.push({
-        id: `h-${r}-${tp.id}`,
+        id: handleId,
         orientation: 'horizontal',
         gridLine: r,
         sideA: group.top.map((n) => n.id),
@@ -885,19 +897,19 @@ export function applyHandleResize(
 export function healLayoutState(layoutState: LayoutState, deletedNode: LayoutNode): LayoutState {
   let next = { ...layoutState };
   delete next[deletedNode.id];
-  
+
   if (Object.keys(next).length === 0) return next;
 
   const { col, row, colSpan, rowSpan } = deletedNode;
   const epsilon = 0.001;
 
   // Helper to check if two ranges overlap
-  const overlaps = (s1: number, e1: number, s2: number, e2: number) => 
+  const overlaps = (s1: number, e1: number, s2: number, e2: number) =>
     s1 < e2 - epsilon && s2 < e1 - epsilon;
 
   // Helper to check if a proposed expansion collides with any node in the CURRENT 'next'
   const wouldCollide = (newCol: number, newRow: number, newColSpan: number, newRowSpan: number, excludeId: string) => {
-    return Object.values(next).some(n => 
+    return Object.values(next).some(n =>
       n.id !== excludeId &&
       overlaps(n.col, n.col + n.colSpan, newCol, newCol + newColSpan) &&
       overlaps(n.row, n.row + n.rowSpan, newRow, newRow + newRowSpan)
@@ -915,7 +927,7 @@ export function healLayoutState(layoutState: LayoutState, deletedNode: LayoutNod
   const tryHeal = (perfectOnly: boolean) => {
     // Priority: Above -> Down, Below -> Up, Left -> Right, Right -> Left
     // This order prefers vertical column stability for posters.
-    
+
     const directions = [
       { name: 'Above', axis: 'row', span: 'rowSpan', otherAxis: 'col', otherSpan: 'colSpan', expandDir: 1 },
       { name: 'Below', axis: 'row', span: 'rowSpan', otherAxis: 'col', otherSpan: 'colSpan', expandDir: -1 },
@@ -926,7 +938,7 @@ export function healLayoutState(layoutState: LayoutState, deletedNode: LayoutNod
     for (const dir of directions) {
       const isVertical = dir.axis === 'row';
       const targetEdge = dir.expandDir === 1 ? (isVertical ? row : col) : (isVertical ? row + rowSpan : col + colSpan);
-      
+
       const neighbors = Object.values(next).filter(n => {
         const edge = dir.expandDir === 1 ? n[dir.axis] + n[dir.span] : n[dir.axis];
         const isAdjacent = Math.abs(edge - targetEdge) < epsilon && overlaps(n[dir.otherAxis], n[dir.otherAxis] + n[dir.otherSpan], deletedNode[dir.otherAxis], deletedNode[dir.otherAxis] + deletedNode[dir.otherSpan]);
@@ -939,7 +951,7 @@ export function healLayoutState(layoutState: LayoutState, deletedNode: LayoutNod
         // Check if the group of neighbors collectively covers the entire otherSpan of the deleted node
         const otherStart = deletedNode[dir.otherAxis];
         const otherEnd = otherStart + deletedNode[dir.otherSpan];
-        
+
         // Simple coverage check: find min start and max end, and check if there are gaps
         // For posters, we can usually just check if min/max match and sum of spans matches (no overlap assumed in clean grid)
         let minS = Infinity, maxE = -Infinity, sumSpan = 0;

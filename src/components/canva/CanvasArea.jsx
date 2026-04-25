@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import Konva from "konva";
 import { Stage, Layer, Rect, Transformer, Group, Line, Circle, Text } from "react-konva";
 import { formatNumber, fromPx } from "./CanvasSettings";
@@ -1372,23 +1372,22 @@ const CanvasArea = ({
     };
   };
 
-  const getRenderedPosterSections = () => {
+  const canvasSections = useMemo(() => {
     const posterGap = activeSlide?.settings?.gap ?? GAP;
 
-    const baseLayouts = computeAllSectionLayouts(
-      previewLayoutState || activeSlide?.layoutState || {},
+    // Only use previewLayoutState for root if we are dragging a root handle.
+    // If we're resizing nested content, root sections should stay in their original positions.
+    const isRootResize = resizeDragRef.current && !resizeDragRef.current.parentId;
+    const rootState = isRootResize ? previewLayoutState : (activeSlide?.layoutState || {});
+
+    return computeAllSectionLayouts(
+      rootState,
       getPosterCanvasSize(),
       activeSlide?.numCols || 1,
       activeSlide?.numRows || 1,
       posterGap
     );
-
-    return Object.values(baseLayouts).map((layout) => ({
-      ...layout,
-      x: layout.x + offsetX,
-      y: layout.y + offsetY,
-    }));
-  };
+  }, [activeSlide, previewLayoutState]);
 
   const getPosterBlockHeaderHeight = (node) =>
     node?.subType === 'title' ? 0 : (node?.properties?.headerHeight ?? activeSlide?.settings?.headerHeight ?? (0.75 * DPI));
@@ -1429,17 +1428,22 @@ const CanvasArea = ({
     return Object.fromEntries(
       Object.entries(baseLayouts).map(([id, layout]) => {
         if (coordinateSpace === 'world') {
-          return [id, { ...layout, x: layout.x + bodyBounds.x, y: layout.y + bodyBounds.y }];
+          // World = Stage Space (includes offsetX/offsetY)
+          return [id, { ...layout, x: layout.x + bodyBounds.x + offsetX, y: layout.y + bodyBounds.y + offsetY }];
+        }
+        if (coordinateSpace === 'canvas') {
+          // Canvas = Poster Space (relative to canvas 0,0, NO offsets)
+          return [id, { ...layout, x: layout.x + (bodyBounds.x - offsetX), y: layout.y + (bodyBounds.y - offsetY) }];
         }
         return [id, { ...layout, x: layout.x, y: layout.y + bodyBounds.headerHeight }];
       })
     );
   };
 
-  const findCaptionTargetImageId = (parentNode, renderedParent, worldPos) => {
+  const findCaptionTargetImageId = (parentNode, renderedParent, canvasPos) => {
     if (!parentNode || !renderedParent) return null;
 
-    const renderedContent = getNestedRenderedContentLayouts(parentNode, renderedParent, null, 'world');
+    const renderedContent = getNestedRenderedContentLayouts(parentNode, renderedParent, null, 'canvas');
     const imageNodes = (parentNode.children || [])
       .map((id) => activeSlide.sceneGraph.nodes[id])
       .filter((child) => child?.subType === 'imageContainer');
@@ -1454,10 +1458,10 @@ const CanvasArea = ({
       const layout = renderedContent[imageNode.id];
       if (!layout) return false;
       return (
-        worldPos.x >= layout.x &&
-        worldPos.x <= layout.x + layout.width &&
-        worldPos.y >= layout.y &&
-        worldPos.y <= layout.y + layout.height
+        canvasPos.x >= layout.x &&
+        canvasPos.x <= layout.x + layout.width &&
+        canvasPos.y >= layout.y &&
+        canvasPos.y <= layout.y + layout.height
       );
     });
 
@@ -1465,16 +1469,17 @@ const CanvasArea = ({
   };
 
   const getPosterInsertionPreview = (worldPos, cycleIndex = 0, componentType = null) => {
-    const allRendered = getRenderedPosterSections();
+    const canvasPos = { x: worldPos.x - offsetX, y: worldPos.y - offsetY };
+    const allRenderedCanvas = Object.values(canvasSections);
     
     if (componentType && ['header', 'text', 'imageContainer', 'caption'].includes(componentType)) {
-        const hoveredSection = allRendered.find(section => {
+        const hoveredSection = allRenderedCanvas.find(section => {
             const node = activeSlide?.sceneGraph?.nodes[section.id];
             if (!node || (node.subType !== 'section' && node.subType !== 'title')) return false;
 
             const bodyBounds = getPosterBlockBodyBounds(node, section);
-            return worldPos.x >= section.x && worldPos.x <= section.x + section.width &&
-                   worldPos.y >= bodyBounds.y && worldPos.y <= bodyBounds.y + bodyBounds.height;
+            return canvasPos.x >= section.x && canvasPos.x <= section.x + section.width &&
+                   canvasPos.y >= bodyBounds.y && canvasPos.y <= bodyBounds.y + bodyBounds.height;
         });
 
         if (hoveredSection) {
@@ -1483,16 +1488,16 @@ const CanvasArea = ({
                 const bodyBounds = getPosterBlockBodyBounds(node, hoveredSection);
 
                 if (componentType === 'caption') {
-                  const imageId = findCaptionTargetImageId(node, hoveredSection, worldPos);
+                  const imageId = findCaptionTargetImageId(node, hoveredSection, canvasPos);
                   if (!imageId) return null;
                 }
 
                 const nestedRendered = Object.values(
-                  getNestedRenderedContentLayouts(node, hoveredSection, null, 'world')
+                  getNestedRenderedContentLayouts(node, hoveredSection, null, 'canvas')
                 );
 
                 const intent = getSectionInsertionIntent(
-                    worldPos,
+                    canvasPos,
                     nestedRendered,
                     {
                       x: bodyBounds.x,
@@ -1513,8 +1518,7 @@ const CanvasArea = ({
 
     let hasTopTitle = false;
     
-    // Filter out top-most Title from consideration as a drop target or for bounds calculations
-    const renderedSections = allRendered.filter(section => {
+    const renderedSections = allRenderedCanvas.filter(section => {
       const node = activeSlide?.sceneGraph?.nodes[section.id];
       const isTopTitle = node?.subType === 'title' && section.row < 0.01;
       if (isTopTitle) hasTopTitle = true;
@@ -1522,15 +1526,15 @@ const CanvasArea = ({
     });
 
     let explicitFallback = null;
-    if (!renderedSections.length && allRendered.length > 0) {
-      const titleBounds = allRendered[0]; // Title is the only thing rendered
+    if (!renderedSections.length && allRenderedCanvas.length > 0) {
+      const titleBounds = allRenderedCanvas[0]; 
       explicitFallback = { x: titleBounds.x, y: titleBounds.y, width: titleBounds.width, height: titleBounds.height };
-    } else if (!allRendered.length) {
+    } else if (!allRenderedCanvas.length) {
       explicitFallback = getPosterContentBounds();
     }
 
     return getSectionInsertionIntent(
-      worldPos,
+      canvasPos,
       renderedSections,
       explicitFallback,
       hasTopTitle,
@@ -1548,7 +1552,7 @@ const CanvasArea = ({
   // Render a poster layout block (section or title) and its children
   const renderPosterLayoutBlock = (node) => {
     const posterGap = activeSlide?.settings?.gap ?? GAP;
-    const renderedLayout = getRenderedPosterSections().find((section) => section.id === node.id);
+    const renderedLayout = canvasSections[node.id];
     let layout = renderedLayout ? { ...renderedLayout } : {
       ...getPosterContentBounds(),
       col: 0,
@@ -1556,6 +1560,10 @@ const CanvasArea = ({
       colSpan: activeSlide?.numCols || 1,
       rowSpan: activeSlide?.numRows || 1,
     };
+
+    // Add stage offsets for rendering
+    layout.x += offsetX;
+    layout.y += offsetY;
 
     // Apply custom Title gap logic
     if (node.subType === 'title') {
@@ -1592,7 +1600,8 @@ const CanvasArea = ({
     const contentLayoutState = node.properties?.contentLayoutState || {};
     const contentMargin = node.properties?.contentMargin ?? 0;
     const headerHeight = getPosterBlockHeaderHeight(node);
-    const renderedContent = getNestedRenderedContentLayouts(node, layout, null, 'local');
+    const currentPreviewState = (resizeDragRef.current?.parentId === node.id) ? previewLayoutState : null;
+    const renderedContent = getNestedRenderedContentLayouts(node, layout, currentPreviewState, 'local');
 
     const onBlockClick = (e) => {
       e.cancelBubble = true;
@@ -2194,9 +2203,10 @@ const CanvasArea = ({
 
         if (posterComponent.componentType === 'caption') {
             const parentId = preview?.parentId;
-            const renderedParent = getRenderedPosterSections().find((section) => section.id === parentId);
+            const renderedParent = canvasSections[parentId];
             const parentNode = parentId ? activeSlide.sceneGraph.nodes[parentId] : null;
-            const imageId = findCaptionTargetImageId(parentNode, renderedParent, worldPos);
+            const canvasPos = { x: worldPos.x - offsetX, y: worldPos.y - offsetY };
+            const imageId = findCaptionTargetImageId(parentNode, renderedParent, canvasPos);
             if (imageId && onAttachCaption) {
                 onAttachCaption(imageId);
             }
@@ -2280,12 +2290,17 @@ const CanvasArea = ({
   };
 
   const renderPosterInsertionPreview = () => {
-    if (mode !== 'poster' || !posterInsertionPreview || posterInsertionPreview.type === "empty") {
+    if (mode !== 'poster' || !posterInsertionPreview) {
+      return null;
+    }
+
+    // Don't show empty preview for global, but allow it for nested sections
+    if (posterInsertionPreview.type === "empty" && !posterInsertionPreview.parentId) {
       return null;
     }
 
     return (
-      <Group name="export-ignore" listening={false}>
+      <Group name="export-ignore" listening={false} x={offsetX} y={offsetY}>
         <Rect
           {...posterInsertionPreview.affectedBounds}
           fill={brand.surfaceLight}
@@ -2335,8 +2350,8 @@ const CanvasArea = ({
         const parent = activeSlide.sceneGraph.nodes[parentId];
         startLayoutState = parent.properties?.contentLayoutState || {};
         
-        // Find rendered parent bounds
-        const renderedParent = getRenderedPosterSections().find(s => s.id === parentId);
+        // Find rendered parent bounds (Canvas Space)
+        const renderedParent = canvasSections[parentId];
         if (!renderedParent) return;
 
         const bodyBounds = getPosterBlockBodyBounds(parent, renderedParent);
@@ -2373,18 +2388,14 @@ const CanvasArea = ({
     const allHandles = [];
 
     // 1. Root Poster Handles
-    const renderedSections = getRenderedPosterSections();
-    if (renderedSections.length) {
-        const layoutMap = {};
-        renderedSections.forEach(s => { layoutMap[s.id] = s; });
-
+    if (Object.keys(canvasSections).length) {
         const posterGap = activeSlide?.settings?.gap ?? GAP;
         const colWidth = calculateColWidth(activeSlide.width, activeSlide.numCols, posterGap);
         const rowHeight = calculateRowHeight(activeSlide.height, activeSlide.numRows, posterGap);
 
         const rootHandles = computeResizeHandles(
             (!resizeDragRef.current?.parentId ? previewLayoutState : null) || activeSlide.layoutState,
-            layoutMap,
+            canvasSections,
             colWidth,
             rowHeight,
             posterGap
@@ -2398,25 +2409,25 @@ const CanvasArea = ({
             const contentLayoutState = node.properties?.contentLayoutState || {};
             if (Object.keys(contentLayoutState).length < 2) return;
 
-            const renderedParent = renderedSections.find(s => s.id === node.id);
-            if (!renderedParent) return;
+            const renderedParentCanvas = canvasSections[node.id];
+            if (!renderedParentCanvas) return;
 
             const contentMargin = node.properties?.contentMargin ?? 0;
-            const bodyBounds = getPosterBlockBodyBounds(node, renderedParent);
+            const bodyBounds = getPosterBlockBodyBounds(node, renderedParentCanvas);
 
             const contentNumCols = node.properties?.contentNumCols || 1;
             const contentNumRows = node.properties?.contentNumRows || 1;
 
-            const renderedContent = getNestedRenderedContentLayouts(
+            const renderedContentCanvas = getNestedRenderedContentLayouts(
                 node,
-                renderedParent,
+                renderedParentCanvas,
                 (resizeDragRef.current?.parentId === node.id ? previewLayoutState : null) || contentLayoutState,
-                'world'
+                'canvas'
             );
 
             const nestedHandles = computeResizeHandles(
                 (resizeDragRef.current?.parentId === node.id ? previewLayoutState : null) || contentLayoutState,
-                renderedContent,
+                renderedContentCanvas,
                 calculateColWidth(bodyBounds.width, contentNumCols, contentMargin),
                 calculateRowHeight(bodyBounds.height, contentNumRows, contentMargin),
                 contentMargin
