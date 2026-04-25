@@ -171,7 +171,9 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                     ) : isPosterComponent ? (
                         <div className="px-4 py-4 flex flex-col gap-5 overflow-y-auto hide-scrollbar">
                             <div className="flex items-center justify-between mb-0">
-                                <span className="text-[16px] font-bold text-gray-800 capitalize">{selectedNode.subType}</span>
+                                <span className="text-[16px] font-bold text-gray-800 capitalize">
+                                    {selectedNode.subType === 'imageContainer' ? 'Image' : selectedNode.subType}
+                                </span>
                                 <button 
                                     onClick={() => onDeleteNode(selectedId)}
                                     className="text-[12px] font-medium text-red-500 hover:text-red-600 transition-colors"
