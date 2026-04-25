@@ -98,6 +98,7 @@ const CanvasArea = ({
   onResizeLayout,
   onInsertContent,
   onResizeContentLayout,
+  onAttachCaption,
   onSelectionChange,
   isPreviewing
 }) => {
