@@ -876,3 +876,73 @@ export function applyHandleResize(
 
   return next;
 }
+
+/**
+ * Automatically adjusts adjacent nodes to fill the space left by a deleted node.
+ * It looks for a direct neighbor that shares the full edge of the deleted area.
+ * Priority: Left neighbor expands Right > Above expands Down > Right expands Left > Below expands Up.
+ */
+export function healLayoutState(layoutState: LayoutState, deletedNode: LayoutNode): LayoutState {
+  let next = { ...layoutState };
+  delete next[deletedNode.id];
+  
+  if (Object.keys(next).length === 0) return next;
+
+  const { col, row, colSpan, rowSpan } = deletedNode;
+  const epsilon = 0.001;
+
+  // Helper to check if two ranges overlap
+  const overlaps = (s1: number, e1: number, s2: number, e2: number) => 
+    s1 < e2 - epsilon && s2 < e1 - epsilon;
+
+  // Helper to check if a proposed expansion collides with any node in the CURRENT 'next'
+  const wouldCollide = (newCol: number, newRow: number, newColSpan: number, newRowSpan: number, excludeId: string) => {
+    return Object.values(next).some(n => 
+      n.id !== excludeId &&
+      overlaps(n.col, n.col + n.colSpan, newCol, newCol + newColSpan) &&
+      overlaps(n.row, n.row + n.rowSpan, newRow, newRow + newRowSpan)
+    );
+  };
+
+  // Try neighbors by edge. We prioritize Vertical (Above/Below) then Horizontal.
+  // We do NOT return early anymore, allowing cumulative expansions if they don't collide.
+  let hasExpanded = false;
+
+  // 1. ABOVE neighbors expanding DOWN
+  const aboveNeighbors = Object.values(next).filter(n => Math.abs(n.row + n.rowSpan - row) < epsilon && overlaps(n.col, n.col + n.colSpan, col, col + colSpan));
+  for (const n of aboveNeighbors) {
+    if (!wouldCollide(n.col, n.row, n.colSpan, n.rowSpan + rowSpan, n.id)) {
+      next[n.id] = { ...n, rowSpan: n.rowSpan + rowSpan };
+      hasExpanded = true;
+    }
+  }
+
+  // 2. BELOW neighbors expanding UP
+  const belowNeighbors = Object.values(next).filter(n => Math.abs(n.row - (row + rowSpan)) < epsilon && overlaps(n.col, n.col + n.colSpan, col, col + colSpan));
+  for (const n of belowNeighbors) {
+    if (!wouldCollide(n.col, row, n.colSpan, n.rowSpan + rowSpan, n.id)) {
+      next[n.id] = { ...n, row: row, rowSpan: n.rowSpan + rowSpan };
+      hasExpanded = true;
+    }
+  }
+
+  // 3. LEFT neighbors expanding RIGHT
+  const leftNeighbors = Object.values(next).filter(n => Math.abs(n.col + n.colSpan - col) < epsilon && overlaps(n.row, n.row + n.rowSpan, row, row + rowSpan));
+  for (const n of leftNeighbors) {
+    if (!wouldCollide(n.col, n.row, n.colSpan + colSpan, n.rowSpan, n.id)) {
+      next[n.id] = { ...n, colSpan: n.colSpan + colSpan };
+      hasExpanded = true;
+    }
+  }
+
+  // 4. RIGHT neighbors expanding LEFT
+  const rightNeighbors = Object.values(next).filter(n => Math.abs(n.col - (col + colSpan)) < epsilon && overlaps(n.row, n.row + n.rowSpan, row, row + rowSpan));
+  for (const n of rightNeighbors) {
+    if (!wouldCollide(col, n.row, n.colSpan + colSpan, n.rowSpan, n.id)) {
+      next[n.id] = { ...n, col: col, colSpan: n.colSpan + colSpan };
+      hasExpanded = true;
+    }
+  }
+
+  return next;
+}

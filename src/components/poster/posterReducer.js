@@ -1,6 +1,6 @@
 import { addNodeToSceneGraph } from "@/utils";
 import { canDrop } from "../../scisketch/engine/ruleEngine";
-import { applySectionInsertion } from "../../scisketch/engine/layoutEngine";
+import { applySectionInsertion, healLayoutState } from "../../scisketch/engine/layoutEngine";
 import { brand } from "../../theme/colors";
 
 const HISTORY_LIMIT = 20;
@@ -533,7 +533,9 @@ export const posterReducer = (state, action) => {
       if (!node) return state;
 
       const beforeSceneGraph = state.sceneGraph;
+      const beforeLayoutState = state.layoutState;
       const nextNodes = { ...state.sceneGraph.nodes };
+      let nextLayoutState = state.layoutState;
       
       // If it's an imageContainer, find and remove its caption too
       if (node.subType === 'imageContainer') {
@@ -545,22 +547,47 @@ export const posterReducer = (state, action) => {
           });
       }
 
-      // If it's a child of a layout block, update its parent's layout state
+      // If it's a child of a layout block (section or title), heal its parent's nested layout
       const parent = nextNodes[node.parent];
       if (parent && (parent.subType === 'section' || parent.subType === 'title')) {
-          const contentLayoutState = { ...(parent.properties?.contentLayoutState || {}) };
-          delete contentLayoutState[nodeId];
+          const contentLayoutState = parent.properties?.contentLayoutState || {};
+          const deletedNodeLayout = contentLayoutState[nodeId];
+          
+          let nextContentLayoutState = { ...contentLayoutState };
+          if (deletedNodeLayout) {
+              nextContentLayoutState = healLayoutState(contentLayoutState, deletedNodeLayout);
+          } else {
+              delete nextContentLayoutState[nodeId];
+          }
           
           nextNodes[node.parent] = {
               ...parent,
               children: parent.children.filter(id => id !== nodeId),
               properties: {
                   ...parent.properties,
-                  contentLayoutState
+                  contentLayoutState: nextContentLayoutState
               }
           };
+      } else if (node.parent === state.sceneGraph.root) {
+          // It's a top-level section, heal the global layoutState
+          const deletedNodeLayout = state.layoutState?.[nodeId];
+          if (deletedNodeLayout) {
+              nextLayoutState = healLayoutState(state.layoutState, deletedNodeLayout);
+          } else {
+              nextLayoutState = { ...state.layoutState };
+              delete nextLayoutState[nodeId];
+          }
+
+          // Update root children
+          const rootNode = nextNodes[state.sceneGraph.root];
+          if (rootNode) {
+              nextNodes[state.sceneGraph.root] = {
+                  ...rootNode,
+                  children: rootNode.children.filter(id => id !== nodeId)
+              };
+          }
       } else if (parent) {
-          // Normal scene graph update
+          // Normal scene graph update for nodes NOT in a layout grid
           nextNodes[node.parent] = {
               ...parent,
               children: parent.children.filter(id => id !== nodeId)
@@ -576,10 +603,13 @@ export const posterReducer = (state, action) => {
 
       return withHistoryEntry({
         ...state,
-        sceneGraph: nextSceneGraph
+        sceneGraph: nextSceneGraph,
+        layoutState: nextLayoutState
       }, createHistoryEntry({
         beforeSceneGraph,
         afterSceneGraph: nextSceneGraph,
+        beforeLayoutState,
+        afterLayoutState: nextLayoutState,
         label: "delete-node"
       }));
     }
