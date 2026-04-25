@@ -1,6 +1,7 @@
 import { addNodeToSceneGraph } from "@/utils";
 import { canDrop } from "../../scisketch/engine/ruleEngine";
 import { applySectionInsertion } from "../../scisketch/engine/layoutEngine";
+import { brand } from "../../theme/colors";
 
 const HISTORY_LIMIT = 20;
 
@@ -141,6 +142,55 @@ const getSectionIds = (sceneGraph) =>
     .filter((node) => node.subType === "section")
     .map((node) => node.id);
 
+const getDefaultTextProperties = (subType, overrides = {}) => {
+  const baseByType = {
+    header: {
+      text: "HEADER",
+      fontFamily: "Roboto",
+      fontSize: 48,
+      fontWeight: "bold",
+      textColor: "#FFFFFF",
+      textAlign: "center",
+      verticalAlign: "middle",
+      lineHeight: 1, // Single
+      fill: "#09612D", // Header background
+      textDecoration: 'none',
+      listStyle: 'none'
+    },
+    text: {
+      text: "",
+      fontFamily: "Roboto",
+      fontSize: 30,
+      fontWeight: "bold",
+      textColor: "#000000",
+      textAlign: "justify",
+      verticalAlign: "top",
+      lineHeight: 1.15,
+      fill: "transparent",
+      textDecoration: 'none',
+      listStyle: 'none'
+    },
+    caption: {
+      text: "",
+      fontFamily: "Roboto",
+      fontSize: 24,
+      fontWeight: "bold",
+      textColor: "#000000",
+      textAlign: "left",
+      verticalAlign: "top",
+      lineHeight: 1, // Single
+      fill: "transparent",
+      textDecoration: 'none',
+      listStyle: 'none'
+    },
+  };
+
+  return {
+    ...(baseByType[subType] || baseByType.text),
+    ...overrides,
+  };
+};
+
 const createSectionSceneGraph = (sceneGraph, id, headerText, subType = "section", theme = null, settings = null) => {
   const createdAt = new Date().toISOString();
   const root = sceneGraph.nodes[sceneGraph.root];
@@ -183,7 +233,7 @@ const createSectionSceneGraph = (sceneGraph, id, headerText, subType = "section"
       parent: id,
       children: [],
       transform: { x: 0, y: 0 },
-      properties: { text: headerText || "HEADER" },
+      properties: getDefaultTextProperties("header", { text: headerText || "HEADER" }),
       metadata: { createdAt },
     };
     newNodes[headerId] = headerNode;
@@ -209,6 +259,143 @@ const getDefaultSectionInsertion = (state) => {
     return { type: "empty" };
   }
   return { type: "bottom", targetIds: sectionIds, outer: true };
+};
+
+const insertContent = (state, action, label) => {
+  const { parentId, contentType, insertion } = action;
+  const parent = state.sceneGraph.nodes[parentId];
+  if (!parent) return state;
+
+  const childrenIds = parent.children || [];
+  const childrenNodes = childrenIds.map(id => state.sceneGraph.nodes[id]).filter(Boolean);
+  
+  if (!canDrop(parent, contentType, childrenNodes)) {
+    console.warn(`Rule Violation: Cannot add ${contentType} to ${parentId}`);
+    return state;
+  }
+
+  const id = `${contentType}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const beforeSceneGraph = state.sceneGraph;
+  
+  // Use existing layout state on parent or create new
+  const contentLayoutState = parent.properties?.contentLayoutState || {};
+  const contentNumCols = parent.properties?.contentNumCols || 1;
+  const contentNumRows = parent.properties?.contentNumRows || 1;
+
+  const layoutResult = applySectionInsertion(
+    contentLayoutState,
+    contentNumCols,
+    contentNumRows,
+    insertion || { type: "empty" },
+    id,
+    contentType
+  );
+
+  const nextNodes = { ...state.sceneGraph.nodes };
+  
+  // Create the new node
+  const newNode = {
+    id,
+    type: contentType === 'imageContainer' ? 'group' : 'text',
+    subType: contentType,
+    parent: parentId,
+    children: [],
+    transform: { x: 0, y: 0 },
+    properties: contentType === 'text'
+      ? getDefaultTextProperties('text', { text: action.text ?? '' })
+      : {},
+    metadata: { createdAt: new Date().toISOString() }
+  };
+  nextNodes[id] = newNode;
+
+  // Auto-caption for imageContainer
+  if (contentType === 'imageContainer') {
+      const captionId = `caption-${Date.now()}`;
+      const captionNode = {
+          id: captionId,
+          type: 'text',
+          subType: 'caption',
+          parent: id,
+          children: [],
+          transform: { x: 0, y: 0 },
+          properties: getDefaultTextProperties('caption'),
+          metadata: { createdAt: new Date().toISOString() }
+      };
+      nextNodes[captionId] = captionNode;
+      nextNodes[id].children = [captionId];
+  }
+
+  // Update parent with new child and new nested layout
+  nextNodes[parentId] = {
+    ...parent,
+    children: [...parent.children, id],
+    properties: {
+      ...parent.properties,
+      contentLayoutState: layoutResult.layoutState,
+      contentNumCols: layoutResult.numCols,
+      contentNumRows: layoutResult.numRows
+    }
+  };
+
+  const nextSceneGraph = {
+    ...state.sceneGraph,
+    nodes: nextNodes
+  };
+
+  return withHistoryEntry({
+    ...state,
+    sceneGraph: nextSceneGraph
+  }, createHistoryEntry({
+    beforeSceneGraph,
+    afterSceneGraph: nextSceneGraph,
+    label: label || `insert-${contentType}`
+  }));
+};
+
+const attachCaption = (state, action) => {
+  const { imageId } = action;
+  const imageNode = state.sceneGraph.nodes[imageId];
+  if (!imageNode || imageNode.subType !== 'imageContainer') return state;
+
+  // Check if it already has a caption
+  const hasCaption = imageNode.children.some(childId => {
+      const child = state.sceneGraph.nodes[childId];
+      return child?.subType === 'caption';
+  });
+  if (hasCaption) return state;
+
+  const captionId = `caption-${Date.now()}`;
+  const captionNode = {
+      id: captionId,
+      type: 'text',
+      subType: 'caption',
+      parent: imageId,
+      children: [],
+      transform: { x: 0, y: 0 },
+      properties: getDefaultTextProperties('caption'),
+      metadata: { createdAt: new Date().toISOString() }
+  };
+
+  const nextSceneGraph = {
+    ...state.sceneGraph,
+    nodes: {
+      ...state.sceneGraph.nodes,
+      [captionId]: captionNode,
+      [imageId]: {
+        ...imageNode,
+        children: [...imageNode.children, captionId]
+      }
+    }
+  };
+
+  return withHistoryEntry({
+    ...state,
+    sceneGraph: nextSceneGraph
+  }, createHistoryEntry({
+    beforeSceneGraph: state.sceneGraph,
+    afterSceneGraph: nextSceneGraph,
+    label: "attach-caption"
+  }));
 };
 
 const insertSection = (state, action, label) => {
@@ -297,6 +484,101 @@ export const posterReducer = (state, action) => {
       return withHistoryEntry(nextState, historyEntry);
     }
 
+    case "ADD_CONTENT":
+      return insertContent(state, action, `add-${action.contentType}`);
+
+    case "INSERT_CONTENT":
+      return insertContent(state, action, `insert-${action.contentType}`);
+
+    case "ATTACH_CAPTION":
+      return attachCaption(state, action);
+
+    case "RESIZE_CONTENT_LAYOUT": {
+      const { parentId, layoutState } = action;
+      const parent = state.sceneGraph.nodes[parentId];
+      if (!parent) return state;
+
+      const nextSceneGraph = {
+        ...state.sceneGraph,
+        nodes: {
+          ...state.sceneGraph.nodes,
+          [parentId]: {
+            ...parent,
+            properties: {
+              ...parent.properties,
+              contentLayoutState: layoutState
+            }
+          }
+        }
+      };
+
+      return withHistoryEntry({
+        ...state,
+        sceneGraph: nextSceneGraph
+      }, createHistoryEntry({
+        beforeSceneGraph: state.sceneGraph,
+        afterSceneGraph: nextSceneGraph,
+        label: "resize-content"
+      }));
+    }
+
+    case "DELETE_NODE": {
+      const { nodeId } = action;
+      const node = state.sceneGraph.nodes[nodeId];
+      if (!node) return state;
+
+      const beforeSceneGraph = state.sceneGraph;
+      const nextNodes = { ...state.sceneGraph.nodes };
+      
+      // If it's an imageContainer, find and remove its caption too
+      if (node.subType === 'imageContainer') {
+          node.children.forEach(childId => {
+              const child = nextNodes[childId];
+              if (child?.subType === 'caption') {
+                  delete nextNodes[childId];
+              }
+          });
+      }
+
+      // If it's a child of a layout block, update its parent's layout state
+      const parent = nextNodes[node.parent];
+      if (parent && (parent.subType === 'section' || parent.subType === 'title')) {
+          const contentLayoutState = { ...(parent.properties?.contentLayoutState || {}) };
+          delete contentLayoutState[nodeId];
+          
+          nextNodes[node.parent] = {
+              ...parent,
+              children: parent.children.filter(id => id !== nodeId),
+              properties: {
+                  ...parent.properties,
+                  contentLayoutState
+              }
+          };
+      } else if (parent) {
+          // Normal scene graph update
+          nextNodes[node.parent] = {
+              ...parent,
+              children: parent.children.filter(id => id !== nodeId)
+          };
+      }
+
+      delete nextNodes[nodeId];
+
+      const nextSceneGraph = {
+        ...state.sceneGraph,
+        nodes: nextNodes
+      };
+
+      return withHistoryEntry({
+        ...state,
+        sceneGraph: nextSceneGraph
+      }, createHistoryEntry({
+        beforeSceneGraph,
+        afterSceneGraph: nextSceneGraph,
+        label: "delete-node"
+      }));
+    }
+
     case "UPDATE_NODE_PROPERTIES": {
       const { nodeId, properties } = action;
       if (!state.sceneGraph || !state.sceneGraph.nodes[nodeId]) {
@@ -359,50 +641,7 @@ export const posterReducer = (state, action) => {
       }));
     }
 
-    case "ADD_CONTENT": {
-      const { parentId, contentType } = action;
-      const parent = state.sceneGraph.nodes[parentId];
-      if (!parent) return state;
 
-      const children = parent.children.map(id => state.sceneGraph.nodes[id]);
-      if (!canDrop(parent, contentType, children)) {
-        console.warn(`Rule Violation: Cannot add ${contentType} to ${parentId}`);
-        return state;
-      }
-
-      const id = `${contentType}-${Date.now()}`;
-      const newNode = {
-        id,
-        type: contentType === 'text' || contentType === 'header' || contentType === 'caption' ? 'text' : 'imageContainer',
-        subType: contentType,
-        parent: parentId,
-        children: [],
-        transform: { x: 0, y: 0 },
-        properties: { text: action.text || "" },
-        metadata: { createdAt: new Date().toISOString() }
-      };
-
-      const nextSceneGraph = {
-        ...state.sceneGraph,
-        nodes: {
-          ...state.sceneGraph.nodes,
-          [id]: newNode,
-          [parentId]: {
-            ...parent,
-            children: [...parent.children, id]
-          }
-        }
-      };
-
-      return withHistoryEntry({
-        ...state,
-        sceneGraph: nextSceneGraph
-      }, createHistoryEntry({
-        beforeSceneGraph: state.sceneGraph,
-        afterSceneGraph: nextSceneGraph,
-        label: `add-${contentType}`
-      }));
-    }
 
     case "ADD_SHAPE": {
       const beforeSceneGraph = state.sceneGraph;

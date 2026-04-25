@@ -234,8 +234,16 @@ export function CanvaSlide({
     dispatch({ type: "RESIZE_SECTIONS", layoutState });
   };
 
-  const handleAddContent = (parentId, contentType, text = "") => {
-    dispatch({ type: "ADD_CONTENT", parentId, contentType, text });
+  const handleInsertContent = (parentId, contentType, insertion, options = {}) => {
+    dispatch({ type: "INSERT_CONTENT", parentId, contentType, insertion, ...options });
+  };
+
+  const handleResizeContentLayout = (parentId, layoutState) => {
+    dispatch({ type: "RESIZE_CONTENT_LAYOUT", parentId, layoutState });
+  };
+
+  const handleAttachCaption = (imageId) => {
+    dispatch({ type: "ATTACH_CAPTION", imageId });
   };
 
   const handleFileNameUpdate = useCallback((name) => {
@@ -405,6 +413,9 @@ export function CanvaSlide({
         onAddSection={handleAddSection}
         onInsertSection={handleInsertSection}
         onResizeLayout={handleResizeLayout}
+        onInsertContent={handleInsertContent}
+        onResizeContentLayout={handleResizeContentLayout}
+        onAttachCaption={handleAttachCaption}
         onSelectionChange={setSelectedIds}
         onRegisterCapture={(fn) => { captureRef.current = fn; }}
         setSceneGraph={(id, sceneGraph, options = {}) =>
@@ -434,6 +445,9 @@ export function CanvaSlide({
             }
             onUpdatePosterTheme={(theme) => 
               dispatch({ type: "UPDATE_POSTER_THEME", slideId: activeSlide.id, theme })
+            }
+            onDeleteNode={(nodeId) => 
+              dispatch({ type: "DELETE_NODE", nodeId })
             }
         />
       ) : (

@@ -24,7 +24,6 @@ const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
   width,
   height,
   headerHeight,
-  headerText = 'HEADER',
   isEmpty = false,
   onClick,
   children,
@@ -35,19 +34,18 @@ const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
 
   const bodyHeight = Math.max(0, height - actualHeaderHeight);
   const placeholderY = actualHeaderHeight + Math.max(0, bodyHeight / 2 - 28);
-  
+
   const fillColor = node.properties?.fillColor || '#ffffff';
-  let borderColor = node.properties?.borderColor || brand.border; 
+  let borderColor = node.properties?.borderColor || brand.border;
   const isDefaultBorder = !node.properties?.borderColor;
   const borderWidth = node.properties?.borderWidth ?? 1;
   const headerColor = node.properties?.headerColor || brand.primary;
-  const headerTextColor = node.properties?.headerTextColor || "#ffffff";
 
   return (
-    <Group 
-      id={node.id} 
-      name="selectable poster-section" 
-      x={x} y={y} 
+    <Group
+      id={node.id}
+      name="selectable poster-section"
+      x={x} y={y}
       onClick={onClick}
       onMouseEnter={(e) => {
         const container = e.target.getStage().container();
@@ -64,23 +62,14 @@ const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
         fill={fillColor}
         stroke={borderColor}
         strokeWidth={borderWidth}
+        cornerRadius={4}
       />
       <Rect
         width={width}
         height={actualHeaderHeight}
         fill={headerColor}
         listening={false}
-      />
-      <Text
-        text={headerText}
-        width={width}
-        height={actualHeaderHeight}
-        align="center"
-        verticalAlign="middle"
-        fontSize={48}
-        fontStyle="bold"
-        fill={headerTextColor}
-        listening={false}
+        cornerRadius={[4, 4, 0, 0]}
       />
       <Rect
         y={actualHeaderHeight}
@@ -90,6 +79,7 @@ const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
         stroke={borderColor}
         strokeWidth={borderWidth}
         dash={isDefaultBorder && borderWidth === 1 ? [5, 5] : undefined}
+        cornerRadius={[0, 0, 4, 4]}
       />
       {isEmpty && bodyHeight > 90 && (
         <Group listening={false}>

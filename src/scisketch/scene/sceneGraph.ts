@@ -1,5 +1,5 @@
 export type NodeType = "group" | "rect" | "image" | "text";
-export type NodeSubType = "section" | "header" | "imageContainer" | "caption" | "text";
+export type NodeSubType = "section" | "title" | "header" | "imageContainer" | "caption" | "text";
 
 export type NodeTransform = {
   x: number;
@@ -16,6 +16,19 @@ export type NodeProperties = {
   borderColor?: string;
   borderWidth?: number;
   contentMargin?: number;
+  headerColor?: string;
+  headerTextColor?: string;
+  textColor?: string;
+  fill?: string;
+  textAlign?: "left" | "center" | "right" | "justify";
+  verticalAlign?: "top" | "middle" | "bottom";
+  lineHeight?: number;
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeight?: string;
+  contentLayoutState?: Record<string, any>;
+  contentNumCols?: number;
+  contentNumRows?: number;
 };
 
 export type SceneNode = {

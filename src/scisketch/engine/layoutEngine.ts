@@ -637,7 +637,8 @@ export function computeResizeHandles(
   layoutState: LayoutState,
   renderedLayouts: Record<string, RenderedSectionLayout>,
   colWidth: number,
-  rowHeight: number
+  rowHeight: number,
+  gap: number = GAP
 ): ResizeHandleDescriptor[] {
   const nodes = Object.values(layoutState || {});
   if (nodes.length < 2) return [];
@@ -715,7 +716,7 @@ export function computeResizeHandles(
       const maxY = Math.max(...allRendered.map((r) => r.y + r.height));
 
       // Handle x sits in the center of the GAP between left and right panels
-      const handleX = GAP + c * (colWidth + GAP) - GAP / 2;
+      const handleX = gap + c * (colWidth + gap) - gap / 2;
 
       handles.push({
         id: `v-${c}-${lp.id}`,
@@ -791,7 +792,7 @@ export function computeResizeHandles(
       const minX = Math.min(...allRendered.map((r) => r.x));
       const maxX = Math.max(...allRendered.map((r) => r.x + r.width));
 
-      const handleY = GAP + r * (rowHeight + GAP) - GAP / 2;
+      const handleY = gap + r * (rowHeight + gap) - gap / 2;
 
       handles.push({
         id: `h-${r}-${tp.id}`,

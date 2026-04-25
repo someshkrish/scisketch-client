@@ -35,7 +35,6 @@ import {
   getSectionInsertionIntent,
   computeResizeHandles,
   applyHandleResize,
-  computeLayout,
   calculateColWidth,
   calculateRowHeight,
   GAP,
@@ -45,6 +44,7 @@ import TitleNode from '../../nodes/TitleNode';
 import ImageNode from '../../nodes/ImageNode';
 import TextNode from '../../nodes/TextNode';
 import ResizeHandle from '../../nodes/ResizeHandle';
+import InPlaceEditor from '../poster/InPlaceEditor';
 
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
 const GAP_REDUCER = 0.5; // Gap is reduced to half for titles
@@ -96,6 +96,9 @@ const CanvasArea = ({
   onAddSection,
   onInsertSection,
   onResizeLayout,
+  onInsertContent,
+  onResizeContentLayout,
+  onAttachCaption,
   onSelectionChange
 }) => {
   const stageRef = useRef();
@@ -136,7 +139,14 @@ const CanvasArea = ({
   const selection = useSelection(activeSlide?.sceneGraph);
   const [selectionTick, setSelectionTick] = useState(0);
   
+  const selectedIds = selection?.getNodeIds() || [];
+  const isPosterComponentSelected = selectedIds.some(id => {
+    const n = activeSlide.sceneGraph.nodes[id];
+    return n?.subType === 'header' || n?.subType === 'section' || n?.subType === 'title';
+  });
   const [isSelecting, setIsSelecting] = useState(false);
+  const [editingNodeLayout, setEditingNodeLayout] = useState(null);
+  const [editingNodeProps, setEditingNodeProps] = useState(null);
   const [guides, setGuides] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
   const [aspectRatio, setAspectRatio] = useState(10 / 7);
@@ -145,6 +155,8 @@ const CanvasArea = ({
   const [posterInsertionPreview, setPosterInsertionPreview] = useState(null);
   
   const [groupCycleIndex, setGroupCycleIndex] = useState(0);
+  const [editingNodeId, setEditingNodeId] = useState(null);
+  const hiddenInputRef = useRef(null);
   const groupCycleIndexRef = useRef(0);
   const lastModifierRef = useRef({ ctrl: false, meta: false });
   const lastDragHoverPosRef = useRef(null);
@@ -159,13 +171,14 @@ const CanvasArea = ({
   // Imperative toast notifications
   const { showMessage, MessageBoxPortal } = useMessageBox();
 
+  // In-place editing state
+  const [editingNode, setEditingNode] = useState(null);
+
   // Convert sceneGraph to render tree (groups + shapes)
   const renderTree = activeSlide?.sceneGraph 
     ? sceneGraphToRenderTree(activeSlide.sceneGraph)
     : [];
 
-  // Helper functions for selection management
-  const selectedIds = selection.getNodeIds();
   const selectedGroupId = selection.getPrimaryGroupId();
   
   const updateSelection = (callback) => {
@@ -197,6 +210,16 @@ const CanvasArea = ({
       setShowTransformPanel(false);
     }
   }, [activeSlide?.id, isCanvasSizeEditing]);
+
+  const handleUpdateNodeProperties = (nodeId, properties) => {
+    const beforeSceneGraph = activeSlide.sceneGraph;
+    const nextSceneGraph = updateNodeProperties(beforeSceneGraph, nodeId, properties);
+    pushSceneGraphUpdate(nextSceneGraph, {
+      trackHistory: true,
+      historyBeforeSceneGraph: beforeSceneGraph,
+      historyLabel: "update-properties",
+    });
+  };
 
   // Thumbnail Export helper
   useEffect(() => {
@@ -669,8 +692,12 @@ const CanvasArea = ({
 
   const releaseResizeDrag = () => {
     if (resizeDragRef.current) {
-      if (previewLayoutStateRef.current && onResizeLayout) {
-        onResizeLayout(previewLayoutStateRef.current);
+      if (previewLayoutStateRef.current) {
+          if (resizeDragRef.current.parentId) {
+              onResizeContentLayout?.(resizeDragRef.current.parentId, previewLayoutStateRef.current);
+          } else if (onResizeLayout) {
+              onResizeLayout(previewLayoutStateRef.current);
+          }
       }
       resizeDragRef.current = null;
       setPreviewLayoutState(null);
@@ -708,12 +735,12 @@ const CanvasArea = ({
       const worldPos = transform.point(pointer);
 
       const dragInfo = resizeDragRef.current;
-      const { handle, startPos, startLayoutState, colWidth, rowHeight } = dragInfo;
+      const { handle, startPos, startLayoutState, colWidth, rowHeight, gap } = dragInfo;
 
       const isVertical = handle.orientation === 'vertical';
       
       const deltaPx = isVertical ? (worldPos.x - startPos.x) : (worldPos.y - startPos.y);
-      const unitSize = isVertical ? (colWidth + GAP) : (rowHeight + GAP);
+      const unitSize = isVertical ? (colWidth + gap) : (rowHeight + gap);
       
       const deltaGridUnits = deltaPx / unitSize;
 
@@ -1328,8 +1355,127 @@ const CanvasArea = ({
     }));
   };
 
-  const getPosterInsertionPreview = (worldPos, cycleIndex = 0) => {
+  const getPosterBlockHeaderHeight = (node) =>
+    node?.subType === 'title' ? 0 : (node?.properties?.headerHeight ?? activeSlide?.settings?.headerHeight ?? (0.75 * DPI));
+
+  const getPosterBlockBodyBounds = (node, renderedParent) => {
+    const headerHeight = getPosterBlockHeaderHeight(node);
+    return {
+      x: renderedParent.x,
+      y: renderedParent.y + headerHeight,
+      width: renderedParent.width,
+      height: Math.max(0, renderedParent.height - headerHeight),
+      headerHeight,
+    };
+  };
+
+  const getNestedRenderedContentLayouts = (
+    node,
+    renderedParent,
+    layoutStateOverride = null,
+    coordinateSpace = 'local'
+  ) => {
+    if (!node || !renderedParent) return {};
+
+    const contentGap = node.properties?.contentMargin ?? 0;
+    const contentNumCols = node.properties?.contentNumCols || 1;
+    const contentNumRows = node.properties?.contentNumRows || 1;
+    const contentLayoutState = layoutStateOverride || node.properties?.contentLayoutState || {};
+    const bodyBounds = getPosterBlockBodyBounds(node, renderedParent);
+
+    const baseLayouts = computeAllSectionLayouts(
+      contentLayoutState,
+      { width: bodyBounds.width, height: bodyBounds.height },
+      contentNumCols,
+      contentNumRows,
+      contentGap
+    );
+
+    return Object.fromEntries(
+      Object.entries(baseLayouts).map(([id, layout]) => {
+        if (coordinateSpace === 'world') {
+          return [id, { ...layout, x: layout.x + bodyBounds.x, y: layout.y + bodyBounds.y }];
+        }
+        return [id, { ...layout, x: layout.x, y: layout.y + bodyBounds.headerHeight }];
+      })
+    );
+  };
+
+  const findCaptionTargetImageId = (parentNode, renderedParent, worldPos) => {
+    if (!parentNode || !renderedParent) return null;
+
+    const renderedContent = getNestedRenderedContentLayouts(parentNode, renderedParent, null, 'world');
+    const imageNodes = (parentNode.children || [])
+      .map((id) => activeSlide.sceneGraph.nodes[id])
+      .filter((child) => child?.subType === 'imageContainer');
+
+    const imageHasCaption = (imageNode) =>
+      (imageNode.children || []).some((childId) => activeSlide.sceneGraph.nodes[childId]?.subType === 'caption');
+
+    const availableImages = imageNodes.filter((imageNode) => !imageHasCaption(imageNode));
+    if (!availableImages.length) return null;
+
+    const hoveredImage = availableImages.find((imageNode) => {
+      const layout = renderedContent[imageNode.id];
+      if (!layout) return false;
+      return (
+        worldPos.x >= layout.x &&
+        worldPos.x <= layout.x + layout.width &&
+        worldPos.y >= layout.y &&
+        worldPos.y <= layout.y + layout.height
+      );
+    });
+
+    return hoveredImage?.id || availableImages[0]?.id || null;
+  };
+
+  const getPosterInsertionPreview = (worldPos, cycleIndex = 0, componentType = null) => {
     const allRendered = getRenderedPosterSections();
+    
+    if (componentType && ['header', 'text', 'imageContainer', 'caption'].includes(componentType)) {
+        const hoveredSection = allRendered.find(section => {
+            const node = activeSlide?.sceneGraph?.nodes[section.id];
+            if (!node || (node.subType !== 'section' && node.subType !== 'title')) return false;
+
+            const bodyBounds = getPosterBlockBodyBounds(node, section);
+            return worldPos.x >= section.x && worldPos.x <= section.x + section.width &&
+                   worldPos.y >= bodyBounds.y && worldPos.y <= bodyBounds.y + bodyBounds.height;
+        });
+
+        if (hoveredSection) {
+            const node = activeSlide?.sceneGraph?.nodes[hoveredSection.id];
+            if (node?.subType === 'section' || node?.subType === 'title') {
+                const bodyBounds = getPosterBlockBodyBounds(node, hoveredSection);
+
+                if (componentType === 'caption') {
+                  const imageId = findCaptionTargetImageId(node, hoveredSection, worldPos);
+                  if (!imageId) return null;
+                }
+
+                const nestedRendered = Object.values(
+                  getNestedRenderedContentLayouts(node, hoveredSection, null, 'world')
+                );
+
+                const intent = getSectionInsertionIntent(
+                    worldPos,
+                    nestedRendered,
+                    {
+                      x: bodyBounds.x,
+                      y: bodyBounds.y,
+                      width: bodyBounds.width,
+                      height: bodyBounds.height,
+                    },
+                    false, // hasTopTitle is false for nested
+                    cycleIndex
+                );
+                
+                return intent ? { ...intent, parentId: node.id } : null;
+            }
+        }
+
+        return null;
+    }
+
     let hasTopTitle = false;
     
     // Filter out top-most Title from consideration as a drop target or for bounds calculations
@@ -1404,15 +1550,14 @@ const CanvasArea = ({
       .map(childId => activeSlide.sceneGraph.nodes[childId])
       .filter(Boolean);
     
-    const contentNodes = node.subType === 'title' 
-      ? childNodes // Title has no header, all children are content
-      : childNodes.filter(childNode => childNode.subType !== 'header');
-    
     const headerNode = node.subType === 'title'
       ? null
       : childNodes.find(childNode => childNode.subType === 'header');
 
+    const contentLayoutState = node.properties?.contentLayoutState || {};
     const contentMargin = node.properties?.contentMargin ?? 0;
+    const headerHeight = getPosterBlockHeaderHeight(node);
+    const renderedContent = getNestedRenderedContentLayouts(node, layout, null, 'local');
 
     const onBlockClick = (e) => {
       e.cancelBubble = true;
@@ -1426,110 +1571,147 @@ const CanvasArea = ({
       });
     };
 
-    if (node.subType === 'title') {
-      return (
-        <TitleNode
-          key={node.id}
-          node={node}
-          isEmpty={contentNodes.length === 0}
-          onClick={onBlockClick}
-          zoom={zoom}
-          {...layout}
-        >
-          {contentNodes.map(childNode => {
-            const marginX = contentMargin > 0 ? contentMargin : 10;
-            const marginY = contentMargin > 0 ? contentMargin : 10;
-            const contentW = layout.width - (2 * marginX);
-            const contentH = layout.height - (2 * marginY);
-
-            if (childNode.subType === 'imageContainer') {
-              return (
-                <ImageNode
-                  key={childNode.id}
-                  id={childNode.id}
-                  url={childNode.properties?.url}
-                  width={contentW}
-                  height={contentH}
-                  x={marginX}
-                  y={marginY}
-                  properties={childNode.properties}
-                  onClick={(e) => {
-                    e.cancelBubble = true;
-                    const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
-                    updateSelection((s) => {
-                      if (!isMulti) s.set(childNode.id);
-                      else s.toggle(childNode.id);
-                    });
-                  }}
-                />
-              );
-            }
-            if (childNode.subType === 'text') {
-              return (
-                <TextNode
-                  key={childNode.id}
-                  id={childNode.id}
-                  text={childNode.properties?.text || 'Enter title text here...'}
-                  width={contentW}
-                  x={marginX}
-                  y={childNode.transform?.y || marginY}
-                  properties={childNode.properties}
-                  onClick={(e) => {
-                    e.cancelBubble = true;
-                    const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
-                    updateSelection((s) => {
-                      if (!isMulti) s.set(childNode.id);
-                      else s.toggle(childNode.id);
-                    });
-                  }}
-                />
-              );
-            }
-            return null;
-          })}
-        </TitleNode>
-      );
-    }
-
-    const posterHeaderHeight = activeSlide?.settings?.headerHeight ?? (1 * GAP);
+    const Component = node.subType === 'title' ? TitleNode : SectionNode;
 
     return (
-      <SectionNode
+      <Component
         key={node.id}
         node={node}
-        headerHeight={posterHeaderHeight}
-        headerText={headerNode?.properties?.text || 'HEADER'}
-        isEmpty={contentNodes.length === 0}
+        isEmpty={Object.keys(contentLayoutState).length === 0}
         onClick={onBlockClick}
         zoom={zoom}
+        headerHeight={headerHeight}
+        isSelected={selectedIds.includes(node.id)}
         {...layout}
       >
-        {contentNodes.map(childNode => {
-          const marginX = contentMargin > 0 ? contentMargin : 10;
-          const marginY = contentMargin > 0 ? contentMargin : 16;
-          
-          const contentW = layout.width - (2 * marginX);
-          const startX = marginX;
-          const startY = posterHeaderHeight + marginY;
+        {/* Render Header if present */}
+        {headerNode && (
+          <TextNode
+            key={headerNode.id}
+            id={headerNode.id}
+            subType="header"
+            x={0}
+            y={0}
+            width={layout.width}
+            height={headerHeight}
+            text={headerNode.properties?.text || "HEADER"}
+            fontSize={headerNode.properties?.fontSize}
+            fontWeight={headerNode.properties?.fontWeight}
+            fontFamily={headerNode.properties?.fontFamily}
+            textColor={headerNode.properties?.textColor || node.properties?.headerTextColor || "#ffffff"}
+            backgroundFill="transparent"
+            textAlign={headerNode.properties?.textAlign}
+            verticalAlign={headerNode.properties?.verticalAlign}
+            lineHeight={headerNode.properties?.lineHeight}
+            fontStyle={headerNode.properties?.fontStyle}
+            textDecoration={headerNode.properties?.textDecoration}
+            onUpdateText={(text) => handleUpdateNodeProperties(headerNode.id, { text })}
+            onStartEdit={() => {
+              setEditingNodeId(headerNode.id);
+              setEditingNodeLayout({
+                x: layout.x,
+                y: layout.y,
+                width: layout.width,
+                height: headerHeight
+              });
+              setEditingNodeProps({
+                fontSize: headerNode.properties?.fontSize || 48,
+                fontFamily: headerNode.properties?.fontFamily || 'Roboto',
+                fontWeight: headerNode.properties?.fontWeight || 'bold',
+                fontStyle: headerNode.properties?.fontStyle,
+                textDecoration: headerNode.properties?.textDecoration,
+                textAlign: headerNode.properties?.textAlign || 'center',
+                verticalAlign: headerNode.properties?.verticalAlign || 'middle',
+                lineHeight: headerNode.properties?.lineHeight || 1,
+                textColor: headerNode.properties?.textColor || node.properties?.headerTextColor || "#ffffff",
+                backgroundFill: "transparent"
+              });
+            }}
+            isSelected={selectedIds.includes(headerNode.id)}
+            isEditing={editingNodeId === headerNode.id}
+            onClick={(e) => {
+                e.cancelBubble = true;
+                const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
+                updateSelection((s) => {
+                    if (!isMulti) s.set(headerNode.id);
+                    else s.toggle(headerNode.id);
+                });
+            }}
+            zoom={zoom}
+          />
+        )}
+
+        {/* Render Nested Content Blocks */}
+        {Object.entries(renderedContent).map(([childId, childLayout]) => {
+          const childNode = activeSlide.sceneGraph.nodes[childId];
+          if (!childNode) return null;
 
           if (childNode.subType === 'imageContainer') {
+            const captionNode = childNode.children
+                .map(id => activeSlide.sceneGraph.nodes[id])
+                .find(n => n?.subType === 'caption');
+
             return (
               <ImageNode
                 key={childNode.id}
                 id={childNode.id}
                 url={childNode.properties?.url}
-                width={contentW}
-                height={layout.height - posterHeaderHeight - (2 * marginY)}
-                x={startX}
-                y={startY}
-                properties={childNode.properties}
-                onClick={(e) => {
-                  e.cancelBubble = true;
-                  const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
-                  updateSelection((s) => {
-                    if (!isMulti) s.set(childNode.id);
-                    else s.toggle(childNode.id);
+                x={childLayout.x}
+                y={childLayout.y}
+                width={childLayout.width}
+                height={childLayout.height}
+                isSelected={selectedIds.includes(childNode.id)}
+                zoom={zoom}
+                onUpdateProperties={(props) => handleUpdateNodeProperties(childNode.id, props)}
+                onAttachCaption={() => onAttachCaption?.(childNode.id)}
+                hasCaption={!!captionNode}
+                captionText={captionNode?.properties?.text}
+                captionProperties={captionNode?.properties}
+                captionSelected={captionNode ? selectedIds.includes(captionNode.id) : false}
+                onUpdateCaption={(text) => captionNode && handleUpdateNodeProperties(captionNode.id, { text })}
+                onStartEditCaption={() => {
+                  if (!captionNode) return;
+                  const invScale = 1 / (zoom / 100);
+                  const captionHeight = 42 * invScale;
+                  const captionSpacingTop = contentMargin / 2;
+                  const imageAreaHeight = Math.max(1, childLayout.height - captionHeight - captionSpacingTop);
+                  
+                  setEditingNodeId(captionNode.id);
+                  setEditingNodeLayout({
+                    x: layout.x + childLayout.x,
+                    y: layout.y + childLayout.y + imageAreaHeight + captionSpacingTop,
+                    width: childLayout.width,
+                    height: captionHeight
                   });
+                  setEditingNodeProps({
+                    fontSize: captionNode.properties?.fontSize || 24,
+                    fontFamily: captionNode.properties?.fontFamily || 'Roboto',
+                    fontWeight: captionNode.properties?.fontWeight || 'bold',
+                    textColor: captionNode.properties?.textColor || brand.primary,
+                    textAlign: captionNode.properties?.textAlign || 'left',
+                    verticalAlign: captionNode.properties?.verticalAlign || 'top',
+                    lineHeight: captionNode.properties?.lineHeight || 1,
+                    backgroundFill: captionNode.properties?.fill
+                  });
+                }}
+                captionEditing={editingNode?.id === captionNode?.id}
+                captionSpacingTop={contentMargin / 2}
+                onCaptionClick={(e) => {
+                    if (!captionNode) return;
+                    e.cancelBubble = true;
+                    const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
+                    updateSelection((s) => {
+                        if (!isMulti) s.set(captionNode.id);
+                        else s.toggle(captionNode.id);
+                    });
+                }}
+                onClick={(e) => {
+                    e.cancelBubble = true;
+                    const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
+                    updateSelection((s) => {
+                        if (!isMulti) s.set(childNode.id);
+                        else s.toggle(childNode.id);
+                    });
                 }}
               />
             );
@@ -1540,26 +1722,61 @@ const CanvasArea = ({
               <TextNode
                 key={childNode.id}
                 id={childNode.id}
-                text={childNode.properties?.text || 'Enter text here...'}
-                width={contentW}
-                x={startX}
-                y={childNode.transform?.y || startY}
-                properties={childNode.properties}
-                onClick={(e) => {
-                  e.cancelBubble = true;
-                  const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
-                  updateSelection((s) => {
-                    if (!isMulti) s.set(childNode.id);
-                    else s.toggle(childNode.id);
+                subType="text"
+                x={childLayout.x}
+                y={childLayout.y}
+                width={childLayout.width}
+                height={childLayout.height}
+                text={childNode.properties?.text}
+                fontSize={childNode.properties?.fontSize}
+                fontWeight={childNode.properties?.fontWeight}
+                fontFamily={childNode.properties?.fontFamily}
+                textColor={childNode.properties?.textColor}
+                backgroundFill={childNode.properties?.fill}
+                textAlign={childNode.properties?.textAlign}
+                verticalAlign={childNode.properties?.verticalAlign}
+                lineHeight={childNode.properties?.lineHeight}
+                fontStyle={childNode.properties?.fontStyle}
+                textDecoration={childNode.properties?.textDecoration}
+                onUpdateText={(text) => handleUpdateNodeProperties(childNode.id, { text })}
+                onStartEdit={() => {
+                  setEditingNodeId(childNode.id);
+                  setEditingNodeLayout({
+                    x: layout.x + childLayout.x,
+                    y: layout.y + childLayout.y,
+                    width: childLayout.width,
+                    height: childLayout.height
+                  });
+                  setEditingNodeProps({
+                    fontSize: childNode.properties?.fontSize || 30,
+                    fontFamily: childNode.properties?.fontFamily || 'Roboto',
+                    fontWeight: childNode.properties?.fontWeight || 'bold',
+                    fontStyle: childNode.properties?.fontStyle,
+                    textDecoration: childNode.properties?.textDecoration,
+                    textAlign: childNode.properties?.textAlign || 'left',
+                    verticalAlign: childNode.properties?.verticalAlign || 'top',
+                    lineHeight: childNode.properties?.lineHeight || 1.15,
+                    textColor: childNode.properties?.textColor || brand.primary,
+                    backgroundFill: childNode.properties?.fill
                   });
                 }}
+                isSelected={selectedIds.includes(childNode.id)}
+                isEditing={editingNodeId === childNode.id}
+                onClick={(e) => {
+                    e.cancelBubble = true;
+                    const isMulti = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
+                    updateSelection((s) => {
+                        if (!isMulti) s.set(childNode.id);
+                        else s.toggle(childNode.id);
+                    });
+                }}
+                zoom={zoom}
               />
             );
           }
-
           return null;
         })}
-      </SectionNode>
+      </Component>
     );
   };
 
@@ -1875,6 +2092,30 @@ const CanvasArea = ({
       return;
     }
 
+    if (['header', 'text', 'imageContainer', 'caption'].includes(posterComponent?.componentType)) {
+        const worldPos = getDropWorldPosition(e);
+        const preview = getPosterInsertionPreview(worldPos, groupCycleIndexRef.current, posterComponent.componentType);
+
+        if (posterComponent.componentType === 'caption') {
+            const parentId = preview?.parentId;
+            const renderedParent = getRenderedPosterSections().find((section) => section.id === parentId);
+            const parentNode = parentId ? activeSlide.sceneGraph.nodes[parentId] : null;
+            const imageId = findCaptionTargetImageId(parentNode, renderedParent, worldPos);
+            if (imageId && onAttachCaption) {
+                onAttachCaption(imageId);
+            }
+            return;
+        }
+
+        const insertion = preview?.insertion || { type: "empty" };
+        const parentId = preview?.parentId;
+
+        if (parentId && onInsertContent) {
+            onInsertContent(parentId, posterComponent.componentType, insertion);
+        }
+        return;
+    }
+
     const data = e.dataTransfer.getData("application/json");
     if (!data) return;
 
@@ -1924,7 +2165,12 @@ const CanvasArea = ({
       lastDragHoverPosRef.current = worldPos;
       
       // Use the synchronous ref calculation directly for buttery smooth live rendering
-      const preview = getPosterInsertionPreview(worldPos, groupCycleIndexRef.current);
+      const posterComponent = readPosterComponentDrop(e.dataTransfer);
+      const componentType = ['header', 'text', 'imageContainer', 'caption'].includes(posterComponent?.componentType)
+        ? posterComponent.componentType
+        : null;
+      
+      const preview = getPosterInsertionPreview(worldPos, groupCycleIndexRef.current, componentType);
       setPosterInsertionPreview(preview?.type === "empty" ? null : preview);
     }
   };
@@ -1981,25 +2227,43 @@ const CanvasArea = ({
     );
   };
 
-  const handleResizeDragStart = (handle, e) => {
+  const handleResizeDragStart = (handle, e, parentId = null) => {
     const pointer = stageRef.current.getPointerPosition();
     const transform = stageRef.current.getAbsoluteTransform().copy();
     transform.invert();
     const startPos = transform.point(pointer);
     
-    // Calculate current row/col pixel dimensions
-    const cSize = getPosterCanvasSize();
-    const usableW = cSize.width - 2 * GAP;
-    const posterGap = activeSlide?.settings?.gap ?? GAP;
-    const colWidth = calculateColWidth(activeSlide.width, activeSlide.numCols, posterGap);
-    const rowHeight = calculateRowHeight(activeSlide.height, activeSlide.numRows, posterGap);
+    let startLayoutState, colWidth, rowHeight, gap;
+    
+    if (parentId) {
+        const parent = activeSlide.sceneGraph.nodes[parentId];
+        startLayoutState = parent.properties?.contentLayoutState || {};
+        
+        // Find rendered parent bounds
+        const renderedParent = getRenderedPosterSections().find(s => s.id === parentId);
+        if (!renderedParent) return;
+
+        const bodyBounds = getPosterBlockBodyBounds(parent, renderedParent);
+        const contentGap = parent.properties?.contentMargin ?? 0;
+        colWidth = calculateColWidth(bodyBounds.width, parent.properties?.contentNumCols || 1, contentGap);
+        rowHeight = calculateRowHeight(bodyBounds.height, parent.properties?.contentNumRows || 1, contentGap);
+        gap = contentGap;
+    } else {
+        startLayoutState = activeSlide.layoutState;
+        const posterGap = activeSlide?.settings?.gap ?? GAP;
+        colWidth = calculateColWidth(activeSlide.width, activeSlide.numCols, posterGap);
+        rowHeight = calculateRowHeight(activeSlide.height, activeSlide.numRows, posterGap);
+        gap = posterGap;
+    }
 
     resizeDragRef.current = {
       handle,
       startPos,
-      startLayoutState: activeSlide.layoutState,
+      startLayoutState,
       colWidth,
-      rowHeight
+      rowHeight,
+      parentId,
+      gap
     };
     
     setIsDragging(true);
@@ -2009,37 +2273,72 @@ const CanvasArea = ({
   const renderResizeHandles = () => {
     if (mode !== 'poster' || isCanvasSizeEditing || !activeSlide?.layoutState) return null;
     
-    // Wait until we have a rendered layout map
+    const allHandles = [];
+
+    // 1. Root Poster Handles
     const renderedSections = getRenderedPosterSections();
-    if (!renderedSections.length) return null;
+    if (renderedSections.length) {
+        const layoutMap = {};
+        renderedSections.forEach(s => { layoutMap[s.id] = s; });
 
-    const layoutMap = {};
-    renderedSections.forEach(s => { layoutMap[s.id] = s; });
+        const posterGap = activeSlide?.settings?.gap ?? GAP;
+        const colWidth = calculateColWidth(activeSlide.width, activeSlide.numCols, posterGap);
+        const rowHeight = calculateRowHeight(activeSlide.height, activeSlide.numRows, posterGap);
 
-    // Calculate current column and row width/height for layoutEngine computations
-    const cSize = getPosterCanvasSize();
-    const usableW = cSize.width - 2 * GAP;
-    const colWidth = Math.max(1, (usableW - (activeSlide.numCols - 1) * GAP) / activeSlide.numCols);
-    const usableH = cSize.height - 2 * GAP;
-    const rowHeight = Math.max(1, (usableH - (activeSlide.numRows - 1) * GAP) / activeSlide.numRows);
+        const rootHandles = computeResizeHandles(
+            (!resizeDragRef.current?.parentId ? previewLayoutState : null) || activeSlide.layoutState,
+            layoutMap,
+            colWidth,
+            rowHeight,
+            posterGap
+        );
+        allHandles.push(...rootHandles.map(h => ({ ...h, parentId: null })));
+    }
 
-    const handles = computeResizeHandles(
-      previewLayoutState || activeSlide.layoutState,
-      layoutMap,
-      colWidth,
-      rowHeight
-    );
+    // 2. Nested Handles for Sections/Titles
+    Object.values(activeSlide.sceneGraph.nodes).forEach(node => {
+        if (node.subType === 'section' || node.subType === 'title') {
+            const contentLayoutState = node.properties?.contentLayoutState || {};
+            if (Object.keys(contentLayoutState).length < 2) return;
 
-    return handles.map(handle => (
+            const renderedParent = renderedSections.find(s => s.id === node.id);
+            if (!renderedParent) return;
+
+            const contentMargin = node.properties?.contentMargin ?? 0;
+            const bodyBounds = getPosterBlockBodyBounds(node, renderedParent);
+
+            const contentNumCols = node.properties?.contentNumCols || 1;
+            const contentNumRows = node.properties?.contentNumRows || 1;
+
+            const renderedContent = getNestedRenderedContentLayouts(
+                node,
+                renderedParent,
+                (resizeDragRef.current?.parentId === node.id ? previewLayoutState : null) || contentLayoutState,
+                'world'
+            );
+
+            const nestedHandles = computeResizeHandles(
+                (resizeDragRef.current?.parentId === node.id ? previewLayoutState : null) || contentLayoutState,
+                renderedContent,
+                calculateColWidth(bodyBounds.width, contentNumCols, contentMargin),
+                calculateRowHeight(bodyBounds.height, contentNumRows, contentMargin),
+                contentMargin
+            );
+
+            allHandles.push(...nestedHandles.map(h => ({ ...h, parentId: node.id })));
+        }
+    });
+
+    return allHandles.map(handle => (
       <ResizeHandle
-        key={handle.id}
+        key={`${handle.parentId || 'root'}-${handle.id}`}
         handle={handle}
         isHovered={hoveredHandleId === handle.id}
-        isDragging={resizeDragRef.current?.handle.id === handle.id}
+        isDragging={resizeDragRef.current?.handle.id === handle.id && resizeDragRef.current?.parentId === handle.parentId}
         tooltipText={resizeTooltip}
         offsetX={offsetX}
         offsetY={offsetY}
-        onDragStart={handleResizeDragStart}
+        onDragStart={(h, e) => handleResizeDragStart(h, e, handle.parentId)}
         onMouseEnter={(h) => setHoveredHandleId(h.id)}
         onMouseLeave={() => setHoveredHandleId(null)}
         zoom={zoom}
@@ -2110,6 +2409,7 @@ const CanvasArea = ({
               "bottom-right",
             ]}
             borderStroke={CANVAS_BORDER_GREEN}
+            borderEnabled={true}
             borderStrokeWidth={1}
             borderStrokeOpacity={0.8}
             borderDash={activeTransformerRef.current != null ? [4, 4] : null}
@@ -2235,11 +2535,12 @@ const CanvasArea = ({
             visible={(!isDragging) && (selectedIds.length > 0)}
             rotateEnabled={mode !== 'poster'}
             enabledAnchors={mode === 'poster' ? [] : undefined}
+            borderEnabled={true}
             rotationSnaps={[0, 90, 180, 270, 360, -90, -180, -270, -360]}
             rotationSnapTolerance={5}
             rotateAnchorCursor={ROTATE_CURSOR}
             borderStroke={mode === 'poster' ? CANVAS_BORDER_GREEN : (selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY)}
-            borderStrokeWidth={mode === 'poster' ? 2 : 1.5}
+            borderStrokeWidth={mode === 'poster' ? 1 : 1.5}
             borderStrokeOpacity={0.9}
             anchorSize={mode === 'poster' ? 0 : 7 / (zoom / 100)}
             anchorFill={selectedGroupId ? TRANSFORMER_GROUP : TRANSFORMER_PRIMARY}
@@ -2342,7 +2643,7 @@ const CanvasArea = ({
             />
           </Layer>
         )}
-
+        
         <Layer>
           <Rect
             ref={selectionRectRef}
@@ -2352,7 +2653,32 @@ const CanvasArea = ({
             visible={false}
           />
         </Layer>
+        
+        {/* In-Place Text Editor Overlay inside Stage */}
+        {editingNodeId && editingNodeLayout && (
+          <Layer name="export-ignore">
+            <InPlaceEditor
+              initialText={activeSlide.sceneGraph.nodes[editingNodeId]?.properties?.text || (activeSlide.sceneGraph.nodes[editingNodeId]?.subType === 'header' ? 'HEADER' : "")}
+              x={editingNodeLayout.x}
+              y={editingNodeLayout.y}
+              width={editingNodeLayout.width}
+              height={editingNodeLayout.height}
+              {...editingNodeProps}
+              onSave={(text) => {
+                handleUpdateNodeProperties(editingNodeId, { text });
+                setEditingNodeId(null);
+                setEditingNodeLayout(null);
+              }}
+              onCancel={() => {
+                setEditingNodeId(null);
+                setEditingNodeLayout(null);
+              }}
+            />
+          </Layer>
+        )}
       </Stage>
+
+      {/* Context Menu and Tooltips */}
 
       {contextMenu && selectedShape && (
         <ShapeContextMenu

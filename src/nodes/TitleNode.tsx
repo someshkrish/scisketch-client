@@ -32,10 +32,10 @@ const TitleNode: React.FC<TitleNodeProps> = ({
   const textColor = node.properties?.textColor || "#ffffff";
 
   return (
-    <Group 
-      id={node.id} 
-      name="selectable poster-section" 
-      x={x} y={y} 
+    <Group
+      id={node.id}
+      name="selectable poster-section"
+      x={x} y={y}
       onClick={onClick}
       onMouseEnter={(e) => {
         const container = e.target.getStage().container();
@@ -50,6 +50,8 @@ const TitleNode: React.FC<TitleNodeProps> = ({
         width={width}
         height={height}
         fill={fillColor}
+        stroke={node.properties?.borderColor}
+        strokeWidth={node.properties?.borderWidth ?? 0}
       />
       {isEmpty && height > 60 && (
         <Group listening={false}>

@@ -13,6 +13,9 @@ export default function Canvas({
   onAddSection,
   onInsertSection,
   onResizeLayout,
+  onInsertContent,
+  onResizeContentLayout,
+  onAttachCaption,
   onRegisterCapture,
   onSelectionChange
 }) {
@@ -119,6 +122,9 @@ export default function Canvas({
         onAddSection={onAddSection}
         onInsertSection={onInsertSection}
         onResizeLayout={onResizeLayout}
+        onInsertContent={onInsertContent}
+        onResizeContentLayout={onResizeContentLayout}
+        onAttachCaption={onAttachCaption}
         onSelectionChange={onSelectionChange}
         setDimensions={setDimensions}
         setZoom={setZoom}

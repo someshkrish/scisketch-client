@@ -17,11 +17,12 @@ import RangeSlider from '@/ui/RangeSlider';
 import CustomDropdown from '@/ui/CustomDropdown';
 import { DPI } from '@/scisketch/engine/layoutEngine';
 import { POSTER_THEMES } from './poster/posterReducer';
+import TextSettings from './poster/TextSettings';
 
 
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
 
-const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, selectedIds, onUpdateNodeProperties, onUpdatePosterSettings, onBulkUpdateNodes, onUpdatePosterTheme }) => {
+const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, selectedIds, onUpdateNodeProperties, onUpdatePosterSettings, onBulkUpdateNodes, onUpdatePosterTheme, onDeleteNode }) => {
     const [isGlobalSettingsOpen, setIsGlobalSettingsOpen] = useState(false);
     const selectedId = selectedIds?.[0]; 
     const selectedNode = selectedId ? activeSlide?.sceneGraph?.nodes[selectedId] : null;
@@ -37,12 +38,23 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
     }, [selectedIds]);
 
     const updateProperty = (key, value) => {
-        console.log("Key: ", key);
-        console.log("Value: ", value);
         if (!selectedId) return;
         onUpdateNodeProperties(selectedId, { [key]: value });
     };
 
+
+    const findParentNode = (childId) => {
+        if (!childId || !activeSlide?.sceneGraph) return null;
+        const nodes = activeSlide.sceneGraph.nodes;
+        for (const id in nodes) {
+            if (nodes[id].children?.includes(childId)) {
+                return nodes[id];
+            }
+        }
+        return null;
+    };
+
+    const parentNode = selectedNode?.subType === 'header' ? findParentNode(selectedId) : null;
 
     return (
         <div className={`absolute ${showRuler ? "left-6" : "left-3"} top-20 bottom-50 flex z-40`}>
@@ -69,35 +81,11 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                     </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto px-4 py-3 hide-scrollbar flex flex-col gap-5">
+                <div className="flex-1 overflow-y-auto hide-scrollbar flex flex-col">
                     
-                    {/* Layout Group */}
-                    <div className="flex flex-col gap-2">
-                        <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 pl-1">Layout</span>
-                        <div className="grid grid-cols-2 gap-2">
-                            <ToolButton icon={PanelTop} label="Title" componentType="title" />
-                            <ToolButton icon={AlignLeft} label="Section" componentType="section" />
-                        </div>
-                    </div>
-
-                    {/* Content Group */}
-                    <div className="flex flex-col gap-2">
-                        <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 pl-1">Content</span>
-                        <div className="grid grid-cols-2 gap-2">
-                            <ToolButton icon={ArrowUpToLine} label="Header" />
-                            <ToolButton icon={FileText} label="Text" />
-                            <ToolButton icon={ImageIcon} label="Image" />
-                            <ToolButton icon={Subtitles} label="Caption" />
-                        </div>
-                    </div>
-
-                </div>
-
-                {isGlobalSettingsOpen ? (
-                    <>
-                        <div className="h-px bg-gray-200/50 w-full"></div>
-                        <div className="px-4 py-4 flex flex-col gap-4 bg-gray-50/50">
-                            <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 mb-1">Poster Settings</span>
+                    {isGlobalSettingsOpen ? (
+                        <div className="px-4 py-4 flex flex-col gap-4">
+                            <span className="text-[12px] font-bold text-gray-800 mb-1">Poster Settings</span>
                             
                             <div className="flex flex-col gap-5">
                                 {/* Color Theme */}
@@ -180,78 +168,157 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                 </div>
                             </div>
                         </div>
-                    </>
-                ) : isPosterComponent && (
-                    <>
-                        <div className="h-px bg-gray-200/50 w-full"></div>
-                        <div className="px-4 py-4 flex flex-col gap-4 bg-gray-50/50">
-                            <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 mb-1">Component Settings</span>
-                            
-                            <div className="flex flex-col gap-5">
-                                {/* Fill Color */}
-                                <div className="flex items-center gap-3 min-h-[32px]">
-                                    <span className="text-[11px] font-medium text-gray-600 w-[80px]">Fill Color</span>
-                                    <div className="flex-1 flex justify-end">
-                                        <PropertyColorPicker 
-                                            color={selectedNode?.properties?.fillColor || (selectedNode.subType === 'title' ? brand.primary : '#ffffff')}
-                                            onChange={(c) => updateProperty('fillColor', c)}
-                                            showTransparentOption={true}
-                                        />
+                    ) : isPosterComponent ? (
+                        <div className="px-4 py-4 flex flex-col gap-5 overflow-y-auto hide-scrollbar">
+                            <div className="flex items-center justify-between mb-0">
+                                <span className="text-[16px] font-bold text-gray-800 capitalize">{selectedNode.subType}</span>
+                                <button 
+                                    onClick={() => onDeleteNode(selectedId)}
+                                    className="text-[12px] font-medium text-red-500 hover:text-red-600 transition-colors"
+                                >
+                                    Delete
+                                </button>
+                            </div>
+
+                            <div className="h-px bg-gray-100 w-full -mt-2"></div>
+
+                            {/* Style Group */}
+                            <div className="flex flex-col gap-4">
+                                <span className="text-[12px] font-bold text-gray-800">Style</span>
+                                
+                                <div className="flex flex-col gap-3">
+                                    {/* Header Specific Style (Background and Height) */}
+                                    {selectedNode.subType === 'header' && parentNode && (
+                                        <>
+                                            <div className="flex items-center gap-3">
+                                                <span className="text-[11px] font-medium text-gray-600 w-[60px]">Fill color</span>
+                                                <div className="flex-1 flex justify-end">
+                                                    <PropertyColorPicker 
+                                                        color={parentNode?.properties?.headerColor || brand.primary}
+                                                        onChange={(c) => onUpdateNodeProperties(parentNode.id, { headerColor: c })}
+                                                        showTransparentOption={false}
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center gap-3">
+                                                <span className="text-[11px] font-medium text-gray-600 w-[60px]">Height</span>
+                                                <div className="flex-1 flex justify-end">
+                                                    <NumericInput 
+                                                        value={(parentNode?.properties?.headerHeight ?? (0.75 * DPI)) / DPI}
+                                                        onChange={(v) => onUpdateNodeProperties(parentNode.id, { headerHeight: v * DPI })}
+                                                        min={0.5}
+                                                        max={10}
+                                                        step={0.1}
+                                                    />
+                                                </div>
+                                            </div>
+                                        </>
+                                    )}
+
+                                    {/* Fill Color / Background Color */}
+                                    {['section', 'title'].includes(selectedNode.subType) && (
+                                        <div className="flex items-center gap-3">
+                                            <span className="text-[11px] font-medium text-gray-600 w-[60px]">
+                                                {selectedNode.subType === 'title' ? 'Fill color' : 'Background'}
+                                            </span>
+                                            <div className="flex-1 flex justify-end">
+                                                <PropertyColorPicker 
+                                                    color={selectedNode?.properties?.fillColor || (selectedNode.subType === 'section' ? '#FFFFFF' : brand.primary)}
+                                                    onChange={(c) => updateProperty('fillColor', c)}
+                                                    showTransparentOption={false}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Content Margin (for sections/titles) */}
+                                    {['section', 'title'].includes(selectedNode.subType) && (
+                                        <div className="min-h-[32px] flex items-center">
+                                            <CustomDropdown 
+                                                label="Content Margin"
+                                                horizontal={true}
+                                                labelWidth={60}
+                                                menuAlign="end"
+                                                options={[
+                                                    { label: "0\"", value: 0 },
+                                                    { label: "0.25\"", value: 0.25 * DPI },
+                                                    { label: "0.5\"", value: 0.5 * DPI },
+                                                    { label: "0.75\"", value: 0.75 * DPI },
+                                                    { label: "1\"", value: 1 * DPI },
+                                                    { label: "1.25\"", value: 1.25 * DPI }
+                                                ]}
+                                                value={selectedNode?.properties?.contentMargin ?? (0.75 * DPI)}
+                                                onChange={(v) => updateProperty('contentMargin', v)}
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Text Settings */}
+                            {['header', 'text', 'caption'].includes(selectedNode.subType) && (
+                                <TextSettings 
+                                    properties={selectedNode.properties}
+                                    onUpdate={(props) => onUpdateNodeProperties(selectedId, props)}
+                                />
+                            )}
+
+                            {/* Border (for sections and titles) */}
+                            {['section', 'title'].includes(selectedNode.subType) && (
+                                <div className="flex flex-col gap-4">
+                                    <span className="text-[12px] font-bold text-gray-800">Border</span>
+                                    <div className="flex flex-col gap-3">
+                                        <div className="flex items-center gap-3">
+                                            <span className="text-[11px] font-medium text-gray-600 w-[90px]">Color</span>
+                                            <div className="flex-1 flex justify-end">
+                                                <PropertyColorPicker 
+                                                    color={selectedNode?.properties?.borderColor || brand.border}
+                                                    onChange={(c) => updateProperty('borderColor', c)}
+                                                    showTransparentOption={true}
+                                                />
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            <span className="text-[11px] font-medium text-gray-600 w-[90px]">Width</span>
+                                            <div className="flex-1 flex items-center gap-2">
+                                                <RangeSlider 
+                                                    min={0} max={10} step={1}
+                                                    value={selectedNode?.properties?.borderWidth ?? 1}
+                                                    onChange={(v) => updateProperty('borderWidth', v)}
+                                                    className="flex-1"
+                                                />
+                                                <span className="text-[10px] text-gray-400 font-mono min-w-[8px] text-right">{selectedNode?.properties?.borderWidth ?? 1}</span>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
-
-                                {/* Border Color */}
-                                {selectedNode.subType !== 'title' && (
-                                <div className="flex items-center gap-3 min-h-[32px]">
-                                    <span className="text-[11px] font-medium text-gray-600 w-[80px]">Border Color</span>
-                                    <div className="flex-1 flex justify-end">
-                                        <PropertyColorPicker 
-                                            color={selectedNode?.properties?.borderColor || brand.border}
-                                            onChange={(c) => updateProperty('borderColor', c)}
-                                            showTransparentOption={true}
-                                        />
-                                    </div>
+                            )}
+                        </div>
+                    ) : (
+                        <div className="px-4 py-3 flex flex-col gap-5">
+                            {/* Layout Group */}
+                            <div className="flex flex-col gap-2">
+                                <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 pl-1">Layout</span>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <ToolButton icon={PanelTop} label="Title" componentType="title" />
+                                    <ToolButton icon={AlignLeft} label="Section" componentType="section" />
                                 </div>
-                                )}
+                            </div>
 
-                                {/* Border Width */}
-                                {selectedNode.subType !== 'title' && (
-                                <div className="flex items-center gap-3 min-h-[32px]">
-                                    <span className="text-[11px] font-medium text-gray-600 w-[80px] whitespace-nowrap">Border Width</span>
-                                    <div className="flex items-center gap-3 flex-1">
-                                        <RangeSlider 
-                                            min={0} max={10} step={1}
-                                            value={selectedNode?.properties?.borderWidth ?? 1}
-                                            onChange={(v) => updateProperty('borderWidth', v)}
-                                            className="flex-1"
-                                        />
-                                        <span className="text-[10px] text-gray-400 font-mono min-w-[8px] text-right">{selectedNode?.properties?.borderWidth ?? 1}</span>
-                                    </div>
-                                </div>
-                                )}
-
-                                {/* Content Margin */}
-                                <div className="min-h-[32px] flex items-center">
-                                    <CustomDropdown 
-                                        label="Content Margin"
-                                        horizontal={true}
-                                        menuAlign="end"
-                                        options={[
-                                            { label: "0\"", value: 0 },
-                                            { label: "0.25\"", value: 0.25 * DPI },
-                                            { label: "0.5\"", value: 0.5 * DPI },
-                                            { label: "0.75\"", value: 0.75 * DPI },
-                                            { label: "1\"", value: 1 * DPI },
-                                            { label: "1.25\"", value: 1.25 * DPI }
-                                        ]}
-                                        value={selectedNode?.properties?.contentMargin ?? (0 * DPI)}
-                                        onChange={(v) => updateProperty('contentMargin', v)}
-                                    />
+                            {/* Content Group */}
+                            <div className="flex flex-col gap-2">
+                                <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 pl-1">Content</span>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <ToolButton icon={ArrowUpToLine} label="Header" componentType="header" />
+                                    <ToolButton icon={FileText} label="Text" componentType="text" />
+                                    <ToolButton icon={ImageIcon} label="Image" componentType="imageContainer" />
+                                    <ToolButton icon={Subtitles} label="Caption" componentType="caption" />
                                 </div>
                             </div>
                         </div>
-                    </>
-                )}
+                    )}
+
+                </div>
             </div>
         </div>
     );
@@ -260,22 +327,21 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
 function PropertyColorPicker({ color, onChange, showTransparentOption }) {
     const [open, setOpen] = useState(false);
     const triggerRef = useRef(null);
-    
-    // Check if transparent
-    const isTrans = color === 'transparent' || !color;
-    
-    const bgStyle = isTrans ? { background: 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAIklEQVQIW2NkQAKrVq36zwjjgzhhYWGMYAEYB8RmROaABADeOQ8CXl/xfgAAAABJRU5ErkJggg==) repeat' } : { backgroundColor: color };
+    const bgStyle = { backgroundColor: color === 'transparent' ? 'white' : (color || brand.primary) };
 
     return (
         <div className="relative">
             <button
                 ref={triggerRef}
                 onClick={() => setOpen(!open)}
-                className="w-5 h-5 rounded hover:scale-110 transition-transform relative border border-gray-300 shadow-sm overflow-hidden"
+                className="w-5 h-5 rounded hover:scale-110 transition-transform relative border border-gray-300 shadow-sm overflow-hidden flex items-center justify-center"
                 style={bgStyle}
-                title="Change Color"
             >
-                {isTrans && <div className="absolute top-1/2 left-0 right-0 h-[1.5px] bg-red-500 -rotate-45 -translate-y-1/2"></div>}
+                {color === 'transparent' && (
+                    <div className="w-full h-full flex items-center justify-center">
+                        <div className="w-[1px] h-full bg-red-500 rotate-45 transform" />
+                    </div>
+                )}
             </button>
             {open && (
                 <ColorPickerMenu 
@@ -284,8 +350,8 @@ function PropertyColorPicker({ color, onChange, showTransparentOption }) {
                     onClose={() => setOpen(false)}
                     position="bottom"
                     align="end"
-                    showTransparentOption={showTransparentOption}
                     triggerRef={triggerRef}
+                    showTransparentOption={showTransparentOption}
                 />
             )}
         </div>
