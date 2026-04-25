@@ -12,7 +12,7 @@ import {
     Settings2
 } from "lucide-react";
 import { brand } from '@/theme/colors';
-import { ColorPickerMenu, NumericInput } from '@/ui';
+import { ColorPickerMenu, NumericInput, Tooltip } from '@/ui';
 import RangeSlider from '@/ui/RangeSlider';
 import CustomDropdown from '@/ui/CustomDropdown';
 import { DPI } from '@/scisketch/engine/layoutEngine';
@@ -73,6 +73,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                         <LayoutGrid size={16} className="text-emerald-800" strokeWidth={2.5} />
                         <span className="font-bold text-[14px]">Poster</span>
                     </div>
+
                     <button 
                         onClick={() => setIsGlobalSettingsOpen(!isGlobalSettingsOpen)}
                         className={`p-1.5 rounded-md transition-colors ${isGlobalSettingsOpen ? 'bg-emerald-50 text-emerald-700' : 'hover:bg-gray-100 text-gray-500'}`}
@@ -264,32 +265,99 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
 
                                     {/* Image Node Specific Controls */}
                                     {selectedNode.subType === 'imageContainer' && (
-                                        <div className="flex items-center gap-3">
-                                            <span className="text-[11px] font-medium text-gray-600 w-[60px]">Image</span>
-                                            <div className="flex-1 flex justify-end">
-                                                <button 
-                                                    onClick={() => {
-                                                        const input = document.createElement('input');
-                                                        input.type = 'file';
-                                                        input.accept = 'image/*';
-                                                        input.onchange = (e) => {
-                                                            const file = e.target.files[0];
-                                                            if (file) {
-                                                                const reader = new FileReader();
-                                                                reader.onload = (re) => {
-                                                                    updateProperty('url', re.target.result);
-                                                                };
-                                                                reader.readAsDataURL(file);
-                                                            }
-                                                        };
-                                                        input.click();
-                                                    }}
-                                                    className="px-3 py-1 bg-[#F4F7F5] hover:bg-[#EAF1EC] text-[#2A3F34] text-[11px] font-semibold rounded-md transition-all border border-gray-200/60 shadow-sm"
-                                                >
-                                                    {selectedNode.properties?.url ? 'Change Image' : 'Add Image'}
-                                                </button>
+                                        <>
+                                            <div className="flex items-center gap-3">
+                                                <span className="text-[11px] font-medium text-gray-600 w-[60px]">Image</span>
+                                                <div className="flex-1 flex justify-end">
+                                                    <button 
+                                                        onClick={() => {
+                                                            const input = document.createElement('input');
+                                                            input.type = 'file';
+                                                            input.accept = 'image/*';
+                                                            input.onchange = (e) => {
+                                                                const file = e.target.files[0];
+                                                                if (file) {
+                                                                    const reader = new FileReader();
+                                                                    reader.onload = (re) => {
+                                                                        updateProperty('url', re.target.result);
+                                                                    };
+                                                                    reader.readAsDataURL(file);
+                                                                }
+                                                            };
+                                                            input.click();
+                                                        }}
+                                                        className="px-3 py-1 bg-[#F4F7F5] hover:bg-[#EAF1EC] text-[#2A3F34] text-[11px] font-semibold rounded-md transition-all border border-gray-200/60 shadow-sm"
+                                                    >
+                                                        {selectedNode.properties?.url ? 'Change Image' : 'Add Image'}
+                                                    </button>
+                                                </div>
                                             </div>
-                                        </div>
+                                            
+                                            {selectedNode.properties?.url && (
+                                                <>
+                                                    <div className="min-h-[32px] flex items-center">
+                                                        <CustomDropdown 
+                                                            label="Fit"
+                                                            horizontal={true}
+                                                            labelWidth={60}
+                                                            menuAlign="end"
+                                                            options={[
+                                                                { label: "Fill", value: "fill" },
+                                                                { label: "Contain", value: "contain" },
+                                                                { label: "Cover", value: "cover" }
+                                                            ]}
+                                                            value={selectedNode?.properties?.objectFit || "fill"}
+                                                            onChange={(v) => updateProperty('objectFit', v)}
+                                                        />
+                                                    </div>
+
+                                                    <div className="flex flex-col gap-2">
+                                                        <div className="flex items-center gap-3 min-h-[32px]">
+                                                            <span className="text-[11px] font-medium text-gray-600 w-[60px] whitespace-nowrap">Image Size</span>
+                                                            <div className="flex items-center gap-3 flex-1">
+                                                                <RangeSlider 
+                                                                    min={0.1} max={5} step={0.1}
+                                                                    value={selectedNode?.properties?.imageScale || 1}
+                                                                    onChange={(v) => updateProperty('imageScale', v)}
+                                                                    className="flex-1"
+                                                                />
+                                                                <span className="text-[10px] text-gray-400 font-mono min-w-[24px] text-right">
+                                                                    {(selectedNode?.properties?.imageScale || 1).toFixed(1)}x
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex flex-col gap-2">
+                                                        <div className="flex items-center gap-3 min-h-[32px]">
+                                                            <span className="text-[11px] font-medium text-gray-600 w-[60px] whitespace-nowrap">Offset X</span>
+                                                            <div className="flex items-center gap-3 flex-1">
+                                                                <RangeSlider 
+                                                                    min={-500} max={500} step={1}
+                                                                    value={selectedNode?.properties?.imageOffsetX || 0}
+                                                                    onChange={(v) => updateProperty('imageOffsetX', v)}
+                                                                    className="flex-1"
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex flex-col gap-2">
+                                                        <div className="flex items-center gap-3 min-h-[32px]">
+                                                            <span className="text-[11px] font-medium text-gray-600 w-[60px] whitespace-nowrap">Offset Y</span>
+                                                            <div className="flex items-center gap-3 flex-1">
+                                                                <RangeSlider 
+                                                                    min={-500} max={500} step={1}
+                                                                    value={selectedNode?.properties?.imageOffsetY || 0}
+                                                                    onChange={(v) => updateProperty('imageOffsetY', v)}
+                                                                    className="flex-1"
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </>
+                                            )}
+                                        </>
                                     )}
                                 </div>
                             </div>

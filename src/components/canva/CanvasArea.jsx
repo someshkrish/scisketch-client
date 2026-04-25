@@ -98,8 +98,8 @@ const CanvasArea = ({
   onResizeLayout,
   onInsertContent,
   onResizeContentLayout,
-  onAttachCaption,
-  onSelectionChange
+  onSelectionChange,
+  isPreviewing
 }) => {
   const stageRef = useRef();
   const canvaRef = useRef();
@@ -1700,9 +1700,13 @@ const CanvasArea = ({
                   id={childNode.id}
                   fillColor={childNode.properties?.fillColor}
                   url={childNode.properties?.url}
+                  imageScale={childNode.properties?.imageScale}
+                  imageOffsetX={childNode.properties?.imageOffsetX}
+                  imageOffsetY={childNode.properties?.imageOffsetY}
+                  objectFit={childNode.properties?.objectFit}
                   width={childLayout.width}
                   height={imageAreaHeight}
-                  isSelected={selectedIds.includes(childNode.id)}
+                  isSelected={selectedIds.includes(childNode.id) && !isPreviewing}
                   zoom={zoom}
                   onUpdateProperties={(props) => handleUpdateNodeProperties(childNode.id, props)}
                   onAttachCaption={() => onAttachCaption?.(childNode.id)}
@@ -1719,7 +1723,8 @@ const CanvasArea = ({
                 
                 {hasCaption && (
                   <>
-                    <ResizeHandle
+                    {!isPreviewing && (
+                      <ResizeHandle
                         handle={{
                             id: `caption-resize-${captionNode.id}`,
                             orientation: 'horizontal',
@@ -1747,12 +1752,14 @@ const CanvasArea = ({
                         onMouseEnter={() => setHoveredHandleId(`caption-resize-${captionNode.id}`)}
                         onMouseLeave={() => setHoveredHandleId(null)}
                     />
+                    )}
                     <Group y={imageAreaHeight + captionSpacingTop}>
                         <TextNode
                           id={captionNode.id}
                           subType="caption"
                           width={childLayout.width}
                           height={captionHeight}
+                          isSelected={selectedIds.includes(captionNode.id) && !isPreviewing}
                           text={captionNode.properties?.text}
                           fontSize={captionNode.properties?.fontSize}
                           fontWeight={captionNode.properties?.fontWeight}
@@ -2359,6 +2366,7 @@ const CanvasArea = ({
   };
 
   const renderResizeHandles = () => {
+    if (isPreviewing) return null;
     if (mode !== 'poster' || isCanvasSizeEditing || !activeSlide?.layoutState) return null;
     
     const allHandles = [];
@@ -2620,7 +2628,7 @@ const CanvasArea = ({
           <Transformer
             name="export-ignore"
             ref={transformerRef}
-            visible={(!isDragging) && (selectedIds.length > 0)}
+            visible={(!isDragging) && (selectedIds.length > 0) && (!isPreviewing)}
             rotateEnabled={mode !== 'poster'}
             enabledAnchors={mode === 'poster' ? [] : undefined}
             borderEnabled={true}

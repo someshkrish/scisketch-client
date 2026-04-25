@@ -17,7 +17,9 @@ export default function Canvas({
   onResizeContentLayout,
   onAttachCaption,
   onRegisterCapture,
-  onSelectionChange
+  onSelectionChange,
+  isPreviewing,
+  setIsPreviewing
 }) {
   const MIN_SCALE = 0.1;
   const POSTER_INITIAL_ZOOM = 16;
@@ -112,6 +114,7 @@ export default function Canvas({
       {/* Canvas Area */}
       <CanvasArea
         mode={mode}
+        isPreviewing={isPreviewing}
         onRegisterCapture={onRegisterCapture}
         setSceneGraph={setSceneGraph}
         viewport={viewport}
@@ -183,6 +186,7 @@ export default function Canvas({
         setDimensions={setDimensions}
         activeSlide={activeSlide}
         setColour={setColour}
+        setIsPreviewing={setIsPreviewing}
       />
     </>
   );

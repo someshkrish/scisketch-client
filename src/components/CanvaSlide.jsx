@@ -326,6 +326,7 @@ export function CanvaSlide({
     return new Blob(byteArrays, { type: contentType });
   };
 
+  const [isPreviewing, setIsPreviewing] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [gridSize, setGridSize] = useState(50);
   const [zoom, setZoom] = useState(mode === 'poster' ? 16 : 100);
@@ -410,6 +411,8 @@ export function CanvaSlide({
         showRuler={showRuler}
         setShowRuler={setShowRuler}
         activeSlide={activeSlide}
+        isPreviewing={isPreviewing}
+        setIsPreviewing={setIsPreviewing}
         onAddSection={handleAddSection}
         onInsertSection={handleInsertSection}
         onResizeLayout={handleResizeLayout}

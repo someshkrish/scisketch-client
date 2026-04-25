@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { PiFrameCornersBold } from "react-icons/pi";
-import { Lock, Unlock, ChevronDown, RotateCcw, Check } from "lucide-react";
+import { Lock, Unlock, ChevronDown, RotateCcw, Check, Eye } from "lucide-react";
 import { Tooltip, NumericInput, ColorPickerMenu, CustomDropdown } from '@/ui';
 import { tw, pickerPalette, brand } from '@/theme/colors';
 
@@ -91,9 +91,9 @@ export function CanvasSettings({
   isCanvasSizeEditing, 
   setIsCanvasSizeEditing,
   canvaSettingInputState,
-  setDimensions,
   activeSlide,
-  setColour
+  setColour,
+  setIsPreviewing
 }) {
   const [showAspectMenu, setShowAspectMenu] = useState(false);
   const [showPresetsMenu, setShowPresetsMenu] = useState(false);
@@ -536,6 +536,38 @@ export function CanvasSettings({
                />
              )}
           </div>
+
+          {/* Preview Button (Poster Mode Only) */}
+          {mode === 'poster' && (
+            <>
+              <div className="h-5 border-l border-gray-300 mx-1" />
+              <Tooltip label="Preview (Hold)">
+                <button 
+                  onMouseDown={() => setIsPreviewing(true)}
+                  onMouseUp={() => setIsPreviewing(false)}
+                  onMouseLeave={() => setIsPreviewing(false)}
+                  className="
+                    flex items-center justify-center w-7 h-7
+                    rounded-full 
+                    bg-white 
+                    text-[#1E3D2F] 
+                    transition-all duration-200
+                    border border-gray-100 
+                    shadow-[0_2px_8px_rgba(0,0,0,0.05)]
+                    hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)]
+                    hover:border-emerald-100
+                    active:scale-95 
+                    active:bg-emerald-50/50 
+                    active:text-emerald-700 
+                    active:border-emerald-200
+                    group
+                  "
+                >
+                  <Eye size={14} strokeWidth={2.5} className="group-active:text-emerald-700 text-emerald-600 transition-colors" />
+                </button>
+              </Tooltip>
+            </>
+          )}
         </>
       )}
     </div>

@@ -14,6 +14,10 @@ interface ImageNodeProps {
   isSelected?: boolean;
   zoom?: number;
   fillColor?: string;
+  imageScale?: number;
+  imageOffsetX?: number;
+  imageOffsetY?: number;
+  objectFit?: 'fill' | 'contain' | 'cover';
   onUpdateProperties?: (props: any) => void;
   onAttachCaption?: () => void;
   hasCaption?: boolean;
@@ -30,6 +34,10 @@ const ImageNode: React.FC<ImageNodeProps> = ({
   isSelected,
   zoom = 100,
   fillColor,
+  imageScale = 1,
+  imageOffsetX = 0,
+  imageOffsetY = 0,
+  objectFit = 'fill',
   onUpdateProperties,
   onAttachCaption,
   hasCaption,
@@ -40,10 +48,11 @@ const ImageNode: React.FC<ImageNodeProps> = ({
   const invScale = 1 / (zoom / 100);
   const hasImage = Boolean(url && img);
   const isEmpty = !url;
+  const showBorder = isEmpty && !isSelected;
 
-  const borderColor = isSelected ? 'transparent' : brand.border;
+  const borderColor = showBorder ? brand.border : 'transparent';
   // Outer boundary is now zoom-aware and dotted
-  const borderWidth = isSelected ? 0 : 1 * invScale;
+  const borderWidth = showBorder ? 1 * invScale : 0;
 
   return (
     <Group
@@ -70,8 +79,8 @@ const ImageNode: React.FC<ImageNodeProps> = ({
         cornerRadius={4 * invScale}
       />
 
-      {/* Image Area */}
-      <Group>
+      {/* Image Area with Clipping */}
+      <Group clipX={0} clipY={0} clipWidth={width} clipHeight={height}>
         {isEmpty && (
           <Group
             onClick={(e) => {
@@ -130,14 +139,46 @@ const ImageNode: React.FC<ImageNodeProps> = ({
             />
           </Group>
         )}
-        {hasImage && (
-          <Image
-            image={img}
-            width={width}
-            height={height}
-            cornerRadius={4 * invScale}
-          />
-        )}
+        {hasImage && (() => {
+          const imgW = img.width;
+          const imgH = img.height;
+          
+          let drawW = width;
+          let drawH = height;
+          let drawX = 0;
+          let drawY = 0;
+
+          if (objectFit === 'contain') {
+            const ratio = Math.min(width / imgW, height / imgH);
+            drawW = imgW * ratio;
+            drawH = imgH * ratio;
+            drawX = (width - drawW) / 2;
+            drawY = (height - drawH) / 2;
+          } else if (objectFit === 'cover') {
+            const ratio = Math.max(width / imgW, height / imgH);
+            drawW = imgW * ratio;
+            drawH = imgH * ratio;
+            drawX = (width - drawW) / 2;
+            drawY = (height - drawH) / 2;
+          }
+
+          // Apply scale and offsets
+          const finalW = drawW * imageScale;
+          const finalH = drawH * imageScale;
+          const finalX = drawX + imageOffsetX * invScale + (drawW - finalW) / 2;
+          const finalY = drawY + imageOffsetY * invScale + (drawH - finalH) / 2;
+
+          return (
+            <Image
+              image={img}
+              x={finalX}
+              y={finalY}
+              width={finalW}
+              height={finalH}
+              cornerRadius={4 * invScale}
+            />
+          );
+        })()}
       </Group>
 
       {/* Add Caption Quick Button (visible if not hasCaption and selected) */}
