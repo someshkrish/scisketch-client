@@ -158,7 +158,11 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                             <RangeSlider 
                                                 min={0.5} max={5} step={0.1}
                                                 value={(activeSlide?.settings?.headerHeight ?? (0.75 * DPI)) / DPI}
-                                                onChange={(v) => onUpdatePosterSettings({ headerHeight: v * DPI })}
+                                                onChange={(v) => {
+                                                    const newHeight = v * DPI;
+                                                    onUpdatePosterSettings({ headerHeight: newHeight });
+                                                    onBulkUpdateNodes(['section', 'title'], { headerHeight: newHeight });
+                                                }}
                                                 className="flex-1"
                                             />
                                             <span className="text-[10px] text-gray-400 font-mono min-w-[32px] text-right">
