@@ -43,7 +43,11 @@ const TextSettings = ({ properties, onUpdate }) => {
         fontWeight = 'normal',
         fontStyle = 'normal',
         textDecoration = 'none',
-        listStyle = 'none'
+        listStyle = 'none',
+        paddingLeft = 10,
+        paddingRight = 10,
+        paddingTop = 10,
+        paddingBottom = 10
     } = properties || {};
 
     const toggleDecoration = (type) => {
@@ -204,6 +208,55 @@ const TextSettings = ({ properties, onUpdate }) => {
                             active={textDecoration === 'underline'} 
                             onClick={() => toggleDecoration('underline')} 
                         />
+                    </div>
+                </div>
+
+                {/* Padding */}
+                <div className="flex flex-col gap-3 mt-1 pt-3 border-t border-gray-100">
+                    <span className="text-[12px] font-bold text-gray-800">Inner Padding</span>
+                    
+                    <div className="flex items-center gap-3">
+                        <span className="text-[11px] font-medium text-gray-600 w-[60px]">Top</span>
+                        <div className="flex-1 flex justify-end">
+                            <NumericInput 
+                                value={paddingTop}
+                                onChange={(v) => onUpdate({ paddingTop: v })}
+                                min={0} max={200}
+                            />
+                        </div>
+                    </div>
+                    
+                    <div className="flex items-center gap-3">
+                        <span className="text-[11px] font-medium text-gray-600 w-[60px]">Bottom</span>
+                        <div className="flex-1 flex justify-end">
+                            <NumericInput 
+                                value={paddingBottom}
+                                onChange={(v) => onUpdate({ paddingBottom: v })}
+                                min={0} max={200}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                        <span className="text-[11px] font-medium text-gray-600 w-[60px]">Left</span>
+                        <div className="flex-1 flex justify-end">
+                            <NumericInput 
+                                value={paddingLeft}
+                                onChange={(v) => onUpdate({ paddingLeft: v })}
+                                min={0} max={200}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                        <span className="text-[11px] font-medium text-gray-600 w-[60px]">Right</span>
+                        <div className="flex-1 flex justify-end">
+                            <NumericInput 
+                                value={paddingRight}
+                                onChange={(v) => onUpdate({ paddingRight: v })}
+                                min={0} max={200}
+                            />
+                        </div>
                     </div>
                 </div>
             </div>

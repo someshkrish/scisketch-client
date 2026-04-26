@@ -63,6 +63,10 @@ const TextNode = ({
   onClick = undefined,
   onUpdateText = undefined,
   onStartEdit = undefined,
+  paddingLeft = 10,
+  paddingRight = 10,
+  paddingTop = 10,
+  paddingBottom = 10,
   zoom = 100,
   id = undefined,
 }) => {
@@ -97,7 +101,6 @@ const TextNode = ({
       ? null
       : backgroundFill;
   
-  const padding = 10; 
   const placeholderInset = 2; // Fixed inset in world coordinates
 
   // Compute font style for Konva (handles bold and italic)
@@ -168,8 +171,10 @@ const TextNode = ({
       )}
       <Text
         text={actualText}
-        width={safeWidth}
-        height={safeHeight}
+        width={Math.max(0, safeWidth - paddingLeft - paddingRight)}
+        height={Math.max(0, safeHeight - paddingTop - paddingBottom)}
+        x={paddingLeft}
+        y={paddingTop}
         fontSize={actualFontSize}
         fill={actualTextColor}
         fontStyle={konvaFontStyle}
@@ -177,7 +182,6 @@ const TextNode = ({
         fontFamily={actualFontFamily}
         align={actualAlign}
         verticalAlign={actualVerticalAlign}
-        padding={padding}
         lineHeight={actualLineHeight}
         visible={!isEditing}
       />

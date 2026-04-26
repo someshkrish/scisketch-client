@@ -57,7 +57,23 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
     const parentNode = selectedNode?.subType === 'header' ? findParentNode(selectedId) : null;
 
     return (
-        <div className={`absolute ${showRuler ? "left-6" : "left-3"} top-20 bottom-50 flex z-40`}>
+        <div className={`absolute ${showRuler ? "left-6" : "left-3"} top-20 flex z-40`} style={{ maxHeight: 'calc(100vh - 160px)' }}>
+            <style>{`
+              .custom-scrollbar::-webkit-scrollbar {
+                width: 4px;
+              }
+              .custom-scrollbar::-webkit-scrollbar-track {
+                background: transparent;
+                margin: 4px 0;
+              }
+              .custom-scrollbar::-webkit-scrollbar-thumb {
+                background: ${brand.border};
+                border-radius: 4px;
+              }
+              .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+                background: ${brand.primary};
+              }
+            `}</style>
             {/* Sidebar expanded panel */}
             <div className="
                 w-[220px]
@@ -67,6 +83,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                 shadow-[0_8px_30px_rgb(0,0,0,0.06)] 
                 flex flex-col
                 overflow-hidden
+                max-h-full
             ">
                 <div className="px-4 py-2 border-b border-gray-100 flex items-center justify-between text-gray-800">
                     <div className="flex items-center gap-2">
@@ -82,7 +99,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                     </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto hide-scrollbar flex flex-col">
+                <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col">
                     
                     {isGlobalSettingsOpen ? (
                         <div className="px-4 py-4 flex flex-col gap-4">
@@ -174,7 +191,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                             </div>
                         </div>
                     ) : isPosterComponent ? (
-                        <div className="px-4 py-4 flex flex-col gap-5 overflow-y-auto hide-scrollbar">
+                        <div className="px-4 py-4 flex flex-col gap-5 overflow-y-auto custom-scrollbar">
                             <div className="flex items-center justify-between mb-0">
                                 <span className="text-[16px] font-bold text-gray-800 capitalize">
                                     {selectedNode.subType === 'imageContainer' ? 'Image' : selectedNode.subType}

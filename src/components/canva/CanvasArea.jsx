@@ -1409,8 +1409,14 @@ const CanvasArea = ({
     );
   }, [activeSlide, previewLayoutState]);
 
-  const getPosterBlockHeaderHeight = (node) =>
-    node?.subType === 'title' ? 0 : (node?.properties?.headerHeight ?? activeSlide?.settings?.headerHeight ?? (0.75 * DPI));
+  const getPosterBlockHeaderHeight = (node) => {
+    if (node?.subType === 'title') return 0;
+    const hasHeader = (node?.children || []).some(
+      childId => activeSlide?.sceneGraph?.nodes?.[childId]?.subType === 'header'
+    );
+    if (!hasHeader) return 0;
+    return node?.properties?.headerHeight ?? activeSlide?.settings?.headerHeight ?? (0.75 * DPI);
+  };
 
   const getPosterBlockBodyBounds = (node, renderedParent) => {
     const headerHeight = getPosterBlockHeaderHeight(node);
@@ -1693,6 +1699,10 @@ const CanvasArea = ({
             fontStyle={headerNode.properties?.fontStyle}
             textDecoration={headerNode.properties?.textDecoration}
             onUpdateText={(text) => handleUpdateNodeProperties(headerNode.id, { text })}
+            paddingLeft={headerNode.properties?.paddingLeft}
+            paddingRight={headerNode.properties?.paddingRight}
+            paddingTop={headerNode.properties?.paddingTop}
+            paddingBottom={headerNode.properties?.paddingBottom}
             onStartEdit={() => {
               setEditingNodeId(headerNode.id);
               setEditingNodeLayout({
@@ -1711,7 +1721,11 @@ const CanvasArea = ({
                 verticalAlign: headerNode.properties?.verticalAlign || 'middle',
                 lineHeight: headerNode.properties?.lineHeight || 1,
                 textColor: headerNode.properties?.textColor || node.properties?.headerTextColor || "#ffffff",
-                backgroundFill: node.properties?.headerColor || "transparent"
+                backgroundFill: node.properties?.headerColor || "transparent",
+                paddingLeft: headerNode.properties?.paddingLeft ?? 10,
+                paddingRight: headerNode.properties?.paddingRight ?? 10,
+                paddingTop: headerNode.properties?.paddingTop ?? 10,
+                paddingBottom: headerNode.properties?.paddingBottom ?? 10,
               });
             }}
             isSelected={selectedIds.includes(headerNode.id)}
@@ -1825,6 +1839,10 @@ const CanvasArea = ({
                           fontStyle={captionNode.properties?.fontStyle}
                           textDecoration={captionNode.properties?.textDecoration}
                           onUpdateText={(text) => handleUpdateNodeProperties(captionNode.id, { text })}
+                          paddingLeft={captionNode.properties?.paddingLeft}
+                          paddingRight={captionNode.properties?.paddingRight}
+                          paddingTop={captionNode.properties?.paddingTop}
+                          paddingBottom={captionNode.properties?.paddingBottom}
                           onStartEdit={() => {
                             setEditingNodeId(captionNode.id);
                             setEditingNodeLayout({
@@ -1844,6 +1862,10 @@ const CanvasArea = ({
                               lineHeight: captionNode.properties?.lineHeight || 1,
                               textColor: captionNode.properties?.textColor || brand.primary,
                               backgroundFill: captionNode.properties?.backgroundFill,
+                              paddingLeft: captionNode.properties?.paddingLeft ?? 10,
+                              paddingRight: captionNode.properties?.paddingRight ?? 10,
+                              paddingTop: captionNode.properties?.paddingTop ?? 10,
+                              paddingBottom: captionNode.properties?.paddingBottom ?? 10,
                             });
                           }}
                           isSelected={selectedIds.includes(captionNode.id)}
@@ -1887,6 +1909,10 @@ const CanvasArea = ({
                 fontStyle={childNode.properties?.fontStyle}
                 textDecoration={childNode.properties?.textDecoration}
                 onUpdateText={(text) => handleUpdateNodeProperties(childNode.id, { text })}
+                paddingLeft={childNode.properties?.paddingLeft}
+                paddingRight={childNode.properties?.paddingRight}
+                paddingTop={childNode.properties?.paddingTop}
+                paddingBottom={childNode.properties?.paddingBottom}
                 onStartEdit={() => {
                   setEditingNodeId(childNode.id);
                   setEditingNodeLayout({
@@ -1906,6 +1932,10 @@ const CanvasArea = ({
                     lineHeight: childNode.properties?.lineHeight || 1.15,
                     textColor: childNode.properties?.textColor || brand.primary,
                     backgroundFill: childNode.properties?.backgroundFill,
+                    paddingLeft: childNode.properties?.paddingLeft ?? 10,
+                    paddingRight: childNode.properties?.paddingRight ?? 10,
+                    paddingTop: childNode.properties?.paddingTop ?? 10,
+                    paddingBottom: childNode.properties?.paddingBottom ?? 10,
                   });
                 }}
                 isSelected={selectedIds.includes(childNode.id)}

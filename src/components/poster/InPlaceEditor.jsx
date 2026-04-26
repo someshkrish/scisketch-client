@@ -7,6 +7,7 @@ const InPlaceEditor = ({
     x, y, width, height, 
     fontSize, fontFamily, fontWeight, fontStyle, textDecoration,
     textAlign, verticalAlign, lineHeight, textColor, backgroundFill,
+    paddingLeft = 10, paddingRight = 10, paddingTop = 10, paddingBottom = 10,
     onSave, onCancel 
 }) => {
     const safeX = x || 0;
@@ -46,8 +47,6 @@ const InPlaceEditor = ({
             onSave(textareaRef.current.value);
         }
     };
-
-    const padding = 10;
 
     return (
         <Group x={safeX} y={safeY}>
@@ -89,7 +88,10 @@ const InPlaceEditor = ({
                             backgroundColor: 'transparent',
                             border: 'none',
                             outline: 'none',
-                            padding: padding + 'px',
+                            paddingTop: paddingTop + 'px',
+                            paddingRight: paddingRight + 'px',
+                            paddingBottom: paddingBottom + 'px',
+                            paddingLeft: paddingLeft + 'px',
                             margin: 0,
                             resize: 'none',
                             overflow: 'hidden',
