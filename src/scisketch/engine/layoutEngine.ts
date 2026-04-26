@@ -488,9 +488,12 @@ const makePreview = (
   type: SectionInsertionType,
   affectedBounds: { x: number; y: number; width: number; height: number },
   insertion: SectionInsertion,
-  targetIds: string[]
+  targetIds: string[],
+  clampBounds?: { x: number; y: number; width: number; height: number } | null
 ): SectionInsertionPreview => {
   const isTargetSplit = !insertion.outer && type !== "empty";
+
+  let result: SectionInsertionPreview;
 
   if (type === "left" || type === "right") {
     const x = isTargetSplit
@@ -498,7 +501,7 @@ const makePreview = (
       : type === "left"
         ? affectedBounds.x
         : affectedBounds.x + affectedBounds.width;
-    return {
+    result = {
       type,
       targetIds,
       affectedBounds,
@@ -506,21 +509,33 @@ const makePreview = (
       guideLine: { x1: x, y1: affectedBounds.y, x2: x, y2: affectedBounds.y + affectedBounds.height },
       plusPoint: { x, y: affectedBounds.y + affectedBounds.height / 2 },
     };
+  } else {
+    const y = isTargetSplit
+      ? affectedBounds.y + affectedBounds.height / 2
+      : type === "top"
+        ? affectedBounds.y
+        : affectedBounds.y + affectedBounds.height;
+    result = {
+      type,
+      targetIds,
+      affectedBounds,
+      insertion,
+      guideLine: { x1: affectedBounds.x, y1: y, x2: affectedBounds.x + affectedBounds.width, y2: y },
+      plusPoint: { x: affectedBounds.x + affectedBounds.width / 2, y },
+    };
   }
 
-  const y = isTargetSplit
-    ? affectedBounds.y + affectedBounds.height / 2
-    : type === "top"
-      ? affectedBounds.y
-      : affectedBounds.y + affectedBounds.height;
-  return {
-    type,
-    targetIds,
-    affectedBounds,
-    insertion,
-    guideLine: { x1: affectedBounds.x, y1: y, x2: affectedBounds.x + affectedBounds.width, y2: y },
-    plusPoint: { x: affectedBounds.x + affectedBounds.width / 2, y },
-  };
+  // Clamping logic to ensure the guide line never exceeds the intended container (e.g. section body)
+  if (clampBounds) {
+    result.guideLine.x1 = Math.max(clampBounds.x, Math.min(clampBounds.x + clampBounds.width, result.guideLine.x1));
+    result.guideLine.x2 = Math.max(clampBounds.x, Math.min(clampBounds.x + clampBounds.width, result.guideLine.x2));
+    result.guideLine.y1 = Math.max(clampBounds.y, Math.min(clampBounds.y + clampBounds.height, result.guideLine.y1));
+    result.guideLine.y2 = Math.max(clampBounds.y, Math.min(clampBounds.y + clampBounds.height, result.guideLine.y2));
+    result.plusPoint.x = Math.max(clampBounds.x, Math.min(clampBounds.x + clampBounds.width, result.plusPoint.x));
+    result.plusPoint.y = Math.max(clampBounds.y, Math.min(clampBounds.y + clampBounds.height, result.plusPoint.y));
+  }
+
+  return result;
 };
 
 export function getSectionInsertionIntent(
@@ -534,22 +549,17 @@ export function getSectionInsertionIntent(
   if (!pointer || !fallbackBounds) return null;
 
   if (!renderedSections.length) {
-    if (hasTopTitle) {
-      // Valid bounds generated from the Title element were injected in CanvasArea.
-      // An insertion when only the title exists shouldn't overlap it, but extend below it.
-      return makePreview("bottom", fallbackBounds, { type: "bottom", targetIds: [], outer: true }, []);
-    }
-    return makePreview("empty", fallbackBounds, { type: "empty" }, []);
+    return makePreview("empty", fallbackBounds, { type: "empty" }, [], occupiedBounds);
   }
 
   const allIds = renderedSections.map((section) => section.id);
   const edgeZone = Math.max(24, Math.min(64, Math.min(fallbackBounds.width, fallbackBounds.height) * 0.08));
 
-  // 1. Group-level outer check (PRIORITIZED to allow matching tight groups instead of entire canvas)
+  // 1. Group-level outer check
   const groupEdgeZone = Math.max(24, Math.min(48, Math.min(fallbackBounds.width, fallbackBounds.height) * 0.06));
   const groupAttempt = findGroupAtEdge(renderedSections, pointer, groupEdgeZone, groupCycleIndex);
   if (groupAttempt) {
-    return makePreview(groupAttempt.edge, groupAttempt.affectedBounds, { type: groupAttempt.edge, targetIds: groupAttempt.groupIds, groupOuter: true, outer: false }, groupAttempt.groupIds);
+    return makePreview(groupAttempt.edge, groupAttempt.affectedBounds, { type: groupAttempt.edge, targetIds: groupAttempt.groupIds, groupOuter: true, outer: false }, groupAttempt.groupIds, occupiedBounds);
   }
 
   // 2. Canvas-level outer check
@@ -559,19 +569,19 @@ export function getSectionInsertionIntent(
 
   if (isMultiSection && withinOccupiedX) {
     if (!hasTopTitle && Math.abs(pointer.y - fallbackBounds.y) <= edgeZone) {
-      return makePreview("top", fallbackBounds, { type: "top", targetIds: allIds, outer: true }, allIds);
+      return makePreview("top", fallbackBounds, { type: "top", targetIds: allIds, outer: true }, allIds, occupiedBounds);
     }
     if (!hasTopTitle && Math.abs(pointer.y - (fallbackBounds.y + fallbackBounds.height)) <= edgeZone) {
-      return makePreview("bottom", fallbackBounds, { type: "bottom", targetIds: allIds, outer: true }, allIds);
+      return makePreview("bottom", fallbackBounds, { type: "bottom", targetIds: allIds, outer: true }, allIds, occupiedBounds);
     }
   }
 
   if (isMultiSection && withinOccupiedY) {
     if (Math.abs(pointer.x - fallbackBounds.x) <= edgeZone) {
-      return makePreview("left", fallbackBounds, { type: "left", targetIds: allIds, outer: true }, allIds);
+      return makePreview("left", fallbackBounds, { type: "left", targetIds: allIds, outer: true }, allIds, occupiedBounds);
     }
     if (Math.abs(pointer.x - (fallbackBounds.x + fallbackBounds.width)) <= edgeZone) {
-      return makePreview("right", fallbackBounds, { type: "right", targetIds: allIds, outer: true }, allIds);
+      return makePreview("right", fallbackBounds, { type: "right", targetIds: allIds, outer: true }, allIds, occupiedBounds);
     }
   }
 
@@ -589,7 +599,7 @@ export function getSectionInsertionIntent(
   ].sort((a, b) => a.value - b.value);
 
   const type = distances[0].type;
-  return makePreview(type, target, { type, targetId: target.id, targetIds: [target.id] }, [target.id]);
+  return makePreview(type, target, { type, targetId: target.id, targetIds: [target.id] }, [target.id], occupiedBounds);
 }
 
 /**

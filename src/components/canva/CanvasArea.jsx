@@ -161,6 +161,7 @@ const CanvasArea = ({
   const groupCycleIndexRef = useRef(0);
   const lastModifierRef = useRef({ ctrl: false, meta: false });
   const lastDragHoverPosRef = useRef(null);
+  const currentDragComponentTypeRef = useRef(null);
   const triggerPreviewUpdateRef = useRef(null);
 
   // Resize handle dragging state
@@ -1425,61 +1426,61 @@ const CanvasArea = ({
       contentGap
     );
 
-    return Object.fromEntries(
-      Object.entries(baseLayouts).map(([id, layout]) => {
-        if (coordinateSpace === 'world') {
-          // World = Stage Space (includes offsetX/offsetY)
-          return [id, { ...layout, x: layout.x + bodyBounds.x + offsetX, y: layout.y + bodyBounds.y + offsetY }];
-        }
-        if (coordinateSpace === 'canvas') {
-          // Canvas = Poster Space (relative to canvas 0,0, NO offsets)
-          return [id, { ...layout, x: layout.x + (bodyBounds.x - offsetX), y: layout.y + (bodyBounds.y - offsetY) }];
-        }
-        return [id, { ...layout, x: layout.x, y: layout.y + bodyBounds.headerHeight }];
-      })
+    const result = Object.fromEntries(
+      Object.entries(baseLayouts)
+        .filter(([id]) => !id.endsWith('-header')) // Filter out header nodes from insertion targets
+        .map(([id, layout]) => {
+          if (coordinateSpace === 'world') {
+            // World = Stage Space (includes offsetX/offsetY)
+            return [id, { ...layout, x: layout.x + bodyBounds.x + offsetX, y: layout.y + bodyBounds.y + offsetY }];
+          }
+          if (coordinateSpace === 'canvas') {
+            // Canvas = Poster Space (relative to canvas 0,0, NO offsets)
+            return [id, { ...layout, x: layout.x + bodyBounds.x, y: layout.y + bodyBounds.y }];
+          }
+          const headerHeight = getPosterBlockHeaderHeight(node);
+          return [id, { ...layout, x: layout.x, y: layout.y + headerHeight }];
+        })
     );
+    return result;
   };
 
   const findCaptionTargetImageId = (parentNode, renderedParent, canvasPos) => {
     if (!parentNode || !renderedParent) return null;
 
-    const renderedContent = getNestedRenderedContentLayouts(parentNode, renderedParent, null, 'canvas');
-    const imageNodes = (parentNode.children || [])
-      .map((id) => activeSlide.sceneGraph.nodes[id])
-      .filter((child) => child?.subType === 'imageContainer');
+    const nestedRendered = getNestedRenderedContentLayouts(parentNode, renderedParent, null, 'canvas');
+    const imageNodes = Object.entries(nestedRendered)
+      .filter(([id]) => activeSlide.sceneGraph.nodes[id]?.subType === 'imageContainer')
+      .map(([id, layout]) => ({ id, ...layout }));
 
-    const imageHasCaption = (imageNode) =>
-      (imageNode.children || []).some((childId) => activeSlide.sceneGraph.nodes[childId]?.subType === 'caption');
-
-    const availableImages = imageNodes.filter((imageNode) => !imageHasCaption(imageNode));
-    if (!availableImages.length) return null;
-
-    const hoveredImage = availableImages.find((imageNode) => {
-      const layout = renderedContent[imageNode.id];
-      if (!layout) return false;
-      return (
-        canvasPos.x >= layout.x &&
-        canvasPos.x <= layout.x + layout.width &&
-        canvasPos.y >= layout.y &&
-        canvasPos.y <= layout.y + layout.height
-      );
+    // Proximity check for caption targets
+    const target = imageNodes.find(img => {
+      const dist = getDistanceToRect(canvasPos, img);
+      return dist < 40; // 40px snap zone
     });
 
-    return hoveredImage?.id || availableImages[0]?.id || null;
+    return target?.id || null;
   };
 
   const getPosterInsertionPreview = (worldPos, cycleIndex = 0, componentType = null) => {
     const canvasPos = { x: worldPos.x - offsetX, y: worldPos.y - offsetY };
     const allRenderedCanvas = Object.values(canvasSections);
     
-    if (componentType && ['header', 'text', 'imageContainer', 'caption'].includes(componentType)) {
+    // Normalize componentType to lowercase for robust matching
+    const normalizedType = componentType?.toLowerCase();
+    
+    const isContentComponent = ['header', 'text', 'imagecontainer', 'caption'].includes(normalizedType);
+    const isLayoutComponent = ['section', 'title'].includes(normalizedType);
+
+    if (isContentComponent) {
         const hoveredSection = allRenderedCanvas.find(section => {
             const node = activeSlide?.sceneGraph?.nodes[section.id];
             if (!node || (node.subType !== 'section' && node.subType !== 'title')) return false;
 
             const bodyBounds = getPosterBlockBodyBounds(node, section);
-            return canvasPos.x >= section.x && canvasPos.x <= section.x + section.width &&
-                   canvasPos.y >= bodyBounds.y && canvasPos.y <= bodyBounds.y + bodyBounds.height;
+            const isHoveringBody = canvasPos.x >= section.x && canvasPos.x <= section.x + section.width &&
+                                   canvasPos.y >= bodyBounds.y && canvasPos.y <= bodyBounds.y + bodyBounds.height;
+            return isHoveringBody;
         });
 
         if (hoveredSection) {
@@ -1487,7 +1488,7 @@ const CanvasArea = ({
             if (node?.subType === 'section' || node?.subType === 'title') {
                 const bodyBounds = getPosterBlockBodyBounds(node, hoveredSection);
 
-                if (componentType === 'caption') {
+                if (normalizedType === 'caption') {
                   const imageId = findCaptionTargetImageId(node, hoveredSection, canvasPos);
                   if (!imageId) return null;
                 }
@@ -1495,6 +1496,7 @@ const CanvasArea = ({
                 const nestedRendered = Object.values(
                   getNestedRenderedContentLayouts(node, hoveredSection, null, 'canvas')
                 );
+                console.log("[Insertion] nestedRendered count:", nestedRendered.length, "items:", nestedRendered);
 
                 const intent = getSectionInsertionIntent(
                     canvasPos,
@@ -1516,26 +1518,32 @@ const CanvasArea = ({
         return null;
     }
 
+    // Only layout components (section/title) reach here — content components returned null above.
+    // If componentType is something unknown or null, return null (no preview for non-poster drags).
+    if (!isLayoutComponent) return null;
+
     let hasTopTitle = false;
-    
-    const renderedSections = allRenderedCanvas.filter(section => {
-      const node = activeSlide?.sceneGraph?.nodes[section.id];
-      const isTopTitle = node?.subType === 'title' && section.row < 0.01;
-      if (isTopTitle) hasTopTitle = true;
-      return !isTopTitle;
+
+    // Layout components show global canvas splits between existing sections
+    const renderedSectionsForIntent = allRenderedCanvas.filter(section => {
+        const node = activeSlide?.sceneGraph?.nodes[section.id];
+        const isTopTitle = node?.subType === 'title' && section.row < 0.01;
+        if (isTopTitle) hasTopTitle = true;
+        return !isTopTitle;
     });
 
     let explicitFallback = null;
-    if (!renderedSections.length && allRenderedCanvas.length > 0) {
-      const titleBounds = allRenderedCanvas[0]; 
-      explicitFallback = { x: titleBounds.x, y: titleBounds.y, width: titleBounds.width, height: titleBounds.height };
+    if (!renderedSectionsForIntent.length && allRenderedCanvas.length > 0) {
+      // Use the whole poster bounds as fallback
+      const { width, height } = getPosterCanvasSize();
+      explicitFallback = { x: 0, y: 0, width, height };
     } else if (!allRenderedCanvas.length) {
       explicitFallback = getPosterContentBounds();
     }
 
     return getSectionInsertionIntent(
       canvasPos,
-      renderedSections,
+      renderedSectionsForIntent,
       explicitFallback,
       hasTopTitle,
       cycleIndex
@@ -1544,7 +1552,7 @@ const CanvasArea = ({
 
   triggerPreviewUpdateRef.current = () => {
     if (lastDragHoverPosRef.current) {
-      const preview = getPosterInsertionPreview(lastDragHoverPosRef.current, groupCycleIndex);
+      const preview = getPosterInsertionPreview(lastDragHoverPosRef.current, groupCycleIndex, currentDragComponentTypeRef.current);
       setPosterInsertionPreview(preview?.type === "empty" ? null : preview);
     }
   };
@@ -2151,6 +2159,17 @@ const CanvasArea = ({
     return types.includes(POSTER_COMPONENT_MIME);
   };
 
+  // Extract componentType from dataTransfer.types (readable during dragover unlike getData)
+  const readComponentTypeFromMime = (dataTransfer) => {
+    const types = Array.from(dataTransfer?.types || []);
+    const typeEntry = types.find(t => t.startsWith('application/x-scisketch-type-'));
+    if (!typeEntry) return null;
+    const rawType = typeEntry.replace('application/x-scisketch-type-', '');
+    // Map normalized types back to their proper casing used in the codebase
+    const typeMap = { imagecontainer: 'imageContainer' };
+    return typeMap[rawType] || rawType;
+  };
+
   const readPosterComponentDrop = (dataTransfer) => {
     const raw = dataTransfer.getData(POSTER_COMPONENT_MIME) || dataTransfer.getData("application/json");
     if (!raw) return null;
@@ -2270,11 +2289,10 @@ const CanvasArea = ({
       const worldPos = getDropWorldPosition(e);
       lastDragHoverPosRef.current = worldPos;
       
-      // Use the synchronous ref calculation directly for buttery smooth live rendering
-      const posterComponent = readPosterComponentDrop(e.dataTransfer);
-      const componentType = ['header', 'text', 'imageContainer', 'caption'].includes(posterComponent?.componentType)
-        ? posterComponent.componentType
-        : null;
+      // NOTE: dataTransfer.getData() is locked during dragover (browser security).
+      // Read the componentType from our custom MIME type encoding instead.
+      const componentType = readComponentTypeFromMime(e.dataTransfer);
+      currentDragComponentTypeRef.current = componentType;
       
       const preview = getPosterInsertionPreview(worldPos, groupCycleIndexRef.current, componentType);
       setPosterInsertionPreview(preview?.type === "empty" ? null : preview);
@@ -2286,6 +2304,7 @@ const CanvasArea = ({
     const nextTarget = e.relatedTarget;
     if (!nextTarget || !e.currentTarget.contains(nextTarget)) {
       setPosterInsertionPreview(null);
+      currentDragComponentTypeRef.current = null;
     }
   };
 

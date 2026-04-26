@@ -476,6 +476,9 @@ function ToolButton({ icon: Icon, label, componentType }) {
 
         e.dataTransfer.setData(POSTER_COMPONENT_MIME, payload);
         e.dataTransfer.setData("application/json", payload);
+        // Also encode the componentType into the MIME type list — this is readable during dragover
+        // (unlike getData which is security-locked until drop)
+        e.dataTransfer.setData(`application/x-scisketch-type-${componentType.toLowerCase()}`, "1");
         e.dataTransfer.effectAllowed = "copy";
     };
 
