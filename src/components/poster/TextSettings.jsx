@@ -16,6 +16,7 @@ import {
     Indent,
 } from 'lucide-react';
 import { ColorPickerMenu, NumericInput, CustomDropdown } from '@/ui';
+import { DPI } from '@/scisketch/engine/layoutEngine';
 
 const FONT_FAMILIES = [
     { label: 'Roboto', value: 'Roboto' },
@@ -219,9 +220,9 @@ const TextSettings = ({ properties, onUpdate }) => {
                         <span className="text-[11px] font-medium text-gray-600 w-[60px]">Top</span>
                         <div className="flex-1 flex justify-end">
                             <NumericInput 
-                                value={paddingTop}
-                                onChange={(v) => onUpdate({ paddingTop: v })}
-                                min={0} max={200}
+                                value={Number((paddingTop / DPI).toFixed(2))}
+                                onChange={(v) => onUpdate({ paddingTop: v * DPI })}
+                                min={0} max={10} step={0.1}
                             />
                         </div>
                     </div>
@@ -230,9 +231,9 @@ const TextSettings = ({ properties, onUpdate }) => {
                         <span className="text-[11px] font-medium text-gray-600 w-[60px]">Bottom</span>
                         <div className="flex-1 flex justify-end">
                             <NumericInput 
-                                value={paddingBottom}
-                                onChange={(v) => onUpdate({ paddingBottom: v })}
-                                min={0} max={200}
+                                value={Number((paddingBottom / DPI).toFixed(2))}
+                                onChange={(v) => onUpdate({ paddingBottom: v * DPI })}
+                                min={0} max={10} step={0.1}
                             />
                         </div>
                     </div>
@@ -241,9 +242,9 @@ const TextSettings = ({ properties, onUpdate }) => {
                         <span className="text-[11px] font-medium text-gray-600 w-[60px]">Left</span>
                         <div className="flex-1 flex justify-end">
                             <NumericInput 
-                                value={paddingLeft}
-                                onChange={(v) => onUpdate({ paddingLeft: v })}
-                                min={0} max={200}
+                                value={Number((paddingLeft / DPI).toFixed(2))}
+                                onChange={(v) => onUpdate({ paddingLeft: v * DPI })}
+                                min={0} max={10} step={0.1}
                             />
                         </div>
                     </div>
@@ -252,9 +253,9 @@ const TextSettings = ({ properties, onUpdate }) => {
                         <span className="text-[11px] font-medium text-gray-600 w-[60px]">Right</span>
                         <div className="flex-1 flex justify-end">
                             <NumericInput 
-                                value={paddingRight}
-                                onChange={(v) => onUpdate({ paddingRight: v })}
-                                min={0} max={200}
+                                value={Number((paddingRight / DPI).toFixed(2))}
+                                onChange={(v) => onUpdate({ paddingRight: v * DPI })}
+                                min={0} max={10} step={0.1}
                             />
                         </div>
                     </div>
