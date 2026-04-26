@@ -1622,6 +1622,16 @@ const CanvasArea = ({
         layout.height += posterGap;
       }
     }
+    
+    // Apply individual Section Gap override
+    const sectionGap = node.properties?.sectionGap;
+    if (sectionGap !== undefined) {
+      const adjustment = (sectionGap - posterGap) / 2;
+      layout.x += adjustment;
+      layout.y += adjustment;
+      layout.width = Math.max(0, layout.width - 2 * adjustment);
+      layout.height = Math.max(0, layout.height - 2 * adjustment);
+    }
 
     const childNodes = (node.children || [])
       .map(childId => activeSlide.sceneGraph.nodes[childId])

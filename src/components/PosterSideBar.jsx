@@ -279,25 +279,46 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                         </div>
                                     )}
 
-                                    {/* Content Margin (for sections/titles) */}
+                                    {/* Margin/Gap (for sections/titles) */}
                                     {['section', 'title'].includes(selectedNode.subType) && (
-                                        <div className="min-h-[32px] flex items-center">
-                                            <CustomDropdown 
-                                                label="Content Margin"
-                                                horizontal={true}
-                                                labelWidth={90}
-                                                menuAlign="end"
-                                                options={[
-                                                    { label: "0\"", value: 0 },
-                                                    { label: "0.25\"", value: 0.25 * DPI },
-                                                    { label: "0.5\"", value: 0.5 * DPI },
-                                                    { label: "0.75\"", value: 0.75 * DPI },
-                                                    { label: "1\"", value: 1 * DPI },
-                                                    { label: "1.25\"", value: 1.25 * DPI }
-                                                ]}
-                                                value={selectedNode?.properties?.contentMargin ?? (0.75 * DPI)}
-                                                onChange={(v) => updateProperty('contentMargin', v)}
-                                            />
+                                        <div className="flex flex-col gap-4">
+                                            <div className="min-h-[32px] flex items-center">
+                                                <CustomDropdown 
+                                                    label="Content Margin"
+                                                    horizontal={true}
+                                                    labelWidth={90}
+                                                    menuAlign="end"
+                                                    options={[
+                                                        { label: "0\"", value: 0 },
+                                                        { label: "0.25\"", value: 0.25 * DPI },
+                                                        { label: "0.5\"", value: 0.5 * DPI },
+                                                        { label: "0.75\"", value: 0.75 * DPI },
+                                                        { label: "1\"", value: 1 * DPI },
+                                                        { label: "1.25\"", value: 1.25 * DPI }
+                                                    ]}
+                                                    value={selectedNode?.properties?.contentMargin ?? activeSlide?.settings?.contentMargin ?? (0.75 * DPI)}
+                                                    onChange={(v) => updateProperty('contentMargin', v)}
+                                                />
+                                            </div>
+                                            <div className="min-h-[32px] flex items-center">
+                                                <CustomDropdown 
+                                                    label="Section Gap"
+                                                    horizontal={true}
+                                                    labelWidth={90}
+                                                    menuAlign="end"
+                                                    options={[
+                                                        { label: "Global", value: undefined },
+                                                        { label: "0\"", value: 0 },
+                                                        { label: "0.1\"", value: 0.1 * DPI },
+                                                        { label: "0.25\"", value: 0.25 * DPI },
+                                                        { label: "0.5\"", value: 0.5 * DPI },
+                                                        { label: "0.75\"", value: 0.75 * DPI },
+                                                        { label: "1\"", value: 1 * DPI }
+                                                    ]}
+                                                    value={selectedNode?.properties?.sectionGap}
+                                                    onChange={(v) => updateProperty('sectionGap', v)}
+                                                />
+                                            </div>
                                         </div>
                                     )}
 
