@@ -187,7 +187,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                 {/* Header Height */}
                                 <div className="flex flex-col gap-2">
                                     <div className="flex items-center gap-3 min-h-[32px]">
-                                        <span className="text-[11px] font-medium text-gray-600 w-[80px] whitespace-nowrap">Header Height</span>
+                                        <span className="text-[11px] font-medium text-gray-600 w-[90px] whitespace-nowrap">Header Height</span>
                                         <div className="flex items-center gap-3 flex-1">
                                             <RangeSlider 
                                                 min={0.5} max={5} step={0.1}
@@ -227,7 +227,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                             <div className="flex flex-col gap-4">
                                 <span className="text-[12px] font-bold text-gray-800">Style</span>
                                 
-                                <div className="flex flex-col gap-3">
+                                <div className="flex flex-col gap-4">
                                     {/* Header Specific Style (Background and Height) */}
                                     {selectedNode.subType === 'header' && parentNode && (
                                         <>
@@ -305,7 +305,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                     {selectedNode.subType === 'imageContainer' && (
                                         <>
                                             <div className="flex items-center gap-3">
-                                                <span className="text-[11px] font-medium text-gray-600 w-[60px]">Image</span>
+                                                <span className="text-[11px] font-medium text-gray-600 w-[90px]">Image</span>
                                                 <div className="flex-1 flex justify-end">
                                                     <button 
                                                         onClick={() => {
@@ -349,7 +349,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                         />
                                                     </div>
 
-                                                    <div className="flex flex-col gap-3">
+                                                    <div className="flex flex-col gap-4">
                                                         <div className="flex items-center gap-3 min-h-[32px]">
                                                             <span className="text-[11px] font-medium text-gray-600 w-[90px] whitespace-nowrap">Image Size</span>
                                                             <div className="flex items-center gap-3 flex-1">
@@ -366,7 +366,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex flex-col gap-3">
+                                                    <div className="flex flex-col gap-4">
                                                         <div className="flex items-center gap-3 min-h-[32px]">
                                                             <span className="text-[11px] font-medium text-gray-600 w-[90px] whitespace-nowrap">Offset X</span>
                                                             <div className="flex items-center gap-3 flex-1">
@@ -380,7 +380,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex flex-col gap-3">
+                                                    <div className="flex flex-col gap-4">
                                                         <div className="flex items-center gap-3 min-h-[32px]">
                                                             <span className="text-[11px] font-medium text-gray-600 w-[90px] whitespace-nowrap">Offset Y</span>
                                                             <div className="flex items-center gap-3 flex-1">
@@ -462,7 +462,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                         </div>
 
                                         {/* Fine-tuning for each side */}
-                                        <div className="flex flex-col gap-3 mt-1 pt-2 border-t border-gray-50">
+                                        <div className="flex flex-col gap-4 mt-1 pt-2 border-t border-gray-50">
                                             <div className="flex items-center justify-between">
                                                 <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Fine-tune Edges</span>
                                                 <button 
@@ -490,7 +490,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                             onChange={setActiveTuneSide}
                                                         />
                                                     </div>
-                                                    <div className="flex flex-col gap-3">
+                                                    <div className="flex flex-col gap-4">
                                                         <div className="flex items-center gap-3">
                                                             <span className="text-[10px] text-gray-500 font-medium w-[90px]">Inset Start (%)</span>
                                                             <div className="flex-1 flex items-center gap-3">
@@ -597,7 +597,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                         </div>
 
                                         {/* Fine-tuning for header side */}
-                                        <div className="flex flex-col gap-3 mt-1 pt-2 border-t border-gray-50">
+                                        <div className="flex flex-col gap-4 mt-1 pt-2 border-t border-gray-50">
                                             <div className="flex items-center justify-between">
                                                 <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Fine-tune Edges</span>
                                                 <button 
@@ -625,7 +625,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                             onChange={setActiveTuneSideHeader}
                                                         />
                                                     </div>
-                                                    <div className="flex flex-col gap-3">
+                                                    <div className="flex flex-col gap-4">
                                                         <div className="flex items-center gap-3">
                                                             <span className="text-[10px] text-gray-500 font-medium w-[90px]">Inset Start (%)</span>
                                                             <div className="flex-1 flex items-center gap-3">
