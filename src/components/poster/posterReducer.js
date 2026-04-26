@@ -274,6 +274,53 @@ const insertContent = (state, action, label) => {
     return state;
   }
 
+  // ── Header special case ──────────────────────────────────────────────────
+  // Headers are NOT part of the content layout grid — they are direct children
+  // of the section with their own fixed slot. Restore headerHeight so the green
+  // box reappears with its default height.
+  if (contentType === 'header') {
+    const headerId = `header-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const beforeSceneGraph = state.sceneGraph;
+    const defaultHeaderHeight = state.settings?.headerHeight ?? (0.75 * 96);
+
+    const headerNode = {
+      id: headerId,
+      type: 'text',
+      subType: 'header',
+      parent: parentId,
+      children: [],
+      transform: { x: 0, y: 0 },
+      properties: getDefaultTextProperties('header', { text: action.text ?? 'HEADER' }),
+      metadata: { createdAt: new Date().toISOString() }
+    };
+
+    const nextSceneGraph = {
+      ...state.sceneGraph,
+      nodes: {
+        ...state.sceneGraph.nodes,
+        [headerId]: headerNode,
+        [parentId]: {
+          ...parent,
+          children: [headerId, ...parent.children], // header goes first
+          properties: {
+            ...parent.properties,
+            headerHeight: defaultHeaderHeight
+          }
+        }
+      }
+    };
+
+    return withHistoryEntry({
+      ...state,
+      sceneGraph: nextSceneGraph
+    }, createHistoryEntry({
+      beforeSceneGraph,
+      afterSceneGraph: nextSceneGraph,
+      label: label || 'insert-header'
+    }));
+  }
+  // ────────────────────────────────────────────────────────────────────────
+
   const id = `${contentType}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const beforeSceneGraph = state.sceneGraph;
   
@@ -559,14 +606,15 @@ export const posterReducer = (state, action) => {
           } else {
               delete nextContentLayoutState[nodeId];
           }
-          
+
+          // If the deleted node was a header, also clear the parent's headerHeight
+          // so the green header box disappears from the section render
+          const parentProps = { ...parent.properties, contentLayoutState: nextContentLayoutState };
+
           nextNodes[node.parent] = {
               ...parent,
               children: parent.children.filter(id => id !== nodeId),
-              properties: {
-                  ...parent.properties,
-                  contentLayoutState: nextContentLayoutState
-              }
+              properties: parentProps
           };
       } else if (node.parent === state.sceneGraph.root) {
           // It's a top-level section, heal the global layoutState
@@ -588,9 +636,16 @@ export const posterReducer = (state, action) => {
           }
       } else if (parent) {
           // Normal scene graph update for nodes NOT in a layout grid
+          // (e.g. header nodes which are direct children of a section)
+          const updatedProps = { ...parent.properties };
+          if (node.subType === 'header') {
+              // Reset headerHeight so the green header box no longer renders
+              updatedProps.headerHeight = 0;
+          }
           nextNodes[node.parent] = {
               ...parent,
-              children: parent.children.filter(id => id !== nodeId)
+              children: parent.children.filter(id => id !== nodeId),
+              properties: updatedProps
           };
       }
 

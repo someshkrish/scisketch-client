@@ -2374,9 +2374,26 @@ const CanvasArea = ({
         if (!renderedParent) return;
 
         const bodyBounds = getPosterBlockBodyBounds(parent, renderedParent);
+        let effectiveWidth = bodyBounds.width;
+        let effectiveHeight = bodyBounds.height;
+
+        // Title nodes have their visual bounds expanded by gap; replicate that here
+        if (parent.subType === 'title') {
+            const pg = activeSlide?.settings?.gap ?? GAP;
+            const isTopLeftMost = renderedParent.col === 0 && renderedParent.row === 0;
+            const isRightMost = renderedParent.col + renderedParent.colSpan >= (activeSlide?.numCols || 1);
+            if (isTopLeftMost) {
+                effectiveWidth += pg + (isRightMost ? pg : pg / 2);
+                effectiveHeight += pg + pg / 2;
+            } else {
+                effectiveWidth += pg;
+                effectiveHeight += pg;
+            }
+        }
+
         const contentGap = parent.properties?.contentMargin ?? 0;
-        colWidth = calculateColWidth(bodyBounds.width, parent.properties?.contentNumCols || 1, contentGap);
-        rowHeight = calculateRowHeight(bodyBounds.height, parent.properties?.contentNumRows || 1, contentGap);
+        colWidth = calculateColWidth(effectiveWidth, parent.properties?.contentNumCols || 1, contentGap);
+        rowHeight = calculateRowHeight(effectiveHeight, parent.properties?.contentNumRows || 1, contentGap);
         gap = contentGap;
     } else {
         startLayoutState = activeSlide.layoutState;
@@ -2423,6 +2440,8 @@ const CanvasArea = ({
     }
 
     // 2. Nested Handles for Sections/Titles
+    const posterGap = activeSlide?.settings?.gap ?? GAP;
+
     Object.values(activeSlide.sceneGraph.nodes).forEach(node => {
         if (node.subType === 'section' || node.subType === 'title') {
             const contentLayoutState = node.properties?.contentLayoutState || {};
@@ -2431,15 +2450,38 @@ const CanvasArea = ({
             const renderedParentCanvas = canvasSections[node.id];
             if (!renderedParentCanvas) return;
 
+            // For title nodes, renderPosterLayoutBlock applies gap-expansion to the visual bounds
+            // (e.g. top-left title shifts x/y by -posterGap and grows width/height accordingly).
+            // We must replicate that expansion here so handles align with the visual content area.
+            let effectiveParentCanvas = { ...renderedParentCanvas };
+            if (node.subType === 'title') {
+                const isTopLeftMost = renderedParentCanvas.col === 0 && renderedParentCanvas.row === 0;
+                const isRightMost = renderedParentCanvas.col + renderedParentCanvas.colSpan >= (activeSlide?.numCols || 1);
+
+                if (isTopLeftMost) {
+                    effectiveParentCanvas.x -= posterGap;
+                    effectiveParentCanvas.y -= posterGap;
+                    effectiveParentCanvas.width += posterGap;
+                    effectiveParentCanvas.width += isRightMost ? posterGap : posterGap / 2;
+                    effectiveParentCanvas.height += posterGap;
+                    effectiveParentCanvas.height += posterGap / 2;
+                } else {
+                    effectiveParentCanvas.x -= posterGap / 2;
+                    effectiveParentCanvas.y -= posterGap / 2;
+                    effectiveParentCanvas.width += posterGap;
+                    effectiveParentCanvas.height += posterGap;
+                }
+            }
+
             const contentMargin = node.properties?.contentMargin ?? 0;
-            const bodyBounds = getPosterBlockBodyBounds(node, renderedParentCanvas);
+            const bodyBounds = getPosterBlockBodyBounds(node, effectiveParentCanvas);
 
             const contentNumCols = node.properties?.contentNumCols || 1;
             const contentNumRows = node.properties?.contentNumRows || 1;
 
             const renderedContentCanvas = getNestedRenderedContentLayouts(
                 node,
-                renderedParentCanvas,
+                effectiveParentCanvas,
                 (resizeDragRef.current?.parentId === node.id ? previewLayoutState : null) || contentLayoutState,
                 'canvas'
             );
