@@ -25,8 +25,12 @@ import TextSettings from './poster/TextSettings';
 
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
 
-const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, selectedIds, onUpdateNodeProperties, onUpdatePosterSettings, onBulkUpdateNodes, onUpdatePosterTheme, onDeleteNode }) => {
+const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, selectedIds, onUpdateNodeProperties, onUpdatePosterSettings, onBulkUpdateNodes, onUpdatePosterTheme, onDeleteNode, onAdjustingStateChange }) => {
     const [isGlobalSettingsOpen, setIsGlobalSettingsOpen] = useState(false);
+    const [showFineTune, setShowFineTune] = useState(false);
+    const [activeTuneSide, setActiveTuneSide] = useState("top");
+    const [showFineTuneHeader, setShowFineTuneHeader] = useState(false);
+    const [activeTuneSideHeader, setActiveTuneSideHeader] = useState("top");
     const selectedId = selectedIds?.[0]; 
     const selectedNode = selectedId ? activeSlide?.sceneGraph?.nodes[selectedId] : null;
 
@@ -456,6 +460,73 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                 <span className="text-[10px] text-gray-400 font-mono min-w-[8px] text-right">{selectedNode?.properties?.borderWidth ?? 1}</span>
                                             </div>
                                         </div>
+
+                                        {/* Fine-tuning for each side */}
+                                        <div className="flex flex-col gap-3 mt-1 pt-2 border-t border-gray-50">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Fine-tune Edges</span>
+                                                <button 
+                                                    onClick={() => setShowFineTune(!showFineTune)}
+                                                    className="text-[10px] text-emerald-600 font-bold hover:underline"
+                                                >
+                                                    {showFineTune ? 'Hide' : 'Show'}
+                                                </button>
+                                            </div>
+                                            {showFineTune && (
+                                                <div className="flex flex-col gap-4 pl-1">
+                                                    <div className="min-h-[28px] flex items-center">
+                                                        <CustomDropdown 
+                                                            label="Side"
+                                                            horizontal={true}
+                                                            labelWidth={90}
+                                                            menuAlign="end"
+                                                            options={[
+                                                                { label: "Top", value: "top" },
+                                                                { label: "Bottom", value: "bottom" },
+                                                                { label: "Left", value: "left" },
+                                                                { label: "Right", value: "right" }
+                                                            ]}
+                                                            value={activeTuneSide}
+                                                            onChange={setActiveTuneSide}
+                                                        />
+                                                    </div>
+                                                    <div className="flex flex-col gap-3">
+                                                        <div className="flex items-center gap-3">
+                                                            <span className="text-[10px] text-gray-500 font-medium w-[90px]">Inset Start (%)</span>
+                                                            <div className="flex-1 flex items-center gap-3">
+                                                                <RangeSlider 
+                                                                    min={-100} max={100} step={1}
+                                                                    value={selectedNode.properties?.[`border${activeTuneSide.charAt(0).toUpperCase() + activeTuneSide.slice(1)}InsetStart`] ?? 0}
+                                                                    onChange={(v) => updateProperty(`border${activeTuneSide.charAt(0).toUpperCase() + activeTuneSide.slice(1)}InsetStart`, v)}
+                                                                    onStart={() => onAdjustingStateChange?.(true)}
+                                                                    onEnd={() => onAdjustingStateChange?.(false)}
+                                                                    className="flex-1"
+                                                                />
+                                                                <span className="text-[10px] text-gray-400 font-mono min-w-[24px] text-right">
+                                                                    {selectedNode.properties?.[`border${activeTuneSide.charAt(0).toUpperCase() + activeTuneSide.slice(1)}InsetStart`] ?? 0}%
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex items-center gap-3">
+                                                            <span className="text-[10px] text-gray-500 font-medium w-[90px]">Inset End (%)</span>
+                                                            <div className="flex-1 flex items-center gap-3">
+                                                                <RangeSlider 
+                                                                    min={-100} max={100} step={1}
+                                                                    value={selectedNode.properties?.[`border${activeTuneSide.charAt(0).toUpperCase() + activeTuneSide.slice(1)}InsetEnd`] ?? 0}
+                                                                    onChange={(v) => updateProperty(`border${activeTuneSide.charAt(0).toUpperCase() + activeTuneSide.slice(1)}InsetEnd`, v)}
+                                                                    onStart={() => onAdjustingStateChange?.(true)}
+                                                                    onEnd={() => onAdjustingStateChange?.(false)}
+                                                                    className="flex-1"
+                                                                />
+                                                                <span className="text-[10px] text-gray-400 font-mono min-w-[24px] text-right">
+                                                                    {selectedNode.properties?.[`border${activeTuneSide.charAt(0).toUpperCase() + activeTuneSide.slice(1)}InsetEnd`] ?? 0}%
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                             )}
@@ -523,6 +594,73 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                 />
                                                 <span className="text-[10px] text-gray-400 font-mono min-w-[8px] text-right">{parentNode.properties?.headerBorderWidth ?? 1}</span>
                                             </div>
+                                        </div>
+
+                                        {/* Fine-tuning for header side */}
+                                        <div className="flex flex-col gap-3 mt-1 pt-2 border-t border-gray-50">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Fine-tune Edges</span>
+                                                <button 
+                                                    onClick={() => setShowFineTuneHeader(!showFineTuneHeader)}
+                                                    className="text-[10px] text-emerald-600 font-bold hover:underline"
+                                                >
+                                                    {showFineTuneHeader ? 'Hide' : 'Show'}
+                                                </button>
+                                            </div>
+                                            {showFineTuneHeader && (
+                                                <div className="flex flex-col gap-4 pl-1">
+                                                    <div className="min-h-[28px] flex items-center">
+                                                        <CustomDropdown 
+                                                            label="Side"
+                                                            horizontal={true}
+                                                            labelWidth={90}
+                                                            menuAlign="end"
+                                                            options={[
+                                                                { label: "Top", value: "top" },
+                                                                { label: "Bottom", value: "bottom" },
+                                                                { label: "Left", value: "left" },
+                                                                { label: "Right", value: "right" }
+                                                            ]}
+                                                            value={activeTuneSideHeader}
+                                                            onChange={setActiveTuneSideHeader}
+                                                        />
+                                                    </div>
+                                                    <div className="flex flex-col gap-3">
+                                                        <div className="flex items-center gap-3">
+                                                            <span className="text-[10px] text-gray-500 font-medium w-[90px]">Inset Start (%)</span>
+                                                            <div className="flex-1 flex items-center gap-3">
+                                                                <RangeSlider 
+                                                                    min={-100} max={100} step={1}
+                                                                    value={parentNode.properties?.[`headerBorder${activeTuneSideHeader.charAt(0).toUpperCase() + activeTuneSideHeader.slice(1)}InsetStart`] ?? 0}
+                                                                    onChange={(v) => onUpdateNodeProperties(parentNode.id, { [`headerBorder${activeTuneSideHeader.charAt(0).toUpperCase() + activeTuneSideHeader.slice(1)}InsetStart`]: v })}
+                                                                    onStart={() => onAdjustingStateChange?.(true)}
+                                                                    onEnd={() => onAdjustingStateChange?.(false)}
+                                                                    className="flex-1"
+                                                                />
+                                                                <span className="text-[10px] text-gray-400 font-mono min-w-[24px] text-right">
+                                                                    {parentNode.properties?.[`headerBorder${activeTuneSideHeader.charAt(0).toUpperCase() + activeTuneSideHeader.slice(1)}InsetStart`] ?? 0}%
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex items-center gap-3">
+                                                            <span className="text-[10px] text-gray-500 font-medium w-[90px]">Inset End (%)</span>
+                                                            <div className="flex-1 flex items-center gap-3">
+                                                                <RangeSlider 
+                                                                    min={-100} max={100} step={1}
+                                                                    value={parentNode.properties?.[`headerBorder${activeTuneSideHeader.charAt(0).toUpperCase() + activeTuneSideHeader.slice(1)}InsetEnd`] ?? 0}
+                                                                    onChange={(v) => onUpdateNodeProperties(parentNode.id, { [`headerBorder${activeTuneSideHeader.charAt(0).toUpperCase() + activeTuneSideHeader.slice(1)}InsetEnd`]: v })}
+                                                                    onStart={() => onAdjustingStateChange?.(true)}
+                                                                    onEnd={() => onAdjustingStateChange?.(false)}
+                                                                    className="flex-1"
+                                                                />
+                                                                <span className="text-[10px] text-gray-400 font-mono min-w-[24px] text-right">
+                                                                    {parentNode.properties?.[`headerBorder${activeTuneSideHeader.charAt(0).toUpperCase() + activeTuneSideHeader.slice(1)}InsetEnd`] ?? 0}%
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
                                 </div>

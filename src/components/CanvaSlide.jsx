@@ -335,6 +335,7 @@ export function CanvaSlide({
   const [selectedIds, setSelectedIds] = useState([]);
   const [gridSize, setGridSize] = useState(50);
   const [zoom, setZoom] = useState(mode === 'poster' ? 16 : 100);
+  const [isAdjusting, setIsAdjusting] = useState(false);
 
   const isSyncingRef = useRef(false);
 
@@ -420,6 +421,7 @@ export function CanvaSlide({
         activeSlide={activeSlide}
         isPreviewing={isPreviewing}
         setIsPreviewing={setIsPreviewing}
+        isAdjusting={isAdjusting}
         onAddSection={handleAddSection}
         onInsertSection={handleInsertSection}
         onResizeLayout={handleResizeLayout}
@@ -445,6 +447,7 @@ export function CanvaSlide({
             showRuler={showRuler} 
             activeSlide={activeSlide}
             selectedIds={selectedIds}
+            onAdjustingStateChange={setIsAdjusting}
             onUpdateNodeProperties={(nodeId, properties) =>
               dispatch({ type: "UPDATE_NODE_PROPERTIES", slideId: activeSlide.id, nodeId, properties })
             }

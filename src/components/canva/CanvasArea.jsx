@@ -118,7 +118,8 @@ const CanvasArea = ({
   onResizeContentLayout,
   onAttachCaption,
   onSelectionChange,
-  isPreviewing
+  isPreviewing,
+  isAdjusting
 }) => {
   const stageRef = useRef();
   const canvaRef = useRef();
@@ -2877,7 +2878,7 @@ const CanvasArea = ({
           <Transformer
             name="export-ignore"
             ref={transformerRef}
-            visible={(!isDragging) && (selectedIds.length > 0) && (!isPreviewing)}
+            visible={(!isDragging) && (selectedIds.length > 0) && (!isPreviewing) && (!isAdjusting)}
             rotateEnabled={mode !== 'poster'}
             enabledAnchors={mode === 'poster' ? [] : undefined}
             borderEnabled={true}

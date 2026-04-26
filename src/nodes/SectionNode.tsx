@@ -48,6 +48,27 @@ const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
   const headerBorderWidth = node.properties?.headerBorderWidth ?? 1;
   const headerBorderEdges = node.properties?.headerBorderEdges || ['top', 'bottom', 'left', 'right'];
 
+  const getEdgePoints = (side: 'top' | 'bottom' | 'left' | 'right', total: number, isHeader = false) => {
+    const propPrefix = isHeader ? 'headerBorder' : 'border';
+    const sideName = side.charAt(0).toUpperCase() + side.slice(1);
+    const insetStartProp = `${propPrefix}${sideName}InsetStart`;
+    const insetEndProp = `${propPrefix}${sideName}InsetEnd`;
+    
+    // Default to 0 inset if not specified
+    const insetStartPct = (node.properties?.[insetStartProp] as number) ?? 0;
+    const insetEndPct = (node.properties?.[insetEndProp] as number) ?? 0;
+    
+    const start = (insetStartPct / 100) * total;
+    const end = total - (insetEndPct / 100) * total;
+    
+    return { start, end };
+  };
+
+  const hasCustomBorders = ['top', 'bottom', 'left', 'right'].some(side => 
+    node.properties?.[`border${side.charAt(0).toUpperCase() + side.slice(1)}InsetStart`] !== undefined ||
+    node.properties?.[`border${side.charAt(0).toUpperCase() + side.slice(1)}InsetEnd`] !== undefined
+  );
+
   return (
     <Group
       id={node.id}
@@ -67,16 +88,28 @@ const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
         width={width}
         height={height}
         fill={fillColor}
-        stroke={borderEdges.length === 4 ? borderColor : undefined}
+        stroke={borderEdges.length === 4 && !hasCustomBorders ? borderColor : undefined}
         strokeWidth={borderWidth}
         cornerRadius={4}
       />
-      {borderEdges.length < 4 && (
+      {(borderEdges.length < 4 || hasCustomBorders) && (
         <>
-          {borderEdges.includes('top') && <Line points={[0, 0, width, 0]} stroke={borderColor} strokeWidth={borderWidth} />}
-          {borderEdges.includes('bottom') && <Line points={[0, height, width, height]} stroke={borderColor} strokeWidth={borderWidth} />}
-          {borderEdges.includes('left') && <Line points={[0, 0, 0, height]} stroke={borderColor} strokeWidth={borderWidth} />}
-          {borderEdges.includes('right') && <Line points={[width, 0, width, height]} stroke={borderColor} strokeWidth={borderWidth} />}
+          {borderEdges.includes('top') && (() => {
+            const { start, end } = getEdgePoints('top', width);
+            return <Line points={[start, 0, end, 0]} stroke={borderColor} strokeWidth={borderWidth} />;
+          })()}
+          {borderEdges.includes('bottom') && (() => {
+            const { start, end } = getEdgePoints('bottom', width);
+            return <Line points={[start, height, end, height]} stroke={borderColor} strokeWidth={borderWidth} />;
+          })()}
+          {borderEdges.includes('left') && (() => {
+            const { start, end } = getEdgePoints('left', height);
+            return <Line points={[0, start, 0, end]} stroke={borderColor} strokeWidth={borderWidth} />;
+          })()}
+          {borderEdges.includes('right') && (() => {
+            const { start, end } = getEdgePoints('right', height);
+            return <Line points={[width, start, width, end]} stroke={borderColor} strokeWidth={borderWidth} />;
+          })()}
         </>
       )}
       <Rect
@@ -88,10 +121,22 @@ const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
       />
       {headerBorderColor !== 'transparent' && headerBorderColor !== 'none' && (
         <>
-          {headerBorderEdges.includes('top') && <Line points={[0, 0, width, 0]} stroke={headerBorderColor} strokeWidth={headerBorderWidth} />}
-          {headerBorderEdges.includes('bottom') && <Line points={[0, actualHeaderHeight, width, actualHeaderHeight]} stroke={headerBorderColor} strokeWidth={headerBorderWidth} />}
-          {headerBorderEdges.includes('left') && <Line points={[0, 0, 0, actualHeaderHeight]} stroke={headerBorderColor} strokeWidth={headerBorderWidth} />}
-          {headerBorderEdges.includes('right') && <Line points={[width, 0, width, actualHeaderHeight]} stroke={headerBorderColor} strokeWidth={headerBorderWidth} />}
+          {headerBorderEdges.includes('top') && (() => {
+            const { start, end } = getEdgePoints('top', width, true);
+            return <Line points={[start, 0, end, 0]} stroke={headerBorderColor} strokeWidth={headerBorderWidth} />;
+          })()}
+          {headerBorderEdges.includes('bottom') && (() => {
+            const { start, end } = getEdgePoints('bottom', width, true);
+            return <Line points={[start, actualHeaderHeight, end, actualHeaderHeight]} stroke={headerBorderColor} strokeWidth={headerBorderWidth} />;
+          })()}
+          {headerBorderEdges.includes('left') && (() => {
+            const { start, end } = getEdgePoints('left', actualHeaderHeight, true);
+            return <Line points={[0, start, 0, end]} stroke={headerBorderColor} strokeWidth={headerBorderWidth} />;
+          })()}
+          {headerBorderEdges.includes('right') && (() => {
+            const { start, end } = getEdgePoints('right', actualHeaderHeight, true);
+            return <Line points={[width, start, width, end]} stroke={headerBorderColor} strokeWidth={headerBorderWidth} />;
+          })()}
         </>
       )}
       <Rect
@@ -99,7 +144,7 @@ const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
         width={width}
         height={bodyHeight}
         fill="transparent"
-        stroke={borderEdges.length === 4 ? borderColor : undefined}
+        stroke={borderEdges.length === 4 && !hasCustomBorders ? borderColor : undefined}
         strokeWidth={borderWidth}
         dash={isDefaultBorder && borderWidth === 1 ? [5, 5] : undefined}
         cornerRadius={[0, 0, 4, 4]}

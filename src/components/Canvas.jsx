@@ -20,7 +20,8 @@ export default function Canvas({
   onRegisterCapture,
   onSelectionChange,
   isPreviewing,
-  setIsPreviewing
+  setIsPreviewing,
+  isAdjusting
 }) {
   const MIN_SCALE = 0.1;
   const POSTER_INITIAL_ZOOM = 16;
@@ -116,6 +117,7 @@ export default function Canvas({
       <CanvasArea
         mode={mode}
         isPreviewing={isPreviewing}
+        isAdjusting={isAdjusting}
         onRegisterCapture={onRegisterCapture}
         setSceneGraph={setSceneGraph}
         viewport={viewport}
