@@ -8,3 +8,4 @@ export * from "./ColorPickerMenu";
 export { default as ShortcutsHelp } from "./ShortcutsHelp";
 export * from "./ResizeTooltip";
 export * from "./ToolTip";
+export * from "./AlignButton";

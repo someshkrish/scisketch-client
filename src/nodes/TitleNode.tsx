@@ -1,5 +1,5 @@
 import React from 'react';
-import { Circle, Group, Rect, Text } from 'react-konva';
+import { Circle, Group, Rect, Text, Line } from 'react-konva';
 import type { SceneNode } from '../scisketch/scene/sceneGraph';
 import { brand } from '../theme/colors';
 
@@ -32,6 +32,9 @@ const TitleNode: React.FC<TitleNodeProps> = ({
 
   const fillColor = node.properties?.fillColor || brand.primary;
   const textColor = node.properties?.textColor || "#ffffff";
+  const borderColor = node.properties?.borderColor || brand.border;
+  const borderWidth = node.properties?.borderWidth ?? 0;
+  const borderEdges = node.properties?.borderEdges || ['top', 'bottom', 'left', 'right'];
 
   return (
     <Group
@@ -52,9 +55,17 @@ const TitleNode: React.FC<TitleNodeProps> = ({
         width={width}
         height={height}
         fill={fillColor}
-        stroke={node.properties?.borderColor}
-        strokeWidth={node.properties?.borderWidth ?? 0}
+        stroke={borderEdges.length === 4 ? borderColor : undefined}
+        strokeWidth={borderWidth}
       />
+      {borderEdges.length < 4 && (
+        <>
+          {borderEdges.includes('top') && <Line points={[0, 0, width, 0]} stroke={borderColor} strokeWidth={borderWidth} />}
+          {borderEdges.includes('bottom') && <Line points={[0, height, width, height]} stroke={borderColor} strokeWidth={borderWidth} />}
+          {borderEdges.includes('left') && <Line points={[0, 0, 0, height]} stroke={borderColor} strokeWidth={borderWidth} />}
+          {borderEdges.includes('right') && <Line points={[width, 0, width, height]} stroke={borderColor} strokeWidth={borderWidth} />}
+        </>
+      )}
       {isEmpty && height > 60 && (
         <Group
           listening={true}

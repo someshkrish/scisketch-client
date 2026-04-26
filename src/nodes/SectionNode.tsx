@@ -1,5 +1,5 @@
 import React from 'react';
-import { Circle, Group, Rect, Text } from 'react-konva';
+import { Circle, Group, Rect, Text, Line } from 'react-konva';
 import type { SceneNode } from '../scisketch/scene/sceneGraph';
 import { brand } from '../theme/colors';
 import { GAP } from '../scisketch/engine/layoutEngine';
@@ -42,6 +42,11 @@ const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
   const isDefaultBorder = !node.properties?.borderColor;
   const borderWidth = node.properties?.borderWidth ?? 1;
   const headerColor = node.properties?.headerColor || brand.primary;
+  const borderEdges = node.properties?.borderEdges || ['top', 'bottom', 'left', 'right'];
+  
+  const headerBorderColor = node.properties?.headerBorderColor || 'transparent';
+  const headerBorderWidth = node.properties?.headerBorderWidth ?? 1;
+  const headerBorderEdges = node.properties?.headerBorderEdges || ['top', 'bottom', 'left', 'right'];
 
   return (
     <Group
@@ -62,10 +67,18 @@ const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
         width={width}
         height={height}
         fill={fillColor}
-        stroke={borderColor}
+        stroke={borderEdges.length === 4 ? borderColor : undefined}
         strokeWidth={borderWidth}
         cornerRadius={4}
       />
+      {borderEdges.length < 4 && (
+        <>
+          {borderEdges.includes('top') && <Line points={[0, 0, width, 0]} stroke={borderColor} strokeWidth={borderWidth} />}
+          {borderEdges.includes('bottom') && <Line points={[0, height, width, height]} stroke={borderColor} strokeWidth={borderWidth} />}
+          {borderEdges.includes('left') && <Line points={[0, 0, 0, height]} stroke={borderColor} strokeWidth={borderWidth} />}
+          {borderEdges.includes('right') && <Line points={[width, 0, width, height]} stroke={borderColor} strokeWidth={borderWidth} />}
+        </>
+      )}
       <Rect
         width={width}
         height={actualHeaderHeight}
@@ -73,12 +86,20 @@ const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
         listening={false}
         cornerRadius={[4, 4, 0, 0]}
       />
+      {headerBorderColor !== 'transparent' && headerBorderColor !== 'none' && (
+        <>
+          {headerBorderEdges.includes('top') && <Line points={[0, 0, width, 0]} stroke={headerBorderColor} strokeWidth={headerBorderWidth} />}
+          {headerBorderEdges.includes('bottom') && <Line points={[0, actualHeaderHeight, width, actualHeaderHeight]} stroke={headerBorderColor} strokeWidth={headerBorderWidth} />}
+          {headerBorderEdges.includes('left') && <Line points={[0, 0, 0, actualHeaderHeight]} stroke={headerBorderColor} strokeWidth={headerBorderWidth} />}
+          {headerBorderEdges.includes('right') && <Line points={[width, 0, width, actualHeaderHeight]} stroke={headerBorderColor} strokeWidth={headerBorderWidth} />}
+        </>
+      )}
       <Rect
         y={actualHeaderHeight}
         width={width}
         height={bodyHeight}
         fill="transparent"
-        stroke={borderColor}
+        stroke={borderEdges.length === 4 ? borderColor : undefined}
         strokeWidth={borderWidth}
         dash={isDefaultBorder && borderWidth === 1 ? [5, 5] : undefined}
         cornerRadius={[0, 0, 4, 4]}
