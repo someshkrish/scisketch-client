@@ -11,6 +11,7 @@ interface TitleNodeProps {
   height: number;
   isEmpty?: boolean;
   onClick?: (e: any) => void;
+  onPlusClick?: (e: any) => void;
   children?: React.ReactNode;
   zoom?: number;
 }
@@ -23,6 +24,7 @@ const TitleNode: React.FC<TitleNodeProps> = ({
   height,
   isEmpty = false,
   onClick,
+  onPlusClick,
   children,
   zoom = 100
 }) => {
@@ -54,7 +56,11 @@ const TitleNode: React.FC<TitleNodeProps> = ({
         strokeWidth={node.properties?.borderWidth ?? 0}
       />
       {isEmpty && height > 60 && (
-        <Group listening={false}>
+        <Group
+          listening={true}
+          cursor="pointer"
+          onClick={(e) => { e.cancelBubble = true; onPlusClick?.(e); }}
+        >
           <Circle
             x={width / 2}
             y={height / 2 - (11 * invScale)}
@@ -63,14 +69,15 @@ const TitleNode: React.FC<TitleNodeProps> = ({
           />
           <Text
             text="+"
-            x={width / 2 - (6 * invScale)}
-            y={height / 2 - (22 * invScale)}
-            width={12 * invScale}
-            height={18 * invScale}
+            x={width / 2 - (14 * invScale)}
+            y={height / 2 - (11 * invScale) - (14 * invScale)}
+            width={28 * invScale}
+            height={28 * invScale}
             align="center"
             verticalAlign="middle"
             fontSize={18 * invScale}
             fill={brand.primary}
+            listening={false}
           />
           <Text
             text="Drag and drop content block"
@@ -80,6 +87,7 @@ const TitleNode: React.FC<TitleNodeProps> = ({
             align="center"
             fontSize={12 * invScale}
             fill={textColor}
+            listening={false}
           />
         </Group>
       )}

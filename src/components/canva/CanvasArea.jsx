@@ -45,6 +45,7 @@ import ImageNode from '../../nodes/ImageNode';
 import TextNode from '../../nodes/TextNode';
 import ResizeHandle from '../../nodes/ResizeHandle';
 import InPlaceEditor from '../poster/InPlaceEditor';
+import FloatingContentMenu from '../poster/FloatingContentMenu';
 
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
 const GAP_REDUCER = 0.5; // Gap is reduced to half for titles
@@ -152,6 +153,7 @@ const CanvasArea = ({
   const [isDragging, setIsDragging] = useState(false);
   const [aspectRatio, setAspectRatio] = useState(10 / 7);
   const [resizeTooltip, setResizeTooltip] = useState(null);
+  const [floatingMenu, setFloatingMenu] = useState(null); // { x, y, nodeId, menuType }
   const [activeSnapTargets, setActiveSnapTargets] = useState({ x: null, y: null }); // NEW: Active snap targets for visual feedback
   const [posterInsertionPreview, setPosterInsertionPreview] = useState(null);
   
@@ -1623,6 +1625,21 @@ const CanvasArea = ({
       });
     };
 
+    const onPlusClick = (e, menuType = 'content') => {
+      e.cancelBubble = true;
+      // Convert Konva stage position to screen (viewport) coordinates
+      const stage = stageRef.current;
+      if (!stage) return;
+      const stageContainer = stage.container();
+      const containerRect = stageContainer.getBoundingClientRect();
+      // e.target is the Konva shape; get its absolute position on stage
+      const pointerPos = stage.getPointerPosition();
+      if (!pointerPos) return;
+      const screenX = containerRect.left + pointerPos.x;
+      const screenY = containerRect.top  + pointerPos.y;
+      setFloatingMenu({ x: screenX, y: screenY, nodeId: node.id, menuType });
+    };
+
     const Component = node.subType === 'title' ? TitleNode : SectionNode;
 
     return (
@@ -1631,6 +1648,7 @@ const CanvasArea = ({
         node={node}
         isEmpty={Object.keys(contentLayoutState).length === 0}
         onClick={onBlockClick}
+        onPlusClick={onPlusClick}
         zoom={zoom}
         headerHeight={headerHeight}
         isSelected={selectedIds.includes(node.id)}
@@ -1898,6 +1916,70 @@ const CanvasArea = ({
     if (mode === 'poster') {
       const rootNode = activeSlide.sceneGraph?.nodes[activeSlide.sceneGraph.root];
       if (!rootNode) return null;
+
+      if ((rootNode.children || []).length === 0) {
+        // Render Empty Canvas Placeholder
+        const width = canvaDimensionsRef.current.width;
+        const height = canvaDimensionsRef.current.height;
+        const invScale = 1 / (zoom / 100);
+        
+        return (
+          <Group
+            x={offsetX}
+            y={offsetY}
+            listening={true}
+            onMouseEnter={(e) => {
+              const stage = e.target.getStage();
+              if (stage) stage.container().style.cursor = 'pointer';
+            }}
+            onMouseLeave={(e) => {
+              const stage = e.target.getStage();
+              if (stage) stage.container().style.cursor = 'default';
+            }}
+            onClick={(e) => {
+              e.cancelBubble = true;
+              const stage = stageRef.current;
+              if (!stage) return;
+              const stageContainer = stage.container();
+              const containerRect = stageContainer.getBoundingClientRect();
+              const pointerPos = stage.getPointerPosition();
+              if (!pointerPos) return;
+              const screenX = containerRect.left + pointerPos.x;
+              const screenY = containerRect.top  + pointerPos.y;
+              setFloatingMenu({ x: screenX, y: screenY, nodeId: 'root', menuType: 'layout' });
+            }}
+          >
+            <Circle
+              x={width / 2}
+              y={height / 2 - (11 * invScale)}
+              radius={14 * invScale}
+              fill={brand.surfaceLight}
+            />
+            <Text
+              text="+"
+              x={width / 2 - (14 * invScale)}
+              y={height / 2 - (14 * invScale) - (11 * invScale)}
+              width={28 * invScale}
+              height={28 * invScale}
+              align="center"
+              verticalAlign="middle"
+              fontSize={18 * invScale}
+              fill={brand.primary}
+              listening={false}
+            />
+            <Text
+              text="Add or drop Layout component"
+              x={0}
+              y={height / 2 + (22 * invScale)}
+              width={width}
+              align="center"
+              fontSize={12 * invScale}
+              fill={brand.primary}
+              listening={false}
+            />
+          </Group>
+        );
+      }
 
       return (rootNode.children || []).map(nodeId => {
         const node = activeSlide.sceneGraph.nodes[nodeId];
@@ -2536,6 +2618,44 @@ const CanvasArea = ({
       )}
 
       {resizeTooltip && <ResizeTooltip data={resizeTooltip} containerRef={containerRef} />}
+
+      {floatingMenu && (() => {
+        if (floatingMenu.menuType === 'layout') {
+          return (
+            <FloatingContentMenu
+              menuType="layout"
+              anchorX={floatingMenu.x}
+              anchorY={floatingMenu.y}
+              onSelect={(subType) => {
+                onInsertSection?.({ type: 'empty' }, { subType });
+              }}
+              onClose={() => setFloatingMenu(null)}
+            />
+          );
+        }
+
+        const menuNode = activeSlide?.sceneGraph?.nodes[floatingMenu.nodeId];
+        const menuChildren = (menuNode?.children || []).map(id => activeSlide.sceneGraph.nodes[id]).filter(Boolean);
+        const hasExistingHeader = menuChildren.some(c => c?.subType === 'header');
+        // Hide header if already present OR if node is a Title (titles don't support headers)
+        const canShowHeader = menuNode?.subType !== 'title' && !hasExistingHeader;
+        
+        return (
+          <FloatingContentMenu
+            anchorX={floatingMenu.x}
+            anchorY={floatingMenu.y}
+            hasHeader={!canShowHeader}
+            onSelect={(contentType) => {
+              onInsertContent?.(
+                floatingMenu.nodeId,
+                contentType,
+                { type: 'empty' }
+              );
+            }}
+            onClose={() => setFloatingMenu(null)}
+          />
+        );
+      })()}
 
       <Stage
         width={viewport.w}
