@@ -153,7 +153,7 @@ const getDefaultTextProperties = (subType, overrides = {}) => {
       textAlign: "center",
       verticalAlign: "middle",
       lineHeight: 1, // Single
-      fill: "#09612D", // Header background
+      // Note: no 'fill' here — SectionNode draws the header background via headerColor
       textDecoration: 'none',
       listStyle: 'none'
     },
@@ -203,18 +203,18 @@ const createSectionSceneGraph = (sceneGraph, id, headerText, subType = "section"
     children: subType === "title" ? [] : [`${id}-header`],
     transform: { x: 0, y: 0 },
     properties: {
-        ...(subType === 'title' ? { 
-            fillColor: theme?.banner || brand.primary, 
-            textColor: theme?.contrast || "#ffffff",
-            contentMargin: settings?.contentMargin
-        } : {}),
-        ...(subType === 'section' ? { 
-            fillColor: "#FFFFFF", 
-            headerColor: theme?.header || brand.primary, 
-            headerTextColor: theme?.contrast || "#ffffff",
-            headerHeight: settings?.headerHeight,
-            contentMargin: settings?.contentMargin
-        } : {})
+      ...(subType === 'title' ? {
+        fillColor: theme?.banner || brand.primary,
+        textColor: theme?.contrast || "#ffffff",
+        contentMargin: settings?.contentMargin
+      } : {}),
+      ...(subType === 'section' ? {
+        fillColor: "#FFFFFF",
+        headerColor: theme?.header || brand.primary,
+        headerTextColor: theme?.contrast || "#ffffff",
+        headerHeight: settings?.headerHeight,
+        contentMargin: settings?.contentMargin
+      } : {})
     },
     metadata: { createdAt },
   };
@@ -268,7 +268,7 @@ const insertContent = (state, action, label) => {
 
   const childrenIds = parent.children || [];
   const childrenNodes = childrenIds.map(id => state.sceneGraph.nodes[id]).filter(Boolean);
-  
+
   if (!canDrop(parent, contentType, childrenNodes)) {
     console.warn(`Rule Violation: Cannot add ${contentType} to ${parentId}`);
     return state;
@@ -323,7 +323,7 @@ const insertContent = (state, action, label) => {
 
   const id = `${contentType}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const beforeSceneGraph = state.sceneGraph;
-  
+
   // Use existing layout state on parent or create new
   const contentLayoutState = parent.properties?.contentLayoutState || {};
   const contentNumCols = parent.properties?.contentNumCols || 1;
@@ -339,7 +339,7 @@ const insertContent = (state, action, label) => {
   );
 
   const nextNodes = { ...state.sceneGraph.nodes };
-  
+
   // Create the new node
   const newNode = {
     id,
@@ -357,24 +357,24 @@ const insertContent = (state, action, label) => {
 
   // Auto-caption for imageContainer
   if (contentType === 'imageContainer') {
-      const captionId = `caption-${Date.now()}`;
-      const captionNode = {
-          id: captionId,
-          type: 'text',
-          subType: 'caption',
-          parent: id,
-          children: [],
-          transform: { x: 0, y: 0 },
-          properties: getDefaultTextProperties('caption'),
-          metadata: { createdAt: new Date().toISOString() }
-      };
-      nextNodes[captionId] = captionNode;
-      nextNodes[id].children = [captionId];
-      // Set default fill color to transparent
-      nextNodes[id].properties = {
-          ...nextNodes[id].properties,
-          fillColor: 'transparent'
-      };
+    const captionId = `caption-${Date.now()}`;
+    const captionNode = {
+      id: captionId,
+      type: 'text',
+      subType: 'caption',
+      parent: id,
+      children: [],
+      transform: { x: 0, y: 0 },
+      properties: getDefaultTextProperties('caption'),
+      metadata: { createdAt: new Date().toISOString() }
+    };
+    nextNodes[captionId] = captionNode;
+    nextNodes[id].children = [captionId];
+    // Set default fill color to transparent
+    nextNodes[id].properties = {
+      ...nextNodes[id].properties,
+      fillColor: 'transparent'
+    };
   }
 
   // Update parent with new child and new nested layout
@@ -411,21 +411,21 @@ const attachCaption = (state, action) => {
 
   // Check if it already has a caption
   const hasCaption = imageNode.children.some(childId => {
-      const child = state.sceneGraph.nodes[childId];
-      return child?.subType === 'caption';
+    const child = state.sceneGraph.nodes[childId];
+    return child?.subType === 'caption';
   });
   if (hasCaption) return state;
 
   const captionId = `caption-${Date.now()}`;
   const captionNode = {
-      id: captionId,
-      type: 'text',
-      subType: 'caption',
-      parent: imageId,
-      children: [],
-      transform: { x: 0, y: 0 },
-      properties: getDefaultTextProperties('caption'),
-      metadata: { createdAt: new Date().toISOString() }
+    id: captionId,
+    type: 'text',
+    subType: 'caption',
+    parent: imageId,
+    children: [],
+    transform: { x: 0, y: 0 },
+    properties: getDefaultTextProperties('caption'),
+    metadata: { createdAt: new Date().toISOString() }
   };
 
   const nextSceneGraph = {
@@ -506,6 +506,13 @@ export const posterReducer = (state, action) => {
       return {
         ...state,
         colour: action.colour
+      };
+    }
+
+    case "SET_BACKGROUND_IMAGE": {
+      return {
+        ...state,
+        backgroundImage: action.imageUrl
       };
     }
 
@@ -597,56 +604,56 @@ export const posterReducer = (state, action) => {
       // Heal the parent's layout if it exists
       const parent = nextNodes[node.parent];
       if (parent && parent.properties?.contentLayoutState) {
-          const contentLayoutState = parent.properties.contentLayoutState;
-          const deletedNodeLayout = contentLayoutState[nodeId];
-          
-          let nextContentLayoutState = { ...contentLayoutState };
-          if (deletedNodeLayout) {
-              nextContentLayoutState = healLayoutState(contentLayoutState, deletedNodeLayout);
-          } else {
-              delete nextContentLayoutState[nodeId];
-          }
+        const contentLayoutState = parent.properties.contentLayoutState;
+        const deletedNodeLayout = contentLayoutState[nodeId];
 
-          // If the deleted node was a header, also clear the parent's headerHeight
-          // so the green header box disappears from the section render
-          const parentProps = { ...parent.properties, contentLayoutState: nextContentLayoutState };
+        let nextContentLayoutState = { ...contentLayoutState };
+        if (deletedNodeLayout) {
+          nextContentLayoutState = healLayoutState(contentLayoutState, deletedNodeLayout);
+        } else {
+          delete nextContentLayoutState[nodeId];
+        }
 
-          nextNodes[node.parent] = {
-              ...parent,
-              children: parent.children.filter(id => id !== nodeId),
-              properties: parentProps
-          };
+        // If the deleted node was a header, also clear the parent's headerHeight
+        // so the green header box disappears from the section render
+        const parentProps = { ...parent.properties, contentLayoutState: nextContentLayoutState };
+
+        nextNodes[node.parent] = {
+          ...parent,
+          children: parent.children.filter(id => id !== nodeId),
+          properties: parentProps
+        };
       } else if (node.parent === state.sceneGraph.root) {
-          // It's a top-level section, heal the global layoutState
-          const deletedNodeLayout = state.layoutState?.[nodeId];
-          if (deletedNodeLayout) {
-              nextLayoutState = healLayoutState(state.layoutState, deletedNodeLayout);
-          } else {
-              nextLayoutState = { ...state.layoutState };
-              delete nextLayoutState[nodeId];
-          }
+        // It's a top-level section, heal the global layoutState
+        const deletedNodeLayout = state.layoutState?.[nodeId];
+        if (deletedNodeLayout) {
+          nextLayoutState = healLayoutState(state.layoutState, deletedNodeLayout);
+        } else {
+          nextLayoutState = { ...state.layoutState };
+          delete nextLayoutState[nodeId];
+        }
 
-          // Update root children
-          const rootNode = nextNodes[state.sceneGraph.root];
-          if (rootNode) {
-              nextNodes[state.sceneGraph.root] = {
-                  ...rootNode,
-                  children: rootNode.children.filter(id => id !== nodeId)
-              };
-          }
-      } else if (parent) {
-          // Normal scene graph update for nodes NOT in a layout grid
-          // (e.g. header nodes which are direct children of a section)
-          const updatedProps = { ...parent.properties };
-          if (node.subType === 'header') {
-              // Reset headerHeight so the green header box no longer renders
-              updatedProps.headerHeight = 0;
-          }
-          nextNodes[node.parent] = {
-              ...parent,
-              children: parent.children.filter(id => id !== nodeId),
-              properties: updatedProps
+        // Update root children
+        const rootNode = nextNodes[state.sceneGraph.root];
+        if (rootNode) {
+          nextNodes[state.sceneGraph.root] = {
+            ...rootNode,
+            children: rootNode.children.filter(id => id !== nodeId)
           };
+        }
+      } else if (parent) {
+        // Normal scene graph update for nodes NOT in a layout grid
+        // (e.g. header nodes which are direct children of a section)
+        const updatedProps = { ...parent.properties };
+        if (node.subType === 'header') {
+          // Reset headerHeight so the green header box no longer renders
+          updatedProps.headerHeight = 0;
+        }
+        nextNodes[node.parent] = {
+          ...parent,
+          children: parent.children.filter(id => id !== nodeId),
+          properties: updatedProps
+        };
       }
 
       // Perform the actual deletion (recursively if it has children)
@@ -812,7 +819,7 @@ export const posterReducer = (state, action) => {
         ...(state.settings || {}),
         ...action.settings
       };
-      
+
       const nextState = {
         ...state,
         settings: nextSettings

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { PiFrameCornersBold } from "react-icons/pi";
-import { Lock, Unlock, ChevronDown, RotateCcw, Check, Eye } from "lucide-react";
+import { Lock, Unlock, ChevronDown, RotateCcw, Check, Eye, Image as ImageIcon, X } from "lucide-react";
 import { Tooltip, NumericInput, ColorPickerMenu, CustomDropdown } from '@/ui';
 import { tw, pickerPalette, brand } from '@/theme/colors';
 
@@ -93,6 +93,7 @@ export function CanvasSettings({
   canvaSettingInputState,
   activeSlide,
   setColour,
+  setBackgroundImage,
   setIsPreviewing
 }) {
   const [showAspectMenu, setShowAspectMenu] = useState(false);
@@ -103,6 +104,7 @@ export function CanvasSettings({
   const [showUnitMenu, setShowUnitMenu] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
   const colorInputRef = useRef(null);
+  const fileInputRef = useRef(null);
   const widthInputRef = useRef(null);
 
   const { widthPx, heightPx, unit, lockAspect } = canvasSize;
@@ -313,6 +315,24 @@ export function CanvasSettings({
   const handlePresetColorSelect = (color) => {
     setColour(activeSlide.id, color);
     setShowColorPicker(false);
+  };
+
+  const handleImageUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      setBackgroundImage(activeSlide.id, ev.target.result);
+    };
+    reader.readAsDataURL(file);
+    // Reset input so the same file can be uploaded again if needed
+    e.target.value = '';
+  };
+
+  const clearBackgroundImage = (e) => {
+    e.stopPropagation();
+    setBackgroundImage(activeSlide.id, null);
   };
 
   // Close when clicking outside - Handled by the backdrop div but adding explicit logic if needed for complex interactions
@@ -536,6 +556,44 @@ export function CanvasSettings({
                />
              )}
           </div>
+
+          {/* Background Image (Poster Mode Only) */}
+          {mode === 'poster' && (
+            <>
+              <div className="h-5 border-l border-gray-300" />
+              <div className="relative flex items-center">
+                <Tooltip label={activeSlide.backgroundImage ? "Change Background Image" : "Set Background Image"}>
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`w-7 h-7 flex items-center justify-center rounded-full transition-all border shadow-sm relative group
+                      ${activeSlide.backgroundImage 
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-600' 
+                        : 'bg-white border-gray-200 text-gray-400 hover:text-gray-700 hover:border-gray-300'}`}
+                  >
+                    <ImageIcon size={14} />
+                    
+                    {activeSlide.backgroundImage && (
+                      <button
+                        onClick={clearBackgroundImage}
+                        className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-gray-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-500"
+                        title="Remove background image"
+                      >
+                        <X size={8} strokeWidth={3} />
+                      </button>
+                    )}
+                  </button>
+                </Tooltip>
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  className="hidden"
+                  accept="image/*"
+                  onChange={handleImageUpload}
+                />
+              </div>
+              <div className="h-5 border-l border-gray-300 mx-1" />
+            </>
+          )}
 
           {/* Preview Button (Poster Mode Only) */}
           {mode === 'poster' && (

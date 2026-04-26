@@ -16,6 +16,7 @@ export default function Canvas({
   onInsertContent,
   onResizeContentLayout,
   onAttachCaption,
+  onSetBackgroundImage,
   onRegisterCapture,
   onSelectionChange,
   isPreviewing,
@@ -186,6 +187,7 @@ export default function Canvas({
         setDimensions={setDimensions}
         activeSlide={activeSlide}
         setColour={setColour}
+        setBackgroundImage={onSetBackgroundImage}
         setIsPreviewing={setIsPreviewing}
       />
     </>

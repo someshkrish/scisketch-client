@@ -199,7 +199,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                     <PropertyColorPicker 
                                                         color={parentNode?.properties?.headerColor || brand.primary}
                                                         onChange={(c) => onUpdateNodeProperties(parentNode.id, { headerColor: c })}
-                                                        showTransparentOption={false}
+                                                        showTransparentOption={true}
                                                     />
                                                 </div>
                                             </div>
@@ -235,7 +235,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                         selectedNode.subType === 'text' || selectedNode.subType === 'caption' ? 'backgroundFill' : 'fillColor', 
                                                         c
                                                     )}
-                                                    showTransparentOption={['text', 'caption', 'imageContainer'].includes(selectedNode.subType)}
+                                                    showTransparentOption={true}
                                                 />
                                             </div>
                                         </div>

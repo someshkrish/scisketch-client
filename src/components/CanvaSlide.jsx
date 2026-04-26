@@ -205,6 +205,7 @@ export function CanvaSlide({
         width: state.width,
         height: state.height,
         colour: state.colour,
+        backgroundImage: state.backgroundImage,
         settings: state.settings,
         active: true
       };
@@ -249,6 +250,10 @@ export function CanvaSlide({
   const handleFileNameUpdate = useCallback((name) => {
     dispatch({ type: mode === 'poster' ? "UPDATE_POSTER_NAME" : "UPDATE_ILLUSTRATION_NAME", name });
   }, [mode]);
+
+  const handleSetBackgroundImage = (id, imageUrl) => {
+    dispatch({ type: mode === 'poster' ? "SET_BACKGROUND_IMAGE" : "SET_SLIDE_BACKGROUND_IMAGE", id, imageUrl });
+  };
 
   // ── Register callbacks ────────────────────────────────────────────────────
 
@@ -406,6 +411,8 @@ export function CanvaSlide({
         onRename={(id, title) => dispatch({ type: "RENAME_SLIDE", id, title })}
       />)}
 
+
+
       <Canvas
         mode={mode}
         showRuler={showRuler}
@@ -419,6 +426,7 @@ export function CanvaSlide({
         onInsertContent={handleInsertContent}
         onResizeContentLayout={handleResizeContentLayout}
         onAttachCaption={handleAttachCaption}
+        onSetBackgroundImage={handleSetBackgroundImage}
         onSelectionChange={setSelectedIds}
         onRegisterCapture={(fn) => { captureRef.current = fn; }}
         setSceneGraph={(id, sceneGraph, options = {}) =>

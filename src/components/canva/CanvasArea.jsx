@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import Konva from "konva";
-import { Stage, Layer, Rect, Transformer, Group, Line, Circle, Text } from "react-konva";
+import { Stage, Layer, Rect, Transformer, Group, Line, Circle, Text, Image } from "react-konva";
+import useImage from "use-image";
 import { formatNumber, fromPx } from "./CanvasSettings";
 import { ShapeContextMenu } from "@/components/toolbar";
 import { ResizeTooltip, useMessageBox } from '@/ui';
@@ -63,6 +64,22 @@ const ANCHOR_WHITE            = C.anchorWhite;
 const INNER_STROKE_WHITE      = C.innerStrokeWhite;
 
 const ROTATE_CURSOR = "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><path d='M4,20 Q16,6 28,20' fill='none' stroke='black' stroke-width='2'/><path d='M4,20 L8,12 L11,18 Z' fill='black'/><path d='M28,20 L24,12 L21,18 Z' fill='black'/></svg>\") 16 16, auto";
+
+const CanvasBackgroundImage = ({ url, width, height, x, y }) => {
+  const [image] = useImage(url, 'anonymous');
+  if (!image) return null;
+  return (
+    <Image 
+      image={image} 
+      width={width} 
+      height={height} 
+      x={x} 
+      y={y} 
+      listening={false} 
+      name="export-ignore-but-maybe-not" 
+    />
+  );
+};
 
 const CanvasArea = ({
   mode = 'illustration',
@@ -1669,7 +1686,7 @@ const CanvasArea = ({
             fontWeight={headerNode.properties?.fontWeight}
             fontFamily={headerNode.properties?.fontFamily}
             textColor={headerNode.properties?.textColor || node.properties?.headerTextColor || "#ffffff"}
-            backgroundFill={headerNode.properties?.fill || "transparent"}
+            backgroundFill={node.properties?.headerColor || "transparent"}
             textAlign={headerNode.properties?.textAlign}
             verticalAlign={headerNode.properties?.verticalAlign}
             lineHeight={headerNode.properties?.lineHeight}
@@ -1694,7 +1711,7 @@ const CanvasArea = ({
                 verticalAlign: headerNode.properties?.verticalAlign || 'middle',
                 lineHeight: headerNode.properties?.lineHeight || 1,
                 textColor: headerNode.properties?.textColor || node.properties?.headerTextColor || "#ffffff",
-                backgroundFill: headerNode.properties?.fill || "transparent"
+                backgroundFill: node.properties?.headerColor || "transparent"
               });
             }}
             isSelected={selectedIds.includes(headerNode.id)}
@@ -1801,7 +1818,7 @@ const CanvasArea = ({
                           fontWeight={captionNode.properties?.fontWeight}
                           fontFamily={captionNode.properties?.fontFamily}
                           textColor={captionNode.properties?.textColor}
-                          backgroundFill={captionNode.properties?.fill}
+                          backgroundFill={captionNode.properties?.backgroundFill}
                           textAlign={captionNode.properties?.textAlign}
                           verticalAlign={captionNode.properties?.verticalAlign}
                           lineHeight={captionNode.properties?.lineHeight}
@@ -1826,7 +1843,7 @@ const CanvasArea = ({
                               verticalAlign: captionNode.properties?.verticalAlign || 'top',
                               lineHeight: captionNode.properties?.lineHeight || 1,
                               textColor: captionNode.properties?.textColor || brand.primary,
-                              backgroundFill: captionNode.properties?.fill,
+                              backgroundFill: captionNode.properties?.backgroundFill,
                             });
                           }}
                           isSelected={selectedIds.includes(captionNode.id)}
@@ -1863,7 +1880,7 @@ const CanvasArea = ({
                 fontWeight={childNode.properties?.fontWeight}
                 fontFamily={childNode.properties?.fontFamily}
                 textColor={childNode.properties?.textColor}
-                backgroundFill={childNode.properties?.fill}
+                backgroundFill={childNode.properties?.backgroundFill}
                 textAlign={childNode.properties?.textAlign}
                 verticalAlign={childNode.properties?.verticalAlign}
                 lineHeight={childNode.properties?.lineHeight}
@@ -1888,7 +1905,7 @@ const CanvasArea = ({
                     verticalAlign: childNode.properties?.verticalAlign || 'top',
                     lineHeight: childNode.properties?.lineHeight || 1.15,
                     textColor: childNode.properties?.textColor || brand.primary,
-                    backgroundFill: childNode.properties?.fill,
+                    backgroundFill: childNode.properties?.backgroundFill,
                   });
                 }}
                 isSelected={selectedIds.includes(childNode.id)}
@@ -2682,6 +2699,15 @@ const CanvasArea = ({
             onTransformStart={handleCanvasTransformStart}
             onTransform={handleCanvasTransform}
           />
+          {mode === 'poster' && activeSlide.backgroundImage && (
+            <CanvasBackgroundImage 
+              url={activeSlide.backgroundImage}
+              width={canvaDimensionsRef?.current.width}
+              height={canvaDimensionsRef?.current.height}
+              x={offsetX}
+              y={offsetY}
+            />
+          )}
           <Transformer
             name="export-ignore"
             listening={true}
