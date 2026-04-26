@@ -598,7 +598,6 @@ export function CanvasSettings({
           {/* Preview Button (Poster Mode Only) */}
           {mode === 'poster' && (
             <>
-              <div className="h-5 border-l border-gray-300 mx-1" />
               <Tooltip label="Preview (Hold)">
                 <button 
                   onMouseDown={() => setIsPreviewing(true)}
