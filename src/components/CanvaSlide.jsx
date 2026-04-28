@@ -257,6 +257,8 @@ export function CanvaSlide({
 
   // ── Register callbacks ────────────────────────────────────────────────────
 
+  // ── Register callbacks ────────────────────────────────────────────────────
+
   useEffect(() => {
     onRegisterUndoRedoHandlers?.({ undo: handleUndo, redo: handleRedo });
   }, [handleRedo, handleUndo, onRegisterUndoRedoHandlers]);
@@ -343,6 +345,89 @@ export function CanvaSlide({
     if (isSyncingRef.current) return;
     
     const id = sketchIdRef.current;
+    if (!id) return; // still creating — skip
+
+    const currentState = stateRef.current;
+    if (!currentState) return;
+
+    isSyncingRef.current = true;
+    onSyncStatusChange?.('syncing');
+    try {
+      const payload = buildSyncPayload(currentState);
+
+      let uploadPromises = [
+        syncSceneGraph(id, payload, currentState.name)
+      ];
+
+      // Also capture and upload thumbnail
+      if (captureRef.current) {
+        try {
+          const dataUrl = await captureRef.current();
+          if (dataUrl) {
+            const blob = b64toBlob(dataUrl, 'image/png');
+            uploadPromises.push(uploadThumbnail(id, blob));
+          }
+        } catch (e) {
+          console.warn('[CanvaSlide] Thumbnail capture failed:', e);
+        }
+      }
+
+      // Guarantee at least 1s of animation
+      await Promise.all([
+        Promise.all(uploadPromises),
+        new Promise(r => setTimeout(r, 1000))
+      ]);
+
+      onSyncStatusChange?.('idle');
+    } catch (err) {
+      console.error('[CanvaSlide] sync failed:', err);
+      onSyncStatusChange?.('error');
+      // Reset to idle after 5 s so the icon doesn't stay red forever
+      setTimeout(() => onSyncStatusChange?.('idle'), 5000);
+    } finally {
+      isSyncingRef.current = false;
+    }
+  }, [buildSyncPayload, onSyncStatusChange]);
+
+  useEffect(() => {
+    onRegisterSyncHandler?.(runSync);
+  }, [onRegisterSyncHandler, runSync]);
+
+  useEffect(() => {
+    const intervalId = setInterval(runSync, 60_000);
+    return () => clearInterval(intervalId);
+  }, [runSync]);
+
+  // ── Render ────────────────────────────────────────────────────────────────
+
+  // ── Cloud sync every 60 seconds ───────────────────────────────────────────
+
+  const buildSyncPayload = useCallback((s) => {
+    const { slides, history: _history, ...rest } = s;
+    return { ...rest, version: '2.0', layers: slides };
+  }, []);
+
+  const b64toBlob = (b64Data, contentType = '', sliceSize = 512) => {
+    const byteCharacters = atob(b64Data.split(',')[1]);
+    const byteArrays = [];
+    for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
+      const slice = byteCharacters.slice(offset, offset + sliceSize);
+      const byteNumbers = new Array(slice.length);
+      for (let i = 0; i < slice.length; i++) {
+        byteNumbers[i] = slice.charCodeAt(i);
+      }
+      const byteArray = new Uint8Array(byteNumbers);
+      byteArrays.push(byteArray);
+    }
+    return new Blob(byteArrays, { type: contentType });
+  };
+
+  const isSyncingRef = useRef(false);
+
+  const runSync = useCallback(async () => {
+    if (isSyncingRef.current) return;
+    
+    const id = illustrationIdRef.current;
     if (!id) return; // still creating — skip
 
     const currentState = stateRef.current;
