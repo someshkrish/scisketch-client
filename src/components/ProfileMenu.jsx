@@ -79,7 +79,7 @@ export default function ProfileMenu({ profile, className = '', screenRightOffset
                 type="button"
                 onClick={() => setOpen(prev => !prev)}
                 aria-label="Open profile menu"
-                className="flex h-[32px] w-[32px] items-center justify-center rounded-full backdrop-blur-xl transition-transform hover:-translate-y-0.5"
+                className="flex h-[32px] w-[32px] items-center justify-center rounded-full backdrop-blur-xl transition-transform"
                 style={{
                     background: profileColors.chipBg,
                     border: `1px solid ${profileColors.chipBorder}`,

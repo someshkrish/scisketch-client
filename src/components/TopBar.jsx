@@ -9,7 +9,7 @@ import ProfileMenu from "./ProfileMenu";
 import { Tooltip } from "@/ui";
 import { useNavigate } from "react-router-dom";
 
-const DEFAULT_FILE_NAME = "Untitled Illustration";
+const DEFAULT_FILE_NAME = "Untitled Sketch";
 
 /**
  * syncStatus: 'idle' | 'syncing' | 'error'
@@ -175,12 +175,12 @@ export default function TopNav({
 
             {/* Right pill — Export + Profile */}
             <div
-                className={`absolute ${showRuler ? "top-6" : "top-3"} ${showRuler ? "right-6" : "right-3"} z-40 flex h-[42px] items-center gap-3 rounded-xl px-3 backdrop-blur-2xl shadow-[0_0_12px_0_rgba(0,0,0,0.15)]`}
+                className={`absolute ${showRuler ? "top-6" : "top-3"} ${showRuler ? "right-6" : "right-3"} z-40 flex h-[42px] items-center gap-3 rounded-xl px-2 py-2 backdrop-blur-2xl shadow-[0_0_12px_0_rgba(0,0,0,0.15)]`}
                 style={{ background: 'rgba(255,255,255,0.78)' }}
             >
                 <button
                     type="button"
-                    className="flex h-[32px] items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition-transform hover:-translate-y-0.5"
+                    className="flex h-[32px] items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition-transform"
                     style={{ background: brand.primary, color: brand.white }}
                 >
                     <Upload size={12} />

@@ -20,7 +20,7 @@ const FOOTER_ITEMS = [
 
 const CREATE_MENU = [
     { id: 'illustration', icon: PenTool,   label: 'Illustration',  path: '/illustration' },
-    { id: 'poster',       icon: Image,     label: 'Poster Builder', comingSoon: true },
+    { id: 'poster',       icon: Image,     label: 'Poster Builder', path: '/poster' },
     { id: 'graph',        icon: BarChart2, label: 'Graph',          path: '/graph' },
 ];
 

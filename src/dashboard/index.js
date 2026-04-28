@@ -7,5 +7,5 @@
 export { default as DashboardPage } from './DashboardPage';
 export { default as TopNavBar } from './TopNavBar';
 export { default as SideNavBar } from './SideNavBar';
-export { default as IllustrationGrid } from './IllustrationGrid';
+export { default as SketchGrid } from './SketchGrid';
 export { default as PlaceholderSection } from './PlaceholderSection';

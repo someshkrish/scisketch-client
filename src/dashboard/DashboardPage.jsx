@@ -1,7 +1,7 @@
 import { dashboard } from '@/theme/colors';
 import TopNavBar from './TopNavBar';
 import SideNavBar from './SideNavBar';
-import IllustrationGrid from './IllustrationGrid';
+import { SketchGrid } from './index';
 
 const SIDEBAR_WIDTH = '232px';
 const SIDEBAR_LEFT = '16px';
@@ -32,33 +32,21 @@ export default function DashboardPage() {
                 boxSizing: 'border-box',
                 transition: 'margin-left 0.22s ease',
             }}>
-                {/* My Illustrations */}
+                {/* My Files */}
                 <section style={{ marginBottom: '48px' }}>
-                    <div style={{
-                        display: 'flex',
-                        alignItems: 'baseline',
-                        gap: '12px',
-                        marginBottom: '20px',
-                    }}>
-                        <h1 style={{
-                            margin: 0,
+                    <div>
+                        <h2 style={{
+                            margin: '0 0 20px',
                             fontFamily: 'Manrope, sans-serif',
                             fontWeight: 700,
-                            fontSize: '22px',
-                            letterSpacing: '-0.02em',
+                            fontSize: '18px',
                             color: dashboard.sectionTitle,
+                            letterSpacing: '-0.01em',
                         }}>
                             My files
-                        </h1>
-                        <span style={{
-                            fontFamily: 'Inter, sans-serif',
-                            fontSize: '13px',
-                            color: dashboard.sectionSubtitle,
-                        }}>
-                            All projects
-                        </span>
+                        </h2>
+                        <SketchGrid />
                     </div>
-                    <IllustrationGrid />
                 </section>
             </main>
         </div>

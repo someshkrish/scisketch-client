@@ -2,6 +2,7 @@ import { useState, useRef, useLayoutEffect, useEffect } from "react";
 import { CanvasArea, ZoomSlider, CanvasSettings } from "@/components/canva";
 
 export default function Canvas({
+  mode = 'illustration',
   showRuler, 
   setShowRuler,
   activeSlide,
@@ -9,11 +10,23 @@ export default function Canvas({
   setColour,
   setDimensions,
   setFigurePositionsOnAllSlides,
-  onRegisterCapture
+  onAddSection,
+  onInsertSection,
+  onResizeLayout,
+  onInsertContent,
+  onResizeContentLayout,
+  onAttachCaption,
+  onSetBackgroundImage,
+  onRegisterCapture,
+  onSelectionChange,
+  isPreviewing,
+  setIsPreviewing,
+  isAdjusting
 }) {
   const MIN_SCALE = 0.1;
+  const POSTER_INITIAL_ZOOM = 16;
   const [gridSize, setGridSize] = useState(50);
-  const [zoom, setZoom] = useState(100);
+  const [zoom, setZoom] = useState(mode === 'poster' ? POSTER_INITIAL_ZOOM : 100);
   const [showGrid, setShowGrid] = useState(false);
   const [showGuidelines, setShowGuidelines] = useState(false);
   const [enableSnapping, setEnableSnapping] = useState(false);
@@ -25,7 +38,7 @@ export default function Canvas({
   const [canvasSize, setCanvasSize] = useState({
       widthPx: activeSlide.width,
       heightPx: activeSlide.height,
-      unit: "px",
+      unit: mode === 'poster' ? "in" : "px",
       lockAspect: true
   });
   const [canvaSettingInputState, setCanvaSettingInputState] = useState({
@@ -76,15 +89,25 @@ export default function Canvas({
     });
   }, [activeSlide.id, activeSlide.width, activeSlide.height]);
 
-  const resetZoom = () => {
-    if(zoom == 100) {
-      setStagePosition({
-        x: viewport.w / 2 - (canvasSize.widthPx / 2) * (zoom/100),
-        y: viewport.h / 2 - (canvasSize.heightPx / 2) * (zoom/100)
-      })
-    } else {
-      setZoom(100);
-    }
+  const fitToScreen = () => {
+    if (!viewport.w || !viewport.h) return;
+
+    const padding = 70;
+    const availableW = viewport.w - (padding * 2);
+    const availableH = viewport.h - (padding * 2);
+    
+    const zoomX = (availableW / canvasSize.widthPx) * 100;
+    const zoomY = (availableH / canvasSize.heightPx) * 100;
+    // Cap zoom at 1000% but also don't go too small if possible
+    const newZoom = Math.min(zoomX, zoomY, 1000); 
+    
+    setZoom(newZoom);
+    
+    // Calculate position to center the canvas at the new zoom
+    const centerX = viewport.w / 2 - (canvasSize.widthPx * (newZoom/100)) / 2;
+    const centerY = viewport.h / 2 - (canvasSize.heightPx * (newZoom/100)) / 2;
+    setStagePosition({ x: centerX, y: centerY });
+    
     pivotWorldRef.current = null;
   };
 
@@ -92,6 +115,9 @@ export default function Canvas({
     <>
       {/* Canvas Area */}
       <CanvasArea
+        mode={mode}
+        isPreviewing={isPreviewing}
+        isAdjusting={isAdjusting}
         onRegisterCapture={onRegisterCapture}
         setSceneGraph={setSceneGraph}
         viewport={viewport}
@@ -99,6 +125,13 @@ export default function Canvas({
         zoom={zoom}
         canvaColour={activeSlide.colour}
         activeSlide={activeSlide}
+        onAddSection={onAddSection}
+        onInsertSection={onInsertSection}
+        onResizeLayout={onResizeLayout}
+        onInsertContent={onInsertContent}
+        onResizeContentLayout={onResizeContentLayout}
+        onAttachCaption={onAttachCaption}
+        onSelectionChange={onSelectionChange}
         setDimensions={setDimensions}
         setZoom={setZoom}
         containerRef={containerRef}
@@ -124,9 +157,10 @@ export default function Canvas({
       {/* Zoom Slider*/}
       {!isCanvasSizeEditing && (
         <ZoomSlider
+          mode={mode}
           zoom={zoom}
           setZoom={setZoom}
-          resetZoom={resetZoom}
+          resetZoom={fitToScreen}
           setShowGrid={setShowGrid}
           setShowRuler={setShowRuler}
           setShowGuidelines={setShowGuidelines}
@@ -146,6 +180,7 @@ export default function Canvas({
       )}
       {/* Canvas Settings */}
       <CanvasSettings
+        mode={mode}
         canvasSize={canvasSize} 
         setCanvasSize={setCanvasSize}
         isCanvasSizeEditing={isCanvasSizeEditing}
@@ -154,6 +189,8 @@ export default function Canvas({
         setDimensions={setDimensions}
         activeSlide={activeSlide}
         setColour={setColour}
+        setBackgroundImage={onSetBackgroundImage}
+        setIsPreviewing={setIsPreviewing}
       />
     </>
   );

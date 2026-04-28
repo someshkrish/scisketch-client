@@ -2,29 +2,25 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import './App.css';
 import { TopBar as TopNav, CanvaSlide } from '@/components';
 import { ShortcutsHelp } from '@/ui';
-import { createIllustration, fetchSceneGraph } from '@/illustration';
+import { createSketch, fetchSceneGraph } from '@/sketch';
 
 /**
- * IllustrationPage
+ * SketchPage
  *
  * URL contract:
- *   /illustration         → new illustration
- *   /illustration?id=xxx  → open existing illustration xxx from cloud
- *
- * On mount:
- *   - NEW: calls POST /illustration/v1/create, pushes ?id= into the URL
- *   - EXISTING: calls GET /illustration/v1/{id}/scenegraph, writes to LS
+ *   /illustration         → new illustration (type 1)
+ *   /poster               → new poster (type 3)
+ *   /sketch?id=xxx        → open existing sketch (any type) from cloud
  */
-function IllustrationPage() {
+function SketchPage({ mode = 'illustration' }) {
     const [showRuler, setShowRuler] = useState(false);
     const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
-    const [illustrationName, setIllustrationName] = useState("Untitled Illustration");
+    const [sketchName, setSketchName] = useState(mode === 'poster' ? "Untitled Poster" : "Untitled Illustration");
     const [syncStatus, setSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'error'
 
-    // illustrationId is null until the create/fetch round-trip completes
-    const [illustrationId, setIllustrationId] = useState(null);
-    const [loading, setLoading] = useState(true);         // show nothing while cloud call runs
-    const [cloudError, setCloudError] = useState(null);   // fatal init error
+    const [sketchId, setSketchId] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [cloudError, setCloudError] = useState(null);
 
     const initRef = useRef(false);
     const historyHandlersRef = useRef({ undo: null, redo: null });
@@ -46,8 +42,6 @@ function IllustrationPage() {
         fileNameHandlerRef.current?.(name);
     }, []);
 
-    // ── Cloud init on mount ────────────────────────────────────────────────
-
     useEffect(() => {
         if (initRef.current) return;
         initRef.current = true;
@@ -56,24 +50,21 @@ function IllustrationPage() {
         const existingId = params.get('id');
 
         if (existingId) {
-            // OPEN EXISTING: fetch scene graph from cloud, flush LS
             (async () => {
                 try {
                     setSyncStatus('syncing');
                     const sceneGraph = await fetchSceneGraph(existingId);
-
-                    // Replace local cache with the cloud version
                     const lsKey = `slidesState_${existingId}`;
                     try { localStorage.removeItem(lsKey); } catch {}
                     try {
                         localStorage.setItem(lsKey, JSON.stringify(sceneGraph));
                     } catch {}
 
-                    setIllustrationId(existingId);
-                    if (sceneGraph?.name) setIllustrationName(sceneGraph.name);
+                    setSketchId(existingId);
+                    if (sceneGraph?.name) setSketchName(sceneGraph.name);
                     setSyncStatus('idle');
                 } catch (err) {
-                    console.error('[IllustrationPage] fetch failed:', err);
+                    console.error('[SketchPage] fetch failed:', err);
                     setCloudError(err.message);
                     setSyncStatus('error');
                 } finally {
@@ -81,31 +72,27 @@ function IllustrationPage() {
                 }
             })();
         } else {
-            // NEW ILLUSTRATION: create a cloud record, update URL
             (async () => {
                 try {
                     setSyncStatus('syncing');
-                    const dto = await createIllustration("Untitled Illustration");
-                    setIllustrationId(dto.id);
+                    const type = mode === 'poster' ? 3 : 1;
+                    const defaultName = mode === 'poster' ? "Untitled Poster" : "Untitled Illustration";
+                    const dto = await createSketch(defaultName, type);
+                    setSketchId(dto.id);
 
-                    // Push the id into the URL without reloading the page
                     const nextUrl = `${window.location.pathname}?id=${dto.id}`;
                     window.history.replaceState({}, '', nextUrl);
 
                     setSyncStatus('idle');
                 } catch (err) {
-                    console.error('[IllustrationPage] create failed:', err);
-                    // Non-fatal — fall back to local-only mode
+                    console.error('[SketchPage] create failed:', err);
                     setSyncStatus('error');
                 } finally {
                     setLoading(false);
                 }
             })();
         }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []); // run once on mount
-
-    // ── Render ─────────────────────────────────────────────────────────────
+    }, [mode]);
 
     if (loading) {
         return (
@@ -115,7 +102,7 @@ function IllustrationPage() {
                 background: '#F4F5F0', fontFamily: 'Inter, sans-serif',
                 fontSize: '14px', color: '#5C7264',
             }}>
-                Loading illustration…
+                Loading {mode === 'poster' ? 'poster' : 'illustration'}…
             </div>
         );
     }
@@ -129,7 +116,7 @@ function IllustrationPage() {
                 background: '#F4F5F0', fontFamily: 'Inter, sans-serif', gap: '12px',
             }}>
                 <p style={{ fontSize: '15px', color: '#C0392B', margin: 0 }}>
-                    Could not load illustration: {cloudError}
+                    Could not load {mode === 'poster' ? 'poster' : 'illustration'}: {cloudError}
                 </p>
                 <button
                     onClick={() => window.history.back()}
@@ -152,20 +139,21 @@ function IllustrationPage() {
                 canRedo={historyState.canRedo}
                 onUndo={handleUndo}
                 onRedo={handleRedo}
-                fileName={illustrationName}
+                fileName={sketchName}
                 onFileNameChange={handleFileNameChange}
                 syncStatus={syncStatus}
                 onSyncClick={() => syncHandlerRef.current?.()}
             />
 
             <CanvaSlide
+                mode={mode}
                 showRuler={showRuler}
                 setShowRuler={setShowRuler}
                 onUndoRedoStateChange={setHistoryState}
                 onRegisterUndoRedoHandlers={registerUndoRedoHandlers}
-                onFileNameStateChange={setIllustrationName}
+                onFileNameStateChange={setSketchName}
                 onRegisterFileNameHandler={registerFileNameHandler}
-                illustrationId={illustrationId}
+                illustrationId={sketchId}
                 onSyncStatusChange={setSyncStatus}
                 onRegisterSyncHandler={(handler) => syncHandlerRef.current = handler}
             />
@@ -175,4 +163,4 @@ function IllustrationPage() {
     );
 }
 
-export default IllustrationPage;
+export default SketchPage;

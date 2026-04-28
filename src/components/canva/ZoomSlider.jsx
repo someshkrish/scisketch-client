@@ -11,6 +11,7 @@ import { ui } from '@/theme/colors';
  */
 
 export default function ZoomSlider({
+  mode = 'illustration',
   zoom,
   setZoom,
   resetZoom,
@@ -145,12 +146,12 @@ export default function ZoomSlider({
         {Math.round(zoom)}%
       </span>
 
-      {/* Reset Zoom */}
-      <Tooltip label="Reset Zoom">
+      {/* Fit to Screen */}
+      <Tooltip label="Fit to Screen">
         <button
             onClick={resetZoom}
             className="p-1 rounded text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition"
-            aria-label="reset zoom"
+            aria-label="fit to screen"
         >
             <Maximize size={16} />
         </button>
@@ -224,67 +225,71 @@ export default function ZoomSlider({
                 )}
             </div>
 
-            <MenuItem
-            label={showGuidelines ? "Hide guidelines" : "Show guidelines"}
-            checked={showGuidelines}
-            onClick={() => setShowGuidelines((v) => !v)}
-            />
-<div
-            className="relative"
-            onMouseEnter={() => enableSnapping && setSnapMenuOpen(true)}
-            onMouseLeave={() => setSnapMenuOpen(false)}
-            >
-                <MenuItem
-                    label="Snapping"
-                    checked={enableSnapping}
-                    onClick={() => setEnableSnapping((v) => !v)}
-                    hasSubmenu={enableSnapping}
-                />
-
-                {/* Submenu only when snapping is enabled */}
-                {enableSnapping && snapMenuOpen && (
+            {mode !== 'poster' && (
+                <>
+                    <MenuItem
+                        label={showGuidelines ? "Hide guidelines" : "Show guidelines"}
+                        checked={showGuidelines}
+                        onClick={() => setShowGuidelines((v) => !v)}
+                    />
                     <div
-                        onClick={(e) => e.stopPropagation()}
-                        className="
-                            absolute bottom-0 right-full mr-2
-                            w-56
-                            bg-white border border-gray-200
-                            rounded-lg shadow-lg
-                            py-1 z-50
-                        "  
+                        className="relative"
+                        onMouseEnter={() => enableSnapping && setSnapMenuOpen(true)}
+                        onMouseLeave={() => setSnapMenuOpen(false)}
                     >
                         <MenuItem
-                            label="Snap to grid lines"
-                            checked={snapToGrid}
-                            onClick={() => {
-                                const newVal = !snapToGrid;
-                                setSnapToGrid(newVal);
-                                if (!newVal && !snapToRuler && !snapToGuidelines) setEnableSnapping(false);
-                            }}
+                            label="Snapping"
+                            checked={enableSnapping}
+                            onClick={() => setEnableSnapping((v) => !v)}
+                            hasSubmenu={enableSnapping}
                         />
 
-                        <MenuItem
-                            label="Snap to ruler lines"
-                            checked={snapToRuler}
-                            onClick={() => {
-                                const newVal = !snapToRuler;
-                                setSnapToRuler(newVal);
-                                if (!newVal && !snapToGrid && !snapToGuidelines) setEnableSnapping(false);
-                            }}
-                        />
+                        {/* Submenu only when snapping is enabled */}
+                        {enableSnapping && snapMenuOpen && (
+                            <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="
+                                    absolute bottom-0 right-full mr-2
+                                    w-56
+                                    bg-white border border-gray-200
+                                    rounded-lg shadow-lg
+                                    py-1 z-50
+                                "  
+                            >
+                                <MenuItem
+                                    label="Snap to grid lines"
+                                    checked={snapToGrid}
+                                    onClick={() => {
+                                        const newVal = !snapToGrid;
+                                        setSnapToGrid(newVal);
+                                        if (!newVal && !snapToRuler && !snapToGuidelines) setEnableSnapping(false);
+                                    }}
+                                />
 
-                        <MenuItem
-                            label="Snap to guidelines"
-                            checked={snapToGuidelines}
-                            onClick={() => {
-                                const newVal = !snapToGuidelines;
-                                setSnapToGuidelines(newVal);
-                                if (!newVal && !snapToGrid && !snapToRuler) setEnableSnapping(false);
-                            }}
-                        />
+                                <MenuItem
+                                    label="Snap to ruler lines"
+                                    checked={snapToRuler}
+                                    onClick={() => {
+                                        const newVal = !snapToRuler;
+                                        setSnapToRuler(newVal);
+                                        if (!newVal && !snapToGrid && !snapToGuidelines) setEnableSnapping(false);
+                                    }}
+                                />
+
+                                <MenuItem
+                                    label="Snap to guidelines"
+                                    checked={snapToGuidelines}
+                                    onClick={() => {
+                                        const newVal = !snapToGuidelines;
+                                        setSnapToGuidelines(newVal);
+                                        if (!newVal && !snapToGrid && !snapToRuler) setEnableSnapping(false);
+                                    }}
+                                />
+                            </div>
+                        )}
                     </div>
-                )}
-            </div>
+                </>
+            )}
 
             
             {/* <MenuItem
