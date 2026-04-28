@@ -91,6 +91,7 @@ export function CanvasSettings({
   isCanvasSizeEditing, 
   setIsCanvasSizeEditing,
   canvaSettingInputState,
+  setDimensions,
   activeSlide,
   setColour,
   setBackgroundImage,
