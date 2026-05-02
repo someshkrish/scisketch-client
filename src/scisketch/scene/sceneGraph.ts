@@ -33,8 +33,8 @@ export type NodeProperties = {
 
 export type SceneNode = {
   id: string;
-  type: NodeType;
-  subType?: NodeSubType;
+  type: NodeType; // Konva type like group, rect, text, img etc
+  subType?: NodeSubType; // poster component type like section, title, header, imageContainer, caption, text
 
   parent: string | null;
   children: string[];

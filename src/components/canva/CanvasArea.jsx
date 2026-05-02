@@ -185,7 +185,7 @@ const CanvasArea = ({
   const triggerPreviewUpdateRef = useRef(null);
 
   // Resize handle dragging state
-  const [hoveredHandleId, setHoveredHandleId] = useState(null);
+
   const [previewLayoutState, setPreviewLayoutState] = useState(null);
   const previewLayoutStateRef = useRef(null);
   const resizeDragRef = useRef(null);
@@ -725,7 +725,6 @@ const CanvasArea = ({
       resizeDragRef.current = null;
       setPreviewLayoutState(null);
       previewLayoutStateRef.current = null;
-      setHoveredHandleId(null);
       document.body.style.cursor = 'default';
       setIsDragging(false);
     }
@@ -1813,8 +1812,6 @@ const CanvasArea = ({
                             y: imageAreaHeight + (captionSpacingTop / 2),
                             length: childLayout.width
                         }}
-                        isHovered={hoveredHandleId === `caption-resize-${captionNode.id}`}
-                        isDragging={imageCaptionResizeRef.current?.nodeId === captionNode.id}
                         zoom={zoom}
                         onDragStart={() => {
                             const pointer = stageRef.current.getPointerPosition();
@@ -1827,8 +1824,6 @@ const CanvasArea = ({
                             };
                             setIsDragging(true);
                         }}
-                        onMouseEnter={() => setHoveredHandleId(`caption-resize-${captionNode.id}`)}
-                        onMouseLeave={() => setHoveredHandleId(null)}
                     />
                     )}
                     <Group y={imageAreaHeight + captionSpacingTop}>
@@ -2554,7 +2549,6 @@ const CanvasArea = ({
     };
     
     setIsDragging(true);
-    setHoveredHandleId(handle.id);
   };
 
   const renderResizeHandles = () => {
@@ -2642,14 +2636,9 @@ const CanvasArea = ({
       <ResizeHandle
         key={`${handle.parentId || 'root'}-${handle.id}`}
         handle={handle}
-        isHovered={hoveredHandleId === handle.id}
-        isDragging={resizeDragRef.current?.handle.id === handle.id && resizeDragRef.current?.parentId === handle.parentId}
-        tooltipText={resizeTooltip}
         offsetX={offsetX}
         offsetY={offsetY}
         onDragStart={(h, e) => handleResizeDragStart(h, e, handle.parentId)}
-        onMouseEnter={(h) => setHoveredHandleId(h.id)}
-        onMouseLeave={() => setHoveredHandleId(null)}
         zoom={zoom}
       />
     ));

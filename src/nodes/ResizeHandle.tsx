@@ -1,18 +1,13 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Group, Line, Rect, Text } from 'react-konva';
 import { canvas as C } from '../theme/colors';
 import type { ResizeHandleDescriptor } from '../scisketch/engine/layoutEngine';
 
 interface ResizeHandleProps {
   handle: ResizeHandleDescriptor;
-  isHovered: boolean;
-  isDragging: boolean;
-  tooltipText?: string;
   offsetX?: number;
   offsetY?: number;
   onDragStart: (handle: ResizeHandleDescriptor, e: any) => void;
-  onMouseEnter: (handle: ResizeHandleDescriptor) => void;
-  onMouseLeave: () => void;
   zoom: number;
 }
 
@@ -21,21 +16,11 @@ const PILL_HEIGHT = 5;
 const PILL_CORNER_RADIUS = 2.5;
 const HIT_ZONE = 12; // invisible hit area wider than the visible line
 
-const TOOLTIP_PADDING_X = 8;
-const TOOLTIP_PADDING_Y = 4;
-const TOOLTIP_FONT_SIZE = 11;
-const TOOLTIP_OFFSET = 16;
-
 const ResizeHandle: React.FC<ResizeHandleProps> = ({
   handle,
-  isHovered,
-  isDragging,
-  tooltipText,
   offsetX = 0,
   offsetY = 0,
   onDragStart,
-  onMouseEnter,
-  onMouseLeave,
   zoom
 }) => {
   const scale = zoom / 100;
@@ -47,13 +32,20 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
   const sPILL_HEIGHT = PILL_HEIGHT * invScale;
   const sPILL_CORNER_RADIUS = PILL_CORNER_RADIUS * invScale;
   const sHIT_ZONE = HIT_ZONE * invScale;
-  const sTOOLTIP_PADDING_X = TOOLTIP_PADDING_X * invScale;
-  const sTOOLTIP_PADDING_Y = TOOLTIP_PADDING_Y * invScale;
-  const sTOOLTIP_FONT_SIZE = TOOLTIP_FONT_SIZE * invScale;
-  const sTOOLTIP_OFFSET = TOOLTIP_OFFSET * invScale;
+
+  const [localHovered, setLocalHovered] = useState(false);
+  const [localDragging, setLocalDragging] = useState(false);
+
+  useEffect(() => {
+    if (localDragging) {
+      const handleMouseUp = () => setLocalDragging(false);
+      window.addEventListener('mouseup', handleMouseUp);
+      return () => window.removeEventListener('mouseup', handleMouseUp);
+    }
+  }, [localDragging]);
 
   // Color states
-  const isActive = isHovered || isDragging;
+  const isActive = localHovered || localDragging;
   const lineColor = isActive
     ? C.resizeHandleHover
     : C.resizeHandleRest;
@@ -89,14 +81,6 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
   // Cursor
   const cursor = isVertical ? 'col-resize' : 'row-resize';
 
-  // Tooltip position
-  const tooltipX = isVertical
-    ? hx + sTOOLTIP_OFFSET
-    : hx + handle.length / 2;
-  const tooltipY = isVertical
-    ? hy + handle.length / 2
-    : hy - sTOOLTIP_OFFSET - (sTOOLTIP_FONT_SIZE * 2);
-
   return (
     <Group name="export-ignore resize-handle" opacity={opacity}>
       {/* Invisible hit zone */}
@@ -107,24 +91,28 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
         height={hitH}
         fill="transparent"
         onMouseEnter={(e) => {
+          setLocalHovered(true);
           const stage = e.target.getStage();
           if (stage) {
             const container = stage.container();
             container.style.cursor = cursor;
           }
-          onMouseEnter(handle);
         }}
         onMouseLeave={(e) => {
+          setLocalHovered(false);
           const stage = e.target.getStage();
           if (stage) {
             const container = stage.container();
             container.style.cursor = 'default';
           }
-          onMouseLeave();
         }}
         onMouseDown={(e) => {
+          setLocalDragging(true);
           e.cancelBubble = true;
           onDragStart(handle, e);
+        }}
+        onMouseUp={() => {
+          setLocalDragging(false);
         }}
       />
 

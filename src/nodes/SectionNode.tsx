@@ -10,7 +10,7 @@ interface SectionNodeProps {
   y: number;
   width: number;
   height: number;
-  headerText?: string;
+  headerHeight?: number;
   isEmpty?: boolean;
   onClick?: (e: any) => void;
   onPlusClick?: (e: any) => void;
@@ -18,7 +18,7 @@ interface SectionNodeProps {
   zoom?: number;
 }
 
-const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
+const SectionNode: React.FC<SectionNodeProps> = ({
   node,
   x,
   y,
@@ -43,7 +43,7 @@ const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
   const borderWidth = node.properties?.borderWidth ?? 1;
   const headerColor = node.properties?.headerColor || brand.primary;
   const borderEdges = node.properties?.borderEdges || ['top', 'bottom', 'left', 'right'];
-  
+
   const headerBorderColor = node.properties?.headerBorderColor || 'transparent';
   const headerBorderWidth = node.properties?.headerBorderWidth ?? 1;
   const headerBorderEdges = node.properties?.headerBorderEdges || ['top', 'bottom', 'left', 'right'];
@@ -53,18 +53,18 @@ const SectionNode: React.FC<SectionNodeProps & { headerHeight?: number }> = ({
     const sideName = side.charAt(0).toUpperCase() + side.slice(1);
     const insetStartProp = `${propPrefix}${sideName}InsetStart`;
     const insetEndProp = `${propPrefix}${sideName}InsetEnd`;
-    
+
     // Default to 0 inset if not specified
     const insetStartPct = (node.properties?.[insetStartProp] as number) ?? 0;
     const insetEndPct = (node.properties?.[insetEndProp] as number) ?? 0;
-    
+
     const start = (insetStartPct / 100) * total;
     const end = total - (insetEndPct / 100) * total;
-    
+
     return { start, end };
   };
 
-  const hasCustomBorders = ['top', 'bottom', 'left', 'right'].some(side => 
+  const hasCustomBorders = ['top', 'bottom', 'left', 'right'].some(side =>
     node.properties?.[`border${side.charAt(0).toUpperCase() + side.slice(1)}InsetStart`] !== undefined ||
     node.properties?.[`border${side.charAt(0).toUpperCase() + side.slice(1)}InsetEnd`] !== undefined
   );
