@@ -190,7 +190,7 @@ export function CanvaSlide({
 
   const reducer = mode === 'poster' ? posterReducer : slidesReducer;
   const [state, dispatch] = useReducer(reducer, null, initializer);
-
+  const [selectedBrush, setSelectedBrush] = useState(null);
   // Keep stateRef in sync
   useEffect(() => { stateRef.current = state; }, [state]);
 
@@ -422,6 +422,8 @@ export function CanvaSlide({
         showRuler={showRuler}
         setShowRuler={setShowRuler}
         activeSlide={activeSlide}
+        selectedBrush={selectedBrush}
+        onBrushComplete={() => setSelectedBrush(null)}
         isPreviewing={isPreviewing}
         setIsPreviewing={setIsPreviewing}
         isAdjusting={isAdjusting}
@@ -445,6 +447,7 @@ export function CanvaSlide({
           dispatch({ type: "UPDATE_FIGURE_POS_ON_ALL_SLIDES", width, height, activeAnchor })
         }
       />
+
       {mode === 'poster' ? (
         <PosterSideBar 
             showRuler={showRuler} 
@@ -468,7 +471,7 @@ export function CanvaSlide({
             }
         />
       ) : (
-        <SideBar showRuler={showRuler} onAddShape={handleAddShape} />
+        <SideBar showRuler={showRuler} onAddShape={handleAddShape} selectedBrush={selectedBrush} onSelectBrush={setSelectedBrush} />
       )}
     </>
   );

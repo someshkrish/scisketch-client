@@ -5,9 +5,10 @@ import { renderSceneGraphSVG, getSVGDefinitionsFromSceneGraph } from '@/utils';
  * Renders a slide preview using hierarchical SVG (mirrors Konva group structure)
  */
 export default function SlideThumbnail({ slide, canvasWidth, canvasHeight, colour, slideId }) {
+  const idPrefix = `slide-${slideId || 'default'}-`;
   // Get gradient and arrow definitions from scene graph
-  const { gradientDefs, arrowMarkers } = getSVGDefinitionsFromSceneGraph(slide.sceneGraph);
-  const clipId = `canvas-clip-${slideId || 'default'}`;
+  const { gradientDefs, arrowMarkers } = getSVGDefinitionsFromSceneGraph(slide.sceneGraph, { idPrefix });
+  const clipId = `${idPrefix}canvas-clip`;
 
   return (
     <svg 
@@ -78,7 +79,7 @@ export default function SlideThumbnail({ slide, canvasWidth, canvasHeight, colou
 
       {/* Render scene graph hierarchically (with groups) */}
       <g clipPath={`url(#${clipId})`}>
-        {slide.sceneGraph && renderSceneGraphSVG(slide.sceneGraph)}
+        {slide.sceneGraph && renderSceneGraphSVG(slide.sceneGraph, { idPrefix })}
       </g>
     </svg>
   );

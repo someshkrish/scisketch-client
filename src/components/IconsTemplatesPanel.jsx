@@ -107,7 +107,7 @@ const AssetItem = ({ item, onClick, onDragStart }) => {
     );
 };
 
-const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape, category = 'icons' }) => {
+const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, category = 'icons' }) => {
     const [activeTab, setActiveTab] = useState("All");
     const [searchTerm, setSearchTerm] = useState("");
 
@@ -239,11 +239,12 @@ const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape, category = 'icons' }
     if (!isOpen) return null;
 
     return (
-        <div className="absolute left-24 top-1/2 -translate-y-1/2
+        <>
+        <div className={`${isClosing ? 'panel-pop-out pointer-events-none' : 'panel-pop-in'} absolute left-20 top-1/2 -translate-y-1/2
                     bg-white/95 backdrop-blur-xl rounded-lg shadow-xl w-80 h-[500px]
-                    flex flex-col overflow-hidden border border-gray-200 z-30">
+                flex flex-col overflow-hidden border border-gray-200 z-30`}>
             {/* Header */}
-            <div className="flex justify-between items-center p-3 border-b border-gray-200">
+            <div className="panel-section panel-delay-1 flex justify-between items-center p-3 border-b border-gray-200">
                 <h2 className="text-sm font-semibold text-gray-900 capitalize">
                     {title}
                 </h2>
@@ -256,7 +257,7 @@ const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape, category = 'icons' }
             </div>
 
             {/* Search Bar */}
-            <div className="p-3 border-b border-gray-200">
+            <div className="panel-section panel-delay-2 p-3 border-b border-gray-200">
                 <div className="relative">
                     <Search
                         size={16}
@@ -275,7 +276,7 @@ const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape, category = 'icons' }
             </div>
 
             {/* Tabs */}
-            <div className="flex items-center space-x-1 p-3 border-b border-gray-200 overflow-x-auto scrollbar-hide">
+            <div className="panel-section panel-delay-3 flex items-center space-x-1 p-3 border-b border-gray-200 overflow-x-auto scrollbar-hide">
                 {category === 'icons' && (
                     <button className="p-2 text-gray-400 hover:text-gray-600 transition-colors">
                         <Star size={16} />
@@ -297,7 +298,7 @@ const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape, category = 'icons' }
             </div>
 
             {/* Grid */}
-            <div className="flex-1 p-3 overflow-y-auto bg-gray-50/50">
+            <div className="panel-section panel-delay-4 flex-1 p-3 overflow-y-auto bg-gray-50/50">
                 {filteredItems.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-full text-gray-400 text-sm">
                         <p>No items found</p>
@@ -316,6 +317,61 @@ const IconsTemplatesPanel = ({ isOpen, onClose, onAddShape, category = 'icons' }
                 )}
             </div>
         </div>
+        <style>{`
+            .panel-pop-in {
+                animation: panelPopIn 260ms cubic-bezier(0.22, 1, 0.36, 1);
+                transform-origin: left center;
+            }
+
+            .panel-section {
+                opacity: 0;
+                transform: translateY(4px);
+                animation: panelSectionIn 220ms ease-out forwards;
+            }
+
+            .panel-delay-1 { animation-delay: 70ms; }
+            .panel-delay-2 { animation-delay: 110ms; }
+            .panel-delay-3 { animation-delay: 150ms; }
+            .panel-delay-4 { animation-delay: 190ms; }
+
+            @keyframes panelPopIn {
+                0% {
+                    opacity: 0;
+                    transform: translateY(-50%) translateX(-10px) scale(0.985);
+                }
+                100% {
+                    opacity: 1;
+                    transform: translateY(-50%) translateX(0) scale(1);
+                }
+            }
+
+            @keyframes panelPopOut {
+                0% {
+                    opacity: 1;
+                    transform: translateY(-50%) translateX(0) scale(1);
+                }
+                100% {
+                    opacity: 0;
+                    transform: translateY(-50%) translateX(-12px) scale(0.985);
+                }
+            }
+
+            .panel-pop-out {
+                animation: panelPopOut 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+            }
+
+            @keyframes panelSectionIn {
+                0% {
+                    opacity: 0;
+                    transform: translateY(4px);
+                }
+                100% {
+                    opacity: 1;
+                    transform: translateY(0);
+                }
+            }
+        `}</style>
+        </>
     );
 };
 

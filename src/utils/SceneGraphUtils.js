@@ -3,6 +3,32 @@
  * Functions for converting between sceneGraph and render trees/flat arrays
  */
 
+const TRANSFORM_LIKE_KEYS = new Set([
+  'id',
+  'type',
+  'parent',
+  'children',
+  'transform',
+  'metadata',
+  'x',
+  'y',
+  'rotation',
+  'scaleX',
+  'scaleY',
+  'skewX',
+  'skewY'
+]);
+
+function sanitizeNodeProperties(properties = {}) {
+  const sanitized = {};
+  Object.entries(properties).forEach(([key, value]) => {
+    if (!TRANSFORM_LIKE_KEYS.has(key)) {
+      sanitized[key] = value;
+    }
+  });
+  return sanitized;
+}
+
 /**
  * Convert sceneGraph to hierarchical render tree (for Konva Group rendering)
  * Returns array of { type: 'group'|'shape', ...data }
@@ -41,12 +67,12 @@ export function sceneGraphToRenderTree(sceneGraph) {
         shape: {
           id: node.id,
           type: node.type,
+          ...sanitizeNodeProperties(node.properties),
           x: node.transform.x,
           y: node.transform.y,
           rotation: node.transform.rotation || 0,
           scaleX: node.transform.scaleX || 1,
-          scaleY: node.transform.scaleY || 1,
-          ...node.properties
+          scaleY: node.transform.scaleY || 1
         }
       };
     }
@@ -88,8 +114,8 @@ export function sceneGraphToFigure(sceneGraph) {
     return {
       id: node.id,
       type: node.type,
+      ...sanitizeNodeProperties(node.properties),
       ...worldTransform,
-      ...node.properties,
       // Store group info for selection
       _groupId: node.parent !== sceneGraph.root ? node.parent : null,
       _isInGroup: node.parent !== sceneGraph.root
@@ -190,6 +216,7 @@ export function updateNodeTransform(sceneGraph, nodeId, transformUpdates) {
 export function updateNodeProperties(sceneGraph, nodeId, propertyUpdates) {
   const node = sceneGraph.nodes[nodeId];
   if (!node) return sceneGraph;
+  const safeUpdates = sanitizeNodeProperties(propertyUpdates);
   
   return {
     ...sceneGraph,
@@ -199,7 +226,7 @@ export function updateNodeProperties(sceneGraph, nodeId, propertyUpdates) {
         ...node,
         properties: {
           ...node.properties,
-          ...propertyUpdates
+          ...safeUpdates
         },
         metadata: {
           ...node.metadata,

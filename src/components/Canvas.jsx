@@ -2,6 +2,8 @@ import { useState, useRef, useLayoutEffect, useEffect } from "react";
 import { CanvasArea, ZoomSlider, CanvasSettings } from "@/components/canva";
 
 export default function Canvas({
+  selectedBrush,
+  onBrushComplete,
   mode = 'illustration',
   showRuler, 
   setShowRuler,
@@ -115,6 +117,8 @@ export default function Canvas({
     <>
       {/* Canvas Area */}
       <CanvasArea
+        selectedBrush={selectedBrush}
+        onBrushComplete={onBrushComplete}
         mode={mode}
         isPreviewing={isPreviewing}
         isAdjusting={isAdjusting}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import Konva from "konva";
 import { Stage, Layer, Rect, Transformer, Group, Line, Circle, Text, Image } from "react-konva";
 import useImage from "use-image";
@@ -51,7 +51,7 @@ import FloatingContentMenu from '../poster/FloatingContentMenu';
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
 const GAP_REDUCER = 0.5; // Gap is reduced to half for titles
 
-// ── Theme Colours (from centralized theme) ─────────────────
+//  Theme Colours (from centralized theme) 
 const SELECTION_FILL          = C.selectionFill;
 const SELECTION_STROKE        = C.selectionStroke;
 const CANVAS_BORDER_GREEN     = C.borderGreen;
@@ -82,6 +82,8 @@ const CanvasBackgroundImage = ({ url, width, height, x, y }) => {
 };
 
 const CanvasArea = ({
+  selectedBrush,
+  onBrushComplete,
   mode = 'illustration',
   activeSlide,
   setSceneGraph,
@@ -173,6 +175,9 @@ const CanvasArea = ({
   const [resizeTooltip, setResizeTooltip] = useState(null);
   const [floatingMenu, setFloatingMenu] = useState(null); // { x, y, nodeId, menuType }
   const [activeSnapTargets, setActiveSnapTargets] = useState({ x: null, y: null }); // NEW: Active snap targets for visual feedback
+  const [isDrawingBrush, setIsDrawingBrush] = useState(false);
+  const [drawingPoints, setDrawingPoints] = useState([]);
+  const [previewPoint, setPreviewPoint] = useState(null);
   const [posterInsertionPreview, setPosterInsertionPreview] = useState(null);
   
   const [groupCycleIndex, setGroupCycleIndex] = useState(0);
@@ -215,6 +220,9 @@ const CanvasArea = ({
     if (typeof structuredClone === "function") return structuredClone(sceneGraph);
     return JSON.parse(JSON.stringify(sceneGraph));
   };
+
+ 
+
 
   const pushSceneGraphUpdate = (nextSceneGraph, options = {}) => {
     if (!activeSlide?.id || !nextSceneGraph) return;
@@ -577,6 +585,13 @@ const CanvasArea = ({
     };
   };
 
+  
+  const handleDblClick = (e) => {
+    if (isDrawingBrush) {
+      finalizeBrushDrawing();
+    }
+  };
+  
   const handleMouseDown = (e) => {
     setContextMenu(null);
     const stage = stageRef.current;
@@ -591,6 +606,17 @@ const CanvasArea = ({
     const pointer = stage.getPointerPosition();
     const world = pointerToWorld(stage, pointer);
     if (!world) return;
+    // Handle Biological Brush drawing
+    if (selectedBrush) {
+      if (isDrawingBrush) {
+        setDrawingPoints([...drawingPoints, world.x, world.y]);
+      } else {
+        setIsDrawingBrush(true);
+        setDrawingPoints([world.x, world.y]);
+        setPreviewPoint({ x: world.x, y: world.y });
+      }
+      return;
+    }
 
     if (isCanvasSizeEditing) return; // Prevent selection rectangle if canvas size editing is active
     if (mode === 'poster') return; // Disable selection rectangle in poster canvas
@@ -612,13 +638,18 @@ const CanvasArea = ({
   };
 
   const handleMouseMove = (e) => {
-    if (!isSelecting) return;
     const stage = stageRef.current;
     if (!stage) return;
 
     const pointer = stage.getPointerPosition();
     const world = pointerToWorld(stage, pointer);
     if (!world) return;
+
+    if (isDrawingBrush) {
+      setPreviewPoint({ x: world.x, y: world.y });
+      return;
+    }
+    if (!isSelecting) return;
 
     selectionAreaRef.current.x2 = world.x;
     selectionAreaRef.current.y2 = world.y;
@@ -643,9 +674,53 @@ const CanvasArea = ({
     selectionRect.getLayer() && selectionRect.getLayer().batchDraw();
   };
 
+  const finalizeBrushDrawing = () => {
+    if (drawingPoints.length < 4) {
+      setIsDrawingBrush(false);
+      setDrawingPoints([]);
+      setPreviewPoint(null);
+      return;
+    }
+
+    const newShape = {
+      id: `brush-${Date.now()}`,
+      type: "pattern-line",
+      points: drawingPoints,
+      spacing: selectedBrush.spacing || 30,
+      iconUrl: selectedBrush.iconUrl,
+      iconWidth: 30,
+      iconHeight: 30,
+      tension: selectedBrush.tension || 0.5,
+      x: 0,
+      y: 0,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+    };
+
+    const beforeSceneGraph = activeSlide.sceneGraph;
+    const nextSceneGraph = addNodeToSceneGraph(beforeSceneGraph, newShape);
+    pushSceneGraphUpdate(nextSceneGraph, {
+      trackHistory: true,
+      historyBeforeSceneGraph: beforeSceneGraph,
+      historyLabel: "add-brush",
+    });
+
+    if (onBrushComplete) {
+      onBrushComplete();
+    }
+
+    setIsDrawingBrush(false);
+    setDrawingPoints([]);
+    setPreviewPoint(null);
+  };
+
   // Updated handleMouseUp function for group-aware box selection
   // Replace the existing handleMouseUp in your CanvasArea component
   const handleMouseUp = (e) => {
+    if (isDrawingBrush) {
+      return; // Wait for enter or double click
+    }
     if (!isSelecting) return;
     setIsSelecting(false);
 
@@ -867,9 +942,18 @@ const CanvasArea = ({
       if (isTypingTarget) return;
 
       if (e.key === "Escape") {
+        if (isDrawingBrush) {
+          setIsDrawingBrush(false);
+          setDrawingPoints([]);
+          return;
+        }
         updateSelection(s => s.clear());
         setShowTransformPanel(false);
         setContextMenu(null);
+        return;
+      }
+      if (e.key === "Enter" && isDrawingBrush) {
+        finalizeBrushDrawing();
         return;
       }
 
@@ -956,7 +1040,7 @@ const CanvasArea = ({
         showMessage({
           type: "info",
           title: "Group dissolved",
-          message: `Ungrouped "${selectedGroupIds[0].slice(0, 8)}…" — objects are now independent.`,
+          message: `Ungrouped "${selectedGroupIds[0].slice(0, 8)}"  objects are now independent.`,
           duration: 2500,
           position: "bottom-center",
         });
@@ -983,7 +1067,7 @@ const CanvasArea = ({
       showMessage({
         type: "success",
         title: "Grouped!",
-        message: `${currentSelection.length} objects joined as "${grouped.newGroupId.slice(0, 8)}…"`,
+        message: `${currentSelection.length} objects joined as "${grouped.newGroupId.slice(0, 8)}"`,
         duration: 2500,
         position: "bottom-center",
       });
@@ -991,7 +1075,7 @@ const CanvasArea = ({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeSlide, selection, showMessage]);
+  }, [activeSlide, selection, showMessage, isDrawingBrush, drawingPoints]);
 
   /************************************************************************************************************************/
   /*******************************            OBJECT RENDER UTILS                *******************************************/
@@ -1123,7 +1207,8 @@ const CanvasArea = ({
     }
 
     let sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
-    selection.getNodeIds().forEach(nodeId => {
+    const nodeIdsToUpdate = type === "group" ? [id] : selection.getNodeIds();
+    nodeIdsToUpdate.forEach(nodeId => {
       const konvaNode = stageRef.current.findOne(`#${nodeId}`);
       if (!konvaNode) return;
 
@@ -1229,8 +1314,9 @@ const CanvasArea = ({
 
   const handleTransform = (e, id, type="node") => {
     let sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
-    
-    selection.getNodeIds().forEach(nodeId => {
+
+    const nodeIdsToUpdate = type === "group" ? [id] : selection.getNodeIds();
+    nodeIdsToUpdate.forEach(nodeId => {
       const konvaNode = stageRef.current.findOne(`#${nodeId}`);
       if (!konvaNode) return;
       if(type==="group") {
@@ -2125,6 +2211,15 @@ const CanvasArea = ({
     }
   }, [selectionTick, zoom, stagePosition, transformPanelTick]);
 
+  const handleUpdateShapeNoHistory = (updates) => {
+    console.log("BIO_BRUSH_ACTIVE_FIX_v3", updates);
+    if (!selectedShape) return;
+    const nextSceneGraph = updateNodeProperties(activeSlide.sceneGraph, selectedShape.id, updates);
+    pushSceneGraphUpdate(nextSceneGraph, {
+      trackHistory: false,
+    });
+  };
+
   const handleUpdateShape = (updates) => {
     if (!selectedShape) return;
     const beforeSceneGraph = activeSlide.sceneGraph;
@@ -2716,6 +2811,7 @@ const CanvasArea = ({
         onMouseMove={handleStageMouseMove}
         onMouseUp={handleStageMouseUp}
         onTouchStart={handleMouseDown}
+        onDblClick={handleDblClick}
       >
         <Layer>
           <Rect
@@ -2872,6 +2968,34 @@ const CanvasArea = ({
 
         <Layer listening={!isCanvasSizeEditing}>
           {renderScene()}
+          {isDrawingBrush && (
+            <>
+              {drawingPoints.length >= 2 && previewPoint && (
+                <Line
+                  points={[...drawingPoints, previewPoint.x, previewPoint.y]}
+                  stroke="#3b82f6"
+                  strokeWidth={2}
+                  dash={[5, 5]}
+                  tension={0.5}
+                  listening={false}
+                />
+              )}
+              {drawingPoints.length >= 4 && (
+                <KonvaShapeRenderer.render 
+                  shape={{
+                    type: "pattern-line",
+                    points: [...drawingPoints, previewPoint?.x, previewPoint?.y].filter(p => p !== undefined),
+                    spacing: selectedBrush?.spacing || 30,
+                    iconUrl: selectedBrush?.iconUrl,
+                    iconWidth: 30,
+                    iconHeight: 30,
+                    tension: selectedBrush?.tension || 0.5
+                  }}
+                  commonProps={{ opacity: 0.6, listening: false }}
+                />
+              )}
+            </>
+          )}
           {renderResizeHandles()}
           {renderPosterInsertionPreview()}
           <Transformer
@@ -2961,6 +3085,52 @@ const CanvasArea = ({
             listening={false}
             shouldOverdrawWholeArea={false}
           />
+
+          {selectedShape?.type === "pattern-line" && !isDrawingBrush && (
+            <Group>
+               {(() => {
+                 const offsetX = selectedShape.x || 0;
+                 const offsetY = selectedShape.y || 0;
+                 return selectedShape.points.reduce((acc, p, i) => {
+                   if (i % 2 === 0) acc.push([p]);
+                   else acc[acc.length - 1].push(p);
+                   return acc;
+                 }, []).map((pt, idx) => (
+                  <Circle
+                    key={`anchor-${selectedShape.id}-${idx}`}
+                    x={pt[0] + offsetX}
+                    y={pt[1] + offsetY}
+                    radius={6}
+                    fill="white"
+                    stroke="#10b981"
+                    strokeWidth={2}
+                    draggable
+                    onDragMove={(e) => {
+                       const newPts = [...selectedShape.points];
+                       newPts[idx * 2] = e.target.x() - offsetX;
+                       newPts[idx * 2 + 1] = e.target.y() - offsetY;
+                       handleUpdateShapeNoHistory({ points: newPts });
+                    }}
+                    onDragEnd={(e) => {
+                       const newPts = [...selectedShape.points];
+                       newPts[idx * 2] = e.target.x() - offsetX;
+                       newPts[idx * 2 + 1] = e.target.y() - offsetY;
+                       handleUpdateShape({ points: newPts });
+                    }}
+                    onMouseEnter={(e) => {
+                      const container = e.target.getStage().container();
+                      if (container) container.style.cursor = 'crosshair';
+                    }}
+                    onMouseLeave={(e) => {
+                      const container = e.target.getStage().container();
+                      if (container) container.style.cursor = 'default';
+                    }}
+                  />
+                 ));
+               })()}
+            </Group>
+          )}
+
         </Layer>
 
         {showGuidelines && (

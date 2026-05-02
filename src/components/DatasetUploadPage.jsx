@@ -235,7 +235,8 @@ const GraphPage = () => {
                                                 name: uploadedFile.name,
                                                 expanded: true, // Auto-expand the new dataset
                                                 data: data,
-                                                columns: columnTypes,
+                                                columns: columns,   // plain string array — preserves original column order
+                                                columnTypes: columnTypes,
                                                 items: items
                                 };
                                 navigate('/analysis', { state: { newDataset } });
@@ -260,7 +261,14 @@ const GraphPage = () => {
                                         
                                         if (jsonData.length > 0) {
                                             const headers = jsonData[0];
-                                            const rows = XLSX.utils.sheet_to_json(worksheet, { header: 0 }); // get as objects
+                                            // Build row objects manually so key insertion order matches header order.
+                                            // Using { header: 0 } lets the JS engine reorder integer-like keys;
+                                            // manual construction guarantees Object.keys(row) === headers order.
+                                            const rows = jsonData.slice(1).map(rowArr => {
+                                                const obj = {};
+                                                headers.forEach((h, i) => { obj[h] = rowArr[i] ?? ''; });
+                                                return obj;
+                                            });
                                             processData(rows, { fields: headers });
                                         }
                                 };

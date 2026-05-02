@@ -1,4 +1,4 @@
-import { Circle, Rect, Text, Image as KonvaImage, Arrow as KonvaArrow } from "react-konva";
+import { Circle, Rect, Text, Image as KonvaImage, Arrow as KonvaArrow, Line, Group } from "react-konva";
 import useImage from "use-image";
 import { shapes as shapeColors } from '@/theme/colors';
 
@@ -13,10 +13,10 @@ export const GradientUtils = {
   },
 
   // Get gradient for SVG (returns gradient definition and fill URL)
-  getSVGGradient: (shape) => {
+  getSVGGradient: (shape, idPrefix = '') => {
     if (!GradientUtils.isGradient(shape.fill)) return null;
-    
-    const gradientId = `gradient-${shape.id}`;
+
+    const gradientId = `${idPrefix}gradient-${shape.id}`;
     const { startPoint = [0, 0], endPoint = [0, 100], colorStops = [] } = shape.fill;
     
     const gradientDef = {
@@ -103,7 +103,7 @@ export const SVGShapeRenderer = {
     } else if (shape.type === 'text') {
       cx = shape.x;
       cy = shape.y;
-    } else if (shape.type === 'arrow' || shape.type === 'line') {
+    } else if (shape.type === 'arrow' || shape.type === 'line' || shape.type === 'pattern-line') {
       // Konva rotates arrows around their node origin (x, y),
       // so the SVG transform center must match.
       cx = shape.x;
@@ -126,8 +126,13 @@ export const SVGShapeRenderer = {
     return parts.length > 0 ? parts.join(' ') : undefined;
   },
 
-  render: (shape) => {
-    const gradient = GradientUtils.getSVGGradient(shape);
+  render: (shape, options = {}) => {
+    const { idPrefix = '' } = options;
+    const gradient = GradientUtils.getSVGGradient(shape, idPrefix);
+    const offsetX = Number(shape.x) || 0;
+    const offsetY = Number(shape.y) || 0;
+    const pointsWithOffset = (points = []) =>
+      points.map((point, idx) => point + (idx % 2 === 0 ? offsetX : offsetY));
     const fillValue = gradient 
       ? gradient.fillValue 
       : (typeof shape.fill === 'string' ? shape.fill : 'transparent');
@@ -185,21 +190,31 @@ export const SVGShapeRenderer = {
       
       case 'line':
         return (
-          <line
+          <polyline
             {...commonProps}
             key={shape.id}
-            x1={shape.x1}
-            y1={shape.y1}
-            x2={shape.x2}
-            y2={shape.y2}
+            points={shape.points ? pointsWithOffset(shape.points).join(',') : ""}
+            fill="none"
             transform={transform}
           />
         );
       
+      case 'pattern-line': {
+        if (!shape.points || shape.points.length < 4) return null;
+        return (
+          <KonvaPatternLineSVG 
+            key={shape.id}
+            shape={{ ...shape, points: pointsWithOffset(shape.points) }}
+            commonProps={commonProps}
+            transform={transform}
+          />
+        );
+      }
+      
       case 'arrow': {
         if (!shape.points || shape.points.length < 4) return null;
         const [x1, y1, x2, y2] = shape.points;
-        const markerId = `arrow-${shape.id}`;
+        const markerId = `${idPrefix}arrow-${shape.id}`;
         return(
           <line
             {...commonProps}
@@ -281,6 +296,52 @@ export const SVGShapeRenderer = {
 // KONVA SHAPE COMPONENTS
 // ============================================================================
 
+const walkSpline = (points, tension, spacing, fn) => {
+  const getPoint = (pts, i, t, tension) => {
+    const p0x = pts[i - 2] ?? pts[i], p0y = pts[i - 1] ?? pts[i + 1];
+    const p1x = pts[i], p1y = pts[i + 1];
+    const p2x = pts[i + 2], p2y = pts[i + 3];
+    const p3x = pts[i + 4] ?? p2x, p3y = pts[i + 5] ?? p2y;
+
+    const t2 = t * t, t3 = t2 * t;
+    const c1 = -tension * t3 + 2 * tension * t2 - tension * t;
+    const c2 = (2 - tension) * t3 + (tension - 3) * t2 + 1;
+    const c3 = (tension - 2) * t3 + (3 - 2 * tension) * t2 + tension * t;
+    const c4 = tension * t3 - tension * t2;
+
+    return {
+      x: c1 * p0x + c2 * p1x + c3 * p2x + c4 * p3x,
+      y: c1 * p0y + c2 * p1y + c3 * p2y + c4 * p3y
+    };
+  };
+
+  let currentDistance = 0;
+  for (let i = 0; i < points.length - 3; i += 2) {
+    const steps = 20;
+    let lastP = { x: points[i], y: points[i+1] };
+    
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      const currP = getPoint(points, i, t, tension);
+      const dx = currP.x - lastP.x, dy = currP.y - lastP.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      
+      if (i === 0 && s === 1) {
+         fn(lastP.x, lastP.y, Math.atan2(dy, dx));
+      }
+
+      let distOnSeg = spacing - currentDistance;
+      while (distOnSeg <= d) {
+         const frac = distOnSeg / d;
+         fn(lastP.x + dx * frac, lastP.y + dy * frac, Math.atan2(dy, dx));
+         distOnSeg += spacing;
+      }
+      currentDistance = d - (distOnSeg - spacing);
+      lastP = currP;
+    }
+  }
+};
+
 const KonvaImageComponent = ({ shape, commonProps }) => {
   const [img] = useImage(shape.url, "anonymous");
   return (
@@ -300,6 +361,114 @@ const KonvaArrowComponent = ({ shape, commonProps }) => {
       {...commonProps} 
       key={shape.id}
     />
+  );
+};
+
+const KonvaPatternLineSVG = ({ shape, commonProps, transform }) => {
+  const points = shape.points || [];
+  const spacing = shape.spacing || 30;
+  const iconUrl = shape.iconUrl;
+  const iconWidth = shape.iconWidth || 30;
+  const iconHeight = shape.iconHeight || 30;
+
+  if (!iconUrl || points.length < 4) return null;
+
+  const icons = [];
+  const tension = shape.tension || 0;
+
+  if (tension > 0) {
+    walkSpline(points, tension, spacing, (x, y, angle) => {
+      icons.push({ x, y, angle: angle * (180 / Math.PI) });
+    });
+  } else {
+    let currentDistance = 0;
+    for (let i = 0; i < points.length - 3; i += 2) {
+      const x1 = points[i], y1 = points[i + 1];
+      const x2 = points[i + 2], y2 = points[i + 3];
+      const dx = x2 - x1, dy = y2 - y1;
+      const segmentLength = Math.sqrt(dx * dx + dy * dy);
+      const angle = Math.atan2(dy, dx) * (180 / Math.PI);
+
+      if (i === 0) icons.push({ x: x1, y: y1, angle });
+
+      let distOnSeg = spacing - currentDistance;
+      while (distOnSeg <= segmentLength) {
+        const t = distOnSeg / segmentLength;
+        icons.push({ x: x1 + dx * t, y: y1 + dy * t, angle });
+        distOnSeg += spacing;
+      }
+      currentDistance = segmentLength - (distOnSeg - spacing);
+    }
+  }
+
+  return (
+    <g transform={transform}>
+      {icons.map((icon, idx) => (
+        <image
+          key={idx}
+          href={iconUrl}
+          x={icon.x - iconWidth / 2}
+          y={icon.y - iconHeight / 2}
+          width={iconWidth}
+          height={iconHeight}
+          transform={`rotate(${icon.angle} ${icon.x} ${icon.y})`}
+        />
+      ))}
+    </g>
+  );
+};
+
+const KonvaPatternLineComponent = ({ shape, commonProps }) => {
+  const [img] = useImage(shape.iconUrl, "anonymous");
+  const points = shape.points || [];
+  const spacing = shape.spacing || 30;
+
+  if (!img || points.length < 4) return null;
+
+  const icons = [];
+  const tension = shape.tension || 0;
+
+  if (tension > 0) {
+    walkSpline(points, tension, spacing, (x, y, angle) => {
+      icons.push({ x, y, angle: angle * (180 / Math.PI) });
+    });
+  } else {
+    let currentDistance = 0;
+    for (let i = 0; i < points.length - 3; i += 2) {
+      const x1 = points[i], y1 = points[i + 1];
+      const x2 = points[i + 2], y2 = points[i + 3];
+      const dx = x2 - x1, dy = y2 - y1;
+      const segmentLength = Math.sqrt(dx * dx + dy * dy);
+      const angle = Math.atan2(dy, dx) * (180 / Math.PI);
+
+      if (i === 0) icons.push({ x: x1, y: y1, angle });
+
+      let distOnSeg = spacing - currentDistance;
+      while (distOnSeg <= segmentLength) {
+        const t = distOnSeg / segmentLength;
+        icons.push({ x: x1 + dx * t, y: y1 + dy * t, angle });
+        distOnSeg += spacing;
+      }
+      currentDistance = segmentLength - (distOnSeg - spacing);
+    }
+  }
+
+  return (
+    <Group {...commonProps}>
+      {icons.map((icon, idx) => (
+        <KonvaImage
+          key={idx}
+          image={img}
+          x={icon.x}
+          y={icon.y}
+          width={shape.iconWidth || 30}
+          height={shape.iconHeight || 30}
+          offsetX={(shape.iconWidth || 30) / 2}
+          offsetY={(shape.iconHeight || 30) / 2}
+          rotation={icon.angle}
+        />
+      ))}
+    </Group>
   );
 };
 
@@ -371,6 +540,20 @@ export const KonvaShapeRenderer = {
           />
         );
       }
+
+      case "line":
+        return (
+          <Line
+            {...commonProps}
+            key={shape.id}
+            points={shape.points}
+            stroke={shape.stroke || "black"}
+            strokeWidth={shape.strokeWidth || 2}
+          />
+        );
+
+      case "pattern-line":
+        return <KonvaPatternLineComponent shape={shape} commonProps={commonProps} />;
 
       default:
         return null;

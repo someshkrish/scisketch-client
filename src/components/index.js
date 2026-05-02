@@ -8,3 +8,4 @@ export { default as DatasetAndGraphIllustrationPage } from "./DatasetAndGraphIll
 export { default as ProfileMenu } from "./ProfileMenu";
 export { default as PosterSideBar } from "./PosterSideBar";
 export * from "./CanvaSlide";
+export { default as BrushPanel } from "./BrushPanel";
