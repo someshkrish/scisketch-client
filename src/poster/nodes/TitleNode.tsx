@@ -1,7 +1,7 @@
 import React from 'react';
 import { Circle, Group, Rect, Text, Line } from 'react-konva';
-import type { SceneNode } from '../scisketch/scene/sceneGraph';
-import { brand } from '../theme/colors';
+import type { SceneNode } from '@/poster/scene/sceneGraph';
+import { brand } from '@/theme/colors';
 
 interface TitleNodeProps {
   node: SceneNode;

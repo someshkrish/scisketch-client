@@ -1,9 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { FiChevronDown, FiAlertCircle } from "react-icons/fi";
 import { MdAdd, MdRefresh } from "react-icons/md";
-import CustomDropdown from "../../ui/CustomDropdown";
-import MultiSelectDropdown from "../../ui/MultiSelectDropdown";
-import { brand } from '../../theme/colors';
+import CustomDropdown from "@/ui/CustomDropdown";
+import MultiSelectDropdown from "@/ui/MultiSelectDropdown";
+import { brand } from '@/theme/colors';
 
 
 const ANALYZE_OPTIONS = [

@@ -1,8 +1,8 @@
 import React from 'react';
 import { Circle, Group, Rect, Text, Line } from 'react-konva';
-import type { SceneNode } from '../scisketch/scene/sceneGraph';
-import { brand } from '../theme/colors';
-import { GAP } from '../scisketch/engine/layoutEngine';
+import type { SceneNode } from '@/poster/scene/sceneGraph';
+import { brand } from '@/theme/colors';
+import { GAP } from '@/poster/engine/layoutEngine';
 
 interface SectionNodeProps {
   node: SceneNode;

@@ -1,7 +1,7 @@
 import { addNodeToSceneGraph } from "@/utils";
-import { canDrop } from "../../scisketch/engine/ruleEngine";
-import { applySectionInsertion, healLayoutState } from "../../scisketch/engine/layoutEngine";
-import { brand } from "../../theme/colors";
+import { canDrop } from "@/poster/engine/ruleEngine";
+import { applySectionInsertion, healLayoutState } from "@/poster/engine/layoutEngine";
+import { brand } from "@/theme/colors";
 
 const HISTORY_LIMIT = 20;
 

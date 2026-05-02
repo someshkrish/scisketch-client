@@ -2,7 +2,7 @@ import React from 'react';
 import { Circle, Group, Rect, Image, Text, Path } from 'react-konva';
 import { Html } from 'react-konva-utils';
 import useImage from 'use-image';
-import { brand } from '../theme/colors';
+import { brand } from '@/theme/colors';
 
 interface ImageNodeProps {
   id: string;

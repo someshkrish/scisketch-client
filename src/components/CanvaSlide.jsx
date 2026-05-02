@@ -13,7 +13,7 @@ import { syncSceneGraph, uploadThumbnail } from '@/sketch';
 // clobber each other.
 // ──────────────────────────────────────────────────────────────────────────────
 
-import { DPI } from '@/scisketch/engine/layoutEngine';
+import { DPI } from '@/poster/engine/layoutEngine';
 
 
 const lsKey = (illustrationId) =>

@@ -1,4 +1,4 @@
-import { SceneNode } from "../scene/sceneGraph";
+import { SceneNode } from "@/poster/scene/sceneGraph";
 
 export type AllowedNodeTypes = "header" | "imageContainer" | "text" | "caption";
 

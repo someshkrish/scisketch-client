@@ -16,7 +16,7 @@ import {
     Indent,
 } from 'lucide-react';
 import { ColorPickerMenu, NumericInput, CustomDropdown, AlignButton } from '@/ui';
-import { DPI } from '@/scisketch/engine/layoutEngine';
+import { DPI } from '@/poster/engine/layoutEngine';
 
 const FONT_FAMILIES = [
     { label: 'Roboto', value: 'Roboto' },

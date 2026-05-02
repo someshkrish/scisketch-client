@@ -39,14 +39,14 @@ import {
   calculateColWidth,
   calculateRowHeight,
   GAP,
-} from '../../scisketch/engine/layoutEngine';
-import SectionNode from '../../nodes/SectionNode';
-import TitleNode from '../../nodes/TitleNode';
-import ImageNode from '../../nodes/ImageNode';
-import TextNode from '../../nodes/TextNode';
-import ResizeHandle from '../../nodes/ResizeHandle';
-import InPlaceEditor from '../poster/InPlaceEditor';
-import FloatingContentMenu from '../poster/FloatingContentMenu';
+} from '@/poster/engine/layoutEngine';
+import SectionNode from '@/poster/nodes/SectionNode';
+import TitleNode from '@/poster/nodes/TitleNode';
+import ImageNode from '@/poster/nodes/ImageNode';
+import TextNode from '@/poster/nodes/TextNode';
+import ResizeHandle from '@/poster/nodes/ResizeHandle';
+import InPlaceEditor from '@/components/poster/InPlaceEditor';
+import FloatingContentMenu from '@/components/poster/FloatingContentMenu';
 
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
 const GAP_REDUCER = 0.5; // Gap is reduced to half for titles

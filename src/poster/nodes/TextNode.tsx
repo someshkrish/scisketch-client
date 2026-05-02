@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, Group, Rect } from 'react-konva';
-import { brand } from '../theme/colors';
+import { brand } from '@/theme/colors';
 
 interface TextFlavor {
   fontFamily: string;

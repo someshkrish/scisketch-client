@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import CustomDropdown from '../ui/CustomDropdown';
+import CustomDropdown from '@/ui/CustomDropdown';
 
 export default function RegressionPanel({ data, columns, onClose, initialType }) {
   const [xCol, setXCol] = useState('');

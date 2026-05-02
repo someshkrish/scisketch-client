@@ -9,7 +9,7 @@ import GraphCreatorPanel from "./analyze-graph/GraphCreatorPanel";
 import TableView from "./analyze-graph/TableView";
 import ReportTableView from "./analyze-graph/ReportTableView";
 import GraphView from "./analyze-graph/GraphView";
-import { tw, chart } from "../theme/colors";
+import { tw, chart } from "@/theme/colors";
 
 const TABLE_DATASETS_STORAGE_KEY = 'scisketch.datasets.v1';
 

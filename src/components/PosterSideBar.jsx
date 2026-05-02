@@ -18,7 +18,7 @@ import { brand } from '@/theme/colors';
 import { ColorPickerMenu, NumericInput, Tooltip, AlignButton } from '@/ui';
 import RangeSlider from '@/ui/RangeSlider';
 import CustomDropdown from '@/ui/CustomDropdown';
-import { DPI } from '@/scisketch/engine/layoutEngine';
+import { DPI } from '@/poster/engine/layoutEngine';
 import { POSTER_THEMES } from './poster/posterReducer';
 import TextSettings from './poster/TextSettings';
 

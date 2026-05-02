@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Group, Line, Rect, Text } from 'react-konva';
-import { canvas as C } from '../theme/colors';
-import type { ResizeHandleDescriptor } from '../scisketch/engine/layoutEngine';
+import { canvas as C } from '@/theme/colors';
+import type { ResizeHandleDescriptor } from '@/poster/engine/layoutEngine';
 
 interface ResizeHandleProps {
   handle: ResizeHandleDescriptor;
