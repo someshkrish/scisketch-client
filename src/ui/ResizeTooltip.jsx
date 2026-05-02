@@ -44,10 +44,14 @@ const ref = useRef(null);
         color: ui.tooltipText,
         padding: "6px 8px",
         borderRadius: 6,
-        fontSize: 12,
+        fontSize: 11,
+        fontWeight: 500,
         fontFamily: "monospace",
         pointerEvents: "none",
-        zIndex: 1000
+        zIndex: 1000,
+        transition: "opacity 0.2s ease-out, transform 0.2s ease-out",
+        opacity: pos.x === -100 ? 0 : 1,
+        transform: pos.x === -100 ? "scale(0.95)" : "scale(1)"
       }}
     >
       <div>W: {data.width} {data.unit}</div>

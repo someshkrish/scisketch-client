@@ -8,6 +8,8 @@ import { ui } from "@/theme/colors";
 const RangeSlider = ({ 
     value, 
     onChange, 
+    onStart,
+    onEnd,
     min = 0, 
     max = 100, 
     step = 1,
@@ -29,6 +31,10 @@ const RangeSlider = ({
             step={step}
             value={value}
             onChange={(e) => onChange(Number(e.target.value))}
+            onMouseDown={onStart}
+            onMouseUp={onEnd}
+            onTouchStart={onStart}
+            onTouchEnd={onEnd}
             className={`range ${className}`}
             style={{
                 "--percent": `${pct}%`,

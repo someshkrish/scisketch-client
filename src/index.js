@@ -1,2 +1,2 @@
-export { default as IllustrationPage } from "./IllustrationPage";
+export { default as SketchPage } from "./SketchPage";
 export { default as App } from "./App";

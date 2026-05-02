@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { ruler as R } from '@/theme/colors';
 
-const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
+const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides, unit = "px" }) => {
   const [, forceUpdate] = useState(0);
   const [isReady, setIsReady] = useState(false);
   const [hoveredPos, setHoveredPos] = useState(null);
@@ -173,23 +173,47 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
 
   const canvasOriginScreen = worldToScreen(0, 0);
 
-  const getTickSpacing = (scale) => {
-    const targetPixelSpacing = 100;
-    const worldSpacing = targetPixelSpacing / scale;
-    
-    const magnitude = Math.pow(10, Math.floor(Math.log10(worldSpacing)));
-    const normalized = worldSpacing / magnitude;
-    
-    let niceSpacing;
-    if (normalized < 1.5) niceSpacing = 1;
-    else if (normalized < 3.5) niceSpacing = 2;
-    else if (normalized < 7) niceSpacing = 5;
-    else niceSpacing = 10;
-    
-    return niceSpacing * magnitude;
+  const DPI = 96;
+  const toUnit = (px) => {
+    if (unit === "px") return px;
+    if (unit === "in") return px / DPI;
+    if (unit === "cm") return (px / DPI) * 2.54;
+    if (unit === "mm") return (px / DPI) * 25.4;
+    return px;
   };
 
-  const majorTickSpacing = getTickSpacing(scale);
+  const fromUnit = (val) => {
+    if (unit === "px") return val;
+    if (unit === "in") return val * DPI;
+    if (unit === "cm") return (val / 2.54) * DPI;
+    if (unit === "mm") return (val / 25.4) * DPI;
+    return val;
+  };
+
+  const getTickSpacing = (scale) => {
+    const targetPixelSpacing = 80; // Slightly tighter for units
+    const worldSpacingPx = targetPixelSpacing / scale;
+    const worldSpacingUnit = toUnit(worldSpacingPx);
+    
+    const magnitude = Math.pow(10, Math.floor(Math.log10(worldSpacingUnit)));
+    const normalized = worldSpacingUnit / magnitude;
+    
+    let niceSpacingUnit;
+    if (normalized < 1.5) niceSpacingUnit = 1;
+    else if (normalized < 3.5) niceSpacingUnit = 2;
+    else if (normalized < 7) niceSpacingUnit = 5;
+    else niceSpacingUnit = 10;
+    
+    const majorUnit = niceSpacingUnit * magnitude;
+    return {
+        px: fromUnit(majorUnit),
+        unit: majorUnit
+    };
+  };
+
+  const tickResult = getTickSpacing(scale);
+  const majorTickSpacing = tickResult.px;
+  const majorUnitValue = tickResult.unit;
   const minorTickSpacing = majorTickSpacing / 5;
 
   // Horizontal ruler ticks
@@ -199,20 +223,21 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
   const worldStart = screenToWorld(screenStart, 0).x;
   const worldEnd = screenToWorld(screenEnd, 0).x;
   
-  const tickStart = Math.floor(worldStart / minorTickSpacing) * minorTickSpacing;
-  const tickEnd = Math.ceil(worldEnd / minorTickSpacing) * minorTickSpacing;
+  const hStartIndex = Math.floor(worldStart / minorTickSpacing);
+  const hEndIndex = Math.ceil(worldEnd / minorTickSpacing);
 
-  for (let worldX = tickStart; worldX <= tickEnd; worldX += minorTickSpacing) {
+  for (let i = hStartIndex; i <= hEndIndex; i++) {
+    const worldX = i * minorTickSpacing;
     const screenPos = worldToScreen(worldX, 0);
     
     if (screenPos.x < 0 || screenPos.x > screenWidth) continue;
 
-    const isMajor = Math.abs(worldX % majorTickSpacing) < 0.001;
+    const isMajor = i % 5 === 0;
     const tickHeight = isMajor ? 12 : 6;
     
     horizontalTicks.push(
       <line
-        key={`h-tick-${worldX}`}
+        key={`h-tick-${i}`}
         x1={screenPos.x}
         y1={RULER_SIZE - tickHeight}
         x2={screenPos.x}
@@ -225,8 +250,8 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
     if (isMajor) {
       horizontalTicks.push(
         <text
-          key={`h-label-${worldX}`}
-          x={screenPos.x}
+          key={`h-label-${i}`}
+          x={screenPos.x + 2}
           y={8}
           fill={TEXT_COLOR}
           fontSize="9px"
@@ -234,7 +259,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
           textAnchor="start"
           dominantBaseline="middle"
         >
-          {Math.round(worldX)}
+          {parseFloat(toUnit(worldX).toFixed(2))}
         </text>
       );
     }
@@ -247,20 +272,21 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
   const worldTopStart = screenToWorld(0, screenTopStart).y;
   const worldBottomEnd = screenToWorld(0, screenBottomEnd).y;
   
-  const tickTopStart = Math.floor(worldTopStart / minorTickSpacing) * minorTickSpacing;
-  const tickBottomEnd = Math.ceil(worldBottomEnd / minorTickSpacing) * minorTickSpacing;
+  const vStartIndex = Math.floor(worldTopStart / minorTickSpacing);
+  const vEndIndex = Math.ceil(worldBottomEnd / minorTickSpacing);
 
-  for (let worldY = tickTopStart; worldY <= tickBottomEnd; worldY += minorTickSpacing) {
+  for (let i = vStartIndex; i <= vEndIndex; i++) {
+    const worldY = i * minorTickSpacing;
     const screenPos = worldToScreen(0, worldY);
     
     if (screenPos.y < 0 || screenPos.y > screenHeight) continue;
 
-    const isMajor = Math.abs(worldY % majorTickSpacing) < 0.001;
+    const isMajor = i % 5 === 0;
     const tickWidth = isMajor ? 12 : 6;
     
     verticalTicks.push(
       <line
-        key={`v-tick-${worldY}`}
+        key={`v-tick-${i}`}
         x1={RULER_SIZE - tickWidth}
         y1={screenPos.y}
         x2={RULER_SIZE}
@@ -273,7 +299,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
     if (isMajor) {
       verticalTicks.push(
         <text
-          key={`v-label-${worldY}`}
+          key={`v-label-${i}`}
           x={10}
           y={screenPos.y}
           fill={TEXT_COLOR}
@@ -283,7 +309,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
           dominantBaseline="middle"
           transform={`rotate(-90, 10, ${screenPos.y})`}
         >
-          {Math.round(worldY)}
+          {parseFloat(toUnit(worldY).toFixed(2))}
         </text>
       );
     }
@@ -353,14 +379,14 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const screenX = e.clientX - rect.left;
     const world = screenToWorld(screenX, 0);
-    setHoveredPos({ x: screenX, canvasX: Math.round(world.x), type: 'h' });
+    setHoveredPos({ x: screenX, canvasX: toUnit(world.x), type: 'h' });
   };
 
   const handleVerticalMouseMove = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const screenY = e.clientY - rect.top;
     const world = screenToWorld(0, screenY);
-    setHoveredPos({ y: screenY, canvasY: Math.round(world.y), type: 'v' });
+    setHoveredPos({ y: screenY, canvasY: toUnit(world.y), type: 'v' });
   };
 
   const handleMouseLeave = () => {
@@ -441,7 +467,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
               zIndex: 1000
             }}
           >
-            {hoveredPos.canvasX} px
+            {parseFloat(hoveredPos.canvasX.toFixed(2))} {unit}
           </div>
         )}
       </div>
@@ -518,7 +544,7 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides }) => {
               zIndex: 1000
             }}
           >
-            {hoveredPos.canvasY} px
+            {parseFloat(hoveredPos.canvasY.toFixed(2))} {unit}
           </div>
         )}
       </div>

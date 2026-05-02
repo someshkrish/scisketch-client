@@ -72,15 +72,14 @@ export function Tooltip({ label, children }) {
       {children}
 
       {visible &&
-        typeof document !== "undefined" &&
         createPortal(
           <span
             ref={tooltipRef}
             className={`
               fixed whitespace-nowrap
-              bg-black text-white text-xs rounded px-2 py-1
-              pointer-events-none z-50 transition-opacity duration-150
-              ${position.ready ? "opacity-100" : "opacity-0"}
+              bg-black/90 text-white text-[11px] font-medium rounded px-2 py-1
+              pointer-events-none z-50 transition-[opacity,transform] duration-200 ease-out
+              ${position.ready ? "opacity-100 scale-100 translate-y-0" : "opacity-0 scale-95 translate-y-1"}
             `}
             style={{ top: `${position.top}px`, left: `${position.left}px` }}
           >
