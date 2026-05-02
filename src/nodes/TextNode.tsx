@@ -2,12 +2,23 @@ import React from 'react';
 import { Text, Group, Rect } from 'react-konva';
 import { brand } from '../theme/colors';
 
+interface TextFlavor {
+  fontFamily: string;
+  fontSize: number;
+  fontWeight: string;
+  textColor: string;
+  textAlign: "left" | "center" | "right" | "justify";
+  verticalAlign: "top" | "middle" | "bottom";
+  lineHeight: number;
+  placeholder: string;
+}
+
 /**
  * TextNode
  * 
  * Standard text component for poster content (captions, body text).
  */
-const TEXT_FLAVORS = {
+const TEXT_FLAVORS: Record<string, TextFlavor> = {
   header: {
     fontFamily: 'Roboto',
     fontSize: 48,
@@ -40,7 +51,38 @@ const TEXT_FLAVORS = {
   },
 };
 
-const TextNode = ({
+interface TextNodeProps {
+  text?: string;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  fontSize?: number;
+  fill?: string;
+  textColor?: string;
+  backgroundFill?: string;
+  fontWeight?: string;
+  fontFamily?: string;
+  textAlign?: "left" | "center" | "right" | "justify";
+  verticalAlign?: "top" | "middle" | "bottom";
+  lineHeight?: number;
+  fontStyle?: string;
+  textDecoration?: string;
+  isSelected?: boolean;
+  isEditing?: boolean;
+  subType?: string;
+  onClick?: (e: any) => void;
+  onUpdateText?: (text: string) => void;
+  onStartEdit?: () => void;
+  paddingLeft?: number;
+  paddingRight?: number;
+  paddingTop?: number;
+  paddingBottom?: number;
+  zoom?: number;
+  id?: string;
+}
+
+const TextNode: React.FC<TextNodeProps> = ({
   text,
   x = 0,
   y = 0,

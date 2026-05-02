@@ -29,6 +29,26 @@ export type NodeProperties = {
   contentLayoutState?: Record<string, any>;
   contentNumCols?: number;
   contentNumRows?: number;
+  borderEdges?: string[];
+  headerBorderColor?: string;
+  headerBorderWidth?: number;
+  headerBorderEdges?: string[];
+  borderTopInsetStart?: number;
+  borderTopInsetEnd?: number;
+  borderBottomInsetStart?: number;
+  borderBottomInsetEnd?: number;
+  borderLeftInsetStart?: number;
+  borderLeftInsetEnd?: number;
+  borderRightInsetStart?: number;
+  borderRightInsetEnd?: number;
+  headerBorderTopInsetStart?: number;
+  headerBorderTopInsetEnd?: number;
+  headerBorderBottomInsetStart?: number;
+  headerBorderBottomInsetEnd?: number;
+  headerBorderLeftInsetStart?: number;
+  headerBorderLeftInsetEnd?: number;
+  headerBorderRightInsetStart?: number;
+  headerBorderRightInsetEnd?: number;
 };
 
 export type SceneNode = {

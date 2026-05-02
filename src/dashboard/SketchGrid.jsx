@@ -8,8 +8,6 @@ import { deleteSketch } from '@/sketch';
 function relativeDate(dateStr) {
     if (!dateStr) return '';
     const diff = Date.now() - new Date(dateStr).getTime();
-
-    console.log("DATE: ", Date.now(), new Date(dateStr).getTime());
     
     const mins = Math.floor(diff / 60000);
     const hours = Math.floor(diff / 3600000);
