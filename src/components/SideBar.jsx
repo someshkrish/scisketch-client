@@ -9,7 +9,7 @@ import {
     Dna,
 } from "lucide-react";
 import { LuShapes } from "react-icons/lu";
-import { IconsTemplatesPanel } from "@/components";
+import IconsTemplatesPanel from "./IconsTemplatesPanel";
 import { PdbPanel } from "@/components/pdb";
 import { BrushPanel } from "@/components/BrushPanel";
 import { tw } from '@/theme/colors';

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, useRef } from 'react';
 
 const AuthContext = createContext(null);
 
@@ -55,7 +55,11 @@ export function AuthProvider({ children }) {
         }
     };
 
+    const initialLoadRef = useRef(false);
     useEffect(() => {
+        if (initialLoadRef.current) return;
+        initialLoadRef.current = true;
+        
         loadProviders();
         refreshSession();
     }, []);

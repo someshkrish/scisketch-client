@@ -13,7 +13,6 @@ module.exports = (env, argv) => {
             path: path.resolve(__dirname, 'dist'),
             filename: isDev ? '[name].js' : '[name].[contenthash].js',
             publicPath: '/',
-            clean: true,
         },
         devtool: isDev ? 'eval-cheap-module-source-map' : 'source-map',
         resolve: {
@@ -93,6 +92,7 @@ module.exports = (env, argv) => {
             static: path.resolve(__dirname, 'public'),
             port: 5173,
             hot: true,
+            liveReload: true,
             open: false,
             historyApiFallback: true,
             proxy: [
@@ -104,6 +104,7 @@ module.exports = (env, argv) => {
                 },
             ],
             client: {
+                webSocketURL: 'auto://localhost:3000/ws',
                 overlay: { errors: true, warnings: false },
             },
         },
