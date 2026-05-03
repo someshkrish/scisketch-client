@@ -1,6 +1,6 @@
 import './App.css'
-import { Routes, Route } from 'react-router-dom'
-import { SketchPage } from '@/index';
+import { Routes, Route, Navigate } from 'react-router-dom'
+import SketchPage from './SketchPage';
 import { DatasetUploadPage as GraphPage, DatasetAndGraphIllustrationPage } from '@/components';
 import AuthPage from '@/AuthPage';
 import ProtectedAppLayout from '@/auth/ProtectedAppLayout';
@@ -10,6 +10,7 @@ function App() {
     return (
         <>
             <Routes>
+                <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 <Route path="/login" element={<AuthPage />} />
                 <Route element={<ProtectedAppLayout />}>
                     <Route path="/dashboard" element={<DashboardPage />} />

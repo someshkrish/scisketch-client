@@ -3169,11 +3169,12 @@ const CanvasArea = ({
           />
         </Layer>
         
+
         {/* In-Place Text Editor Overlay inside Stage */}
         {editingNodeId && editingNodeLayout && (
           <Layer name="export-ignore">
             <InPlaceEditor
-              initialText={activeSlide.sceneGraph.nodes[editingNodeId]?.properties?.text || (activeSlide.sceneGraph.nodes[editingNodeId]?.subType === 'header' ? 'HEADER' : "")}
+              initialText={activeSlide.sceneGraph.nodes[editingNodeId]?.properties?.text || ""}
               x={editingNodeLayout.x}
               y={editingNodeLayout.y}
               width={editingNodeLayout.width}
