@@ -1,8 +1,11 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useReducer } from 'react';
 import './App.css';
 import { TopBar as TopNav, CanvaSlide } from '@/components';
 import { ShortcutsHelp } from '@/ui';
-import { createSketch, fetchSceneGraph } from '@/sketch';
+import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail } from '@/sketch';
+import * as SketchActions from '@/sketch/sketchActions';
+import { slidesReducer, createDefaultIllustrationState } from '@/components/slides/slidesReducer';
+import { posterReducer, createDefaultPosterState } from '@/components/poster/posterReducer';
 
 /**
  * SketchPage
@@ -11,57 +14,66 @@ import { createSketch, fetchSceneGraph } from '@/sketch';
  *   /illustration         → new illustration (type 1)
  *   /poster               → new poster (type 3)
  *   /sketch?id=xxx        → open existing sketch (any type) from cloud
+ *
+ * Responsibilities:
+ *  - Resolve sketch id from URL params (create or open).
+ *  - Fetch initial state from the cloud and hydrate the reducer.
+ *  - Own useReducer so all canvas state lives here.
+ *  - Run periodic cloud sync and expose a manual trigger to TopNav.
+ *  - Pass state + dispatch down to CanvaSlide (no localStorage anywhere).
  */
 function SketchPage({ mode = 'illustration' }) {
-    const [showRuler, setShowRuler] = useState(false);
-    const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
-    const [sketchName, setSketchName] = useState(mode === 'poster' ? "Untitled Poster" : "Untitled Illustration");
-    const [syncStatus, setSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'error'
+    const DEFAULT_NAME = mode === 'poster' ? 'Untitled Poster' : 'Untitled Illustration';
 
-    const [sketchId, setSketchId] = useState(null);
-    const [loading, setLoading] = useState(true);
+    // ── Cloud / loading state ─────────────────────────────────────────────────
+    const [sketchId, setSketchId]     = useState(null);
+    const [loading, setLoading]       = useState(true);
     const [cloudError, setCloudError] = useState(null);
 
-    const initRef = useRef(false);
-    const historyHandlersRef = useRef({ undo: null, redo: null });
-    const fileNameHandlerRef = useRef(null);
-    const syncHandlerRef = useRef(null);
+    // ── UI state managed here ─────────────────────────────────────────────────
+    const [showRuler, setShowRuler]       = useState(false);
+    const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
+    const [sketchName, setSketchName]     = useState(DEFAULT_NAME);
+    const [syncStatus, setSyncStatus]     = useState('idle');
 
-    const registerUndoRedoHandlers = useCallback((handlers) => {
-        historyHandlersRef.current = handlers || { undo: null, redo: null };
-    }, []);
+    // ── Refs ──────────────────────────────────────────────────────────────────
+    const initRef      = useRef(false);
+    const sketchIdRef  = useRef(null);
+    const captureRef   = useRef(null);
 
-    const handleUndo = useCallback(() => historyHandlersRef.current?.undo?.(), []);
-    const handleRedo = useCallback(() => historyHandlersRef.current?.redo?.(), []);
+    // ── Reducer ───────────────────────────────────────────────────────────────
+    // Default state comes from the reducer module; cloud data is pushed in
+    // later via dispatch(SketchActions.hydrate(payload)).
 
-    const registerFileNameHandler = useCallback((handler) => {
-        fileNameHandlerRef.current = handler || null;
-    }, []);
+    const reducer      = mode === 'poster' ? posterReducer : slidesReducer;
+    const defaultState = mode === 'poster'
+        ? createDefaultPosterState(DEFAULT_NAME)
+        : createDefaultIllustrationState(DEFAULT_NAME);
+    const [state, dispatch] = useReducer(reducer, defaultState);
 
-    const handleFileNameChange = useCallback((name) => {
-        fileNameHandlerRef.current?.(name);
-    }, []);
+    // Keep a ref so sync interval always reads latest state
+    const stateRef = useRef(state);
+    useEffect(() => { stateRef.current = state; }, [state]);
 
+    // ── Step 1: Resolve sketch id, create or fetch from cloud ─────────────────
     useEffect(() => {
         if (initRef.current) return;
         initRef.current = true;
 
-        const params = new URLSearchParams(window.location.search);
+        const params     = new URLSearchParams(window.location.search);
         const existingId = params.get('id');
 
         if (existingId) {
             (async () => {
                 try {
+                    setLoading(true);
                     setSyncStatus('syncing');
-                    const sceneGraph = await fetchSceneGraph(existingId);
-                    const lsKey = `slidesState_${existingId}`;
-                    try { localStorage.removeItem(lsKey); } catch {}
-                    try {
-                        localStorage.setItem(lsKey, JSON.stringify(sceneGraph));
-                    } catch {}
-
+                    const cloudData = await fetchSceneGraph(existingId);
+                    // Push cloud data into the reducer
+                    dispatch(SketchActions.hydrate(cloudData));
                     setSketchId(existingId);
-                    if (sceneGraph?.name) setSketchName(sceneGraph.name);
+                    sketchIdRef.current = existingId;
+                    if (cloudData?.name) setSketchName(cloudData.name);
                     setSyncStatus('idle');
                 } catch (err) {
                     console.error('[SketchPage] fetch failed:', err);
@@ -74,15 +86,13 @@ function SketchPage({ mode = 'illustration' }) {
         } else {
             (async () => {
                 try {
+                    setLoading(true);
                     setSyncStatus('syncing');
                     const type = mode === 'poster' ? 3 : 1;
-                    const defaultName = mode === 'poster' ? "Untitled Poster" : "Untitled Illustration";
-                    const dto = await createSketch(defaultName, type);
+                    const dto  = await createSketch(DEFAULT_NAME, type);
                     setSketchId(dto.id);
-
-                    const nextUrl = `${window.location.pathname}?id=${dto.id}`;
-                    window.history.replaceState({}, '', nextUrl);
-
+                    sketchIdRef.current = dto.id;
+                    window.history.replaceState({}, '', `${window.location.pathname}?id=${dto.id}`);
                     setSyncStatus('idle');
                 } catch (err) {
                     console.error('[SketchPage] create failed:', err);
@@ -94,6 +104,88 @@ function SketchPage({ mode = 'illustration' }) {
         }
     }, [mode]);
 
+    // ── Mirror state-derived values to TopNav ─────────────────────────────────
+    useEffect(() => {
+        const undoDepth = state.history?.undoStack?.length || 0;
+        const redoDepth = state.history?.redoStack?.length || 0;
+        setHistoryState({ canUndo: undoDepth > 0, canRedo: redoDepth > 0, undoDepth, redoDepth });
+    }, [state.history]);
+
+    useEffect(() => {
+        if (state.name) setSketchName(state.name);
+    }, [state.name]);
+
+    // ── Cloud sync ────────────────────────────────────────────────────────────
+    const buildSyncPayload = useCallback((s) => {
+        if (mode === 'poster') {
+            const { history: _h, ...rest } = s;
+            return { ...rest, version: '2.0' };
+        }
+        const { slides, history: _h, ...rest } = s;
+        return { ...rest, version: '2.0', layers: slides };
+    }, [mode]);
+
+    const b64toBlob = (b64Data, contentType = '', sliceSize = 512) => {
+        const byteCharacters = atob(b64Data.split(',')[1]);
+        const byteArrays = [];
+        for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
+            const slice       = byteCharacters.slice(offset, offset + sliceSize);
+            const byteNumbers = new Array(slice.length);
+            for (let i = 0; i < slice.length; i++) byteNumbers[i] = slice.charCodeAt(i);
+            byteArrays.push(new Uint8Array(byteNumbers));
+        }
+        return new Blob(byteArrays, { type: contentType });
+    };
+
+    const isSyncingRef = useRef(false);
+
+    const runSync = useCallback(async () => {
+        if (isSyncingRef.current) return;
+
+        const id = sketchIdRef.current;
+        if (!id) return;
+
+        const currentState = stateRef.current;
+        if (!currentState) return;
+
+        isSyncingRef.current = true;
+        setSyncStatus('syncing');
+        try {
+            const payload = buildSyncPayload(currentState);
+            const uploadPromises = [syncSceneGraph(id, payload, currentState.name)];
+
+            if (captureRef.current) {
+                try {
+                    const dataUrl = await captureRef.current();
+                    if (dataUrl) {
+                        uploadPromises.push(uploadThumbnail(id, b64toBlob(dataUrl, 'image/png')));
+                    }
+                } catch (e) {
+                    console.warn('[SketchPage] Thumbnail capture failed:', e);
+                }
+            }
+
+            await Promise.all([
+                Promise.all(uploadPromises),
+                new Promise(r => setTimeout(r, 1000)),
+            ]);
+            setSyncStatus('idle');
+        } catch (err) {
+            console.error('[SketchPage] sync failed:', err);
+            setSyncStatus('error');
+            setTimeout(() => setSyncStatus('idle'), 5000);
+        } finally {
+            isSyncingRef.current = false;
+        }
+    }, [buildSyncPayload]);
+
+    // Periodic auto-sync every 60 s
+    useEffect(() => {
+        const id = setInterval(runSync, 60_000);
+        return () => clearInterval(id);
+    }, [runSync]);
+
+    // ── Loading / error screens ───────────────────────────────────────────────
     if (loading) {
         return (
             <div style={{
@@ -137,25 +229,26 @@ function SketchPage({ mode = 'illustration' }) {
                 showRuler={showRuler}
                 canUndo={historyState.canUndo}
                 canRedo={historyState.canRedo}
-                onUndo={handleUndo}
-                onRedo={handleRedo}
+                onUndo={()  => dispatch(SketchActions.undo())}
+                onRedo={()  => dispatch(SketchActions.redo())}
                 fileName={sketchName}
-                onFileNameChange={handleFileNameChange}
+                onFileNameChange={(name) => dispatch(
+                    mode === 'poster'
+                        ? SketchActions.updatePosterName(name)
+                        : SketchActions.updateIllustrationName(name)
+                )}
                 syncStatus={syncStatus}
-                onSyncClick={() => syncHandlerRef.current?.()}
+                onSyncClick={runSync}
             />
 
             <CanvaSlide
                 mode={mode}
                 showRuler={showRuler}
                 setShowRuler={setShowRuler}
-                onUndoRedoStateChange={setHistoryState}
-                onRegisterUndoRedoHandlers={registerUndoRedoHandlers}
-                onFileNameStateChange={setSketchName}
-                onRegisterFileNameHandler={registerFileNameHandler}
+                state={state}
+                dispatch={dispatch}
+                onRegisterCapture={(fn) => { captureRef.current = fn; }}
                 illustrationId={sketchId}
-                onSyncStatusChange={setSyncStatus}
-                onRegisterSyncHandler={(handler) => syncHandlerRef.current = handler}
             />
 
             <ShortcutsHelp showRuler={showRuler} />

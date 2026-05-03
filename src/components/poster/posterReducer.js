@@ -2,17 +2,59 @@ import { addNodeToSceneGraph } from "@/utils";
 import { canDrop } from "@/poster/engine/ruleEngine";
 import { applySectionInsertion, healLayoutState } from "@/poster/engine/layoutEngine";
 import { brand } from "@/theme/colors";
+import {
+  POSTER_DEFAULT_WIDTH,
+  POSTER_DEFAULT_HEIGHT,
+  POSTER_HEADER_HEIGHT,
+  POSTER_HISTORY_LIMIT,
+  DEFAULT_POSTER_SETTINGS,
+} from "@/poster/posterConstants";
 
-const HISTORY_LIMIT = 20;
+
 
 const createInitialHistory = () => ({
   undoStack: [],
   redoStack: [],
-  limit: HISTORY_LIMIT
+  limit: POSTER_HISTORY_LIMIT,
 });
 
 const ensureHistory = (state) =>
   state.history ? state : { ...state, history: createInitialHistory() };
+
+/**
+ * Returns a fresh default poster state.
+ * Exported so page-level components can initialise useReducer without
+ * duplicating the shape definition.
+ *
+ * @param {string} [name='Untitled Poster']
+ * @returns {object}
+ */
+export const createDefaultPosterState = (name = 'Untitled Poster') => ({
+  name,
+  version:     '2.0',
+  colour:      brand.white,
+  width:       POSTER_DEFAULT_WIDTH,
+  height:      POSTER_DEFAULT_HEIGHT,
+  layoutState: {},
+  numCols:     1,
+  numRows:     1,
+  settings:    DEFAULT_POSTER_SETTINGS,
+  sceneGraph: {
+    root: 'root',
+    nodes: {
+      root: {
+        id:        'root',
+        type:      'root',
+        parent:    null,
+        children:  [],
+        transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 },
+        properties: {},
+        metadata:  { createdAt: new Date().toISOString(), modifiedAt: new Date().toISOString() },
+      },
+    },
+  },
+  history: createInitialHistory(),
+});
 
 const cloneSceneGraph = (sceneGraph) => {
   if (!sceneGraph) return null;
@@ -87,7 +129,7 @@ const createHistoryEntry = ({
 
 const withHistoryEntry = (state, entry) => {
   const history = state.history || createInitialHistory();
-  const limit = history.limit || HISTORY_LIMIT;
+  const limit = history.limit || POSTER_HISTORY_LIMIT;
 
   if (!entry) return state;
 
@@ -128,12 +170,7 @@ const ensurePosterLayoutDefaults = (state) => {
     layoutState: state.layoutState || {},
     numCols: state.numCols || 1,
     numRows: state.numRows || 1,
-    settings: state.settings || {
-      gap: 0.75 * 96, // Default GAP in layoutEngine
-      headerHeight: 0.75 * 96,
-      contentMargin: 0.25 * 96,
-      themeName: "Forest Green"
-    }
+    settings: state.settings || DEFAULT_POSTER_SETTINGS,
   };
 };
 
@@ -281,7 +318,7 @@ const insertContent = (state, action, label) => {
   if (contentType === 'header') {
     const headerId = `header-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const beforeSceneGraph = state.sceneGraph;
-    const defaultHeaderHeight = state.settings?.headerHeight ?? (0.75 * 96);
+    const defaultHeaderHeight = state.settings?.headerHeight ?? POSTER_HEADER_HEIGHT;
 
     const headerNode = {
       id: headerId,
@@ -935,6 +972,24 @@ export const posterReducer = (state, action) => {
         colour: action.colour
       };
     }
+
+    case "HYDRATE": {
+      // Replace entire state with cloud-loaded data.
+      // Resets history so undo/redo doesn't cross session boundaries.
+      const { payload } = action;
+      if (!payload || !payload.sceneGraph) return state;
+      return {
+        ...payload,
+        layoutState:  payload.layoutState  || {},
+        numCols:      payload.numCols      || 1,
+        numRows:      payload.numRows      || 1,
+        settings:     payload.settings     || DEFAULT_POSTER_SETTINGS,
+        history: { undoStack: [], redoStack: [], limit: POSTER_HISTORY_LIMIT },
+      };
+    }
+
+    case "UPDATE_POSTER_NAME":
+      return { ...state, name: action.name };
 
     default:
       return state;

@@ -1,4 +1,5 @@
 import { figureToSceneGraph, addNodeToSceneGraph } from "@/utils";
+import { brand } from "@/theme/colors";
 
 // Utility function to generate consistent IDs
 const generateId = () => {
@@ -20,6 +21,49 @@ const createInitialHistory = () => ({
 
 const ensureHistory = (state) =>
   state.history ? state : { ...state, history: createInitialHistory() };
+
+/**
+ * Returns a fresh default illustration state.
+ * Exported so page-level components can initialise useReducer without
+ * duplicating the shape definition.
+ *
+ * @param {string} [name='Untitled Illustration']
+ * @returns {object}
+ */
+export const createDefaultIllustrationState = (name = 'Untitled Illustration') => {
+  const slideId = generateId();
+  const rootId  = `${slideId}-root`;
+  return {
+    name,
+    slides: [{
+      id:     slideId,
+      order:  0,
+      title:  'Slide 1',
+      active: true,
+      colour: brand.white,
+      width:  960,
+      height: 672,
+      sceneGraph: {
+        root: rootId,
+        nodes: {
+          [rootId]: {
+            id:        rootId,
+            type:      'root',
+            parent:    null,
+            children:  [],
+            transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 },
+            properties: {},
+            metadata:  { createdAt: new Date().toISOString(), modifiedAt: new Date().toISOString() },
+          },
+        },
+      },
+    }],
+    colour: brand.white,
+    width:  960,
+    height: 672,
+    history: createInitialHistory(),
+  };
+};
 
 const cloneSceneGraph = (sceneGraph) => {
   if (!sceneGraph) return null;
@@ -612,6 +656,64 @@ export const slidesReducer = (state, action) => {
         },
       };
     }
+
+    case "HYDRATE": {
+      // Replace entire state with cloud-loaded data.
+      // Resets history so undo/redo doesn't cross session boundaries.
+      const { payload } = action;
+      if (!payload) return state;
+      const jsonData = payload?.layers?.length ? payload : null;
+      // Re-use slide creation logic inline for simplicity
+      if (!jsonData || !Array.isArray(jsonData.layers)) {
+        const slideId = `slide-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        const rootId  = `${slideId}-root`;
+        return {
+          ...ensureHistory({}),
+          name:   payload?.name ?? "Untitled Illustration",
+          slides: [{
+            id: slideId, order: 0, title: 'Slide 1', active: true,
+            colour: payload?.colour ?? '#FFFFFF',
+            width:  payload?.width  ?? 960,
+            height: payload?.height ?? 672,
+            sceneGraph: {
+              root: rootId,
+              nodes: {
+                [rootId]: {
+                  id: rootId, type: 'root', parent: null, children: [],
+                  transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 },
+                  properties: {}, metadata: { createdAt: new Date().toISOString(), modifiedAt: new Date().toISOString() },
+                },
+              },
+            },
+          }],
+          colour: payload?.colour ?? '#FFFFFF',
+          width:  payload?.width  ?? 960,
+          height: payload?.height ?? 672,
+          history: { undoStack: [], redoStack: [], limit: 10 },
+        };
+      }
+      const slides = jsonData.layers.map((layer, index) => ({
+        id:     layer.id    ?? `slide-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        order:  index,
+        title:  layer.title ?? `Slide ${index + 1}`,
+        active: index === 0,
+        colour: layer.colour ?? (jsonData.colour ?? '#FFFFFF'),
+        width:  jsonData.width  ?? 960,
+        height: jsonData.height ?? 672,
+        ...(layer.sceneGraph && { sceneGraph: layer.sceneGraph }),
+      }));
+      return {
+        name:   jsonData.name   ?? "Untitled Illustration",
+        slides,
+        colour: jsonData.colour ?? '#FFFFFF',
+        width:  jsonData.width  ?? 960,
+        height: jsonData.height ?? 672,
+        history: { undoStack: [], redoStack: [], limit: 10 },
+      };
+    }
+
+    case "UPDATE_ILLUSTRATION_NAME":
+      return { ...state, name: action.name };
 
     default:
       return state;
