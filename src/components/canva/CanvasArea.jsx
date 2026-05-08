@@ -1469,7 +1469,8 @@ const CanvasArea = ({
 
   const getPosterContentBounds = () => {
     const { width, height } = getPosterCanvasSize();
-
+    console.log("offsetX ", offsetX)
+    console.log("offsetY ", offsetY)
     return {
       x: offsetX,
       y: offsetY,
@@ -1583,6 +1584,10 @@ const CanvasArea = ({
     const isContentComponent = ['header', 'text', 'imagecontainer', 'caption'].includes(normalizedType);
     const isLayoutComponent = ['section', 'title'].includes(normalizedType);
 
+    if (!isContentComponent && !isLayoutComponent) {
+        return null;
+    }
+
     if (isContentComponent) {
         const hoveredSection = allRenderedCanvas.find(section => {
             const node = activeSlide?.sceneGraph?.nodes[section.id];
@@ -1629,12 +1634,7 @@ const CanvasArea = ({
         return null;
     }
 
-    // Only layout components (section/title) reach here — content components returned null above.
-    // If componentType is something unknown or null, return null (no preview for non-poster drags).
-    if (!isLayoutComponent) return null;
-
     let hasTopTitle = false;
-
     // Layout components show global canvas splits between existing sections
     const renderedSectionsForIntent = allRenderedCanvas.filter(section => {
         const node = activeSlide?.sceneGraph?.nodes[section.id];
@@ -1644,13 +1644,14 @@ const CanvasArea = ({
     });
 
     let explicitFallback = null;
-    if (!renderedSectionsForIntent.length && allRenderedCanvas.length > 0) {
-      // Use the whole poster bounds as fallback
+    if ((!renderedSectionsForIntent.length && allRenderedCanvas.length > 0) || !allRenderedCanvas.length) {
+      // TODO - Need to handle title only present case
       const { width, height } = getPosterCanvasSize();
       explicitFallback = { x: 0, y: 0, width, height };
-    } else if (!allRenderedCanvas.length) {
-      explicitFallback = getPosterContentBounds();
     }
+    //  else if (!allRenderedCanvas.length) {
+    //   explicitFallback = getPosterContentBounds();
+    // }
 
     return getSectionInsertionIntent(
       canvasPos,
@@ -2394,10 +2395,7 @@ const CanvasArea = ({
     const types = Array.from(dataTransfer?.types || []);
     const typeEntry = types.find(t => t.startsWith('application/x-scisketch-type-'));
     if (!typeEntry) return null;
-    const rawType = typeEntry.replace('application/x-scisketch-type-', '');
-    // Map normalized types back to their proper casing used in the codebase
-    const typeMap = { imagecontainer: 'imageContainer' };
-    return typeMap[rawType] || rawType;
+    return typeEntry.replace('application/x-scisketch-type-', '');
   };
 
   const readPosterComponentDrop = (dataTransfer) => {
@@ -2504,14 +2502,14 @@ const CanvasArea = ({
     if (mode === 'poster' && dataTransferHasPosterComponent(e.dataTransfer)) {
       e.dataTransfer.dropEffect = "copy";
       
-      // Since HTML5 DnD completely blocks `keydown` events in most browsers, 
-      // we observe the modifier key states directly from the continuous dragover events.
+      // Since HTML5 DnD completely blocks `keydown` events in most browsers when drage events are in progress.
+      // So we observe the modifier key states directly from the continuous dragover events.
       // Simply tapping "Ctrl" or "Cmd" will cycle through the candidates seamlessly!
       const isCtrlOrCmd = e.ctrlKey || e.metaKey;
       if (isCtrlOrCmd !== lastModifierRef.current.ctrl) {
         if (isCtrlOrCmd) {
           groupCycleIndexRef.current += 1;
-          setGroupCycleIndex(groupCycleIndexRef.current); // trigger react side-effects
+          setGroupCycleIndex(groupCycleIndexRef.current);
         }
         lastModifierRef.current.ctrl = isCtrlOrCmd;
       }
@@ -2738,6 +2736,8 @@ const CanvasArea = ({
       />
     ));
   };
+
+  console.log("Rendering canvas......");
 
   return (
     <div
