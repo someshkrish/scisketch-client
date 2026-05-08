@@ -1,10 +1,9 @@
 import './App.css'
 import { Routes, Route, Navigate } from 'react-router-dom'
-import SketchPage from './SketchPage';
-import { DatasetUploadPage as GraphPage, DatasetAndGraphIllustrationPage } from '@/components';
-import AuthPage from '@/AuthPage';
-import ProtectedAppLayout from '@/auth/ProtectedAppLayout';
-import { DashboardPage } from '@/dashboard';
+import { AuthPage, SketchPage, DashboardPage } from '@/pages';
+import { ProtectedAppLayout } from '@/layouts';
+import { DatasetUploadPage as GraphPage } from '@/features/graph';
+import { DatasetAndGraphIllustrationPage } from '@/features/dataset';
 
 function App() {
     return (
