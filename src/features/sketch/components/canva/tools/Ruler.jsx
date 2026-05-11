@@ -2,7 +2,6 @@ import React, { useState, useEffect } from "react";
 import { ruler as R } from '@/theme/colors';
 
 const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides, unit = "px" }) => {
-  const [, forceUpdate] = useState(0);
   const [isReady, setIsReady] = useState(false);
   const [hoveredPos, setHoveredPos] = useState(null);
   const [cursorPos, setCursorPos] = useState(null);
@@ -17,48 +16,6 @@ const Ruler = ({ stageRef, containerRef, cameraKey, guides, setGuides, unit = "p
       setIsReady(true);
     }
   }, [stage, container]);
-
-  useEffect(() => {
-    forceUpdate(v => v + 1);
-  }, [cameraKey]);
-  
-  useEffect(() => {
-    if (!stage || !isReady) return;
-    
-    let animFrame;
-    const updateLoop = () => {
-      forceUpdate(prev => prev + 1);
-      animFrame = requestAnimationFrame(updateLoop);
-    };
-    
-    const startUpdate = () => {
-      if (animFrame) return;
-      updateLoop();
-    };
-    
-    const stopUpdate = () => {
-      if (animFrame) {
-        cancelAnimationFrame(animFrame);
-        animFrame = null;
-      }
-      forceUpdate(prev => prev + 1);
-    };
-    
-    stage.on('wheel', startUpdate);
-    stage.on('dragstart', startUpdate);
-    stage.on('dragend', stopUpdate);
-    
-    const handleMouseUp = () => stopUpdate();
-    window.addEventListener('mouseup', handleMouseUp);
-    
-    return () => {
-      if (animFrame) cancelAnimationFrame(animFrame);
-      stage.off('wheel', startUpdate);
-      stage.off('dragstart', startUpdate);
-      stage.off('dragend', stopUpdate);
-      window.removeEventListener('mouseup', handleMouseUp);
-    };
-  }, [stage, isReady]);
 
   useEffect(() => {
     if (!draggingGuide || !stage) return;

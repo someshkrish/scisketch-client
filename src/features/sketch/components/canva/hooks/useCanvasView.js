@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 
+const MIN_ZOOM = 10;
+const MAX_ZOOM = 1000;
+
 const useCanvasView = ({
   viewport,
   zoom,
@@ -11,8 +14,13 @@ const useCanvasView = ({
   canvaDimensionsRef,
   setStagePosition,
   stageRef,
+  onCameraWheelActivityChange,
 }) => {
   const viewportRef = useRef(viewport);
+  const wheelFrameRef = useRef(null);
+  const pendingPanDeltaRef = useRef({ x: 0, y: 0 });
+  const pendingZoomFactorRef = useRef(1);
+  const wheelIdleTimeoutRef = useRef(null);
 
   const clampStagePosition = useCallback((position) => {
     const scale = scaleRef.current || 1;
@@ -69,8 +77,46 @@ const useCanvasView = ({
     const container = containerRef.current;
     if (!container) return;
 
+    const markCameraWheelIdle = () => {
+      onCameraWheelActivityChange?.(false);
+      wheelIdleTimeoutRef.current = null;
+    };
+
+    const markCameraWheelActive = () => {
+      onCameraWheelActivityChange?.(true);
+      if (wheelIdleTimeoutRef.current) {
+        clearTimeout(wheelIdleTimeoutRef.current);
+      }
+      wheelIdleTimeoutRef.current = setTimeout(markCameraWheelIdle, 80);
+    };
+
+    const flushWheelUpdates = () => {
+      wheelFrameRef.current = null;
+
+      const zoomFactor = pendingZoomFactorRef.current;
+      if (zoomFactor !== 1) {
+        pendingZoomFactorRef.current = 1;
+        setZoom((currentZoom) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, currentZoom * zoomFactor)));
+      }
+
+      const panDelta = pendingPanDeltaRef.current;
+      if (panDelta.x || panDelta.y) {
+        pendingPanDeltaRef.current = { x: 0, y: 0 };
+        setStagePosition((currentPosition) => clampStagePosition({
+          x: currentPosition.x - panDelta.x,
+          y: currentPosition.y - panDelta.y,
+        }));
+      }
+    };
+
+    const scheduleWheelFlush = () => {
+      if (wheelFrameRef.current) return;
+      wheelFrameRef.current = requestAnimationFrame(flushWheelUpdates);
+    };
+
     const handleWheel = (event) => {
       event.preventDefault();
+      markCameraWheelActive();
       const stage = stageRef.current;
       if (!stage) return;
 
@@ -86,18 +132,31 @@ const useCanvasView = ({
       };
 
       if (event.ctrlKey || event.metaKey) {
-        setZoom((currentZoom) => Math.min(1000, Math.max(10, currentZoom * (event.deltaY > 0 ? 0.92 : 1.08))));
+        pendingZoomFactorRef.current *= event.deltaY > 0 ? 0.92 : 1.08;
       } else {
-        setStagePosition((currentPosition) => clampStagePosition({
-          x: currentPosition.x - event.deltaX,
-          y: currentPosition.y - event.deltaY,
-        }));
+        pendingPanDeltaRef.current = {
+          x: pendingPanDeltaRef.current.x + event.deltaX,
+          y: pendingPanDeltaRef.current.y + event.deltaY,
+        };
       }
+
+      scheduleWheelFlush();
     };
 
     container.addEventListener('wheel', handleWheel, { passive: false });
-    return () => container.removeEventListener('wheel', handleWheel);
-  }, [containerRef, stageRef, scaleRef, pivotWorldRef, setZoom, setStagePosition, clampStagePosition]);
+    return () => {
+      container.removeEventListener('wheel', handleWheel);
+      if (wheelFrameRef.current) {
+        cancelAnimationFrame(wheelFrameRef.current);
+        wheelFrameRef.current = null;
+      }
+      if (wheelIdleTimeoutRef.current) {
+        clearTimeout(wheelIdleTimeoutRef.current);
+        wheelIdleTimeoutRef.current = null;
+      }
+      onCameraWheelActivityChange?.(false);
+    };
+  }, [containerRef, stageRef, scaleRef, pivotWorldRef, setZoom, setStagePosition, clampStagePosition, onCameraWheelActivityChange]);
 
   return { clampStagePosition };
 };

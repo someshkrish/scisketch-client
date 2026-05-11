@@ -174,6 +174,7 @@ const CanvasArea = ({
   const [editingNodeLayout, setEditingNodeLayout] = useState(null);
   const [editingNodeProps, setEditingNodeProps] = useState(null);
   const [previewLayoutState, setPreviewLayoutState] = useState(null);
+  const [isCameraPanning, setIsCameraPanning] = useState(false);
 
   const latestSceneGraphRef = useRef(activeSlide?.sceneGraph);
   const dragHistoryStartRef = useRef(null);
@@ -413,7 +414,7 @@ const CanvasArea = ({
   }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
 
   useCanvasView({
-    viewport, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, viewportOffsetRef, canvaDimensionsRef, setStagePosition, stageRef
+    viewport, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, viewportOffsetRef, canvaDimensionsRef, setStagePosition, stageRef, onCameraWheelActivityChange: setIsCameraPanning
   });
 
   const { handleMouseDown, handleMouseMove, handleMouseUp } = useCanvasSelection({
@@ -1444,7 +1445,7 @@ const CanvasArea = ({
   }, [activeSlide?.layoutState, activeSlide?.numCols, activeSlide?.numRows, activeSlide?.sceneGraph, activeSlide?.settings?.gap, activeSlide?.height, activeSlide?.width, canvasSections, committedRootLayoutState, getNestedPosterContentLayouts, getPosterBlockBodyBoundsForRender, getPosterCanvasSize, getRenderedPosterBlockBounds, isCanvasSizeEditing, mode, previewLayoutState]);
 
   const renderResizeHandles = () => {
-    if (isPreviewing || !resizeHandles.length) return null;
+    if (isPreviewing || isCameraPanning || !resizeHandles.length) return null;
     const sceneGraph = activeSlide?.sceneGraph || latestSceneGraphRef.current;
 
     return resizeHandles.map(handle => (
@@ -1504,7 +1505,7 @@ const CanvasArea = ({
   };
 
   const renderPosterInsertionPreview = () => {
-    if (mode !== 'poster' || !posterInsertionPreview) {
+    if (mode !== 'poster' || isCameraPanning || !posterInsertionPreview) {
       return null;
     }
 
@@ -1597,7 +1598,7 @@ const CanvasArea = ({
           {renderPosterInsertionPreview()}
           <Transformer 
             ref={transformerRef} 
-            visible={(!isDragging) && (selectedIds.length > 0) && (!isPreviewing) && (!isAdjusting)}
+            visible={(!isCameraPanning) && (!isDragging) && (selectedIds.length > 0) && (!isPreviewing) && (!isAdjusting)}
             rotateEnabled={mode !== 'poster'}
             enabledAnchors={mode === 'poster' ? [] : undefined}
             borderEnabled={true}
@@ -1656,7 +1657,7 @@ const CanvasArea = ({
           />
           <Transformer 
             ref={draggingTransformerRef} 
-            visible={isDragging}
+            visible={(!isCameraPanning) && isDragging}
             rotateEnabled={false}
             enabledAnchors={[]}
             borderEnabled={true}
@@ -1668,6 +1669,7 @@ const CanvasArea = ({
           />
           <Transformer 
             ref={hoverTransformerRef} 
+            visible={!isCameraPanning}
             rotateEnabled={false}
             enabledAnchors={[]}
             borderEnabled={true}
