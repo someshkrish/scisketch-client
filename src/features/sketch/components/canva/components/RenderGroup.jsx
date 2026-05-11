@@ -5,6 +5,7 @@ import { getRootGroup } from '../canvasAreaUtils';
 
 const RenderGroup = React.memo(({
   group,
+  parentGroupId = null,
   selectedIds,
   selectedGroupId,
   isDragging,
@@ -25,6 +26,8 @@ const RenderGroup = React.memo(({
     handleTransformEnd,
   } = handlers;
 
+  const isNestedGroup = parentGroupId != null;
+
   return (
     <Group
       key={group.id}
@@ -35,10 +38,16 @@ const RenderGroup = React.memo(({
       rotation={group.transform?.rotation || 0}
       scaleX={group.transform?.scaleX || 1}
       scaleY={group.transform?.scaleY || 1}
-      draggable={!group.properties?.locked}
-      onDragStart={(event) => handleDragStart(event, group.id, 'group')}
-      onDragMove={(event) => handleDragMove(event, group.id, 'group')}
-      onDragEnd={() => handleDragEnd()}
+      draggable={!group.properties?.locked && !isNestedGroup}
+      onDragStart={(event) => {
+        if (!isNestedGroup) handleDragStart(event, group.id, 'group');
+      }}
+      onDragMove={(event) => {
+        if (!isNestedGroup) handleDragMove(event, group.id, 'group');
+      }}
+      onDragEnd={() => {
+        if (!isNestedGroup) handleDragEnd();
+      }}
       onTransformStart={() => handleTransformStart()}
       onTransform={(event) => handleTransform(event, group.id, 'group')}
       onTransformEnd={() => handleTransformEnd()}
@@ -61,6 +70,7 @@ const RenderGroup = React.memo(({
             <RenderGroup
               key={child.id}
               group={child}
+              parentGroupId={group.id}
               selectedIds={selectedIds}
               selectedGroupId={selectedGroupId}
               isDragging={isDragging}

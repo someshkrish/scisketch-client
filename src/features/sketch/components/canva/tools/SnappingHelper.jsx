@@ -15,7 +15,7 @@ import {
    ═══════════════════════════════════════════════════════════ */
 
 // Primary snap threshold in screen pixels (scales with zoom)
-export const SNAP_THRESHOLD = 8;
+export const SNAP_THRESHOLD = 6;
 
 /* ═══════════════════════════════════════════════════════════
    Derived Configuration

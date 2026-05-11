@@ -32,6 +32,7 @@ import {
   useCanvasSelection,
   useCanvasView,
 } from './hooks';
+import { formatNumber, fromPx } from './CanvasSettings';
 import {
   POSTER_COMPONENT_MIME,
   areLayoutStatesEqual,
@@ -148,6 +149,9 @@ const CanvasArea = ({
   const selectionRectRef = useRef();
   const selectionAreaRef = useRef({ x1: 0, y1: 0, x2: 0, y2: 0 });
   const viewportRef = useRef(viewport);
+  const lockAspectRatioRef = useRef(false);
+  const canvaDimensionsUnitRef = useRef(canvasSize?.unit || 'px');
+  const rulerPrevStateRef = useRef(null);
   const canvaDimensionsRef = useRef({ 
     width: canvasSize.widthPx || activeSlide?.width || 960, 
     height: canvasSize.heightPx || activeSlide?.height || 672 
@@ -175,6 +179,7 @@ const CanvasArea = ({
   const [editingNodeProps, setEditingNodeProps] = useState(null);
   const [previewLayoutState, setPreviewLayoutState] = useState(null);
   const [isCameraPanning, setIsCameraPanning] = useState(false);
+  const [aspectRatio, setAspectRatio] = useState(10 / 7);
 
   const latestSceneGraphRef = useRef(activeSlide?.sceneGraph);
   const dragHistoryStartRef = useRef(null);
@@ -327,7 +332,7 @@ const CanvasArea = ({
 
   const selectedGroupId = useMemo(() => {
     if (mode === 'poster') return null;
-    if (!selectedIds.length || !activeSlide?.sceneGraph) return null;
+    if (!selectedIds.length || !activeSlide?.sceneGraph?.nodes) return null;
     const groupIds = new Set(
       selectedIds.map(id => getTopLevelGroup(activeSlide.sceneGraph, id)).filter(Boolean)
     );
@@ -336,10 +341,12 @@ const CanvasArea = ({
 
   const selectedTopLevelIds = useMemo(() => {
     if (mode === 'poster') return selectedIds;
-    if (!selectedIds.length || !activeSlide?.sceneGraph) return [];
+    if (!selectedIds.length || !activeSlide?.sceneGraph?.nodes) return [];
 
     return Array.from(new Set(
-      selectedIds.map((id) => getTopLevelGroup(activeSlide.sceneGraph, id) || id)
+      selectedIds
+        .filter((id) => activeSlide.sceneGraph.nodes[id])
+        .map((id) => getTopLevelGroup(activeSlide.sceneGraph, id) || id)
     ));
   }, [mode, selectedIds, activeSlide?.sceneGraph]);
   
@@ -513,7 +520,7 @@ const CanvasArea = ({
 
   const interactionHandlers = useCanvasInteraction({
     activeSlide,
-    selection,
+    selectedTopLevelIds,
     updateSelection,
     stageRef,
     latestSceneGraphRef,
@@ -545,6 +552,11 @@ const CanvasArea = ({
 
   useEffect(() => {
     latestSceneGraphRef.current = activeSlide?.sceneGraph || null;
+    if (!activeSlide?.sceneGraph?.nodes) return;
+    setSelectedIds((currentIds) => currentIds.filter((id) => activeSlide.sceneGraph.nodes[id]));
+  }, [activeSlide?.sceneGraph]);
+
+  useEffect(() => {
     dragHistoryStartRef.current = null;
     dragChangedRef.current = false;
     snapContextRef.current = null;
@@ -560,7 +572,7 @@ const CanvasArea = ({
     draggingTransformerRef.current?.getLayer()?.batchDraw();
     transformerRef.current?.nodes([]);
     transformerRef.current?.getLayer()?.batchDraw();
-  }, [activeSlide?.id, activeSlide?.sceneGraph]);
+  }, [activeSlide?.id]);
 
   // Sync transformer nodes with selectedIds
   useEffect(() => {
@@ -576,6 +588,198 @@ const CanvasArea = ({
     if (!canvasSize.widthPx || !canvasSize.heightPx) return;
     canvaDimensionsRef.current = { width: canvasSize.widthPx, height: canvasSize.heightPx };
   }, [canvasSize.widthPx, canvasSize.heightPx]);
+
+  useEffect(() => {
+    lockAspectRatioRef.current = Boolean(canvasSize.lockAspect);
+  }, [canvasSize.lockAspect]);
+
+  useEffect(() => {
+    canvaDimensionsUnitRef.current = canvasSize.unit || 'px';
+  }, [canvasSize.unit]);
+
+  useEffect(() => {
+    if (mode === 'poster') {
+      canvaTransformerRef.current?.nodes([]);
+      canvaTransformerRef.current?.getLayer()?.batchDraw();
+      canvaTransformerLRef.current?.nodes([]);
+      canvaTransformerLRef.current?.getLayer()?.batchDraw();
+      return;
+    }
+
+    if (isCanvasSizeEditing) {
+      if (!canvaRef.current) return;
+      canvaTransformerRef.current?.nodes([canvaRef.current]);
+      canvaTransformerRef.current?.getLayer()?.batchDraw();
+      canvaTransformerLRef.current?.nodes([canvaRef.current]);
+      canvaTransformerLRef.current?.getLayer()?.batchDraw();
+    } else {
+      canvaTransformerRef.current?.nodes([]);
+      canvaTransformerRef.current?.getLayer()?.batchDraw();
+      canvaTransformerLRef.current?.nodes([]);
+      canvaTransformerLRef.current?.getLayer()?.batchDraw();
+    }
+  }, [isCanvasSizeEditing, mode]);
+
+  const boundCanvasTransformBox = useCallback((oldBox, newBox) => {
+    if (mode === 'poster') return oldBox;
+
+    const pointer = stageRef.current?.getPointerPosition?.();
+    const isOut = pointer ? pointer.x < 0 || pointer.y < 0 : false;
+    const node = canvaTransformerRef.current?.nodes?.()[0];
+
+    if (
+      isOut ||
+      (newBox.width / scaleRef.current).toFixed(5) < 90 ||
+      (newBox.height / scaleRef.current).toFixed(5) < 90 ||
+      node?.height?.() < 0 ||
+      node?.width?.() < 0
+    ) {
+      if (stageRef.current?.container?.()) {
+        stageRef.current.container().style.cursor = 'default';
+      }
+      requestAnimationFrame(() => {
+        canvaTransformerRef.current?.stopTransform?.();
+        canvaTransformerLRef.current?.stopTransform?.();
+        stageRef.current?.batchDraw?.();
+      });
+      return oldBox;
+    }
+
+    return newBox;
+  }, [mode, scaleRef]);
+
+  const setCanvasSizeOnTransform = useCallback((node, newWidth, newHeight) => {
+    const deltaWidth = newWidth - node.width();
+    const deltaHeight = newHeight - node.height();
+    const activeAnchor = activeTransformerRef.current;
+
+    const xShiftNeeded =
+      activeAnchor === 'middle-left' ||
+      activeAnchor === 'top-left' ||
+      activeAnchor === 'bottom-left';
+    const yShiftNeeded =
+      activeAnchor === 'top-center' ||
+      activeAnchor === 'top-left' ||
+      activeAnchor === 'top-right';
+
+    if (xShiftNeeded) node.x(node.x() + deltaWidth);
+    if (yShiftNeeded) node.y(node.y() + deltaHeight);
+
+    node.width(newWidth);
+    node.height(newHeight);
+    node.scaleX(1);
+    node.scaleY(1);
+
+    setStagePosition((prev) => ({
+      x: xShiftNeeded ? prev.x - deltaWidth * scaleRef.current : prev.x,
+      y: yShiftNeeded ? prev.y - deltaHeight * scaleRef.current : prev.y,
+    }));
+
+    setCanvasSize((prev) => ({
+      ...prev,
+      widthPx: newWidth,
+      heightPx: newHeight,
+    }));
+
+    setFigurePositionsOnAllSlides?.(newWidth, newHeight, activeAnchor);
+
+    const pointer = stageRef.current?.getPointerPosition?.();
+    setResizeTooltip({
+      width: fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2),
+      height: fromPx(newHeight, canvaDimensionsUnitRef.current).toFixed(2),
+      unit: canvaDimensionsUnitRef.current,
+      x: Math.max(0, pointer?.x ?? 0),
+      y: Math.max(0, pointer?.y ?? 0),
+    });
+  }, [setCanvasSize, setFigurePositionsOnAllSlides, setStagePosition, scaleRef]);
+
+  const handleCanvasTransform = useCallback((event) => {
+    if (mode === 'poster') return;
+
+    const node = event.target;
+    const newWidth = node.width() * node.scaleX();
+    const newHeight = node.height() * node.scaleY();
+
+    setCanvaSettingInputState?.({ widthPx: newWidth, heightPx: newHeight });
+
+    if (showRuler) {
+      rulerPrevStateRef.current = true;
+      setShowRuler(false);
+    }
+
+    const pointer = stageRef.current?.getPointerPosition?.();
+    setResizeTooltip({
+      width: Number(formatNumber(fromPx(newWidth, canvaDimensionsUnitRef.current).toFixed(2))),
+      height: Number(formatNumber(fromPx(newHeight, canvaDimensionsUnitRef.current).toFixed(2))),
+      unit: canvaDimensionsUnitRef.current,
+      x: Math.max(0, pointer?.x ?? 0),
+      y: Math.max(0, pointer?.y ?? 0),
+    });
+  }, [mode, setCanvaSettingInputState, setShowRuler, showRuler]);
+
+  const handleCanvasTransformStart = useCallback((event) => {
+    if (mode === 'poster') return;
+
+    const node = event.target;
+    const transformer = canvaTransformerRef.current;
+    const activeAnchor = transformer?.getActiveAnchor?.();
+    activeTransformerRef.current = activeAnchor;
+
+    if (lockAspectRatioRef.current) {
+      setAspectRatio(node.width() / node.height());
+    }
+
+    const pointer = stageRef.current?.getPointerPosition?.();
+    setResizeTooltip({
+      width: fromPx(node.width(), canvaDimensionsUnitRef.current).toFixed(2),
+      height: fromPx(node.height(), canvaDimensionsUnitRef.current).toFixed(2),
+      unit: canvaDimensionsUnitRef.current,
+      x: Math.max(0, pointer?.x ?? 0),
+      y: Math.max(0, pointer?.y ?? 0),
+    });
+  }, [mode]);
+
+  const handleCanvasTransformEnd = useCallback((event) => {
+    if (mode === 'poster') return;
+
+    const node = event.target;
+    let newWidth = node.width() * node.scaleX();
+    let newHeight = node.height() * node.scaleY();
+    const transformer = canvaTransformerRef.current;
+    const activeAnchor = transformer?.getActiveAnchor?.();
+
+    if (
+      activeAnchor === 'top-right' ||
+      activeAnchor === 'top-left' ||
+      activeAnchor === 'bottom-left' ||
+      activeAnchor === 'bottom-right'
+    ) {
+      setCanvasSize((prev) => ({ ...prev, lockAspect: false }));
+      lockAspectRatioRef.current = false;
+    }
+
+    if (lockAspectRatioRef.current) {
+      if (activeAnchor === 'middle-left' || activeAnchor === 'middle-right') {
+        newHeight = newWidth / aspectRatio;
+        if (newHeight < 90) {
+          newHeight = 90;
+          newWidth = newHeight * aspectRatio;
+        }
+      } else if (activeAnchor === 'top-center' || activeAnchor === 'bottom-center') {
+        newWidth = newHeight * aspectRatio;
+        if (newWidth < 90) {
+          newWidth = 90;
+          newHeight = newWidth / aspectRatio;
+        }
+      }
+    }
+
+    setCanvasSizeOnTransform(node, newWidth, newHeight);
+    setResizeTooltip(null);
+    setShowRuler(rulerPrevStateRef.current == null ? showRuler : rulerPrevStateRef.current);
+    rulerPrevStateRef.current = null;
+    activeTransformerRef.current = null;
+  }, [aspectRatio, mode, setCanvasSize, setCanvasSizeOnTransform, setShowRuler, showRuler]);
 
   // Register capture callback for thumbnails (use a stable ref-based approach)
   const captureRef = useRef(null);
@@ -647,9 +851,11 @@ const CanvasArea = ({
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'g') {
         e.preventDefault();
         if (selectedGroupId) {
-          const nextSg = ungroupOneLevel(slide.sceneGraph, selectedGroupId);
-          pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'ungroup' });
-          updateSelection((s) => s.clear());
+          const result = ungroupOneLevel(slide.sceneGraph, selectedGroupId);
+          if (result?.sceneGraph) {
+            pushSceneGraphUpdate(result.sceneGraph, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'ungroup' });
+            updateSelection((s) => s.clear());
+          }
         }
       }
     };
@@ -706,6 +912,28 @@ const CanvasArea = ({
     updateSelection(s => s.set(isSelectedInGroup ? getRootGroup(id, groupIdVsParentMap) : id));
     setContextMenu({ x: e.evt.clientX, y: e.evt.clientY });
   }, [updateSelection, groupIdVsParentMap]);
+
+  const isSelectionTransformerVisible = useMemo(() => (
+    (!isCameraPanning) &&
+    (!isDragging) &&
+    (selectedIds.length > 0) &&
+    (!isPreviewing) &&
+    (!isAdjusting)
+  ), [isAdjusting, isCameraPanning, isDragging, isPreviewing, selectedIds.length]);
+
+  const isHoverTransformerVisible = useMemo(() => (
+    (!isCameraPanning) &&
+    (!isSelectionTransformerVisible) &&
+    Boolean(hoveredId || hoveredGroupId)
+  ), [hoveredGroupId, hoveredId, isCameraPanning, isSelectionTransformerVisible]);
+
+  useEffect(() => {
+    if (!isSelectionTransformerVisible) return;
+    setHoveredId(null);
+    setHoveredGroupId(null);
+    hoverTransformerRef.current?.nodes([]);
+    hoverTransformerRef.current?.getLayer()?.batchDraw();
+  }, [isSelectionTransformerVisible]);
 
   const renderShape = useCallback((shape, parentGroupId = null) => (
     <RenderShape
@@ -1592,11 +1820,129 @@ const CanvasArea = ({
         );
       })()}
       
-      <Stage width={viewport.w} height={viewport.h} ref={stageRef} scaleX={scaleRef.current} scaleY={scaleRef.current} x={stagePosition.x} y={stagePosition.y} onMouseDown={handleMouseDown} onMouseMove={handleStageMouseMove} onMouseUp={handleStageMouseUp} onDblClick={handleDblClick}>
+      <Stage width={viewport.w} height={viewport.h} ref={stageRef} scaleX={scaleRef.current} scaleY={scaleRef.current} x={stagePosition.x} y={stagePosition.y} onMouseDown={handleMouseDown} onMouseMove={handleStageMouseMove} onMouseUp={handleStageMouseUp} onTouchStart={handleMouseDown} onDblClick={handleDblClick}>
         <Layer>
-          <Rect x={0} y={0} width={canvaDimensionsRef?.current.width} height={canvaDimensionsRef?.current.height} fill={canvaColour} ref={canvaRef} name="canvas-background" listening={false} />
+          <Rect x={0} y={0} width={canvaDimensionsRef?.current.width} height={canvaDimensionsRef?.current.height} fill={canvaColour} ref={canvaRef} name="canvas-background" listening={false} onTransformEnd={handleCanvasTransformEnd} onTransformStart={handleCanvasTransformStart} onTransform={handleCanvasTransform} />
           {mode === 'poster' && activeSlide.backgroundImage && <CanvasBackgroundImage url={activeSlide.backgroundImage} width={canvaDimensionsRef.current.width} height={canvaDimensionsRef.current.height} x={0} y={0} />}
-          <Transformer ref={canvaTransformerRef} />
+          <Transformer
+            name="export-ignore"
+            listening={true}
+            ref={canvaTransformerRef}
+            rotateEnabled={false}
+            enabledAnchors={mode === 'poster' ? [] : [
+              'top-left',
+              'top-center',
+              'top-right',
+              'middle-right',
+              'middle-left',
+              'bottom-left',
+              'bottom-center',
+              'bottom-right',
+            ]}
+            borderStroke={CANVAS_BORDER_GREEN}
+            borderEnabled={mode !== 'poster'}
+            borderStrokeWidth={1}
+            borderStrokeOpacity={0.8}
+            borderDash={activeTransformerRef.current != null ? [4, 4] : null}
+            anchorFill={ANCHOR_GREEN}
+            anchorCornerRadius={1 / (zoom / 100)}
+            keepRatio={false}
+            anchorStroke="transparent"
+            flipEnabled={false}
+            boundBoxFunc={boundCanvasTransformBox}
+            onMouseOver={() => {
+              if (mode === 'poster') return;
+              const pointer = stageRef.current?.getPointerPosition?.();
+              setResizeTooltip({
+                width: fromPx(canvaDimensionsRef?.current.width, canvaDimensionsUnitRef.current).toFixed(2),
+                height: fromPx(canvaDimensionsRef?.current.height, canvaDimensionsUnitRef.current).toFixed(2),
+                unit: canvaDimensionsUnitRef.current,
+                x: Math.max(0, pointer?.x ?? 0),
+                y: Math.max(0, pointer?.y ?? 0),
+              });
+            }}
+            onMouseLeave={() => {
+              if (mode === 'poster') return;
+              setResizeTooltip(null);
+            }}
+            anchorStyleFunc={(anchor) => {
+              if (anchor.hasName('top-center')) {
+                anchor.width(26);
+                anchor.height(5);
+                anchor.offsetX(13);
+                anchor.offsetY(5);
+              } else if (anchor.hasName('bottom-center')) {
+                anchor.width(26);
+                anchor.height(5);
+                anchor.offsetX(13);
+                anchor.offsetY(0);
+              } else if (anchor.hasName('middle-right')) {
+                anchor.width(5);
+                anchor.height(26);
+                anchor.offsetX(0);
+                anchor.offsetY(13);
+              } else if (anchor.hasName('middle-left')) {
+                anchor.width(5);
+                anchor.height(26);
+                anchor.offsetX(5);
+                anchor.offsetY(13);
+              } else if (anchor.hasName('top-left')) {
+                anchor.width(5);
+                anchor.height(26);
+                anchor.offsetX(5);
+                anchor.offsetY(5);
+              } else if (anchor.hasName('top-right')) {
+                anchor.width(5);
+                anchor.height(26);
+                anchor.offsetX(0);
+                anchor.offsetY(5);
+              } else if (anchor.hasName('bottom-left')) {
+                anchor.width(5);
+                anchor.height(26);
+                anchor.offsetX(5);
+                anchor.offsetY(21);
+              } else if (anchor.hasName('bottom-right')) {
+                anchor.width(5);
+                anchor.height(26);
+                anchor.offsetX(0);
+                anchor.offsetY(21);
+              }
+            }}
+          />
+          <Transformer
+            ref={canvaTransformerLRef}
+            listening={false}
+            rotateEnabled={false}
+            enabledAnchors={mode === 'poster' ? [] : ['top-left', 'top-right', 'bottom-left', 'bottom-right']}
+            borderEnabled={false}
+            anchorFill={ANCHOR_GREEN}
+            anchorCornerRadius={1}
+            anchorStroke="transparent"
+            flipEnabled={false}
+            anchorStyleFunc={(anchor) => {
+              if (anchor.hasName('top-left')) {
+                anchor.width(26);
+                anchor.height(5);
+                anchor.offsetX(5);
+                anchor.offsetY(5);
+              } else if (anchor.hasName('top-right')) {
+                anchor.width(26);
+                anchor.height(5);
+                anchor.offsetX(21);
+                anchor.offsetY(5);
+              } else if (anchor.hasName('bottom-left')) {
+                anchor.width(26);
+                anchor.height(5);
+                anchor.offsetX(5);
+                anchor.offsetY(0);
+              } else if (anchor.hasName('bottom-right')) {
+                anchor.width(26);
+                anchor.height(5);
+                anchor.offsetX(21);
+                anchor.offsetY(0);
+              }
+            }}
+          />
         </Layer>
         <Layer listening={!isCanvasSizeEditing}>
           {renderScene()}
@@ -1604,7 +1950,7 @@ const CanvasArea = ({
           {renderPosterInsertionPreview()}
           <Transformer 
             ref={transformerRef} 
-            visible={(!isCameraPanning) && (!isDragging) && (selectedIds.length > 0) && (!isPreviewing) && (!isAdjusting)}
+            visible={isSelectionTransformerVisible}
             rotateEnabled={mode !== 'poster'}
             enabledAnchors={mode === 'poster' ? [] : undefined}
             borderEnabled={true}
@@ -1675,7 +2021,7 @@ const CanvasArea = ({
           />
           <Transformer 
             ref={hoverTransformerRef} 
-            visible={!isCameraPanning}
+            visible={isHoverTransformerVisible}
             rotateEnabled={false}
             enabledAnchors={[]}
             borderEnabled={true}
@@ -1687,7 +2033,7 @@ const CanvasArea = ({
             shouldOverdrawWholeArea={false}
           />
         </Layer>
-        {showGuidelines && <AlignmentGuides stageRef={stageRef} selectedIds={selectedIds} allShapes={shapes} canvasWidth={canvaDimensionsRef.current.width} canvasHeight={canvaDimensionsRef.current.height} canvasOffsetX={0} canvasOffsetY={0} enabled={showGuidelines} />}
+        {showGuidelines && <AlignmentGuides stageRef={stageRef} selectedIds={selectedTopLevelIds} allShapes={shapes} canvasWidth={canvaDimensionsRef.current.width} canvasHeight={canvaDimensionsRef.current.height} canvasOffsetX={0} canvasOffsetY={0} enabled={showGuidelines} />}
         {showGrid && <Layer listening={false}><Grid stageRef={stageRef} gridSize={gridSize} canvasOffsetX={0} canvasOffsetY={0} /></Layer>}
         <Layer><Rect ref={selectionRectRef} fill={SELECTION_FILL} stroke={SELECTION_STROKE} strokeWidth={1} visible={false} /></Layer>
         {editingNodeId && editingNodeLayout && (

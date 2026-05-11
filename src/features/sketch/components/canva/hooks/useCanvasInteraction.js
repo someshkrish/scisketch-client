@@ -15,7 +15,7 @@ import {
 
 const useCanvasInteraction = ({
   activeSlide,
-  selection,
+  selectedTopLevelIds,
   updateSelection,
   stageRef,
   latestSceneGraphRef,
@@ -45,26 +45,18 @@ const useCanvasInteraction = ({
   offsetY,
 }) => {
   const getSelectedDragEntityIds = useCallback(() => {
-    const selectedGroupIds = selection.getGroupIds();
-    const groupedLeafIds = new Set(
-      selectedGroupIds.flatMap((groupId) => getGroupNodes(activeSlide.sceneGraph, groupId))
-    );
-    const individualNodeIds = selection
-      .getNodeIds()
-      .filter((nodeId) => !groupedLeafIds.has(nodeId));
-
-    const entityIds = [...selectedGroupIds, ...individualNodeIds];
+    const entityIds = selectedTopLevelIds || [];
     console.debug('[CanvasArea] getSelectedDragEntityIds', {
-      selectedGroupIds,
-      groupedLeafIds: Array.from(groupedLeafIds),
-      individualNodeIds,
+      selectedTopLevelIds,
       entityIds,
     });
     return entityIds;
-  }, [selection, activeSlide.sceneGraph]);
+  }, [selectedTopLevelIds]);
 
   const handleDragStart = useCallback((event, id, type = 'node') => {
-    if (!selection.hasNode(id)) updateSelection((selectionState) => selectionState.set(id));
+    if (!(selectedTopLevelIds || []).includes(id)) {
+      updateSelection((selectionState) => selectionState.set(id));
+    }
     setIsDragging(true);
     dragHistoryStartRef.current = activeSlide?.sceneGraph ? JSON.parse(JSON.stringify(activeSlide.sceneGraph)) : null;
     dragChangedRef.current = false;
@@ -76,8 +68,7 @@ const useCanvasInteraction = ({
         id,
         type,
         selectedEntityIds,
-        selectionNodeIds: selection.getNodeIds(),
-        selectionGroupIds: selection.getGroupIds(),
+        selectedTopLevelIds,
         nodePosition: { x: node.x(), y: node.y() },
       });
       snapContextRef.current = createSnapContext(selectedEntityIds, { x: node.x(), y: node.y() });
@@ -92,7 +83,7 @@ const useCanvasInteraction = ({
         draggingTransformerRef.current.getLayer().batchDraw();
       }
     }
-  }, [selection, updateSelection, setIsDragging, dragHistoryStartRef, dragChangedRef, activeSlide?.sceneGraph, snapContextRef, draggingTransformerRef, stageRef, getSelectedDragEntityIds]);
+  }, [selectedTopLevelIds, updateSelection, setIsDragging, dragHistoryStartRef, dragChangedRef, activeSlide?.sceneGraph, snapContextRef, draggingTransformerRef, stageRef, getSelectedDragEntityIds]);
 
   const handleDragMove = useCallback((event, id, type = 'node') => {
     const node = event.target;
@@ -101,8 +92,7 @@ const useCanvasInteraction = ({
       id,
       type,
       dragEntityIds,
-      selectionNodeIds: selection.getNodeIds(),
-      selectionGroupIds: selection.getGroupIds(),
+      selectedTopLevelIds,
       nodePosition: { x: node.x(), y: node.y() },
     });
     if (enableSnapping && node && snapContextRef.current) {
@@ -182,7 +172,7 @@ const useCanvasInteraction = ({
     if (draggingTransformerRef.current) draggingTransformerRef.current.getLayer().batchDraw();
 
     let sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
-    const nodeIdsToUpdate = type === 'group' ? [id] : selection.getNodeIds();
+    const nodeIdsToUpdate = type === 'group' ? [id] : dragEntityIds;
     console.debug('[CanvasArea] handleDragMove:update-scene-graph', {
       id,
       type,
@@ -197,7 +187,7 @@ const useCanvasInteraction = ({
     });
     dragChangedRef.current = true;
     pushSceneGraphUpdate(sceneGraph, { trackHistory: false });
-  }, [enableSnapping, snapContextRef, selection, stageRef, gridSize, offsetX, offsetY, guides, shapes, canvaDimensionsRef, activeSlide?.sceneGraph, activeSnapTargets, setActiveSnapTargets, draggingTransformerRef, latestSceneGraphRef, pushSceneGraphUpdate, getSelectedDragEntityIds, snapToGrid, showGrid, snapToRuler, showRuler, snapToGuidelines, showGuidelines, dragChangedRef]);
+  }, [enableSnapping, snapContextRef, stageRef, gridSize, offsetX, offsetY, guides, shapes, canvaDimensionsRef, activeSlide?.sceneGraph, activeSnapTargets, setActiveSnapTargets, draggingTransformerRef, latestSceneGraphRef, pushSceneGraphUpdate, getSelectedDragEntityIds, snapToGrid, showGrid, snapToRuler, showRuler, snapToGuidelines, showGuidelines, dragChangedRef, selectedTopLevelIds]);
 
   const handleDragEnd = useCallback(() => {
     setIsDragging(false);
@@ -231,7 +221,7 @@ const useCanvasInteraction = ({
 
   const handleTransform = useCallback((event, id, type = 'node') => {
     let sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
-    const nodeIdsToUpdate = type === 'group' ? [id] : selection.getNodeIds();
+    const nodeIdsToUpdate = type === 'group' ? [id] : (selectedTopLevelIds || []);
     nodeIdsToUpdate.forEach((nodeId) => {
       const konvaNode = stageRef.current.findOne(`#${nodeId}`);
       if (!konvaNode) return;
@@ -248,7 +238,7 @@ const useCanvasInteraction = ({
     });
     transformChangedRef.current = true;
     pushSceneGraphUpdate(sceneGraph, { trackHistory: false });
-  }, [latestSceneGraphRef, activeSlide?.sceneGraph, selection, stageRef, pushSceneGraphUpdate, transformChangedRef]);
+  }, [latestSceneGraphRef, activeSlide?.sceneGraph, selectedTopLevelIds, stageRef, pushSceneGraphUpdate, transformChangedRef]);
 
   return { handleDragStart, handleDragMove, handleDragEnd, handleTransform, handleTransformStart, handleTransformEnd };
 };

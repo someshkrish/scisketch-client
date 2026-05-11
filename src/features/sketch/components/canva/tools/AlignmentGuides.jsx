@@ -5,6 +5,7 @@ import {
   getShapeWorldBounds,
   collectAlignmentPositions,
 } from './AlignmentUtils';
+import { SNAP_THRESHOLD } from './SnappingHelper';
 
 /* ======================================================
    THEME COLORS (sourced from centralized theme)
@@ -16,6 +17,36 @@ const SPACING_GUIDE_COLOR = C.spacingGuide;
 const HIGHLIGHT_BOX_COLOR = C.highlightBox;
 const ROTATION_BOUND_COLOR = C.rotationBound;
 
+const getHorizontalGuideSpan = (selectionBounds, targetBounds) => {
+  const overlapStart = Math.max(selectionBounds.left, targetBounds.left);
+  const overlapEnd = Math.min(selectionBounds.right, targetBounds.right);
+
+  if (overlapEnd >= overlapStart) {
+    return { x1: overlapStart, x2: overlapEnd };
+  }
+
+  if (selectionBounds.right < targetBounds.left) {
+    return { x1: selectionBounds.right, x2: targetBounds.left };
+  }
+
+  return { x1: targetBounds.right, x2: selectionBounds.left };
+};
+
+const getVerticalGuideSpan = (selectionBounds, targetBounds) => {
+  const overlapStart = Math.max(selectionBounds.top, targetBounds.top);
+  const overlapEnd = Math.min(selectionBounds.bottom, targetBounds.bottom);
+
+  if (overlapEnd >= overlapStart) {
+    return { y1: overlapStart, y2: overlapEnd };
+  }
+
+  if (selectionBounds.bottom < targetBounds.top) {
+    return { y1: selectionBounds.bottom, y2: targetBounds.top };
+  }
+
+  return { y1: targetBounds.bottom, y2: selectionBounds.top };
+};
+
 const AlignmentGuides = ({ 
   stageRef, 
   selectedIds,
@@ -24,7 +55,7 @@ const AlignmentGuides = ({
   canvasHeight,
   canvasOffsetX = 0,
   canvasOffsetY = 0,
-  snapThreshold = 8,
+  snapThreshold = SNAP_THRESHOLD,
   enabled = true
 }) => {
   const [guides, setGuides] = useState([]);
@@ -257,8 +288,9 @@ const AlignmentGuides = ({
 
       // Draw single vertical alignment line
       if (isVerticallyAligned) {
-        let minY = Math.min(selectionBounds.top, worldY1);
-        let maxY = Math.max(selectionBounds.bottom, worldY2);
+        const span = getVerticalGuideSpan(selectionBounds, bounds);
+        let minY = span.y1;
+        let maxY = span.y2;
         let centreAlign = false;
         
         let position;
@@ -286,8 +318,9 @@ const AlignmentGuides = ({
 
       // Draw single horizontal alignment line
       if (isHorizontallyAligned) {
-        let minX = Math.min(selectionBounds.left, worldX1);
-        let maxX = Math.max(selectionBounds.right, worldX2);
+        const span = getHorizontalGuideSpan(selectionBounds, bounds);
+        let minX = span.x1;
+        let maxX = span.x2;
         let centreAlign = false;
         
         let position;
