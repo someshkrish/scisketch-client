@@ -4,7 +4,6 @@ import { Circle, Group, Rect, Text } from 'react-konva';
 import {
   GAP,
   ImageNode,
-  ResizeHandle,
   SectionNode,
   TextNode,
   TitleNode,
@@ -12,7 +11,6 @@ import {
 
 import {
   getRenderedPosterBlockBoundsForLayout,
-  pointerToWorld,
 } from '../canvasAreaUtils';
 
 const RenderPosterLayoutBlock = React.memo(({
@@ -33,9 +31,7 @@ const RenderPosterLayoutBlock = React.memo(({
   setEditingNodeProps,
   handleUpdateNodeProperties,
   onAttachCaption,
-  setIsDragging,
   stageRef,
-  imageCaptionResizeRef,
   previewLayoutState,
   resizeDragRef,
   offsetX,
@@ -63,10 +59,15 @@ const RenderPosterLayoutBlock = React.memo(({
   const childNodes = (node.children || [])
     .map((childId) => activeSlide.sceneGraph.nodes[childId])
     .filter(Boolean);
+  const captionByImageId = childNodes.reduce((accumulator, childNode) => {
+    if (childNode.subType === 'caption' && childNode.properties?.imageId) {
+      accumulator[childNode.properties.imageId] = childNode;
+    }
+    return accumulator;
+  }, {});
 
   const headerNode = node.subType === 'title' ? null : childNodes.find((childNode) => childNode.subType === 'header');
   const contentLayoutState = node.properties?.contentLayoutState || {};
-  const contentMargin = node.properties?.contentMargin ?? 0;
   const headerHeight = getPosterBlockHeaderHeight(node);
   const currentPreviewState = resizeDragRef.current?.parentId === node.id ? previewLayoutState : null;
   const renderedContent = getNestedRenderedContentLayouts(node, layout, currentPreviewState, 'local');
@@ -173,11 +174,7 @@ const RenderPosterLayoutBlock = React.memo(({
         if (!childNode) return null;
 
         if (childNode.subType === 'imageContainer') {
-          const captionNode = childNode.children.map((id) => activeSlide.sceneGraph.nodes[id]).find((contentNode) => contentNode?.subType === 'caption');
-          const captionSpacingTop = contentMargin / 2;
-          const hasCaption = !!captionNode;
-          const captionHeight = captionNode?.properties?.captionHeight ?? 42;
-          const imageAreaHeight = hasCaption ? Math.max(1, childLayout.height - captionHeight - captionSpacingTop) : childLayout.height;
+          const hasCaption = Boolean(captionByImageId[childNode.id]);
 
           return (
             <Group key={childNode.id} x={childLayout.x} y={childLayout.y}>
@@ -190,7 +187,7 @@ const RenderPosterLayoutBlock = React.memo(({
                 imageOffsetY={childNode.properties?.imageOffsetY}
                 objectFit={childNode.properties?.objectFit}
                 width={childLayout.width}
-                height={imageAreaHeight}
+                height={childLayout.height}
                 isSelected={selectedIds.includes(childNode.id) && !isPreviewing}
                 zoom={zoom}
                 onUpdateProperties={(props) => handleUpdateNodeProperties(childNode.id, props)}
@@ -205,101 +202,74 @@ const RenderPosterLayoutBlock = React.memo(({
                   });
                 }}
               />
-              {hasCaption && (
-                <Group y={imageAreaHeight + captionSpacingTop}>
-                  <TextNode
-                    id={captionNode.id}
-                    subType="caption"
-                    width={childLayout.width}
-                    height={captionHeight}
-                    isSelected={selectedIds.includes(captionNode.id) && !isPreviewing}
-                    text={captionNode.properties?.text}
-                    fontSize={captionNode.properties?.fontSize}
-                    fontWeight={captionNode.properties?.fontWeight}
-                    fontFamily={captionNode.properties?.fontFamily}
-                    textColor={captionNode.properties?.textColor}
-                    backgroundFill={captionNode.properties?.backgroundFill}
-                    textAlign={captionNode.properties?.textAlign}
-                    verticalAlign={captionNode.properties?.verticalAlign}
-                    lineHeight={captionNode.properties?.lineHeight}
-                    fontStyle={captionNode.properties?.fontStyle}
-                    textDecoration={captionNode.properties?.textDecoration}
-                    onUpdateText={(text) => handleUpdateNodeProperties(captionNode.id, { text })}
-                    paddingLeft={captionNode.properties?.paddingLeft}
-                    paddingRight={captionNode.properties?.paddingRight}
-                    paddingTop={captionNode.properties?.paddingTop}
-                    paddingBottom={captionNode.properties?.paddingBottom}
-                    onStartEdit={() => {
-                      setEditingNodeId(captionNode.id);
-                      setEditingNodeLayout({
-                        x: layout.x + childLayout.x,
-                        y: layout.y + childLayout.y + imageAreaHeight + captionSpacingTop,
-                        width: childLayout.width,
-                        height: captionHeight,
-                      });
-                      setEditingNodeProps({
-                        fontSize: captionNode.properties?.fontSize || 24,
-                        fontFamily: captionNode.properties?.fontFamily || 'Roboto',
-                        fontWeight: captionNode.properties?.fontWeight || 'bold',
-                        fontStyle: captionNode.properties?.fontStyle,
-                        textDecoration: captionNode.properties?.textDecoration,
-                        textAlign: captionNode.properties?.textAlign || 'left',
-                        verticalAlign: captionNode.properties?.verticalAlign || 'top',
-                        lineHeight: captionNode.properties?.lineHeight || 1,
-                        textColor: captionNode.properties?.textColor || brand.primary,
-                        backgroundFill: captionNode.properties?.backgroundFill,
-                        paddingLeft: captionNode.properties?.paddingLeft ?? 10,
-                        paddingRight: captionNode.properties?.paddingRight ?? 10,
-                        paddingTop: captionNode.properties?.paddingTop ?? 10,
-                        paddingBottom: captionNode.properties?.paddingBottom ?? 10,
-                      });
-                    }}
-                    isSelected={selectedIds.includes(captionNode.id)}
-                    isEditing={editingNodeId === captionNode.id}
-                    onClick={(event) => {
-                      event.cancelBubble = true;
-                      const isMulti = event.evt.shiftKey || event.evt.ctrlKey || event.evt.metaKey;
-                      updateSelection((selectionState) => {
-                        if (!isMulti) selectionState.set(captionNode.id);
-                        else selectionState.toggle(captionNode.id);
-                      });
-                    }}
-                    zoom={zoom}
-                  />
-                  {!isPreviewing && (
-                    <ResizeHandle
-                      key={`${captionNode.id}-caption-separator`}
-                      handle={{
-                        id: `${captionNode.id}-caption-separator`,
-                        orientation: 'horizontal',
-                        gridLine: 0,
-                        sideA: [childNode.id],
-                        sideB: [captionNode.id],
-                        x: 0,
-                        y: -captionSpacingTop / 2,
-                        length: childLayout.width,
-                      }}
-                      isDragging={imageCaptionResizeRef.current?.captionNodeId === captionNode.id}
-                      onDragStart={(_, event) => {
-                        event.cancelBubble = true;
-                        const stage = stageRef.current;
-                        stage?.setPointersPositions?.(event?.evt || event);
-                        const pointer = stage?.getPointerPosition();
-                        const worldPos = pointerToWorld(stage, pointer);
-                        if (!stage || !pointer || !worldPos) return;
-                        imageCaptionResizeRef.current = {
-                          captionNodeId: captionNode.id,
-                          startY: worldPos.y,
-                          initialHeight: captionHeight,
-                        };
-                        setIsDragging(true);
-                      }}
-                      zoom={zoom}
-                    />
-                  )}
-                </Group>
-              )}
             </Group>
+          );
+        }
+
+        if (childNode.subType === 'caption') {
+          return (
+            <TextNode
+              key={childNode.id}
+              id={childNode.id}
+              subType="caption"
+              x={childLayout.x}
+              y={childLayout.y}
+              width={childLayout.width}
+              height={childLayout.height}
+              isSelected={selectedIds.includes(childNode.id) && !isPreviewing}
+              text={childNode.properties?.text}
+              fontSize={childNode.properties?.fontSize}
+              fontWeight={childNode.properties?.fontWeight}
+              fontFamily={childNode.properties?.fontFamily}
+              textColor={childNode.properties?.textColor}
+              backgroundFill={childNode.properties?.backgroundFill}
+              textAlign={childNode.properties?.textAlign}
+              verticalAlign={childNode.properties?.verticalAlign}
+              lineHeight={childNode.properties?.lineHeight}
+              fontStyle={childNode.properties?.fontStyle}
+              textDecoration={childNode.properties?.textDecoration}
+              onUpdateText={(text) => handleUpdateNodeProperties(childNode.id, { text })}
+              paddingLeft={childNode.properties?.paddingLeft}
+              paddingRight={childNode.properties?.paddingRight}
+              paddingTop={childNode.properties?.paddingTop}
+              paddingBottom={childNode.properties?.paddingBottom}
+              onStartEdit={() => {
+                setEditingNodeId(childNode.id);
+                setEditingNodeLayout({
+                  x: layout.x + childLayout.x,
+                  y: layout.y + childLayout.y,
+                  width: childLayout.width,
+                  height: childLayout.height,
+                });
+                setEditingNodeProps({
+                  fontSize: childNode.properties?.fontSize || 24,
+                  fontFamily: childNode.properties?.fontFamily || 'Roboto',
+                  fontWeight: childNode.properties?.fontWeight || 'bold',
+                  fontStyle: childNode.properties?.fontStyle,
+                  textDecoration: childNode.properties?.textDecoration,
+                  textAlign: childNode.properties?.textAlign || 'left',
+                  verticalAlign: childNode.properties?.verticalAlign || 'top',
+                  lineHeight: childNode.properties?.lineHeight || 1,
+                  textColor: childNode.properties?.textColor || brand.primary,
+                  backgroundFill: childNode.properties?.backgroundFill,
+                  paddingLeft: childNode.properties?.paddingLeft ?? 10,
+                  paddingRight: childNode.properties?.paddingRight ?? 10,
+                  paddingTop: childNode.properties?.paddingTop ?? 10,
+                  paddingBottom: childNode.properties?.paddingBottom ?? 10,
+                });
+              }}
+              isSelected={selectedIds.includes(childNode.id)}
+              isEditing={editingNodeId === childNode.id}
+              onClick={(event) => {
+                event.cancelBubble = true;
+                const isMulti = event.evt.shiftKey || event.evt.ctrlKey || event.evt.metaKey;
+                updateSelection((selectionState) => {
+                  if (!isMulti) selectionState.set(childNode.id);
+                  else selectionState.toggle(childNode.id);
+                });
+              }}
+              zoom={zoom}
+            />
           );
         }
 

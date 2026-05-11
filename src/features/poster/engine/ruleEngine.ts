@@ -18,18 +18,17 @@ export function canDrop(parent: SceneNode, subType: string, children: SceneNode[
       // Only one header allowed per section
       return !children.some(c => c.subType === "header");
     }
-    // Sections allow text and imageContainer as direct layout items
-    // Captions are attached to images, not direct children of the section
-    if (subType === "caption") return false;
-    return ["text", "imageContainer"].includes(subType);
+    // Sections allow text, images, and captions as direct layout items.
+    // Captions are still constrained by attachment rules elsewhere.
+    return ["text", "imageContainer", "caption"].includes(subType);
   }
 
   // 3. Title-specific rules
   if (parent.subType === "title") {
-    // Title doesn't allow headers or captions
-    if (subType === "header" || subType === "caption") return false;
-    // Titles allow text and imageContainer as direct layout items
-    return ["text", "imageContainer"].includes(subType);
+    // Title doesn't allow headers
+    if (subType === "header") return false;
+    // Titles allow text, images, and captions as direct layout items.
+    return ["text", "imageContainer", "caption"].includes(subType);
   }
 
   return true;
@@ -41,7 +40,6 @@ export function canDrop(parent: SceneNode, subType: string, children: SceneNode[
  */
 export function validateSection(children: SceneNode[], subType?: string): { valid: boolean; error?: string } {
   const hasHeader = children.some(c => c.subType === "header");
-  const directCaptions = children.some(c => c.subType === "caption");
 
   if (subType === "title" && hasHeader) {
     return { valid: false, error: "Titles cannot contain headers." };
@@ -50,10 +48,6 @@ export function validateSection(children: SceneNode[], subType?: string): { vali
   if (subType === "section") {
     const headerCount = children.filter(c => c.subType === "header").length;
     if (headerCount > 1) return { valid: false, error: "Sections can only have one header." };
-  }
-
-  if (directCaptions) {
-    return { valid: false, error: "Captions must be attached to images, not placed directly in the layout." };
   }
 
   return { valid: true };

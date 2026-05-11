@@ -21,6 +21,58 @@ const createInitialHistory = () => ({
 const ensureHistory = (state) =>
   state.history ? state : { ...state, history: createInitialHistory() };
 
+const getAttachedCaptionIds = (sceneGraph, parentId, imageId) => {
+  const parent = sceneGraph?.nodes?.[parentId];
+  if (!parent) return [];
+
+  return (parent.children || []).filter((childId) => {
+    const childNode = sceneGraph.nodes[childId];
+    return childNode?.subType === 'caption' && childNode.properties?.imageId === imageId;
+  });
+};
+
+const splitLayoutForCaption = (contentLayoutState, imageId, captionId) => {
+  const imageLayout = contentLayoutState?.[imageId];
+  if (!imageLayout) return null;
+
+  const topRowSpan = Math.max(0.5, imageLayout.rowSpan / 2);
+  const bottomRowSpan = Math.max(0.5, imageLayout.rowSpan - topRowSpan);
+  const totalRowSpan = topRowSpan + bottomRowSpan;
+
+  return {
+    ...contentLayoutState,
+    [imageId]: {
+      ...imageLayout,
+      rowSpan: topRowSpan,
+    },
+    [captionId]: {
+      id: captionId,
+      col: imageLayout.col,
+      row: imageLayout.row + topRowSpan,
+      colSpan: imageLayout.colSpan,
+      rowSpan: totalRowSpan - topRowSpan,
+    },
+  };
+};
+
+const getCombinedLayoutBounds = (layouts) => {
+  const validLayouts = layouts.filter(Boolean);
+  if (validLayouts.length === 0) return null;
+
+  const minCol = Math.min(...validLayouts.map((layout) => layout.col));
+  const minRow = Math.min(...validLayouts.map((layout) => layout.row));
+  const maxCol = Math.max(...validLayouts.map((layout) => layout.col + layout.colSpan));
+  const maxRow = Math.max(...validLayouts.map((layout) => layout.row + layout.rowSpan));
+
+  return {
+    id: validLayouts[0].id,
+    col: minCol,
+    row: minRow,
+    colSpan: maxCol - minCol,
+    rowSpan: maxRow - minRow,
+  };
+};
+
 /**
  * Returns a fresh default poster state.
  * Exported so page-level components can initialise useReducer without
@@ -387,32 +439,14 @@ const insertContent = (state, action, label) => {
     transform: { x: 0, y: 0 },
     properties: contentType === 'text'
       ? getDefaultTextProperties('text', { text: action.text ?? '' })
-      : {},
+      : contentType === 'caption'
+        ? getDefaultTextProperties('caption', { text: action.text ?? '' })
+        : contentType === 'imageContainer'
+          ? { fillColor: 'transparent' }
+          : {},
     metadata: { createdAt: new Date().toISOString() }
   };
   nextNodes[id] = newNode;
-
-  // Auto-caption for imageContainer
-  if (contentType === 'imageContainer') {
-    const captionId = `caption-${Date.now()}`;
-    const captionNode = {
-      id: captionId,
-      type: 'text',
-      subType: 'caption',
-      parent: id,
-      children: [],
-      transform: { x: 0, y: 0 },
-      properties: getDefaultTextProperties('caption'),
-      metadata: { createdAt: new Date().toISOString() }
-    };
-    nextNodes[captionId] = captionNode;
-    nextNodes[id].children = [captionId];
-    // Set default fill color to transparent
-    nextNodes[id].properties = {
-      ...nextNodes[id].properties,
-      fillColor: 'transparent'
-    };
-  }
 
   // Update parent with new child and new nested layout
   nextNodes[parentId] = {
@@ -445,34 +479,43 @@ const attachCaption = (state, action) => {
   const { imageId } = action;
   const imageNode = state.sceneGraph.nodes[imageId];
   if (!imageNode || imageNode.subType !== 'imageContainer') return state;
+  const parent = state.sceneGraph.nodes[imageNode.parent];
+  if (!parent?.properties?.contentLayoutState) return state;
 
-  // Check if it already has a caption
-  const hasCaption = imageNode.children.some(childId => {
-    const child = state.sceneGraph.nodes[childId];
-    return child?.subType === 'caption';
-  });
-  if (hasCaption) return state;
+  const captionIds = getAttachedCaptionIds(state.sceneGraph, parent.id, imageId);
+  if (captionIds.length > 0) return state;
 
   const captionId = `caption-${Date.now()}`;
+  const nextLayoutState = splitLayoutForCaption(parent.properties.contentLayoutState, imageId, captionId);
+  if (!nextLayoutState) return state;
+
   const captionNode = {
     id: captionId,
     type: 'text',
     subType: 'caption',
-    parent: imageId,
+    parent: parent.id,
     children: [],
     transform: { x: 0, y: 0 },
-    properties: getDefaultTextProperties('caption'),
+    properties: getDefaultTextProperties('caption', { imageId }),
     metadata: { createdAt: new Date().toISOString() }
   };
+
+  const imageIndex = parent.children.findIndex((childId) => childId === imageId);
+  const nextParentChildren = [...parent.children];
+  nextParentChildren.splice(imageIndex + 1, 0, captionId);
 
   const nextSceneGraph = {
     ...state.sceneGraph,
     nodes: {
       ...state.sceneGraph.nodes,
       [captionId]: captionNode,
-      [imageId]: {
-        ...imageNode,
-        children: [...imageNode.children, captionId]
+      [parent.id]: {
+        ...parent,
+        children: nextParentChildren,
+        properties: {
+          ...parent.properties,
+          contentLayoutState: nextLayoutState,
+        }
       }
     }
   };
@@ -642,11 +685,18 @@ export const posterReducer = (state, action) => {
       const parent = nextNodes[node.parent];
       if (parent && parent.properties?.contentLayoutState) {
         const contentLayoutState = parent.properties.contentLayoutState;
-        const deletedNodeLayout = contentLayoutState[nodeId];
+        const attachedCaptionIds = node.subType === 'imageContainer'
+          ? getAttachedCaptionIds({ ...state.sceneGraph, nodes: nextNodes }, parent.id, nodeId)
+          : [];
+        const deletedLayouts = [contentLayoutState[nodeId], ...attachedCaptionIds.map((captionId) => contentLayoutState[captionId])];
+        const deletedNodeLayout = getCombinedLayoutBounds(deletedLayouts);
 
         let nextContentLayoutState = { ...contentLayoutState };
+        attachedCaptionIds.forEach((captionId) => {
+          delete nextContentLayoutState[captionId];
+        });
         if (deletedNodeLayout) {
-          nextContentLayoutState = healLayoutState(contentLayoutState, deletedNodeLayout);
+          nextContentLayoutState = healLayoutState(nextContentLayoutState, deletedNodeLayout);
         } else {
           delete nextContentLayoutState[nodeId];
         }
@@ -657,9 +707,11 @@ export const posterReducer = (state, action) => {
 
         nextNodes[node.parent] = {
           ...parent,
-          children: parent.children.filter(id => id !== nodeId),
+          children: parent.children.filter(id => id !== nodeId && !attachedCaptionIds.includes(id)),
           properties: parentProps
         };
+
+        attachedCaptionIds.forEach((captionId) => deleteRecursively(captionId));
       } else if (node.parent === state.sceneGraph.root) {
         // It's a top-level section, heal the global layoutState
         const deletedNodeLayout = state.layoutState?.[nodeId];
