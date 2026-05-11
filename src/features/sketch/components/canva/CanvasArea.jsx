@@ -43,7 +43,6 @@ import {
   pointerToWorld,
   readComponentTypeFromMime,
   readPosterComponentDrop,
-  summarizeLayoutState,
 } from './canvasAreaUtils';
 
 // SciSketch Imports
@@ -78,6 +77,24 @@ const INNER_STROKE_WHITE      = C.innerStrokeWhite;
 
 const ROTATE_CURSOR = "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><path d='M4,20 Q16,6 28,20' fill='none' stroke='black' stroke-width='2'/><path d='M4,20 L8,12 L11,18 Z' fill='black'/><path d='M28,20 L24,12 L21,18 Z' fill='black'/></svg>\") 16 16, auto";
 const DPI = 96;
+const CANVAS_PERF_FLAG = "__SCI_SKETCH_CANVAS_PERF__";
+
+const getPerfNow = () => {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+};
+
+const isCanvasPerfEnabled = () => typeof window !== 'undefined' && Boolean(window[CANVAS_PERF_FLAG]);
+
+const emitCanvasPerf = (eventName, payload) => {
+  if (!isCanvasPerfEnabled()) return;
+
+  window.__SCI_SKETCH_CANVAS_PERF_LAST__ = { eventName, payload };
+  window.__SCI_SKETCH_CANVAS_PERF_LAST_JSON__ = JSON.stringify({ eventName, payload });
+  console.debug(`[CanvasPerf] ${eventName}`, payload);
+};
 
 const CanvasArea = ({
   selectedBrush,
@@ -135,12 +152,6 @@ const CanvasArea = ({
     width: canvasSize.widthPx || activeSlide?.width || 960, 
     height: canvasSize.heightPx || activeSlide?.height || 672 
   });
-  console.log('[CanvasArea] props received:', { 
-    'canvasSize': canvasSize, 
-    'activeSlide?.width': activeSlide?.width, 
-    'activeSlide?.height': activeSlide?.height,
-    'canvaDimensionsRef': canvaDimensionsRef.current
-  });
   
   const [selectedIds, setSelectedIds] = useState([]);
   const [isSelecting, setIsSelecting] = useState(false);
@@ -183,6 +194,11 @@ const CanvasArea = ({
   const currentDragComponentTypeRef = useRef(null);
   const lastDragHoverPosRef = useRef(null);
   const triggerPreviewUpdateRef = useRef(null);
+  const previewLayoutFrameRef = useRef(null);
+  const pendingPreviewLayoutRef = useRef(null);
+  const captionResizeFrameRef = useRef(null);
+  const pendingCaptionResizeRef = useRef(null);
+  const resizePerfSessionRef = useRef(null);
   const committedRootLayoutState = committedRootLayoutRef.current;
 
   useEffect(() => {
@@ -190,26 +206,105 @@ const CanvasArea = ({
   }, [previewLayoutState]);
 
   useEffect(() => {
+    const session = resizePerfSessionRef.current;
+    if (!previewLayoutState || !session || session.kind !== 'layout' || session.lastStateSetAt == null) return;
+
+    const commitMs = getPerfNow() - session.lastStateSetAt;
+    session.lastStateSetAt = null;
+    session.committedFrames += 1;
+    session.maxCommitMs = Math.max(session.maxCommitMs, commitMs);
+
+    if (commitMs > 8) {
+      emitCanvasPerf('layout:slow-commit', {
+        commitMs: Number(commitMs.toFixed(2)),
+        committedFrames: session.committedFrames,
+        handleId: session.handleId,
+        parentId: session.parentId,
+      });
+    }
+  }, [previewLayoutState]);
+
+  useEffect(() => {
     committedRootLayoutRef.current = null;
   }, [activeSlide?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (previewLayoutFrameRef.current) cancelAnimationFrame(previewLayoutFrameRef.current);
+      if (captionResizeFrameRef.current) cancelAnimationFrame(captionResizeFrameRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const committedLayout = committedRootLayoutRef.current;
     if (!committedLayout) return;
     const hasCaughtUp = areLayoutStatesEqual(activeSlide?.layoutState, committedLayout);
-    console.debug('[CanvasArea] poster-root-layout-sync-check', {
-      activeSlideId: activeSlide?.id,
-      hasCaughtUp,
-      activeLayout: summarizeLayoutState(activeSlide?.layoutState),
-      committedLayout: summarizeLayoutState(committedLayout),
-    });
     if (hasCaughtUp) {
-      console.debug('[CanvasArea] poster-root-layout-sync-complete', {
-        activeSlideId: activeSlide?.id,
-      });
       committedRootLayoutRef.current = null;
     }
   }, [activeSlide?.id, activeSlide?.layoutState]);
+
+  const startResizePerfSession = useCallback((kind, metadata = {}) => {
+    if (!isCanvasPerfEnabled()) return null;
+
+    const session = {
+      kind,
+      startTime: getPerfNow(),
+      moveSamples: 0,
+      scheduledFrames: 0,
+      flushedFrames: 0,
+      committedFrames: 0,
+      maxComputeMs: 0,
+      maxQueueMs: 0,
+      maxFlushMs: 0,
+      maxCommitMs: 0,
+      maxPersistMs: 0,
+      ...metadata,
+    };
+
+    resizePerfSessionRef.current = session;
+    emitCanvasPerf(`${kind}:start`, metadata);
+    return session;
+  }, []);
+
+  const ensureResizePerfSession = useCallback((kind, metadata = {}) => {
+    const existingSession = resizePerfSessionRef.current;
+    if (existingSession?.kind === kind) return existingSession;
+    return startResizePerfSession(kind, metadata);
+  }, [startResizePerfSession]);
+
+  const finishResizePerfSession = useCallback((kind, reason, extra = {}) => {
+    const session = resizePerfSessionRef.current;
+    if (!session || session.kind !== kind || !isCanvasPerfEnabled()) return;
+
+    const summary = {
+      ...extra,
+      reason,
+      kind,
+      durationMs: Number((getPerfNow() - session.startTime).toFixed(2)),
+      moveSamples: session.moveSamples,
+      scheduledFrames: session.scheduledFrames,
+      flushedFrames: session.flushedFrames,
+      committedFrames: session.committedFrames,
+      maxComputeMs: Number(session.maxComputeMs.toFixed(2)),
+      maxQueueMs: Number(session.maxQueueMs.toFixed(2)),
+      maxFlushMs: Number(session.maxFlushMs.toFixed(2)),
+      maxCommitMs: Number(session.maxCommitMs.toFixed(2)),
+      maxPersistMs: Number(session.maxPersistMs.toFixed(2)),
+      handleId: session.handleId,
+      parentId: session.parentId,
+      captionNodeId: session.captionNodeId,
+      orientation: session.orientation,
+    };
+
+    const history = Array.isArray(window.__SCI_SKETCH_CANVAS_PERF_HISTORY__)
+      ? window.__SCI_SKETCH_CANVAS_PERF_HISTORY__
+      : [];
+    window.__SCI_SKETCH_CANVAS_PERF_HISTORY__ = [...history.slice(-24), summary];
+
+    emitCanvasPerf(`${kind}:end`, summary);
+    resizePerfSessionRef.current = null;
+  }, []);
   
   const groupIdVsParentMap = useMemo(() => {
     const map = {};
@@ -293,10 +388,6 @@ const CanvasArea = ({
 
       callback(posterSelectionApi);
       const nextIds = posterSelectionApi.getNodeIds();
-      console.debug('[CanvasArea] updateSelection-poster', {
-        previousSelectedIds: selectedIds,
-        nextSelectedIds: nextIds,
-      });
       setSelectedIds(nextIds);
       onSelectionChange?.(nextIds);
       setSelectionTick((tick) => tick + 1);
@@ -306,12 +397,6 @@ const CanvasArea = ({
     selection.set(selectedIds);
     callback(selection);
     const nextIds = selection.getNodeIds();
-    console.debug('[CanvasArea] updateSelection', {
-      previousSelectedIds: selectedIds,
-      nextSelectedIds: nextIds,
-      nextSelectedGroupIds: selection.getGroupIds(),
-      selectedTopLevelIds,
-    });
     setSelectedIds(nextIds);
     onSelectionChange?.(nextIds);
     setSelectionTick((tick) => tick + 1);
@@ -321,6 +406,11 @@ const CanvasArea = ({
     latestSceneGraphRef.current = newSg;
     setSceneGraph(activeSlide?.id, newSg, options);
   }, [setSceneGraph, activeSlide?.id]);
+
+  const handleUpdateNodeProperties = useCallback((id, props) => {
+    const nextSg = updateNodeProperties(latestSceneGraphRef.current || activeSlide.sceneGraph, id, props);
+    pushSceneGraphUpdate(nextSg);
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
 
   useCanvasView({
     viewport, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, viewportOffsetRef, canvaDimensionsRef, setStagePosition, stageRef
@@ -379,19 +469,7 @@ const CanvasArea = ({
     draggingTransformerRef.current?.getLayer()?.batchDraw();
     transformerRef.current?.nodes([]);
     transformerRef.current?.getLayer()?.batchDraw();
-    console.debug('[CanvasArea] slide-change-reset', {
-      activeSlideId: activeSlide?.id,
-      sceneGraphRoot: activeSlide?.sceneGraph?.root,
-    });
   }, [activeSlide?.id, activeSlide?.sceneGraph]);
-
-  useEffect(() => {
-    console.debug('[CanvasArea] selection-state', {
-      selectedIds,
-      selectedTopLevelIds,
-      selectedGroupId,
-    });
-  }, [selectedIds, selectedTopLevelIds, selectedGroupId]);
 
   // Sync transformer nodes with selectedIds
   useEffect(() => {
@@ -626,7 +704,7 @@ const CanvasArea = ({
 
   const findPosterCaptionTargetImageId = useCallback((parentNode, renderedParent, canvasPos, sceneGraphOverride = null) => {
     if (!parentNode || !renderedParent) return null;
-    const sceneGraph = sceneGraphOverride || latestSceneGraphRef.current || activeSlide?.sceneGraph;
+    const sceneGraph = sceneGraphOverride || activeSlide?.sceneGraph || latestSceneGraphRef.current;
 
     const nestedRendered = getNestedPosterContentLayouts(parentNode, renderedParent, null, 'canvas');
     const imageNodes = Object.entries(nestedRendered)
@@ -642,7 +720,19 @@ const CanvasArea = ({
     const sceneGraph = latestSceneGraphRef.current || activeSlide?.sceneGraph;
     if (!sceneGraph?.nodes) return null;
     const canvasPos = { x: worldPos.x, y: worldPos.y };
-    const allRenderedCanvas = Object.values(canvasSections);
+    const posterGap = activeSlide?.settings?.gap ?? GAP;
+    const rootLayoutState = committedRootLayoutRef.current || activeSlide?.layoutState || {};
+    const renderedCanvasSections = computeAllSectionLayouts(
+      rootLayoutState,
+      getPosterCanvasSize(),
+      activeSlide?.numCols || 1,
+      activeSlide?.numRows || 1,
+      posterGap
+    );
+    const allRenderedCanvas = Object.values(renderedCanvasSections).map((section) => {
+      const node = sceneGraph.nodes?.[section.id];
+      return node ? getRenderedPosterBlockBounds(node, section) : section;
+    });
     const normalizedType = componentType?.toLowerCase();
 
     const isContentComponent = ['header', 'text', 'imagecontainer', 'caption'].includes(normalizedType);
@@ -653,10 +743,9 @@ const CanvasArea = ({
         const node = sceneGraph.nodes?.[section.id];
         if (!node || (node.subType !== 'section' && node.subType !== 'title')) return false;
 
-        const renderedSection = getRenderedPosterBlockBounds(node, section);
-        const bodyBounds = getPosterBlockBodyBoundsForRender(node, renderedSection);
-        return canvasPos.x >= renderedSection.x &&
-          canvasPos.x <= renderedSection.x + renderedSection.width &&
+        const bodyBounds = getPosterBlockBodyBoundsForRender(node, section);
+        return canvasPos.x >= section.x &&
+          canvasPos.x <= section.x + section.width &&
           canvasPos.y >= bodyBounds.y &&
           canvasPos.y <= bodyBounds.y + bodyBounds.height;
       });
@@ -666,7 +755,7 @@ const CanvasArea = ({
       const node = sceneGraph.nodes?.[hoveredSection.id];
       if (!node) return null;
 
-      const renderedSection = getRenderedPosterBlockBounds(node, hoveredSection);
+      const renderedSection = hoveredSection;
       const bodyBounds = getPosterBlockBodyBoundsForRender(node, renderedSection);
       if (normalizedType === 'caption') {
         const imageId = findPosterCaptionTargetImageId(node, renderedSection, canvasPos, sceneGraph);
@@ -687,22 +776,7 @@ const CanvasArea = ({
         cycleIndex
       );
 
-      const preview = intent ? { ...intent, parentId: node.id } : null;
-      console.debug('[CanvasArea] poster-preview-content', {
-        componentType: normalizedType,
-        sceneGraphSource: latestSceneGraphRef.current ? 'latestSceneGraphRef' : 'activeSlide',
-        rootLayoutSource: resizeDragRef.current && !resizeDragRef.current.parentId
-          ? 'previewLayoutState'
-          : committedRootLayoutState
-            ? 'committedRootLayoutState'
-            : 'activeSlide.layoutState',
-        rootLayoutSummary: summarizeLayoutState((resizeDragRef.current && !resizeDragRef.current.parentId)
-          ? previewLayoutStateRef.current
-          : (committedRootLayoutState || activeSlide?.layoutState)),
-        parentId: node.id,
-        preview,
-      });
-      return preview;
+      return intent ? { ...intent, parentId: node.id } : null;
     }
 
     if (!isLayoutComponent) return null;
@@ -723,29 +797,14 @@ const CanvasArea = ({
       explicitFallback = getPosterContentBounds();
     }
 
-    const preview = getSectionInsertionIntent(
+    return getSectionInsertionIntent(
       canvasPos,
       renderedSectionsForIntent,
       explicitFallback,
       hasTopTitle,
       cycleIndex
     );
-    console.debug('[CanvasArea] poster-preview-layout', {
-      componentType: normalizedType,
-      sceneGraphSource: latestSceneGraphRef.current ? 'latestSceneGraphRef' : 'activeSlide',
-      rootLayoutSource: resizeDragRef.current && !resizeDragRef.current.parentId
-        ? 'previewLayoutState'
-        : committedRootLayoutState
-          ? 'committedRootLayoutState'
-          : 'activeSlide.layoutState',
-      rootLayoutSummary: summarizeLayoutState((resizeDragRef.current && !resizeDragRef.current.parentId)
-        ? previewLayoutStateRef.current
-        : (committedRootLayoutState || activeSlide?.layoutState)),
-      renderedSectionCount: renderedSectionsForIntent.length,
-      preview,
-    });
-    return preview;
-  }, [activeSlide?.layoutState, activeSlide?.sceneGraph, canvasSections, committedRootLayoutState, findPosterCaptionTargetImageId, getNestedPosterContentLayouts, getPosterBlockBodyBoundsForRender, getPosterCanvasSize, getPosterContentBounds, getRenderedPosterBlockBounds, latestSceneGraphRef]);
+  }, [activeSlide?.layoutState, activeSlide?.numCols, activeSlide?.numRows, activeSlide?.sceneGraph, activeSlide?.settings?.gap, findPosterCaptionTargetImageId, getNestedPosterContentLayouts, getPosterBlockBodyBoundsForRender, getPosterCanvasSize, getPosterContentBounds, getRenderedPosterBlockBounds, latestSceneGraphRef]);
 
   const canvasSections = useMemo(() => {
     const posterGap = activeSlide?.settings?.gap ?? GAP;
@@ -767,6 +826,105 @@ const CanvasArea = ({
     }
   };
 
+  const schedulePreviewLayoutState = useCallback((nextLayout) => {
+    pendingPreviewLayoutRef.current = nextLayout;
+    previewLayoutStateRef.current = nextLayout;
+
+    const session = ensureResizePerfSession('layout', {
+      handleId: resizeDragRef.current?.handle?.id,
+      parentId: resizeDragRef.current?.parentId ?? null,
+      orientation: resizeDragRef.current?.handle?.orientation,
+    });
+    const queuedAt = getPerfNow();
+
+    if (session) {
+      session.scheduledFrames += 1;
+    }
+
+    if (previewLayoutFrameRef.current) return;
+
+    previewLayoutFrameRef.current = requestAnimationFrame(() => {
+      const flushStart = getPerfNow();
+      previewLayoutFrameRef.current = null;
+      const activeSession = resizePerfSessionRef.current;
+      if (activeSession?.kind === 'layout') {
+        activeSession.flushedFrames += 1;
+        activeSession.maxQueueMs = Math.max(activeSession.maxQueueMs, flushStart - queuedAt);
+        activeSession.lastStateSetAt = flushStart;
+
+        if ((flushStart - queuedAt) > 16) {
+          emitCanvasPerf('layout:slow-queue', {
+            queueMs: Number((flushStart - queuedAt).toFixed(2)),
+            handleId: activeSession.handleId,
+            parentId: activeSession.parentId,
+          });
+        }
+      }
+      setPreviewLayoutState(pendingPreviewLayoutRef.current);
+
+      const flushMs = getPerfNow() - flushStart;
+      if (activeSession?.kind === 'layout') {
+        activeSession.maxFlushMs = Math.max(activeSession.maxFlushMs, flushMs);
+      }
+    });
+  }, [ensureResizePerfSession]);
+
+  const flushCaptionResizeUpdate = useCallback(() => {
+    if (!pendingCaptionResizeRef.current) return;
+
+    const { captionNodeId, height } = pendingCaptionResizeRef.current;
+    pendingCaptionResizeRef.current = null;
+    const session = ensureResizePerfSession('caption', { captionNodeId });
+    const persistStart = getPerfNow();
+    handleUpdateNodeProperties(captionNodeId, { captionHeight: height });
+
+    if (session) {
+      const persistMs = getPerfNow() - persistStart;
+      session.maxPersistMs = Math.max(session.maxPersistMs, persistMs);
+      if (persistMs > 8) {
+        emitCanvasPerf('caption:slow-persist', {
+          captionNodeId,
+          persistMs: Number(persistMs.toFixed(2)),
+        });
+      }
+    }
+  }, [ensureResizePerfSession, handleUpdateNodeProperties]);
+
+  const scheduleCaptionResizeUpdate = useCallback((captionNodeId, height) => {
+    const session = ensureResizePerfSession('caption', { captionNodeId });
+    const queuedAt = getPerfNow();
+
+    pendingCaptionResizeRef.current = { captionNodeId, height };
+
+    if (session) {
+      session.scheduledFrames += 1;
+    }
+
+    if (captionResizeFrameRef.current) return;
+
+    captionResizeFrameRef.current = requestAnimationFrame(() => {
+      const flushStart = getPerfNow();
+      captionResizeFrameRef.current = null;
+      const activeSession = resizePerfSessionRef.current;
+      if (activeSession?.kind === 'caption') {
+        activeSession.flushedFrames += 1;
+        activeSession.maxQueueMs = Math.max(activeSession.maxQueueMs, flushStart - queuedAt);
+        if ((flushStart - queuedAt) > 16) {
+          emitCanvasPerf('caption:slow-queue', {
+            captionNodeId: activeSession.captionNodeId,
+            queueMs: Number((flushStart - queuedAt).toFixed(2)),
+          });
+        }
+      }
+      flushCaptionResizeUpdate();
+
+      const flushMs = getPerfNow() - flushStart;
+      if (activeSession?.kind === 'caption') {
+        activeSession.maxFlushMs = Math.max(activeSession.maxFlushMs, flushMs);
+      }
+    });
+  }, [ensureResizePerfSession, flushCaptionResizeUpdate]);
+
   const handleStageMouseMove = (e) => {
     handleMouseMove(e);
 
@@ -781,11 +939,17 @@ const CanvasArea = ({
 
       const dragInfo = resizeDragRef.current;
       const { handle, startPos, initialLayoutState, colWidth, rowHeight, gap } = dragInfo;
+      ensureResizePerfSession('layout', {
+        handleId: handle.id,
+        parentId: dragInfo.parentId ?? null,
+        orientation: handle.orientation,
+      });
       const isVertical = handle.orientation === 'vertical';
       const deltaPx = isVertical ? (worldPos.x - startPos.x) : (worldPos.y - startPos.y);
       const unitSize = isVertical ? (colWidth + gap) : (rowHeight + gap);
       const deltaGridUnits = deltaPx / unitSize;
 
+      const computeStart = getPerfNow();
       const nextLayout = applyHandleResize(
         initialLayoutState,
         handle,
@@ -793,10 +957,23 @@ const CanvasArea = ({
         colWidth,
         rowHeight
       );
+      const computeMs = getPerfNow() - computeStart;
+      const session = resizePerfSessionRef.current;
+      if (session?.kind === 'layout') {
+        session.moveSamples += 1;
+        session.maxComputeMs = Math.max(session.maxComputeMs, computeMs);
+        if (computeMs > 8) {
+          emitCanvasPerf('layout:slow-compute', {
+            computeMs: Number(computeMs.toFixed(2)),
+            handleId: session.handleId,
+            parentId: session.parentId,
+            moveSamples: session.moveSamples,
+          });
+        }
+      }
 
       const finalLayout = nextLayout || initialLayoutState;
-      setPreviewLayoutState(finalLayout);
-      previewLayoutStateRef.current = finalLayout;
+      schedulePreviewLayoutState(finalLayout);
       return;
     }
 
@@ -804,10 +981,18 @@ const CanvasArea = ({
         const stage = stageRef.current;
         const pointer = stage.getPointerPosition();
         const transform = stage.getAbsoluteTransform().copy().invert();
+        ensureResizePerfSession('caption', { captionNodeId: imageCaptionResizeRef.current.captionNodeId });
+        const computeStart = getPerfNow();
         const currentPos = transform.point(pointer);
         const deltaY = currentPos.y - imageCaptionResizeRef.current.startY;
       const newHeight = Math.max(10, imageCaptionResizeRef.current.initialHeight - deltaY);
-        handleUpdateNodeProperties(imageCaptionResizeRef.current.captionNodeId, { captionHeight: newHeight });
+      const computeMs = getPerfNow() - computeStart;
+      const session = resizePerfSessionRef.current;
+      if (session?.kind === 'caption') {
+        session.moveSamples += 1;
+        session.maxComputeMs = Math.max(session.maxComputeMs, computeMs);
+      }
+      scheduleCaptionResizeUpdate(imageCaptionResizeRef.current.captionNodeId, newHeight);
         return;
     }
 
@@ -835,28 +1020,47 @@ const CanvasArea = ({
     if (resizeDragRef.current) {
         const { parentId } = resizeDragRef.current;
         const finalLayout = previewLayoutStateRef.current;
+        let persistMs = 0;
         if (finalLayout) {
+          const persistStart = getPerfNow();
           if (parentId) {
             handleUpdateNodeProperties(parentId, { contentLayoutState: finalLayout });
           } else {
             committedRootLayoutRef.current = finalLayout;
-            console.debug('[CanvasArea] poster-root-resize-commit', {
-              activeSlideId: activeSlide?.id,
-              finalLayout: summarizeLayoutState(finalLayout),
-              activeLayoutBeforeCommit: summarizeLayoutState(activeSlide?.layoutState),
-            });
             onResizeLayout(finalLayout);
+          }
+          persistMs = getPerfNow() - persistStart;
+          const session = resizePerfSessionRef.current;
+          if (session?.kind === 'layout') {
+            session.maxPersistMs = Math.max(session.maxPersistMs, persistMs);
           }
         }
         resizeDragRef.current = null;
+        if (previewLayoutFrameRef.current) {
+          cancelAnimationFrame(previewLayoutFrameRef.current);
+          previewLayoutFrameRef.current = null;
+        }
+        pendingPreviewLayoutRef.current = null;
         setPreviewLayoutState(null);
         previewLayoutStateRef.current = null;
         setIsDragging(false);
+        finishResizePerfSession('layout', 'mouseup', {
+          parentId,
+          persistedLayout: Boolean(finalLayout),
+          persistMs: Number(persistMs.toFixed(2)),
+        });
         return;
     }
     if (imageCaptionResizeRef.current) {
+        const captionNodeId = imageCaptionResizeRef.current.captionNodeId;
+        if (captionResizeFrameRef.current) {
+          cancelAnimationFrame(captionResizeFrameRef.current);
+          captionResizeFrameRef.current = null;
+        }
+        flushCaptionResizeUpdate();
         imageCaptionResizeRef.current = null;
         setIsDragging(false);
+        finishResizePerfSession('caption', 'mouseup', { captionNodeId });
         return;
     }
     handleMouseUp(e, isSelecting);
@@ -866,7 +1070,7 @@ const CanvasArea = ({
   const renderScene = () => {
     const offsetX = 0, offsetY = 0;
     if (mode === 'poster') {
-      const sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
+      const sceneGraph = activeSlide.sceneGraph || latestSceneGraphRef.current;
       const rootNode = sceneGraph?.nodes?.[sceneGraph?.root];
       if (!rootNode) return null;
       if (!(rootNode.children || []).length) {
@@ -1005,7 +1209,7 @@ const CanvasArea = ({
         if (posterComponent.componentType === 'caption') {
             const parentId = preview?.parentId;
             const renderedParent = canvasSections[parentId];
-        const sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
+        const sceneGraph = activeSlide.sceneGraph || latestSceneGraphRef.current;
         const parentNode = parentId ? sceneGraph.nodes[parentId] : null;
       const imageId = findPosterCaptionTargetImageId(parentNode, renderedParent, worldPos, sceneGraph);
             if (imageId && onAttachCaption) {
@@ -1066,17 +1270,11 @@ const CanvasArea = ({
       currentDragComponentTypeRef.current = componentType;
 
       const preview = getPosterInsertionPreview(worldPos, groupCycleIndexRef.current, componentType);
-      console.debug('[CanvasArea] poster-drag-over-preview', {
-        componentType,
-        worldPos,
-        cycleIndex: groupCycleIndexRef.current,
-        preview,
-      });
       setPosterInsertionPreview(preview?.type === "empty" ? null : preview);
     }
   };
 
-  const handleDragLeave = (e) => {
+  const handleDragLeave = () => {
     if (mode === 'poster') {
       setPosterInsertionPreview(null);
     }
@@ -1091,11 +1289,103 @@ const CanvasArea = ({
     }
   };
 
-  const renderResizeHandles = () => {
-    if (isPreviewing) return null;
-    if (mode !== 'poster' || isCanvasSizeEditing || !activeSlide?.layoutState) return null;
-    const sceneGraph = latestSceneGraphRef.current || activeSlide?.sceneGraph;
-    
+  const resizeHandles = useMemo(() => {
+    if (mode !== 'poster' || isCanvasSizeEditing || !activeSlide?.layoutState) return [];
+    const sceneGraph = activeSlide?.sceneGraph || latestSceneGraphRef.current;
+    if (!sceneGraph?.nodes) return [];
+
+    const dedupeResizeHandles = (handles) => {
+      const uniqueHandles = new Map();
+
+      handles.forEach((handle) => {
+        const sideA = [...(handle.sideA || [])].sort().join('_');
+        const sideB = [...(handle.sideB || [])].sort().join('_');
+        const x = Number(handle.x.toFixed(2));
+        const y = Number(handle.y.toFixed(2));
+        const length = Number(handle.length.toFixed(2));
+        const gridLine = Number(handle.gridLine.toFixed(4));
+        const key = [
+          handle.parentId ?? 'root',
+          handle.orientation,
+          gridLine,
+          x,
+          y,
+          length,
+          sideA,
+          sideB,
+        ].join('|');
+
+        if (!uniqueHandles.has(key)) {
+          uniqueHandles.set(key, handle);
+        }
+      });
+
+      return Array.from(uniqueHandles.values());
+    };
+
+    if (resizeDragRef.current) {
+      const activeDrag = resizeDragRef.current;
+      const activeHandleId = activeDrag.handle.id;
+
+      if (!activeDrag.parentId) {
+        const activeLayoutState = previewLayoutState || committedRootLayoutState || activeSlide.layoutState || {};
+        const activeCanvasSections = computeAllSectionLayouts(
+          activeLayoutState,
+          getPosterCanvasSize(),
+          activeSlide?.numCols || 1,
+          activeSlide?.numRows || 1,
+          posterGap
+        );
+        const activeHandles = computeResizeHandles(
+          activeLayoutState,
+          activeCanvasSections,
+          calculateColWidth(activeSlide.width, activeSlide.numCols, posterGap),
+          calculateRowHeight(activeSlide.height, activeSlide.numRows, posterGap),
+          posterGap
+        );
+        const matchedHandle = activeHandles.find((handle) => handle.id === activeHandleId);
+        return [{
+          ...(matchedHandle || activeDrag.handle),
+          parentId: null,
+        }];
+      }
+
+      const parentNode = sceneGraph.nodes?.[activeDrag.parentId];
+      const renderedParentCanvas = canvasSections[activeDrag.parentId];
+      if (!parentNode || !renderedParentCanvas) {
+        return [{
+          ...activeDrag.handle,
+          parentId: activeDrag.parentId,
+        }];
+      }
+
+      const effectiveParentCanvas = getRenderedPosterBlockBounds(parentNode, renderedParentCanvas);
+      const contentMargin = parentNode.properties?.contentMargin ?? 0;
+      const bodyBounds = getPosterBlockBodyBoundsForRender(parentNode, effectiveParentCanvas);
+      const contentNumCols = parentNode.properties?.contentNumCols || 1;
+      const contentNumRows = parentNode.properties?.contentNumRows || 1;
+      const activeLayoutState = previewLayoutState || parentNode.properties?.contentLayoutState || {};
+      const renderedContentCanvas = getNestedPosterContentLayouts(
+        parentNode,
+        effectiveParentCanvas,
+        activeLayoutState,
+        'canvas'
+      );
+      const activeHandles = computeResizeHandles(
+        activeLayoutState,
+        renderedContentCanvas,
+        calculateColWidth(bodyBounds.width, contentNumCols, contentMargin),
+        calculateRowHeight(bodyBounds.height, contentNumRows, contentMargin),
+        contentMargin
+      );
+      const matchedHandle = activeHandles.find((handle) => handle.id === activeHandleId);
+
+      return [{
+        ...(matchedHandle || activeDrag.handle),
+        parentId: activeDrag.parentId,
+      }];
+    }
+
     const allHandles = [];
     const posterGap = activeSlide?.settings?.gap ?? GAP;
 
@@ -1115,7 +1405,6 @@ const CanvasArea = ({
     }
 
     // 2. Nested Handles for Sections/Titles
-    if (!sceneGraph?.nodes) return null;
     const nodes = Object.values(sceneGraph.nodes);
     nodes.forEach(node => {
         if (node.subType === 'section' || node.subType === 'title') {
@@ -1151,12 +1440,23 @@ const CanvasArea = ({
         }
     });
 
-    return allHandles.map(handle => (
+        return dedupeResizeHandles(allHandles);
+  }, [activeSlide?.layoutState, activeSlide?.numCols, activeSlide?.numRows, activeSlide?.sceneGraph, activeSlide?.settings?.gap, activeSlide?.height, activeSlide?.width, canvasSections, committedRootLayoutState, getNestedPosterContentLayouts, getPosterBlockBodyBoundsForRender, getPosterCanvasSize, getRenderedPosterBlockBounds, isCanvasSizeEditing, mode, previewLayoutState]);
+
+  const renderResizeHandles = () => {
+    if (isPreviewing || !resizeHandles.length) return null;
+    const sceneGraph = activeSlide?.sceneGraph || latestSceneGraphRef.current;
+
+    return resizeHandles.map(handle => (
       <ResizeHandle
         key={`${handle.parentId || 'root'}-${handle.id}`}
         handle={handle}
         offsetX={0}
         offsetY={0}
+        isDragging={
+          resizeDragRef.current?.handle?.id === handle.id &&
+          (resizeDragRef.current?.parentId ?? null) === (handle.parentId ?? null)
+        }
         onDragStart={(h, e) => {
             e.cancelBubble = true;
             const stage = stageRef.current;
@@ -1188,6 +1488,12 @@ const CanvasArea = ({
                 rowHeight: calculateRowHeight(parentBounds.height, numRows, posterGap),
                 gap: posterGap,
             };
+            startResizePerfSession('layout', {
+              handleId: h.id,
+              parentId: handle.parentId ?? null,
+              orientation: h.orientation,
+            });
+              pendingPreviewLayoutRef.current = resizeDragRef.current.initialLayoutState;
             setPreviewLayoutState(resizeDragRef.current.initialLayoutState);
             previewLayoutStateRef.current = resizeDragRef.current.initialLayoutState;
             setIsDragging(true);
@@ -1243,11 +1549,6 @@ const CanvasArea = ({
         />
       </Group>
     );
-  };
-
-  const handleUpdateNodeProperties = (id, props) => {
-    const nextSg = updateNodeProperties(latestSceneGraphRef.current || activeSlide.sceneGraph, id, props);
-    pushSceneGraphUpdate(nextSg);
   };
 
   const { MessageBoxPortal } = useMessageBox();

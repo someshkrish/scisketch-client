@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Group, Line, Rect } from 'react-konva';
 import { canvas as C } from '@/theme/colors';
 import type { ResizeHandleDescriptor } from '@/poster/engine/layoutEngine';
@@ -10,6 +10,7 @@ interface ResizeHandleProps {
   onDragStart: (handle: ResizeHandleDescriptor, e: any) => void;
   onDragMove?: (handle: ResizeHandleDescriptor, e: any) => void;
   onDragEnd?: (handle: ResizeHandleDescriptor, e: any) => void;
+  isDragging?: boolean;
   zoom: number;
 }
 
@@ -25,9 +26,11 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
   onDragStart,
   onDragMove,
   onDragEnd,
+  isDragging = false,
   zoom
 }) => {
-  const scale = zoom / 100;
+  const safeZoom = Math.max(Math.abs(Number(zoom) || 0), 1);
+  const scale = safeZoom / 100;
   const invScale = 1 / scale;
 
   const isVertical = handle.orientation === 'vertical';
@@ -38,26 +41,9 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
   const sHIT_ZONE = HIT_ZONE * invScale;
 
   const [localHovered, setLocalHovered] = useState(false);
-  const [localDragging, setLocalDragging] = useState(false);
-
-  useEffect(() => {
-    if (localDragging) {
-      const handleMouseMove = (event: MouseEvent) => onDragMove?.(handle, event);
-      const handleMouseUp = (event: MouseEvent) => {
-        setLocalDragging(false);
-        onDragEnd?.(handle, event);
-      };
-      window.addEventListener('mousemove', handleMouseMove);
-      window.addEventListener('mouseup', handleMouseUp);
-      return () => {
-        window.removeEventListener('mousemove', handleMouseMove);
-        window.removeEventListener('mouseup', handleMouseUp);
-      };
-    }
-  }, [handle, localDragging, onDragEnd, onDragMove]);
 
   // Color states
-  const isActive = localHovered || localDragging;
+  const isActive = localHovered || isDragging;
   const lineColor = isActive
     ? C.resizeHandleHover
     : C.resizeHandleRest;
@@ -119,7 +105,6 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
           }
         }}
         onMouseDown={(e) => {
-          setLocalDragging(true);
           e.cancelBubble = true;
           onDragStart(handle, e);
         }}

@@ -279,6 +279,7 @@ const RenderPosterLayoutBlock = React.memo(({
                         y: -captionSpacingTop / 2,
                         length: childLayout.width,
                       }}
+                      isDragging={imageCaptionResizeRef.current?.captionNodeId === captionNode.id}
                       onDragStart={(_, event) => {
                         event.cancelBubble = true;
                         const stage = stageRef.current;
@@ -292,22 +293,6 @@ const RenderPosterLayoutBlock = React.memo(({
                           initialHeight: captionHeight,
                         };
                         setIsDragging(true);
-                      }}
-                      onDragMove={(_, event) => {
-                        const stage = stageRef.current;
-                        if (!stage || !imageCaptionResizeRef.current) return;
-                        stage.setPointersPositions?.(event?.evt || event);
-                        const pointer = stage.getPointerPosition();
-                        const worldPos = pointerToWorld(stage, pointer);
-                        if (!worldPos) return;
-                        const deltaY = worldPos.y - imageCaptionResizeRef.current.startY;
-                        handleUpdateNodeProperties(captionNode.id, {
-                          captionHeight: Math.max(10, imageCaptionResizeRef.current.initialHeight - deltaY),
-                        });
-                      }}
-                      onDragEnd={() => {
-                        imageCaptionResizeRef.current = null;
-                        setIsDragging(false);
                       }}
                       zoom={zoom}
                     />

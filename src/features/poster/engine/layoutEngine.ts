@@ -174,12 +174,10 @@ export function findGroupsContainingNode(nodes: RenderedSectionLayout[], seed: R
   const colBounds = Array.from(new Set(nodes.flatMap(s => [s.col, s.col + s.colSpan]))).sort((a, b) => a - b);
   const rowBounds = Array.from(new Set(nodes.flatMap(s => [s.row, s.row + s.rowSpan]))).sort((a, b) => a - b);
 
-  console.log("col Bounds, ", colBounds, " row Bounds ", rowBounds);
   const c1s = colBounds.filter(c => c <= seed.col + 0.001);
   const c2s = colBounds.filter(c => c >= seed.col + seed.colSpan - 0.001);
   const r1s = rowBounds.filter(r => r <= seed.row + 0.001);
   const r2s = rowBounds.filter(r => r >= seed.row + seed.rowSpan - 0.001);
-  console.log("c1s ", c1s, " c2s ", c2s, " r1s ", r1s, " r2s ", r2s);
 
   for (const minCol of c1s) {
     for (const maxCol of c2s) {
@@ -189,7 +187,6 @@ export function findGroupsContainingNode(nodes: RenderedSectionLayout[], seed: R
             p.col >= minCol - 0.001 && p.col + p.colSpan <= maxCol + 0.001 &&
             p.row >= minRow - 0.001 && p.row + p.rowSpan <= maxRow + 0.001
           );
-          console.log("minCol, maxCol, minRow, maxRow ", minCol, maxCol, minRow, maxRow, "contained ", contained);
           if (contained.length <= 1) continue;
 
           const area = contained.reduce((sum, p) => sum + (p.colSpan * p.rowSpan), 0);
@@ -222,7 +219,6 @@ export function findGroupAtEdge(
   const candidates: any[] = [];
 
   for (const contained of validGroups) {
-    console.log("contained ", contained);
     const gBounds = getUnionBounds(contained);
     if (!gBounds) continue;
 
@@ -479,22 +475,11 @@ export function applySectionInsertion(
 
 const getUnionBounds = (sections: RenderedSectionLayout[]) => {
   if (!sections.length) return null;
-  console.log("sections ", sections);
-  // col: 0
-  // colSpan: 1
-  // height: 3312
-  // id: "section-1777941931107-jyxe2"
-  // row: 0
-  // rowSpan: 1
-  // width: 4464
-  // x: 72
-  // y: 72
   const minX = Math.min(...sections.map((section) => section.x));
   const minY = Math.min(...sections.map((section) => section.y));
   const maxX = Math.max(...sections.map((section) => section.x + section.width));
   const maxY = Math.max(...sections.map((section) => section.y + section.height));
 
-  console.log({ x: minX, y: minY, width: maxX - minX, height: maxY - minY });
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 };
 
@@ -568,7 +553,6 @@ export function getSectionInsertionIntent(
   hasTopTitle?: boolean,
   groupCycleIndex: number = 0 // cyclic fallback
 ): SectionInsertionPreview | null {
-  console.log("renderedSections ", renderedSections)
   const fallbackBounds = occupiedBounds || getUnionBounds(renderedSections); // going to be same in all cases for layout components
   if (!pointer || !fallbackBounds) return null;
   if (!renderedSections.length) {
