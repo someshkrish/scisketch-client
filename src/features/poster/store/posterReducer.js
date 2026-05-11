@@ -978,8 +978,14 @@ export const posterReducer = (state, action) => {
       // Resets history so undo/redo doesn't cross session boundaries.
       const { payload } = action;
       if (!payload || !payload.sceneGraph) return state;
+      // Guard: old sessions saved width/height as 0 (DPI was 0 in Docker).
+      // Fall back to current default dimensions if the saved values are invalid.
+      const safeWidth  = (typeof payload.width  === 'number' && payload.width  > 0) ? payload.width  : POSTER_DEFAULT_WIDTH;
+      const safeHeight = (typeof payload.height === 'number' && payload.height > 0) ? payload.height : POSTER_DEFAULT_HEIGHT;
       return {
         ...payload,
+        width:        safeWidth,
+        height:       safeHeight,
         layoutState:  payload.layoutState  || {},
         numCols:      payload.numCols      || 1,
         numRows:      payload.numRows      || 1,

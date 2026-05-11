@@ -12,8 +12,8 @@ const InPlaceEditor = ({
 }) => {
     const safeX = x || 0;
     const safeY = y || 0;
-    const safeWidth = Math.max(0, width || 0);
-    const safeHeight = Math.max(0, height || 0);
+    const safeWidth = Math.max(1, width || 0);
+    const safeHeight = Math.max(1, height || 0);
     const textareaRef = useRef(null);
 
     useEffect(() => {

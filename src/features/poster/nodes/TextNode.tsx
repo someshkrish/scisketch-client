@@ -179,6 +179,11 @@ const TextNode: React.FC<TextNodeProps> = ({
         container.style.cursor = 'default';
       }}
     >
+      <Rect
+        width={safeWidth}
+        height={safeHeight}
+        fill="rgba(0,0,0,0.001)"
+      />
       {actualBackgroundFill && (
         <Rect
           width={safeWidth}

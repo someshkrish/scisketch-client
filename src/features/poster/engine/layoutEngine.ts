@@ -1,14 +1,22 @@
 export const DPI = (() => {
-  const el = document.createElement("div");
-  el.style.width = "1in";
-  el.style.position = "absolute";
-  el.style.visibility = "hidden";
-  document.body.appendChild(el);
-  const dpi = el.offsetWidth;
-  document.body.removeChild(el);
-  return dpi;
+  // Guard against SSR / headless environments where document.body may be null
+  // or the DOM is not yet available (offsetWidth returns 0).
+  if (typeof document === 'undefined' || !document.body) return 96;
+  try {
+    const el = document.createElement("div");
+    el.style.width = "1in";
+    el.style.position = "absolute";
+    el.style.visibility = "hidden";
+    document.body.appendChild(el);
+    const dpi = el.offsetWidth;
+    document.body.removeChild(el);
+    // offsetWidth === 0 happens in Docker webpack compilation — fall back to 96
+    return dpi > 0 ? dpi : 96;
+  } catch {
+    return 96;
+  }
 })();
-export const GAP = 0.75 * DPI; // 72px
+export const GAP = 0.75 * DPI; // ~72px at 96dpi
 
 export type LayoutNode = {
   id: string;

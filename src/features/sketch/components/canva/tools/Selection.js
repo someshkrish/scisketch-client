@@ -15,6 +15,14 @@ export class Selection {
     this._selectedGroupIds = new Set(); // Group IDs
   }
 
+  _debug(label, extra = {}) {
+    console.debug('[Selection]', label, {
+      selectedNodeIds: Array.from(this._selectedNodeIds),
+      selectedGroupIds: Array.from(this._selectedGroupIds),
+      ...extra,
+    });
+  }
+
   /**
    * Update the scene graph reference (call when scene graph changes)
    */
@@ -27,19 +35,29 @@ export class Selection {
    */
   add(nodeId) {
     if (!nodeId || !this.sceneGraph) return this;
-    this._selectedNodeIds.add(nodeId);
 
-    // const groupId = getTopLevelGroup(this.sceneGraph, nodeId);
+    const directNode = this.sceneGraph.nodes[nodeId];
+    if (directNode?.type === 'group') {
+      this._selectedGroupIds.add(nodeId);
+      const groupNodeIds = getGroupNodes(this.sceneGraph, nodeId);
+      groupNodeIds.forEach(id => this._selectedNodeIds.add(id));
+      this._debug('add-direct-group', { nodeId, groupNodeIds });
+      return this;
+    }
 
-    // if (groupId) {
-    //   // Node belongs to a group - select entire group
-    //   this._selectedGroupIds.add(groupId);
-    //   const groupNodeIds = getGroupNodes(this.sceneGraph, groupId);
-    //   groupNodeIds.forEach(id => this._selectedNodeIds.add(id));
-    // } else {
-    //   // Individual node
-    //   this._selectedNodeIds.add(nodeId);
-    // }
+    const groupId = getTopLevelGroup(this.sceneGraph, nodeId);
+
+    if (groupId) {
+      // Node belongs to a group - select entire group
+      this._selectedGroupIds.add(groupId);
+      const groupNodeIds = getGroupNodes(this.sceneGraph, groupId);
+      groupNodeIds.forEach(id => this._selectedNodeIds.add(id));
+      this._debug('add-node-in-group', { nodeId, groupId, groupNodeIds });
+    } else {
+      // Individual node
+      this._selectedNodeIds.add(nodeId);
+      this._debug('add-individual-node', { nodeId });
+    }
 
     return this;
   }
@@ -58,6 +76,15 @@ export class Selection {
   remove(nodeId) {
     if (!nodeId) return this;
 
+    const directNode = this.sceneGraph?.nodes?.[nodeId];
+    if (directNode?.type === 'group' && this._selectedGroupIds.has(nodeId)) {
+      this._selectedGroupIds.delete(nodeId);
+      const groupNodeIds = getGroupNodes(this.sceneGraph, nodeId);
+      groupNodeIds.forEach(id => this._selectedNodeIds.delete(id));
+      this._debug('remove-direct-group', { nodeId, groupNodeIds });
+      return this;
+    }
+
     const groupId = getTopLevelGroup(this.sceneGraph, nodeId);
 
     if (groupId && this._selectedGroupIds.has(groupId)) {
@@ -65,9 +92,11 @@ export class Selection {
       this._selectedGroupIds.delete(groupId);
       const groupNodeIds = getGroupNodes(this.sceneGraph, groupId);
       groupNodeIds.forEach(id => this._selectedNodeIds.delete(id));
+      this._debug('remove-node-in-group', { nodeId, groupId, groupNodeIds });
     } else {
       // Remove individual node
       this._selectedNodeIds.delete(nodeId);
+      this._debug('remove-individual-node', { nodeId });
     }
 
     return this;
@@ -95,6 +124,7 @@ export class Selection {
     } else if (nodeIds) {
       this.add(nodeIds);
     }
+    this._debug('set-selection', { nodeIds });
     return this;
   }
 
@@ -104,6 +134,7 @@ export class Selection {
   clear() {
     this._selectedNodeIds.clear();
     this._selectedGroupIds.clear();
+    this._debug('clear-selection');
     return this;
   }
 
@@ -111,7 +142,7 @@ export class Selection {
    * Check if a specific node is selected
    */
   hasNode(nodeId) {
-    return this._selectedNodeIds.has(nodeId);
+    return this._selectedNodeIds.has(nodeId) || this._selectedGroupIds.has(nodeId);
   }
 
   /**

@@ -49,6 +49,7 @@ const ImageNode: React.FC<ImageNodeProps> = ({
   const hasImage = Boolean(url && img);
   const isEmpty = !url;
   const showBorder = isEmpty && !isSelected;
+  const selectedBorderColor = isSelected ? brand.slideActive : 'transparent';
 
   const borderColor = showBorder ? brand.border : 'transparent';
   // Outer boundary is now zoom-aware and dotted
@@ -68,6 +69,11 @@ const ImageNode: React.FC<ImageNodeProps> = ({
         container.style.cursor = 'default';
       }}
     >
+      <Rect
+        width={width}
+        height={height}
+        fill="rgba(0,0,0,0.001)"
+      />
       {/* Outer Boundary - Dotted and Background Fill */}
       <Rect
         width={width}
@@ -78,6 +84,17 @@ const ImageNode: React.FC<ImageNodeProps> = ({
         dash={isSelected ? undefined : [5 * invScale, 4 * invScale]}
         cornerRadius={4 * invScale}
       />
+      {isSelected && (
+        <Rect
+          width={width}
+          height={height}
+          fill="transparent"
+          stroke={selectedBorderColor}
+          strokeWidth={1 * invScale}
+          cornerRadius={4 * invScale}
+          listening={false}
+        />
+      )}
 
       {/* Image Area with Clipping */}
       <Group clipX={0} clipY={0} clipWidth={width} clipHeight={height}>

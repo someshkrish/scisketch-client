@@ -11,6 +11,7 @@ interface SectionNodeProps {
   width: number;
   height: number;
   headerHeight?: number;
+  isSelected?: boolean;
   isEmpty?: boolean;
   onClick?: (e: any) => void;
   onPlusClick?: (e: any) => void;
@@ -25,6 +26,7 @@ const SectionNode: React.FC<SectionNodeProps> = ({
   width,
   height,
   headerHeight,
+  isSelected = false,
   isEmpty = false,
   onClick,
   onPlusClick,
@@ -84,6 +86,11 @@ const SectionNode: React.FC<SectionNodeProps> = ({
         container.style.cursor = 'default';
       }}
     >
+      <Rect
+        width={width}
+        height={height}
+        fill="rgba(0,0,0,0.001)"
+      />
       <Rect
         width={width}
         height={height}
@@ -149,6 +156,16 @@ const SectionNode: React.FC<SectionNodeProps> = ({
         dash={isDefaultBorder && borderWidth === 1 ? [5, 5] : undefined}
         cornerRadius={[0, 0, 4, 4]}
       />
+      {isSelected && (
+        <Rect
+          width={width}
+          height={height}
+          stroke={brand.slideActive}
+          strokeWidth={1}
+          cornerRadius={4}
+          listening={false}
+        />
+      )}
       {isEmpty && bodyHeight > 90 && (
         <Group
           listening={true}

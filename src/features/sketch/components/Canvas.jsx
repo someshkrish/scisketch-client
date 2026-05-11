@@ -43,6 +43,7 @@ export default function Canvas({
       unit: mode === 'poster' ? "in" : "px",
       lockAspect: true
   });
+  console.log('[Canvas] init canvasSize:', { widthPx: activeSlide?.width, heightPx: activeSlide?.height, activeSlide });
   const [canvaSettingInputState, setCanvaSettingInputState] = useState({
       widthPx: activeSlide?.width || 960,
       heightPx: activeSlide?.height || 672
@@ -80,15 +81,17 @@ export default function Canvas({
   // Flush canvas settings properties on slide change
   useEffect(() => {
     if (!activeSlide) return;
-    setCanvasSize({
-      widthPx: activeSlide.width,
-      heightPx: activeSlide.height,
-      unit: canvasSize.unit || "px",
-      lockAspect: true
-    });
+    const w = (typeof activeSlide.width  === 'number' && activeSlide.width  > 0) ? activeSlide.width  : canvasSize.widthPx;
+    const h = (typeof activeSlide.height === 'number' && activeSlide.height > 0) ? activeSlide.height : canvasSize.heightPx;
+    console.log('[Canvas] slide change sync:', { id: activeSlide?.id, width: activeSlide?.width, height: activeSlide?.height, safeW: w, safeH: h });
+    setCanvasSize(prev => ({
+      ...prev,
+      widthPx: w,
+      heightPx: h,
+    }));
     setCanvaSettingInputState({
-      widthPx: activeSlide.width,
-      heightPx: activeSlide.height
+      widthPx: w,
+      heightPx: h
     });
   }, [activeSlide?.id, activeSlide?.width, activeSlide?.height]);
 

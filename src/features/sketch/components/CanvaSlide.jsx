@@ -53,6 +53,7 @@ export function CanvaSlide({
     }
     return state.slides?.find(s => s.active);
   }, [mode, state]);
+  console.log('[CanvaSlide] activeSlide:', { id: activeSlide?.id, width: activeSlide?.width, height: activeSlide?.height, mode, stateWidth: state.width, stateHeight: state.height });
 
   const [selectedBrush, setSelectedBrush] = useState(null);
 

@@ -9,6 +9,7 @@ interface TitleNodeProps {
   y: number;
   width: number;
   height: number;
+  isSelected?: boolean;
   isEmpty?: boolean;
   onClick?: (e: any) => void;
   onPlusClick?: (e: any) => void;
@@ -22,6 +23,7 @@ const TitleNode: React.FC<TitleNodeProps> = ({
   y,
   width,
   height,
+  isSelected = false,
   isEmpty = false,
   onClick,
   onPlusClick,
@@ -69,10 +71,24 @@ const TitleNode: React.FC<TitleNodeProps> = ({
       <Rect
         width={width}
         height={height}
+        fill="rgba(0,0,0,0.001)"
+      />
+      <Rect
+        width={width}
+        height={height}
         fill={fillColor}
         stroke={borderEdges.length === 4 && !hasCustomBorders ? borderColor : undefined}
         strokeWidth={borderWidth}
       />
+      {isSelected && (
+        <Rect
+          width={width}
+          height={height}
+          stroke={brand.slideActive}
+          strokeWidth={1}
+          listening={false}
+        />
+      )}
       {(borderEdges.length < 4 || hasCustomBorders) && (
         <>
           {borderEdges.includes('top') && (() => {

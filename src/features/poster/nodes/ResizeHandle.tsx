@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Group, Line, Rect, Text } from 'react-konva';
+import { Group, Line, Rect } from 'react-konva';
 import { canvas as C } from '@/theme/colors';
 import type { ResizeHandleDescriptor } from '@/poster/engine/layoutEngine';
 
@@ -8,6 +8,8 @@ interface ResizeHandleProps {
   offsetX?: number;
   offsetY?: number;
   onDragStart: (handle: ResizeHandleDescriptor, e: any) => void;
+  onDragMove?: (handle: ResizeHandleDescriptor, e: any) => void;
+  onDragEnd?: (handle: ResizeHandleDescriptor, e: any) => void;
   zoom: number;
 }
 
@@ -21,6 +23,8 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
   offsetX = 0,
   offsetY = 0,
   onDragStart,
+  onDragMove,
+  onDragEnd,
   zoom
 }) => {
   const scale = zoom / 100;
@@ -38,11 +42,19 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
 
   useEffect(() => {
     if (localDragging) {
-      const handleMouseUp = () => setLocalDragging(false);
+      const handleMouseMove = (event: MouseEvent) => onDragMove?.(handle, event);
+      const handleMouseUp = (event: MouseEvent) => {
+        setLocalDragging(false);
+        onDragEnd?.(handle, event);
+      };
+      window.addEventListener('mousemove', handleMouseMove);
       window.addEventListener('mouseup', handleMouseUp);
-      return () => window.removeEventListener('mouseup', handleMouseUp);
+      return () => {
+        window.removeEventListener('mousemove', handleMouseMove);
+        window.removeEventListener('mouseup', handleMouseUp);
+      };
     }
-  }, [localDragging]);
+  }, [handle, localDragging, onDragEnd, onDragMove]);
 
   // Color states
   const isActive = localHovered || localDragging;
@@ -110,9 +122,6 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
           setLocalDragging(true);
           e.cancelBubble = true;
           onDragStart(handle, e);
-        }}
-        onMouseUp={() => {
-          setLocalDragging(false);
         }}
       />
 
