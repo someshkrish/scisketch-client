@@ -177,6 +177,7 @@ const CanvasArea = ({
   const [editingNodeId, setEditingNodeId] = useState(null);
   const [editingNodeLayout, setEditingNodeLayout] = useState(null);
   const [editingNodeProps, setEditingNodeProps] = useState(null);
+  const [editingPatternLineId, setEditingPatternLineId] = useState(null);
   const [previewLayoutState, setPreviewLayoutState] = useState(null);
   const [isCameraPanning, setIsCameraPanning] = useState(false);
   const [aspectRatio, setAspectRatio] = useState(10 / 7);
@@ -510,12 +511,64 @@ const CanvasArea = ({
     pushSceneGraphUpdate(nextSg);
   }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
 
+  const finalizeBrushDrawing = useCallback(() => {
+    if (!selectedBrush) {
+      setIsDrawingBrush(false);
+      setDrawingPoints([]);
+      setPreviewPoint(null);
+      return;
+    }
+
+    if (drawingPoints.length < 4) {
+      setIsDrawingBrush(false);
+      setDrawingPoints([]);
+      setPreviewPoint(null);
+      return;
+    }
+
+    const beforeSceneGraph = latestSceneGraphRef.current || activeSlide?.sceneGraph;
+    if (!beforeSceneGraph) {
+      setIsDrawingBrush(false);
+      setDrawingPoints([]);
+      setPreviewPoint(null);
+      return;
+    }
+
+    const newShape = {
+      id: `brush-${Date.now()}`,
+      type: 'pattern-line',
+      points: drawingPoints,
+      spacing: selectedBrush.spacing || 30,
+      iconUrl: selectedBrush.iconUrl,
+      iconWidth: 30,
+      iconHeight: 30,
+      tension: selectedBrush.tension || 0.5,
+      x: 0,
+      y: 0,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+    };
+
+    const nextSceneGraph = addNodeToSceneGraph(beforeSceneGraph, newShape);
+    pushSceneGraphUpdate(nextSceneGraph, {
+      trackHistory: true,
+      historyBeforeSceneGraph: beforeSceneGraph,
+      historyLabel: 'add-brush',
+    });
+
+    onBrushComplete?.();
+    setIsDrawingBrush(false);
+    setDrawingPoints([]);
+    setPreviewPoint(null);
+  }, [activeSlide?.sceneGraph, drawingPoints, onBrushComplete, pushSceneGraphUpdate, selectedBrush]);
+
   useCanvasView({
     viewport, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, viewportOffsetRef, canvaDimensionsRef, setStagePosition, stageRef, onCameraWheelActivityChange: setIsCameraPanning
   });
 
-  const { handleMouseDown, handleMouseMove, handleMouseUp } = useCanvasSelection({
-    activeSlide, stageRef, selectionRectRef, selectionAreaRef, isDrawingBrush, isCanvasSizeEditing, mode, updateSelection, setShowTransformPanel, setContextMenu, setIsSelecting, setDrawingPoints, drawingPoints, setPreviewPoint, groupIdVsParentMap, finalizeBrushDrawing: null
+  const { handleMouseDown, handleMouseMove, handleMouseUp, handleDoubleClick } = useCanvasSelection({
+    activeSlide, stageRef, selectionRectRef, selectionAreaRef, selectedBrush, isDrawingBrush, isCanvasSizeEditing, mode, updateSelection, setShowTransformPanel, setContextMenu, setIsSelecting, setDrawingPoints, drawingPoints, setPreviewPoint, groupIdVsParentMap, setIsDrawingBrush, finalizeBrushDrawing
   });
 
   const interactionHandlers = useCanvasInteraction({
@@ -577,11 +630,18 @@ const CanvasArea = ({
   // Sync transformer nodes with selectedIds
   useEffect(() => {
     if (!stageRef.current || !transformerRef.current) return;
+
+    if (isEditingPatternLine) {
+      transformerRef.current.nodes([]);
+      transformerRef.current.getLayer()?.batchDraw();
+      return;
+    }
+
     const stage = stageRef.current;
     const selectedNodes = selectedTopLevelIds.map(id => stage.findOne(`#${id}`)).filter(Boolean);
     transformerRef.current.nodes(selectedNodes);
     transformerRef.current.getLayer()?.batchDraw();
-  }, [selectedTopLevelIds, isDragging]);
+  }, [selectedTopLevelIds, isDragging, isEditingPatternLine]);
 
   // Sync canvaDimensionsRef with canvasSize changes (ref-only — CanvasSettings owns setDimensions calls)
   useEffect(() => {
@@ -858,14 +918,32 @@ const CanvasArea = ({
           }
         }
       }
+
+      if (e.key === 'Escape' && isDrawingBrush) {
+        setIsDrawingBrush(false);
+        setDrawingPoints([]);
+        setPreviewPoint(null);
+        return;
+      }
+
+      if (e.key === 'Escape' && editingPatternLineId) {
+        setEditingPatternLineId(null);
+        return;
+      }
+
+      if (e.key === 'Enter' && isDrawingBrush) {
+        e.preventDefault();
+        finalizeBrushDrawing();
+        return;
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mode, pushSceneGraphUpdate, selectedGroupId, selectedTopLevelIds, updateSelection]);
+  }, [editingPatternLineId, finalizeBrushDrawing, isDrawingBrush, mode, pushSceneGraphUpdate, selectedGroupId, selectedTopLevelIds, updateSelection]);
 
   const handleHover = useCallback((node, isSelectedInGroup, konvaNode, isGroup = false) => {
-    if (isDragging || !konvaNode) return;
+    if (isDragging || isEditingPatternLine || !konvaNode) return;
 
     setHoveredId(node.id);
     const stage = stageRef.current;
@@ -898,7 +976,7 @@ const CanvasArea = ({
         hoverTransformerRef.current.getLayer()?.batchDraw();
       }
     }
-  }, [isDragging, selectedIds, groupIdVsParentMap]);
+  }, [isDragging, isEditingPatternLine, selectedIds, groupIdVsParentMap]);
 
   const handleUnhover = useCallback(() => {
     setHoveredId(null); setHoveredGroupId(null);
@@ -917,23 +995,25 @@ const CanvasArea = ({
     (!isCameraPanning) &&
     (!isDragging) &&
     (selectedIds.length > 0) &&
+    (!isEditingPatternLine) &&
     (!isPreviewing) &&
     (!isAdjusting)
-  ), [isAdjusting, isCameraPanning, isDragging, isPreviewing, selectedIds.length]);
+  ), [isAdjusting, isCameraPanning, isDragging, isEditingPatternLine, isPreviewing, selectedIds.length]);
 
   const isHoverTransformerVisible = useMemo(() => (
     (!isCameraPanning) &&
+    (!isEditingPatternLine) &&
     (!isSelectionTransformerVisible) &&
     Boolean(hoveredId || hoveredGroupId)
-  ), [hoveredGroupId, hoveredId, isCameraPanning, isSelectionTransformerVisible]);
+  ), [hoveredGroupId, hoveredId, isCameraPanning, isEditingPatternLine, isSelectionTransformerVisible]);
 
   useEffect(() => {
-    if (!isSelectionTransformerVisible) return;
+    if (!isSelectionTransformerVisible && !isEditingPatternLine) return;
     setHoveredId(null);
     setHoveredGroupId(null);
     hoverTransformerRef.current?.nodes([]);
     hoverTransformerRef.current?.getLayer()?.batchDraw();
-  }, [isSelectionTransformerVisible]);
+  }, [isEditingPatternLine, isSelectionTransformerVisible]);
 
   const renderShape = useCallback((shape, parentGroupId = null) => (
     <RenderShape
@@ -1342,12 +1422,29 @@ const CanvasArea = ({
 
   const shapes = useMemo(() => activeSlide?.sceneGraph ? Object.values(activeSlide.sceneGraph.nodes).filter(n => n.type !== 'group' && n.type !== 'root') : [], [activeSlide?.sceneGraph]);
   const selectedShape = selectedIds.length === 1 ? shapes.find(s => s.id === selectedIds[0]) : null;
+  const editablePatternPoints = Array.isArray(selectedShape?.properties?.points) ? selectedShape.properties.points : [];
+  const isEditingPatternLine = selectedShape?.type === 'pattern-line' && editingPatternLineId === selectedShape.id && editablePatternPoints.length >= 4;
+
+  useEffect(() => {
+    if (!editingPatternLineId) return;
+    if (selectedIds.length !== 1 || selectedIds[0] !== editingPatternLineId) {
+      setEditingPatternLineId(null);
+    }
+  }, [editingPatternLineId, selectedIds]);
 
   const handleUpdateShape = (updates) => {
     if (!selectedShape) return;
     const nextSg = updateNodeProperties(activeSlide.sceneGraph, selectedShape.id, updates);
     pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: "update-properties" });
   };
+
+  const handleUpdateShapeNoHistory = useCallback((shapeId, updates) => {
+    if (!shapeId) return;
+    const baseSceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    if (!baseSceneGraph) return;
+    const nextSg = updateNodeProperties(baseSceneGraph, shapeId, updates);
+    pushSceneGraphUpdate(nextSg, { trackHistory: false });
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
 
   const handleArrange = (type) => {
     if (selectedIds.length === 0) return;
@@ -1512,6 +1609,24 @@ const CanvasArea = ({
   };
 
   const handleDblClick = (e) => {
+    if (isDrawingBrush) {
+      handleDoubleClick();
+      return;
+    }
+
+    if (mode !== 'poster') {
+      const selectableTarget = e.target?.findAncestor?.('.selectable', true) || (e.target?.hasName?.('selectable') ? e.target : null);
+      const targetId = selectableTarget?.id?.();
+      const targetNode = targetId ? activeSlide?.sceneGraph?.nodes?.[targetId] : null;
+
+      if (targetNode?.type === 'pattern-line') {
+        updateSelection((selectionState) => selectionState.set(targetId));
+        setEditingPatternLineId(targetId);
+        setShowTransformPanel(false);
+        return;
+      }
+    }
+
     if (mode === 'poster') {
       const node = e.target;
       if (node && node.name() === 'poster-text') {
@@ -2032,10 +2147,84 @@ const CanvasArea = ({
             listening={false}
             shouldOverdrawWholeArea={false}
           />
+
+          {isEditingPatternLine && !isDrawingBrush && (
+            <Group>
+              {editablePatternPoints.reduce((acc, point, index) => {
+                if (index % 2 === 0) acc.push([point]);
+                else acc[acc.length - 1].push(point);
+                return acc;
+              }, []).map((point, index) => {
+                const offsetX = selectedShape.transform?.x || 0;
+                const offsetY = selectedShape.transform?.y || 0;
+
+                return (
+                  <Circle
+                    key={`anchor-${selectedShape.id}-${index}`}
+                    x={point[0] + offsetX}
+                    y={point[1] + offsetY}
+                    radius={6}
+                    fill="white"
+                    stroke="#10b981"
+                    strokeWidth={2}
+                    draggable
+                    onDragMove={(event) => {
+                      const nextPoints = [...editablePatternPoints];
+                      nextPoints[index * 2] = event.target.x() - offsetX;
+                      nextPoints[index * 2 + 1] = event.target.y() - offsetY;
+                      handleUpdateShapeNoHistory(selectedShape.id, { points: nextPoints });
+                    }}
+                    onDragEnd={(event) => {
+                      const nextPoints = [...editablePatternPoints];
+                      nextPoints[index * 2] = event.target.x() - offsetX;
+                      nextPoints[index * 2 + 1] = event.target.y() - offsetY;
+                      handleUpdateShape({ points: nextPoints });
+                    }}
+                    onMouseEnter={(event) => {
+                      const container = event.target.getStage()?.container();
+                      if (container) container.style.cursor = 'crosshair';
+                    }}
+                    onMouseLeave={(event) => {
+                      const container = event.target.getStage()?.container();
+                      if (container) container.style.cursor = 'default';
+                    }}
+                  />
+                );
+              })}
+            </Group>
+          )}
         </Layer>
         {showGuidelines && <AlignmentGuides stageRef={stageRef} selectedIds={selectedTopLevelIds} allShapes={shapes} canvasWidth={canvaDimensionsRef.current.width} canvasHeight={canvaDimensionsRef.current.height} canvasOffsetX={0} canvasOffsetY={0} enabled={showGuidelines} />}
         {showGrid && <Layer listening={false}><Grid stageRef={stageRef} gridSize={gridSize} canvasOffsetX={0} canvasOffsetY={0} /></Layer>}
         <Layer><Rect ref={selectionRectRef} fill={SELECTION_FILL} stroke={SELECTION_STROKE} strokeWidth={1} visible={false} /></Layer>
+        {isDrawingBrush && (
+          <Layer listening={false}>
+            {drawingPoints.length >= 2 && previewPoint && (
+              <Line
+                points={[...drawingPoints, previewPoint.x, previewPoint.y]}
+                stroke="#3b82f6"
+                strokeWidth={2}
+                dash={[5, 5]}
+                tension={0.5}
+                listening={false}
+              />
+            )}
+            {drawingPoints.length >= 4 && (
+              <KonvaShapeRenderer.render
+                shape={{
+                  type: 'pattern-line',
+                  points: [...drawingPoints, previewPoint?.x, previewPoint?.y].filter((point) => point !== undefined),
+                  spacing: selectedBrush?.spacing || 30,
+                  iconUrl: selectedBrush?.iconUrl,
+                  iconWidth: 30,
+                  iconHeight: 30,
+                  tension: selectedBrush?.tension || 0.5,
+                }}
+                commonProps={{ opacity: 0.6, listening: false }}
+              />
+            )}
+          </Layer>
+        )}
         {editingNodeId && editingNodeLayout && (
           <Layer><InPlaceEditor initialText={activeSlide.sceneGraph.nodes[editingNodeId]?.properties?.text || ""} x={editingNodeLayout.x} y={editingNodeLayout.y} width={editingNodeLayout.width} height={editingNodeLayout.height} {...editingNodeProps} onSave={(text) => { handleUpdateNodeProperties(editingNodeId, { text }); setEditingNodeId(null); }} onCancel={() => setEditingNodeId(null)} /></Layer>
         )}

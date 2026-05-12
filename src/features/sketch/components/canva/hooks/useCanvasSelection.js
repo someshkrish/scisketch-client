@@ -10,6 +10,7 @@ const useCanvasSelection = ({
   stageRef,
   selectionRectRef,
   selectionAreaRef,
+  selectedBrush,
   isDrawingBrush,
   isCanvasSizeEditing,
   mode,
@@ -21,6 +22,8 @@ const useCanvasSelection = ({
   drawingPoints,
   setPreviewPoint,
   groupIdVsParentMap,
+  setIsDrawingBrush,
+  finalizeBrushDrawing,
 }) => {
   const handleMouseDown = useCallback((event) => {
     setContextMenu(null);
@@ -37,6 +40,17 @@ const useCanvasSelection = ({
     const pointer = stage.getPointerPosition();
     const world = pointerToWorld(stage, pointer);
     if (!world) return;
+
+    if (selectedBrush) {
+      if (isDrawingBrush) {
+        setDrawingPoints([...drawingPoints, world.x, world.y]);
+      } else {
+        setIsDrawingBrush(true);
+        setDrawingPoints([world.x, world.y]);
+        setPreviewPoint({ x: world.x, y: world.y });
+      }
+      return;
+    }
 
     if (isDrawingBrush) {
       setDrawingPoints([...drawingPoints, world.x, world.y]);
@@ -55,7 +69,7 @@ const useCanvasSelection = ({
       rect.setAttrs({ x: world.x, y: world.y, width: 0, height: 0 });
       rect.getLayer()?.batchDraw();
     }
-  }, [stageRef, isDrawingBrush, drawingPoints, isCanvasSizeEditing, mode, updateSelection, setShowTransformPanel, setContextMenu, setIsSelecting, setDrawingPoints, selectionAreaRef, selectionRectRef]);
+  }, [stageRef, selectedBrush, isDrawingBrush, drawingPoints, isCanvasSizeEditing, mode, updateSelection, setShowTransformPanel, setContextMenu, setIsSelecting, setDrawingPoints, selectionAreaRef, selectionRectRef, setIsDrawingBrush, setPreviewPoint]);
 
   const handleMouseMove = useCallback(() => {
     const stage = stageRef.current;
@@ -106,7 +120,13 @@ const useCanvasSelection = ({
     rect.getLayer()?.batchDraw();
   }, [isDrawingBrush, selectionRectRef, stageRef, groupIdVsParentMap, activeSlide?.sceneGraph, updateSelection]);
 
-  return { handleMouseDown, handleMouseMove, handleMouseUp };
+  const handleDoubleClick = useCallback(() => {
+    if (isDrawingBrush) {
+      finalizeBrushDrawing?.();
+    }
+  }, [finalizeBrushDrawing, isDrawingBrush]);
+
+  return { handleMouseDown, handleMouseMove, handleMouseUp, handleDoubleClick };
 };
 
 export default useCanvasSelection;
