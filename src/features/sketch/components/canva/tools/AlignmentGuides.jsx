@@ -5,7 +5,6 @@ import {
   getShapeWorldBounds,
   collectAlignmentPositions,
 } from './AlignmentUtils';
-import { SNAP_THRESHOLD } from './SnappingHelper';
 
 /* ======================================================
    THEME COLORS (sourced from centralized theme)
@@ -16,6 +15,11 @@ const OBJECT_ALIGN_COLOR = C.objectAlign;
 const SPACING_GUIDE_COLOR = C.spacingGuide;
 const HIGHLIGHT_BOX_COLOR = C.highlightBox;
 const ROTATION_BOUND_COLOR = C.rotationBound;
+const GUIDE_ALIGNMENT_THRESHOLD = 0.1;
+
+const isWithinGuideThreshold = (difference) => (
+  difference >= 0 && difference < GUIDE_ALIGNMENT_THRESHOLD
+);
 
 const getHorizontalGuideSpan = (selectionBounds, targetBounds) => {
   const overlapStart = Math.max(selectionBounds.left, targetBounds.left);
@@ -55,7 +59,6 @@ const AlignmentGuides = ({
   canvasHeight,
   canvasOffsetX = 0,
   canvasOffsetY = 0,
-  snapThreshold = SNAP_THRESHOLD,
   enabled = true
 }) => {
   const [guides, setGuides] = useState([]);
@@ -96,7 +99,6 @@ const AlignmentGuides = ({
     }
 
     const stage = stageRef.current;
-    const scale = stage.scaleX();
     
     // Get all selected nodes
     const selectedNodes = selectedIds
@@ -138,8 +140,6 @@ const AlignmentGuides = ({
 
     const newGuides = [];
     const newHighlightedObjects = [];
-    const threshold = snapThreshold / scale;
-
     // Canvas bounds
     const canvasCenterX = canvasOffsetX + canvasWidth / 2;
     const canvasCenterY = canvasOffsetY + canvasHeight / 2;
@@ -151,7 +151,7 @@ const AlignmentGuides = ({
     let canvasAligned = false;
 
     // Check canvas center alignment (horizontal)
-    if (Math.abs(selectionBounds.centerX - canvasCenterX) < threshold || Math.abs(selectionBounds.right - canvasCenterX) < threshold || Math.abs(selectionBounds.left - canvasCenterX) < threshold) {
+    if (isWithinGuideThreshold(Math.abs(selectionBounds.centerX - canvasCenterX)) || isWithinGuideThreshold(Math.abs(selectionBounds.right - canvasCenterX)) || isWithinGuideThreshold(Math.abs(selectionBounds.left - canvasCenterX))) {
       newGuides.push({
         type: 'vertical-solid',
         position: canvasCenterX,
@@ -161,7 +161,7 @@ const AlignmentGuides = ({
     }
 
     // Check canvas center alignment (vertical)
-    if (Math.abs(selectionBounds.centerY - canvasCenterY) < threshold || Math.abs(selectionBounds.top - canvasCenterY) < threshold || Math.abs(selectionBounds.bottom - canvasCenterY) < threshold) {
+    if (isWithinGuideThreshold(Math.abs(selectionBounds.centerY - canvasCenterY)) || isWithinGuideThreshold(Math.abs(selectionBounds.top - canvasCenterY)) || isWithinGuideThreshold(Math.abs(selectionBounds.bottom - canvasCenterY))) {
       newGuides.push({
         type: 'horizontal-solid',
         position: canvasCenterY,
@@ -184,7 +184,7 @@ const AlignmentGuides = ({
 
     // Canvas edge guides (same-edge + cross-edge)
     // Vertical edges: check both selection left AND right against each canvas edge
-    if (Math.abs(selectionBounds.left - canvasLeft) < threshold || Math.abs(selectionBounds.right - canvasLeft) < threshold) {
+    if (isWithinGuideThreshold(Math.abs(selectionBounds.left - canvasLeft)) || isWithinGuideThreshold(Math.abs(selectionBounds.right - canvasLeft))) {
       newGuides.push({
         type: 'vertical-solid',
         position: canvasLeft,
@@ -192,7 +192,7 @@ const AlignmentGuides = ({
       });
     }
 
-    if (Math.abs(selectionBounds.right - canvasRight) < threshold || Math.abs(selectionBounds.left - canvasRight) < threshold) {
+    if (isWithinGuideThreshold(Math.abs(selectionBounds.right - canvasRight)) || isWithinGuideThreshold(Math.abs(selectionBounds.left - canvasRight))) {
       newGuides.push({
         type: 'vertical-solid',
         position: canvasRight,
@@ -201,7 +201,7 @@ const AlignmentGuides = ({
     }
 
     // Horizontal edges: check both selection top AND bottom against each canvas edge
-    if (Math.abs(selectionBounds.top - canvasTop) < threshold || Math.abs(selectionBounds.bottom - canvasTop) < threshold) {
+    if (isWithinGuideThreshold(Math.abs(selectionBounds.top - canvasTop)) || isWithinGuideThreshold(Math.abs(selectionBounds.bottom - canvasTop))) {
       newGuides.push({
         type: 'horizontal-solid',
         position: canvasTop,
@@ -209,7 +209,7 @@ const AlignmentGuides = ({
       });
     }
 
-    if (Math.abs(selectionBounds.bottom - canvasBottom) < threshold || Math.abs(selectionBounds.top - canvasBottom) < threshold) {
+    if (isWithinGuideThreshold(Math.abs(selectionBounds.bottom - canvasBottom)) || isWithinGuideThreshold(Math.abs(selectionBounds.top - canvasBottom))) {
       newGuides.push({
         type: 'horizontal-solid',
         position: canvasBottom,
@@ -250,24 +250,24 @@ const AlignmentGuides = ({
       };
 
       // Check all vertical alignments
-      if (Math.abs(selectionBounds.left - worldX1) < threshold || Math.abs(selectionBounds.right - worldX1) < threshold) {
+      if (isWithinGuideThreshold(Math.abs(selectionBounds.left - worldX1)) || isWithinGuideThreshold(Math.abs(selectionBounds.right - worldX1))) {
         alignments.vertical.push('left');
       }
-      if (Math.abs(selectionBounds.right - worldX2) < threshold || Math.abs(selectionBounds.left - worldX2) < threshold) {
+      if (isWithinGuideThreshold(Math.abs(selectionBounds.right - worldX2)) || isWithinGuideThreshold(Math.abs(selectionBounds.left - worldX2))) {
         alignments.vertical.push('right');
       }
-      if (Math.abs(selectionBounds.centerX - shapeCenterX) < threshold) {
+      if (isWithinGuideThreshold(Math.abs(selectionBounds.centerX - shapeCenterX))) {
         alignments.vertical.push('center');
       }
 
       // Check all horizontal alignments
-      if (Math.abs(selectionBounds.top - worldY1) < threshold || Math.abs(selectionBounds.bottom - worldY1) < threshold) {
+      if (isWithinGuideThreshold(Math.abs(selectionBounds.top - worldY1)) || isWithinGuideThreshold(Math.abs(selectionBounds.bottom - worldY1))) {
         alignments.horizontal.push('top');
       }
-      if (Math.abs(selectionBounds.bottom - worldY2) < threshold || Math.abs(selectionBounds.top - worldY2) < threshold) {
+      if (isWithinGuideThreshold(Math.abs(selectionBounds.bottom - worldY2)) || isWithinGuideThreshold(Math.abs(selectionBounds.top - worldY2))) {
         alignments.horizontal.push('bottom');
       }
-      if (Math.abs(selectionBounds.centerY - shapeCenterY) < threshold) {
+      if (isWithinGuideThreshold(Math.abs(selectionBounds.centerY - shapeCenterY))) {
         alignments.horizontal.push('center');
       }
 
@@ -801,7 +801,7 @@ const AlignmentGuides = ({
     setGuides(newGuides);
     setHighlightedObjects(newHighlightedObjects);
     setSelectedNodesBounds(selectedNodesBounds);
-  }, [updateTrigger, selectedIds, allShapes, enabled, stageRef, canvasWidth, canvasHeight, canvasOffsetX, canvasOffsetY, snapThreshold]);
+  }, [updateTrigger, selectedIds, allShapes, enabled, stageRef, canvasWidth, canvasHeight, canvasOffsetX, canvasOffsetY]);
 
   if (!enabled || !stageRef.current) {
     return null;
