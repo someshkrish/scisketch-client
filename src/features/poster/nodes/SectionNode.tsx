@@ -2,7 +2,7 @@ import React from 'react';
 import { Circle, Group, Rect, Text, Line } from 'react-konva';
 import type { SceneNode } from '@/features/poster/scene/sceneGraph';
 import { brand } from '@/theme/colors';
-import { GAP } from '@/features/poster/engine/layoutEngine';
+import { GAP } from '@/features/poster/posterConstants';
 
 interface SectionNodeProps {
   node: SceneNode;

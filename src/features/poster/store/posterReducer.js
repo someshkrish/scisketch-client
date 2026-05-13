@@ -1,6 +1,5 @@
 import { addNodeToSceneGraph } from "@/utils";
-import { canDrop } from "@/features/poster/engine/ruleEngine";
-import { applySectionInsertion, healLayoutState, DPI } from "@/features/poster/engine/layoutEngine";
+import { DPI } from "@/features/poster/posterConstants";
 import { brand } from "@/theme/colors";
 import {
   POSTER_DEFAULT_WIDTH,
@@ -340,7 +339,7 @@ const createSectionSceneGraph = (sceneGraph, id, headerText, subType = "section"
   };
 };
 
-const getDefaultSectionInsertion = (state) => {
+export const getDefaultSectionInsertion = (state) => {
   const sectionIds = getSectionIds(state.sceneGraph);
   if (!sectionIds.length) {
     const hasTitle = Object.values(state.sceneGraph.nodes).some(n => n.subType === 'title');
@@ -354,14 +353,6 @@ const insertContent = (state, action, label) => {
   const { parentId, contentType, insertion } = action;
   const parent = state.sceneGraph.nodes[parentId];
   if (!parent) return state;
-
-  const childrenIds = parent.children || [];
-  const childrenNodes = childrenIds.map(id => state.sceneGraph.nodes[id]).filter(Boolean);
-
-  if (!canDrop(parent, contentType, childrenNodes)) {
-    console.warn(`Rule Violation: Cannot add ${contentType} to ${parentId}`);
-    return state;
-  }
 
   // ── Header special case ──────────────────────────────────────────────────
   // Headers are NOT part of the content layout grid — they are direct children
@@ -410,22 +401,17 @@ const insertContent = (state, action, label) => {
   }
   // ────────────────────────────────────────────────────────────────────────
 
-  const id = `${contentType}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  // id and layoutResult are pre-computed by the async handler in CanvaSlide
+  // and carried in the action so the algorithm runs server-side only.
+  const id = action.newContentId;
+  const layoutResult = action.layoutResult;
+
+  if (!id || !layoutResult) {
+    console.error('insertContent: missing newContentId or layoutResult — was this dispatched without calling the layout API first?');
+    return state;
+  }
+
   const beforeSceneGraph = state.sceneGraph;
-
-  // Use existing layout state on parent or create new
-  const contentLayoutState = parent.properties?.contentLayoutState || {};
-  const contentNumCols = parent.properties?.contentNumCols || 1;
-  const contentNumRows = parent.properties?.contentNumRows || 1;
-
-  const layoutResult = applySectionInsertion(
-    contentLayoutState,
-    contentNumCols,
-    contentNumRows,
-    insertion || { type: "empty" },
-    id,
-    contentType
-  );
 
   const nextNodes = { ...state.sceneGraph.nodes };
 
@@ -539,19 +525,18 @@ const insertSection = (state, action, label) => {
     if (hasTitle) return state;
   }
 
-  const id = `${subType}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  // id and layoutResult are pre-computed by the async handler in CanvaSlide
+  // and carried in the action so the algorithm runs server-side only.
+  const id = action.newSectionId;
+  const layoutResult = action.layoutResult;
+
+  if (!id || !layoutResult) {
+    console.error('insertSection: missing newSectionId or layoutResult — was this dispatched without calling the layout API first?');
+    return state;
+  }
+
   const beforeSceneGraph = state.sceneGraph;
   const beforeLayoutState = state.layoutState;
-  const insertion = action.insertion || getDefaultSectionInsertion(state);
-
-  const layoutResult = applySectionInsertion(
-    state.layoutState,
-    state.numCols,
-    state.numRows,
-    insertion,
-    id,
-    subType
-  );
 
   const themeName = state.settings?.themeName || "Forest Green";
   const theme = POSTER_THEMES.find(t => t.name === themeName);
@@ -684,22 +669,16 @@ export const posterReducer = (state, action) => {
       // Heal the parent's layout if it exists
       const parent = nextNodes[node.parent];
       if (parent && parent.properties?.contentLayoutState) {
-        const contentLayoutState = parent.properties.contentLayoutState;
-        const attachedCaptionIds = node.subType === 'imageContainer'
-          ? getAttachedCaptionIds({ ...state.sceneGraph, nodes: nextNodes }, parent.id, nodeId)
-          : [];
-        const deletedLayouts = [contentLayoutState[nodeId], ...attachedCaptionIds.map((captionId) => contentLayoutState[captionId])];
-        const deletedNodeLayout = getCombinedLayoutBounds(deletedLayouts);
-
-        let nextContentLayoutState = { ...contentLayoutState };
-        attachedCaptionIds.forEach((captionId) => {
-          delete nextContentLayoutState[captionId];
-        });
-        if (deletedNodeLayout) {
-          nextContentLayoutState = healLayoutState(nextContentLayoutState, deletedNodeLayout);
-        } else {
-          delete nextContentLayoutState[nodeId];
-        }
+        // Case 2: content node — healed content layout pre-computed server-side.
+        // captionIdsToDelete and healedContentLayoutState are set by the async
+        // handleDeleteNode handler in CanvaSlide before dispatch.
+        const captionIdsToDelete = action.captionIdsToDelete || [];
+        const nextContentLayoutState = action.healedContentLayoutState ?? (() => {
+          const ls = { ...parent.properties.contentLayoutState };
+          delete ls[nodeId];
+          captionIdsToDelete.forEach(id => delete ls[id]);
+          return ls;
+        })();
 
         // If the deleted node was a header, also clear the parent's headerHeight
         // so the green header box disappears from the section render
@@ -707,16 +686,16 @@ export const posterReducer = (state, action) => {
 
         nextNodes[node.parent] = {
           ...parent,
-          children: parent.children.filter(id => id !== nodeId && !attachedCaptionIds.includes(id)),
+          children: parent.children.filter(id => id !== nodeId && !captionIdsToDelete.includes(id)),
           properties: parentProps
         };
 
-        attachedCaptionIds.forEach((captionId) => deleteRecursively(captionId));
+        captionIdsToDelete.forEach((captionId) => deleteRecursively(captionId));
       } else if (node.parent === state.sceneGraph.root) {
-        // It's a top-level section, heal the global layoutState
-        const deletedNodeLayout = state.layoutState?.[nodeId];
-        if (deletedNodeLayout) {
-          nextLayoutState = healLayoutState(state.layoutState, deletedNodeLayout);
+        // Case 1: top-level section — healed global layout pre-computed server-side.
+        // healedLayoutState is set by the async handleDeleteNode handler in CanvaSlide.
+        if (action.healedLayoutState) {
+          nextLayoutState = action.healedLayoutState;
         } else {
           nextLayoutState = { ...state.layoutState };
           delete nextLayoutState[nodeId];

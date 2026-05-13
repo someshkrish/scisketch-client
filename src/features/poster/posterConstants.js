@@ -12,7 +12,31 @@
  *    page components, and engine helpers.
  */
 
-import { DPI } from './engine/layoutEngine';
+// ── DPI / base unit ──────────────────────────────────────────────────────────
+
+/**
+ * Actual device DPI measured at runtime from the browser DOM.
+ * Falls back to 96 in SSR / headless / Docker webpack environments.
+ */
+export const DPI = (() => {
+  if (typeof document === 'undefined' || !document.body) return 96;
+  try {
+    const el = document.createElement('div');
+    el.style.width = '1in';
+    el.style.position = 'absolute';
+    el.style.visibility = 'hidden';
+    document.body.appendChild(el);
+    const dpi = el.offsetWidth;
+    document.body.removeChild(el);
+    // offsetWidth === 0 happens in Docker webpack compilation — fall back to 96
+    return dpi > 0 ? dpi : 96;
+  } catch {
+    return 96;
+  }
+})();
+
+/** Default gap between sections (0.75 in), in pixels. */
+export const GAP = 0.75 * DPI;
 
 // ── Canvas dimensions (inches → px) ──────────────────────────────────────────
 
@@ -35,7 +59,7 @@ export const POSTER_HEADER_HEIGHT_IN  = 0.75;
 /** Inner content margin within each section, in inches. */
 export const POSTER_CONTENT_MARGIN_IN = 0.25;
 
-/** Gap in pixels (mirrors GAP exported from layoutEngine). */
+/** Gap in pixels. */
 export const POSTER_GAP            = POSTER_GAP_IN            * DPI;
 /** Header height in pixels. */
 export const POSTER_HEADER_HEIGHT  = POSTER_HEADER_HEIGHT_IN  * DPI;

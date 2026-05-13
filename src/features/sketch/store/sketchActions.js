@@ -212,8 +212,14 @@ export const updatePosterTheme = (slideId, theme) => ({
   theme,
 });
 
-/** Delete a node (and its children) from the scene graph. */
-export const deleteNode = (nodeId) => ({ type: 'DELETE_NODE', nodeId });
+/**
+ * Delete a node (and its children) from the scene graph.
+ * layoutPayload carries pre-computed healed layout from the server:
+ *   { healedLayoutState }               for top-level sections
+ *   { healedContentLayoutState,          for content nodes
+ *     captionIdsToDelete, parentId }
+ */
+export const deleteNode = (nodeId, layoutPayload = {}) => ({ type: 'DELETE_NODE', nodeId, ...layoutPayload });
 
 /**
  * Hydrate the reducer from a cloud-fetched scene-graph JSON.
