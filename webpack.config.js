@@ -14,7 +14,7 @@ module.exports = (env, argv) => {
             filename: isDev ? '[name].js' : '[name].[contenthash].js',
             publicPath: '/',
         },
-        devtool: isDev ? 'eval-cheap-module-source-map' : 'source-map',
+        devtool: isDev ? 'eval-cheap-module-source-map' : false,
         resolve: {
             extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],
             alias: {
