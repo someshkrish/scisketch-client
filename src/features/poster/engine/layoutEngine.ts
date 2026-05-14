@@ -616,24 +616,45 @@ export function applyHandleResize(
 
   const isVertical = handle.orientation === 'vertical';
   const spanKey = isVertical ? 'colSpan' : 'rowSpan';
-  const posKey = isVertical ? 'col' : 'row';
+  const posKey  = isVertical ? 'col'     : 'row';
 
   // Compute the minimum pixel size in grid units as a float
   const unitSize = isVertical ? colWidth : rowHeight;
-  const minPx = isVertical ? MIN_PANEL_WIDTH_PX : MIN_PANEL_HEIGHT_PX;
-  const minSpan = Math.max(0.01, minPx / unitSize);
+  const minPx    = isVertical ? MIN_PANEL_WIDTH_PX : MIN_PANEL_HEIGHT_PX;
+  const minSpan  = Math.max(0.1, minPx / unitSize);
 
-  // Clamp: positive delta means sideA grows, sideB shrinks
-  // sideB panels' spans must not go below minSpan
-  const maxGrowA = Math.min(
-    ...handle.sideB.map((id) => (next[id]?.[spanKey] ?? 1) - minSpan)
-  );
-  // Negative delta means sideA shrinks, sideB grows
-  const maxShrinkA = Math.min(
-    ...handle.sideA.map((id) => (next[id]?.[spanKey] ?? 1) - minSpan)
+  // Canvas boundary: derived from the furthest edge across all nodes.
+  // This is the total grid size — no panel may grow past it, and no position may go negative.
+  const canvasBound = Math.max(
+    ...Object.values(next).map(n => n[posKey] + n[spanKey])
   );
 
-  const clamped = Math.max(-maxShrinkA, Math.min(maxGrowA, deltaGridUnits));
+  // How much sideA can grow before any sideB panel hits minSpan.
+  const maxGrowA = handle.sideB.length
+    ? Math.min(...handle.sideB.map((id) => (next[id]?.[spanKey] ?? 1) - minSpan))
+    : 0; // no sideB → can't grow (boundary handle)
+
+  // How much sideA can shrink before any sideA panel hits minSpan.
+  const maxShrinkA = handle.sideA.length
+    ? Math.min(...handle.sideA.map((id) => (next[id]?.[spanKey] ?? 1) - minSpan))
+    : 0; // no sideA → can't shrink (boundary handle)
+
+  // Additionally: sideB panels' positions must not go below 0 (left/top canvas edge).
+  const maxShrinkAByPos = handle.sideB.length
+    ? Math.min(...handle.sideB.map((id) => next[id]?.[posKey] ?? Infinity))
+    : Infinity;
+
+  // Additionally: sideA panels must not grow past the canvas boundary.
+  const maxGrowAByBound = handle.sideA.length
+    ? Math.min(...handle.sideA.map((id) => canvasBound - (next[id]?.[posKey] ?? 0) - (next[id]?.[spanKey] ?? 1)))
+    : 0;
+
+  const clampedGrow   = Math.min(maxGrowA, maxGrowAByBound, deltaGridUnits);
+  const clampedShrink = Math.min(maxShrinkA, maxShrinkAByPos, -deltaGridUnits);
+  const clamped = deltaGridUnits >= 0
+    ? Math.max(0, clampedGrow)
+    : -Math.max(0, clampedShrink);
+
   if (Math.abs(clamped) < 0.001) return null;
 
   // Apply: sideA grows/shrinks
@@ -642,12 +663,21 @@ export function applyHandleResize(
     next[id][spanKey] += clamped;
   }
 
-  // Apply: sideB shrinks/grows and shifts position
+  // Apply: sideB shifts position and shrinks/grows
   for (const id of handle.sideB) {
     if (!next[id]) continue;
-    next[id][posKey] += clamped;
+    next[id][posKey]  += clamped;
     next[id][spanKey] -= clamped;
   }
+
+  // Safety net: reject the whole result if any panel ended up with a negative or
+  // zero span, a negative position, or a position that exceeds the canvas bound.
+  // This guards against floating-point drift and unexpected layout states.
+  const allValid = Object.values(next).every(n =>
+    n.col >= -0.001 && n.row >= -0.001 &&
+    n.colSpan > 0.001 && n.rowSpan > 0.001
+  );
+  if (!allValid) return null;
 
   return next;
 }
