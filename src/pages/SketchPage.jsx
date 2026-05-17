@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useReducer } from 'react';
 import '../App.css';
 import { TopBar as TopNav, CanvaSlide, SketchActions, slidesReducer, createDefaultIllustrationState } from '@/features/sketch';
-import { ShortcutsHelp } from '@/components/ui';
+import { ShortcutsHelp, MessageBox, ConfirmDialog } from '@/components/ui';
 import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail } from '@/services';
 import { posterReducer, createDefaultPosterState } from '@/features/poster';
 
@@ -68,7 +68,8 @@ function SketchPage({ mode = 'illustration' }) {
                     setLoading(true);
                     setSyncStatus('syncing');
                     const cloudData = await fetchSceneGraph(existingId);
-                    // Push cloud data into the reducer
+                    // Push cloud data into the reducer — don't mark this as a dirty change
+                    skipNextDirtyRef.current = true;
                     dispatch(SketchActions.hydrate(cloudData));
                     setSketchId(existingId);
                     sketchIdRef.current = existingId;
@@ -136,16 +137,61 @@ function SketchPage({ mode = 'illustration' }) {
         return new Blob(byteArrays, { type: contentType });
     };
 
-    const isSyncingRef = useRef(false);
+    const isSyncingRef      = useRef(false);
+    const [isOffline, setIsOffline] = useState(!navigator.onLine);
+    const isOfflineRef      = useRef(!navigator.onLine); // ref so callbacks always read current value
+    const [isDirty, setIsDirty]     = useState(false);
+    const isDirtyRef        = useRef(false);
+    const skipNextDirtyRef  = useRef(false);
+
+    // Keep the ref in sync with the state
+    useEffect(() => { isOfflineRef.current = isOffline; }, [isOffline]);
+
+    // ── Leave-confirmation dialog ─────────────────────────────────────────────
+    const [leaveDialog, setLeaveDialog] = useState({ visible: false, saving: false, saveError: false });
+    const pendingLeaveRef = useRef(null); // stores the action to run after confirmation
+
+    // Intercept a potential leave.
+    // Online + dirty → silently save then run the action.
+    // Offline + dirty → show dialog (Discard or Stay).
+    const requestLeave = useCallback(async (action) => {
+        if (!isDirtyRef.current) { action(); return; }
+        if (!isOfflineRef.current) {
+            // Network available — try to save silently first
+            const ok = await runSync();
+            if (ok) { action(); return; }
+            // Save failed despite network being available — show error dialog
+            pendingLeaveRef.current = action;
+            setLeaveDialog({ visible: true, saving: false, saveError: true });
+            return;
+        }
+        // Offline — can't save, show warning dialog
+        pendingLeaveRef.current = action;
+        setLeaveDialog({ visible: true, saving: false, saveError: false });
+    }, [runSync]);
+
+    const handleLeaveDialogDiscard = useCallback(() => {
+        isDirtyRef.current = false;
+        setIsDirty(false);
+        const action = pendingLeaveRef.current;
+        pendingLeaveRef.current = null;
+        setLeaveDialog({ visible: false, saving: false, saveError: false });
+        action?.();
+    }, []);
+
+    const handleLeaveDialogStay = useCallback(() => {
+        pendingLeaveRef.current = null;
+        setLeaveDialog({ visible: false, saving: false, saveError: false });
+    }, []);
 
     const runSync = useCallback(async () => {
-        if (isSyncingRef.current) return;
+        if (isSyncingRef.current) return false;
 
         const id = sketchIdRef.current;
-        if (!id) return;
+        if (!id) return false;
 
         const currentState = stateRef.current;
-        if (!currentState) return;
+        if (!currentState) return false;
 
         isSyncingRef.current = true;
         setSyncStatus('syncing');
@@ -168,11 +214,15 @@ function SketchPage({ mode = 'illustration' }) {
                 Promise.all(uploadPromises),
                 new Promise(r => setTimeout(r, 1000)),
             ]);
+            isDirtyRef.current = false;
+            setIsDirty(false);
             setSyncStatus('idle');
+            return true;
         } catch (err) {
             console.error('[SketchPage] sync failed:', err);
             setSyncStatus('error');
             setTimeout(() => setSyncStatus('idle'), 5000);
+            return false;
         } finally {
             isSyncingRef.current = false;
         }
@@ -183,6 +233,110 @@ function SketchPage({ mode = 'illustration' }) {
         const id = setInterval(runSync, 60_000);
         return () => clearInterval(id);
     }, [runSync]);
+
+    // ── Dirty-state tracking ──────────────────────────────────────────────────
+    // Any state change after initial load is treated as unsaved.
+    // skipNextDirtyRef prevents the hydrate dispatch from being counted.
+    useEffect(() => {
+        if (loading) return;
+        if (skipNextDirtyRef.current) {
+            skipNextDirtyRef.current = false;
+            return;
+        }
+        isDirtyRef.current = true;
+        setIsDirty(true);
+    }, [state, loading]);
+
+    // ── Network status ────────────────────────────────────────────────────────
+    useEffect(() => {
+        const handleOnline  = () => { isOfflineRef.current = false; setIsOffline(false); runSync(); };
+        const handleOffline = () => { isOfflineRef.current = true;  setIsOffline(true); };
+        window.addEventListener('online',  handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online',  handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, [runSync]);
+
+    // ── Save on tab-hide ──────────────────────────────────────────────────────
+    useEffect(() => {
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'hidden' && isDirtyRef.current && navigator.onLine) {
+                runSync();
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }, [runSync]);
+
+    // ── Intercept reload keyboard shortcuts (⌘R / F5 / Ctrl+R) ───────────────
+    // These are interceptable — we can show our custom dialog instead.
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            const isReload =
+                e.key === 'F5' ||
+                (e.key === 'r' && (e.metaKey || e.ctrlKey));
+            if (!isReload || !isDirtyRef.current) return;
+            e.preventDefault();
+            e.stopPropagation();
+            requestLeave(() => window.location.reload());
+        };
+        window.addEventListener('keydown', handleKeyDown, { capture: true });
+        return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
+    }, [requestLeave]);
+
+    // ── Intercept browser back/forward while dirty ────────────────────────────
+    useEffect(() => {
+        const handlePopState = (e) => {
+            if (!isDirtyRef.current) return;
+            // Push a dummy entry back so the URL doesn't change yet
+            window.history.pushState(null, '', window.location.href);
+            const target = e.state;
+            requestLeave(() => {
+                // Go back/forward only after confirmation
+                window.history.go(target ? -1 : -1);
+            });
+        };
+        // Push a sentinel entry so a back/forward action fires popstate
+        window.history.pushState(null, '', window.location.href);
+        window.addEventListener('popstate', handlePopState);
+        return () => window.removeEventListener('popstate', handlePopState);
+    }, [requestLeave]);
+
+    // ── beforeunload: last-resort backstop (close, address-bar nav) ───────────
+    // Browser security prevents custom dialogs here — native prompt is unavoidable.
+    // Fire a keepalive save attempt alongside it when online.
+    useEffect(() => {
+        const handleBeforeUnload = (e) => {
+            if (!isDirtyRef.current) return;
+            // Always block — shows native browser "Leave site?" dialog.
+            e.preventDefault();
+            e.returnValue = navigator.onLine
+                ? 'You have unsaved changes. We will try to save them.'
+                : 'You have unsaved changes. There is no network connection — your changes will be lost if you leave.';
+            // Attempt a keepalive save even as the page unloads (online only)
+            if (navigator.onLine) {
+                const id = sketchIdRef.current;
+                const s  = stateRef.current;
+                if (id && s) {
+                    const payload = buildSyncPayload(s);
+                    const url = new URL(`/api/sketch/v1/${id}/scenegraph`, window.location.origin);
+                    if (s.name) url.searchParams.set('name', encodeURIComponent(s.name));
+                    fetch(url.toString(), {
+                        method: 'PUT',
+                        credentials: 'include',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                        keepalive: true,
+                    }).catch(() => {});
+                }
+            }
+            return e.returnValue;
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    }, [buildSyncPayload]);
 
     // ── Loading / error screens ───────────────────────────────────────────────
     if (loading) {
@@ -251,6 +405,47 @@ function SketchPage({ mode = 'illustration' }) {
             />
 
             <ShortcutsHelp showRuler={showRuler} />
+
+            {/* ── Offline dirty banner ── */}
+            {isOffline && isDirty && (
+                <div style={{
+                    position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)',
+                    zIndex: 9999, display: 'flex', alignItems: 'flex-start', gap: '10px',
+                    background: '#2D4A3E', color: '#EFF1E9',
+                    border: '1px solid #1f352c',
+                    borderRadius: '12px', padding: '12px 16px',
+                    boxShadow: '0 4px 20px rgba(0,0,0,0.18)',
+                    fontFamily: 'Inter, sans-serif', fontSize: '13px',
+                    maxWidth: '420px', pointerEvents: 'auto',
+                }}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4CAF8E" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ marginTop: '1px', flexShrink: 0 }}>
+                        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                        <line x1="12" y1="9" x2="12" y2="13"/>
+                        <line x1="12" y1="17" x2="12.01" y2="17"/>
+                    </svg>
+                    <div>
+                        <div style={{ fontWeight: 600, marginBottom: '2px', color: '#fff' }}>No network connection</div>
+                        <div style={{ color: '#b8c9bf', lineHeight: '1.5' }}>Unsaved changes cannot be saved right now. If you leave or refresh, your changes will be lost.</div>
+                    </div>
+                </div>
+            )}
+
+            {/* ── Leave-confirmation dialog ── */}
+            <ConfirmDialog
+                visible={leaveDialog.visible}
+                variant={leaveDialog.saveError ? 'error' : 'warning'}
+                saving={leaveDialog.saving}
+                title={leaveDialog.saveError ? "Couldn't save your changes" : 'No network connection'}
+                message={
+                    leaveDialog.saveError
+                        ? 'The server could not be reached. Your changes cannot be saved right now.'
+                        : 'There is no network connection. Your changes will be lost if you leave now.'
+                }
+                actions={[
+                    { label: 'Stay on page',  variant: 'secondary', onClick: handleLeaveDialogStay },
+                    { label: 'Discard & leave', variant: 'danger',  onClick: handleLeaveDialogDiscard },
+                ]}
+            />
         </div>
     );
 }

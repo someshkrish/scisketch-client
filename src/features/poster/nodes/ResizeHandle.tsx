@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Group, Line, Rect } from 'react-konva';
 import { canvas as C } from '@/theme/colors';
-import type { ResizeHandleDescriptor } from '@/poster/engine/layoutEngine';
+import type { ResizeHandleDescriptor } from '@/features/poster/engine/layoutEngine';
 
 interface ResizeHandleProps {
   handle: ResizeHandleDescriptor;

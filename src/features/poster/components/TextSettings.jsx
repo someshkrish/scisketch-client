@@ -16,7 +16,7 @@ import {
     Indent,
 } from 'lucide-react';
 import { ColorPickerMenu, NumericInput, CustomDropdown, AlignButton } from '@/components/ui';
-import { DPI } from '@/features/poster/engine/layoutEngine';
+import { DPI } from '@/features/poster/posterConstants';
 
 const FONT_FAMILIES = [
     { label: 'Roboto', value: 'Roboto' },
