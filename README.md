@@ -1,22 +1,78 @@
-# React Components and Patterns Gist
+# SciSketch
 
-## 1. Primitive Hooks Usage
-- **`useState`**: Extensively used across the application for managing local component state (e.g., UI toggles, input values, active selections).
-- **`useEffect`**: Heavily used for side effects such as DOM event listeners, fetching/saving state to `localStorage`, and managing external interactions (like updating scene graphs and registering handlers).
-- **`useRef`**: Used for accessing DOM elements directly (e.g., `canvasRef`), holding mutable values that do not trigger re-renders, and storing class instances (like the `Selection` manager). 
-- **`useCallback`**: Widely used to memoize event handlers and functions passed down as props to avoid unnecessary re-renders of child components (e.g., undo/redo handlers in `IllustrationPage`).
-- **`useMemo`**: Utilized for caching expensive computations or derived state (e.g., determining the active slide in `CanvaSlide.jsx`).
-- **`useLayoutEffect`**: Used for precise DOM read/measurements before the browser paints (e.g., tooltips and canvas dimensions).
-- **`useReducer`**: Employed in `CanvaSlide.jsx` (via `useReducer(slidesReducer, null, initializer)`) to handle complex state logic involving multiple sub-values (managing slides, history, dimensions, and adding/removing shapes).
+SciSketch is a specialized web-based design and illustration tool tailored for scientists and researchers. It enables the creation of high-quality scientific illustrations, dynamic posters, and data-driven graphs through an intuitive, canvas-based interface.
 
-## 2. Custom Hooks
-- **`useSelection` (`components/canva/tools/Selection.js`)**: A custom hook acting as a React functional wrapper around a `Selection` class. It manages scene graph selections efficiently and links the imperative Object-Oriented structure to React's lifecycle.
-- **`useMessageBox` (`components/ui/MessageBox.jsx`)**: An imperative notification hook. It maintains a queue of messages and provides functions like `showMessage` and `dismiss`, along with a `MessageBoxPortal` to render toast/dialog notifications globally or locally.
+## Key Features
+- **Illustration Mode**: Multi-slide 2D vector drawing with specialized scientific shapes.
+- **Poster Mode**: Dynamic layout engine for academic posters with auto-adjusting sections.
+- **PDB Integration**: Direct search and 3D visualization of protein structures via Mol*, with the ability to export snapshots to the canvas.
+- **Data Visualization**: Integrated graph creation and dataset management.
 
-## 3. Specific Design Patterns
-- **Reducer Pattern for Complex State Management**: The codebase delegates complex state transformations (like the Canva slide's history, layers, properties) to a dedicated reducer (`slidesReducer`), keeping the main component clean and organized.
-- **Class Instance to Ref Pattern (OOP in Hooks)**: As seen in `useSelection`, the codebase bridges Object-Oriented logic with functional components by instantiating a class inside `useRef` and updating its dependencies via `useEffect`.
-- **Imperative UI / Portal Pattern**: The `useMessageBox` hook leverages a custom portal and imperative triggering to easily sprout UI components (toasts, modals) from any layer in the component tree without prop drilling state down.
-- **Prop Drilling for Top-Level Callbacks**: Callbacks (like `onRegisterUndoRedoHandlers` in `CanvaSlide.jsx`) are passed down as props to register deeply-nested event executions backwards up to top-level UI orchestrators (like `IllustrationPage.jsx`).
-- **Centralized Initialization**: Using an `initializer` function for `useReducer` to lazily process and load local storage data or initial figures, preventing expensive operations on every render.
-- **No Global Context API**: The project appears to rely mainly on component-based state, prop drilling, and `useReducer` to manage state, rather than utilizing React's `useContext` or global state managers like Redux or Zustand.
+## Languages & Technologies
+- **JavaScript (ES6+)**: Core application logic and React components.
+- **TypeScript**: Used for complex engine logic (e.g., Poster Layout Engine).
+- **React**: UI framework for component-based architecture.
+- **Konva / React-Konva**: 2D Canvas rendering engine for high-performance vector manipulation.
+- **Tailwind CSS**: Utility-first styling for modern, responsive UI.
+
+## Directory Structure
+
+The project follows a **Feature-Based Architecture** to ensure scalability and maintainability:
+
+```
+scisketch-client/
+├── public/                 # Static assets (logos, favicons)
+├── src/
+│   ├── assets/             # Global static media and icons
+│   ├── components/         # Cross-feature UI components
+│   │   └── ui/             # Atomic UI elements (Buttons, Inputs, Tooltips)
+│   ├── features/           # Domain-driven feature modules
+│   │   ├── auth/           # Authentication logic and context
+│   │   ├── dashboard/      # Project management and dashboard UI
+│   │   ├── dataset/        # Data management and dataset processing
+│   │   ├── graph/          # Data visualization and charting logic
+│   │   ├── pdb/            # 3D Protein visualization (Mol* integration)
+│   │   ├── poster/         # Poster layout engine, nodes, and reducers
+│   │   └── sketch/         # Core illustration, canvas, and slide logic
+│   ├── layouts/            # Shared page structures (Protected layouts, etc.)
+│   ├── pages/              # Route-level page orchestrators
+│   ├── services/           # External API clients (Sketch API, Cloud sync)
+│   ├── store/              # Shared global actions and reducers
+│   ├── theme/              # Design tokens, color palettes, and global styles
+│   ├── types/              # Global TypeScript type definitions
+│   └── utils/              # Shared helpers, renderers, and canvas tools
+├── specs/                  # Technical specifications and research docs
+├── Dockerfile              # Container configuration
+├── tailwind.config.js      # Styling and design system config
+├── webpack.config.js       # Build and module resolution config
+└── package.json            # Dependencies and project scripts
+```
+
+## Import & Barrel Rules
+
+To maintain clean and predictable module resolution, the project enforces the following rules:
+
+### 1. Barrel Imports
+Every folder under `features/` or `components/ui/` must contain an `index.js` file (Barrel file). This file serves as the public API for that module.
+- **Internal Imports**: Components within a feature can import each other using relative paths.
+- **External Imports**: When a component needs to import from another feature, it **must** import from the feature's root (barrel) using the `@/features/` path alias.
+
+**Correct:**
+```javascript
+import { SideBar, SketchActions } from '@/features/sketch';
+```
+
+**Incorrect:**
+```javascript
+import SideBar from '../../sketch/components/SideBar';
+```
+
+### 2. Path Aliases
+Always use path aliases for clarity and to avoid complex relative paths:
+- `@/features/*` -> `src/features/*`
+- `@/components/*` -> `src/components/*`
+- `@/utils` -> `src/utils`
+- `@/services` -> `src/services`
+
+---
+© 2026 SciSketch Team. All rights reserved.

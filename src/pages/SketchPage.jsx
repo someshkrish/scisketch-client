@@ -1,0 +1,453 @@
+import { useState, useRef, useCallback, useEffect, useReducer } from 'react';
+import '../App.css';
+import { TopBar as TopNav, CanvaSlide, SketchActions, slidesReducer, createDefaultIllustrationState } from '@/features/sketch';
+import { ShortcutsHelp, MessageBox, ConfirmDialog } from '@/components/ui';
+import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail } from '@/services';
+import { posterReducer, createDefaultPosterState } from '@/features/poster';
+
+
+/**
+ * SketchPage
+ *
+ * URL contract:
+ *   /illustration         → new illustration (type 1)
+ *   /poster               → new poster (type 3)
+ *   /sketch?id=xxx        → open existing sketch (any type) from cloud
+ *
+ * Responsibilities:
+ *  - Resolve sketch id from URL params (create or open).
+ *  - Fetch initial state from the cloud and hydrate the reducer.
+ *  - Own useReducer so all canvas state lives here.
+ *  - Run periodic cloud sync and expose a manual trigger to TopNav.
+ *  - Pass state + dispatch down to CanvaSlide (no localStorage anywhere).
+ */
+function SketchPage({ mode = 'illustration' }) {
+    const DEFAULT_NAME = mode === 'poster' ? 'Untitled Poster' : 'Untitled Illustration';
+
+    // ── Cloud / loading state ─────────────────────────────────────────────────
+    const [sketchId, setSketchId]     = useState(null);
+    const [loading, setLoading]       = useState(true);
+    const [cloudError, setCloudError] = useState(null);
+
+    // ── UI state managed here ─────────────────────────────────────────────────
+    const [showRuler, setShowRuler]       = useState(false);
+    const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
+    const [sketchName, setSketchName]     = useState(DEFAULT_NAME);
+    const [syncStatus, setSyncStatus]     = useState('idle');
+
+    // ── Refs ──────────────────────────────────────────────────────────────────
+    const initRef      = useRef(false);
+    const sketchIdRef  = useRef(null);
+    const captureRef   = useRef(null);
+
+    // ── Reducer ───────────────────────────────────────────────────────────────
+    // Default state comes from the reducer module; cloud data is pushed in
+    // later via dispatch(SketchActions.hydrate(payload)).
+
+    const reducer      = mode === 'poster' ? posterReducer : slidesReducer;
+    const defaultState = mode === 'poster'
+        ? createDefaultPosterState(DEFAULT_NAME)
+        : createDefaultIllustrationState(DEFAULT_NAME);
+    const [state, dispatch] = useReducer(reducer, defaultState);
+
+    // Keep a ref so sync interval always reads latest state
+    const stateRef = useRef(state);
+    useEffect(() => { stateRef.current = state; }, [state]);
+
+    // ── Step 1: Resolve sketch id, create or fetch from cloud ─────────────────
+    useEffect(() => {
+        if (initRef.current) return;
+        initRef.current = true;
+
+        const params     = new URLSearchParams(window.location.search);
+        const existingId = params.get('id');
+
+        if (existingId) {
+            (async () => {
+                try {
+                    setLoading(true);
+                    setSyncStatus('syncing');
+                    const cloudData = await fetchSceneGraph(existingId);
+                    // Push cloud data into the reducer — don't mark this as a dirty change
+                    skipNextDirtyRef.current = true;
+                    dispatch(SketchActions.hydrate(cloudData));
+                    setSketchId(existingId);
+                    sketchIdRef.current = existingId;
+                    if (cloudData?.name) setSketchName(cloudData.name);
+                    setSyncStatus('idle');
+                } catch (err) {
+                    console.error('[SketchPage] fetch failed:', err);
+                    setCloudError(err.message);
+                    setSyncStatus('error');
+                } finally {
+                    setLoading(false);
+                }
+            })();
+        } else {
+            (async () => {
+                try {
+                    setLoading(true);
+                    setSyncStatus('syncing');
+                    const type = mode === 'poster' ? 3 : 1;
+                    const dto  = await createSketch(DEFAULT_NAME, type);
+                    setSketchId(dto.id);
+                    sketchIdRef.current = dto.id;
+                    window.history.replaceState({}, '', `${window.location.pathname}?id=${dto.id}`);
+                    setSyncStatus('idle');
+                } catch (err) {
+                    console.error('[SketchPage] create failed:', err);
+                    setSyncStatus('error');
+                } finally {
+                    setLoading(false);
+                }
+            })();
+        }
+    }, [mode]);
+
+    // ── Mirror state-derived values to TopNav ─────────────────────────────────
+    useEffect(() => {
+        const undoDepth = state.history?.undoStack?.length || 0;
+        const redoDepth = state.history?.redoStack?.length || 0;
+        setHistoryState({ canUndo: undoDepth > 0, canRedo: redoDepth > 0, undoDepth, redoDepth });
+    }, [state.history]);
+
+    useEffect(() => {
+        if (state.name) setSketchName(state.name);
+    }, [state.name]);
+
+    // ── Cloud sync ────────────────────────────────────────────────────────────
+    const buildSyncPayload = useCallback((s) => {
+        if (mode === 'poster') {
+            const { history: _h, ...rest } = s;
+            return { ...rest, version: '2.0' };
+        }
+        const { slides, history: _h, ...rest } = s;
+        return { ...rest, version: '2.0', layers: slides };
+    }, [mode]);
+
+    const b64toBlob = (b64Data, contentType = '', sliceSize = 512) => {
+        const byteCharacters = atob(b64Data.split(',')[1]);
+        const byteArrays = [];
+        for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
+            const slice       = byteCharacters.slice(offset, offset + sliceSize);
+            const byteNumbers = new Array(slice.length);
+            for (let i = 0; i < slice.length; i++) byteNumbers[i] = slice.charCodeAt(i);
+            byteArrays.push(new Uint8Array(byteNumbers));
+        }
+        return new Blob(byteArrays, { type: contentType });
+    };
+
+    const isSyncingRef      = useRef(false);
+    const [isOffline, setIsOffline] = useState(!navigator.onLine);
+    const isOfflineRef      = useRef(!navigator.onLine); // ref so callbacks always read current value
+    const [isDirty, setIsDirty]     = useState(false);
+    const isDirtyRef        = useRef(false);
+    const skipNextDirtyRef  = useRef(false);
+
+    // Keep the ref in sync with the state
+    useEffect(() => { isOfflineRef.current = isOffline; }, [isOffline]);
+
+    // ── Leave-confirmation dialog ─────────────────────────────────────────────
+    const [leaveDialog, setLeaveDialog] = useState({ visible: false, saving: false, saveError: false });
+    const pendingLeaveRef = useRef(null); // stores the action to run after confirmation
+
+    // Intercept a potential leave.
+    // Online + dirty → silently save then run the action.
+    // Offline + dirty → show dialog (Discard or Stay).
+    const requestLeave = useCallback(async (action) => {
+        if (!isDirtyRef.current) { action(); return; }
+        if (!isOfflineRef.current) {
+            // Network available — try to save silently first
+            const ok = await runSync();
+            if (ok) { action(); return; }
+            // Save failed despite network being available — show error dialog
+            pendingLeaveRef.current = action;
+            setLeaveDialog({ visible: true, saving: false, saveError: true });
+            return;
+        }
+        // Offline — can't save, show warning dialog
+        pendingLeaveRef.current = action;
+        setLeaveDialog({ visible: true, saving: false, saveError: false });
+    }, [runSync]);
+
+    const handleLeaveDialogDiscard = useCallback(() => {
+        isDirtyRef.current = false;
+        setIsDirty(false);
+        const action = pendingLeaveRef.current;
+        pendingLeaveRef.current = null;
+        setLeaveDialog({ visible: false, saving: false, saveError: false });
+        action?.();
+    }, []);
+
+    const handleLeaveDialogStay = useCallback(() => {
+        pendingLeaveRef.current = null;
+        setLeaveDialog({ visible: false, saving: false, saveError: false });
+    }, []);
+
+    const runSync = useCallback(async () => {
+        if (isSyncingRef.current) return false;
+
+        const id = sketchIdRef.current;
+        if (!id) return false;
+
+        const currentState = stateRef.current;
+        if (!currentState) return false;
+
+        isSyncingRef.current = true;
+        setSyncStatus('syncing');
+        try {
+            const payload = buildSyncPayload(currentState);
+            const uploadPromises = [syncSceneGraph(id, payload, currentState.name)];
+
+            if (captureRef.current) {
+                try {
+                    const dataUrl = await captureRef.current();
+                    if (dataUrl) {
+                        uploadPromises.push(uploadThumbnail(id, b64toBlob(dataUrl, 'image/png')));
+                    }
+                } catch (e) {
+                    console.warn('[SketchPage] Thumbnail capture failed:', e);
+                }
+            }
+
+            await Promise.all([
+                Promise.all(uploadPromises),
+                new Promise(r => setTimeout(r, 1000)),
+            ]);
+            isDirtyRef.current = false;
+            setIsDirty(false);
+            setSyncStatus('idle');
+            return true;
+        } catch (err) {
+            console.error('[SketchPage] sync failed:', err);
+            setSyncStatus('error');
+            setTimeout(() => setSyncStatus('idle'), 5000);
+            return false;
+        } finally {
+            isSyncingRef.current = false;
+        }
+    }, [buildSyncPayload]);
+
+    // Periodic auto-sync every 60 s
+    useEffect(() => {
+        const id = setInterval(runSync, 60_000);
+        return () => clearInterval(id);
+    }, [runSync]);
+
+    // ── Dirty-state tracking ──────────────────────────────────────────────────
+    // Any state change after initial load is treated as unsaved.
+    // skipNextDirtyRef prevents the hydrate dispatch from being counted.
+    useEffect(() => {
+        if (loading) return;
+        if (skipNextDirtyRef.current) {
+            skipNextDirtyRef.current = false;
+            return;
+        }
+        isDirtyRef.current = true;
+        setIsDirty(true);
+    }, [state, loading]);
+
+    // ── Network status ────────────────────────────────────────────────────────
+    useEffect(() => {
+        const handleOnline  = () => { isOfflineRef.current = false; setIsOffline(false); runSync(); };
+        const handleOffline = () => { isOfflineRef.current = true;  setIsOffline(true); };
+        window.addEventListener('online',  handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online',  handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, [runSync]);
+
+    // ── Save on tab-hide ──────────────────────────────────────────────────────
+    useEffect(() => {
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'hidden' && isDirtyRef.current && navigator.onLine) {
+                runSync();
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }, [runSync]);
+
+    // ── Intercept reload keyboard shortcuts (⌘R / F5 / Ctrl+R) ───────────────
+    // These are interceptable — we can show our custom dialog instead.
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            const isReload =
+                e.key === 'F5' ||
+                (e.key === 'r' && (e.metaKey || e.ctrlKey));
+            if (!isReload || !isDirtyRef.current) return;
+            e.preventDefault();
+            e.stopPropagation();
+            requestLeave(() => window.location.reload());
+        };
+        window.addEventListener('keydown', handleKeyDown, { capture: true });
+        return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
+    }, [requestLeave]);
+
+    // ── Intercept browser back/forward while dirty ────────────────────────────
+    useEffect(() => {
+        const handlePopState = (e) => {
+            if (!isDirtyRef.current) return;
+            // Push a dummy entry back so the URL doesn't change yet
+            window.history.pushState(null, '', window.location.href);
+            const target = e.state;
+            requestLeave(() => {
+                // Go back/forward only after confirmation
+                window.history.go(target ? -1 : -1);
+            });
+        };
+        // Push a sentinel entry so a back/forward action fires popstate
+        window.history.pushState(null, '', window.location.href);
+        window.addEventListener('popstate', handlePopState);
+        return () => window.removeEventListener('popstate', handlePopState);
+    }, [requestLeave]);
+
+    // ── beforeunload: last-resort backstop (close, address-bar nav) ───────────
+    // Browser security prevents custom dialogs here — native prompt is unavoidable.
+    // Fire a keepalive save attempt alongside it when online.
+    useEffect(() => {
+        const handleBeforeUnload = (e) => {
+            if (!isDirtyRef.current) return;
+            // Always block — shows native browser "Leave site?" dialog.
+            e.preventDefault();
+            e.returnValue = navigator.onLine
+                ? 'You have unsaved changes. We will try to save them.'
+                : 'You have unsaved changes. There is no network connection — your changes will be lost if you leave.';
+            // Attempt a keepalive save even as the page unloads (online only)
+            if (navigator.onLine) {
+                const id = sketchIdRef.current;
+                const s  = stateRef.current;
+                if (id && s) {
+                    const payload = buildSyncPayload(s);
+                    const url = new URL(`/api/sketch/v1/${id}/scenegraph`, window.location.origin);
+                    if (s.name) url.searchParams.set('name', encodeURIComponent(s.name));
+                    fetch(url.toString(), {
+                        method: 'PUT',
+                        credentials: 'include',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                        keepalive: true,
+                    }).catch(() => {});
+                }
+            }
+            return e.returnValue;
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    }, [buildSyncPayload]);
+
+    // ── Loading / error screens ───────────────────────────────────────────────
+    if (loading) {
+        return (
+            <div style={{
+                position: 'fixed', inset: 0,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                background: '#F4F5F0', fontFamily: 'Inter, sans-serif',
+                fontSize: '14px', color: '#5C7264',
+            }}>
+                Loading {mode === 'poster' ? 'poster' : 'illustration'}…
+            </div>
+        );
+    }
+
+    if (cloudError) {
+        return (
+            <div style={{
+                position: 'fixed', inset: 0,
+                display: 'flex', flexDirection: 'column',
+                alignItems: 'center', justifyContent: 'center',
+                background: '#F4F5F0', fontFamily: 'Inter, sans-serif', gap: '12px',
+            }}>
+                <p style={{ fontSize: '15px', color: '#C0392B', margin: 0 }}>
+                    Could not load {mode === 'poster' ? 'poster' : 'illustration'}: {cloudError}
+                </p>
+                <button
+                    onClick={() => window.history.back()}
+                    style={{
+                        padding: '8px 20px', borderRadius: '8px', border: 'none',
+                        background: '#1E3D2F', color: '#fff', cursor: 'pointer', fontSize: '13px',
+                    }}
+                >
+                    ← Back to dashboard
+                </button>
+            </div>
+        );
+    }
+
+    return (
+        <div className="relative w-screen h-screen bg-gray-100 overflow-hidden">
+            <TopNav
+                showRuler={showRuler}
+                canUndo={historyState.canUndo}
+                canRedo={historyState.canRedo}
+                onUndo={()  => dispatch(SketchActions.undo())}
+                onRedo={()  => dispatch(SketchActions.redo())}
+                fileName={sketchName}
+                onFileNameChange={(name) => dispatch(
+                    mode === 'poster'
+                        ? SketchActions.updatePosterName(name)
+                        : SketchActions.updateIllustrationName(name)
+                )}
+                syncStatus={syncStatus}
+                onSyncClick={runSync}
+            />
+
+            <CanvaSlide
+                mode={mode}
+                showRuler={showRuler}
+                setShowRuler={setShowRuler}
+                state={state}
+                dispatch={dispatch}
+                onRegisterCapture={(fn) => { captureRef.current = fn; }}
+                illustrationId={sketchId}
+            />
+
+            <ShortcutsHelp showRuler={showRuler} />
+
+            {/* ── Offline dirty banner ── */}
+            {isOffline && isDirty && (
+                <div style={{
+                    position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)',
+                    zIndex: 9999, display: 'flex', alignItems: 'flex-start', gap: '10px',
+                    background: '#2D4A3E', color: '#EFF1E9',
+                    border: '1px solid #1f352c',
+                    borderRadius: '12px', padding: '12px 16px',
+                    boxShadow: '0 4px 20px rgba(0,0,0,0.18)',
+                    fontFamily: 'Inter, sans-serif', fontSize: '13px',
+                    maxWidth: '420px', pointerEvents: 'auto',
+                }}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4CAF8E" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ marginTop: '1px', flexShrink: 0 }}>
+                        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                        <line x1="12" y1="9" x2="12" y2="13"/>
+                        <line x1="12" y1="17" x2="12.01" y2="17"/>
+                    </svg>
+                    <div>
+                        <div style={{ fontWeight: 600, marginBottom: '2px', color: '#fff' }}>No network connection</div>
+                        <div style={{ color: '#b8c9bf', lineHeight: '1.5' }}>Unsaved changes cannot be saved right now. If you leave or refresh, your changes will be lost.</div>
+                    </div>
+                </div>
+            )}
+
+            {/* ── Leave-confirmation dialog ── */}
+            <ConfirmDialog
+                visible={leaveDialog.visible}
+                variant={leaveDialog.saveError ? 'error' : 'warning'}
+                saving={leaveDialog.saving}
+                title={leaveDialog.saveError ? "Couldn't save your changes" : 'No network connection'}
+                message={
+                    leaveDialog.saveError
+                        ? 'The server could not be reached. Your changes cannot be saved right now.'
+                        : 'There is no network connection. Your changes will be lost if you leave now.'
+                }
+                actions={[
+                    { label: 'Stay on page',  variant: 'secondary', onClick: handleLeaveDialogStay },
+                    { label: 'Discard & leave', variant: 'danger',  onClick: handleLeaveDialogDiscard },
+                ]}
+            />
+        </div>
+    );
+}
+
+export default SketchPage;

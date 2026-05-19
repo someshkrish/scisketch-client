@@ -1,5 +1,5 @@
 import React from 'react';
-import { shapes } from '../theme/colors';
+import { shapes } from '@/theme/colors';
 
 const F = shapes.templateFill;
 const S = shapes.templateStroke;

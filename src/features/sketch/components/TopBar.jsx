@@ -1,0 +1,197 @@
+import { useEffect, useState, useRef } from "react";
+import { AiOutlineCloudUpload, AiOutlineCloudSync, AiOutlineCloud } from "react-icons/ai";
+import { IoMdRedo, IoMdUndo } from "react-icons/io";
+import { MdOutlineMenu } from "react-icons/md";
+import { Upload, RefreshCw } from "lucide-react";
+import { useAuth } from "@/features/auth";
+import { brand } from "@/theme/colors";
+import ProfileMenu from "@/components/ProfileMenu";
+import { Tooltip } from "@/components/ui";
+import { useNavigate } from "react-router-dom";
+
+const DEFAULT_FILE_NAME = "Untitled Sketch";
+
+/**
+ * syncStatus: 'idle' | 'syncing' | 'error'
+ */
+export default function TopNav({
+    showRuler,
+    canUndo = false,
+    canRedo = false,
+    onUndo,
+    onRedo,
+    fileName = DEFAULT_FILE_NAME,
+    onFileNameChange,
+    syncStatus = 'idle',
+    onSyncClick,
+}) {
+    const [isEditing, setIsEditing] = useState(false);
+    const [draftFileName, setDraftFileName] = useState(fileName || DEFAULT_FILE_NAME);
+    const { profile } = useAuth();
+
+    const navigate = useNavigate();
+
+    useEffect(() => {
+        if (!isEditing) {
+            setDraftFileName(fileName || DEFAULT_FILE_NAME);
+        }
+    }, [fileName, isEditing]);
+
+    const commitFileName = () => {
+        const nextName = (draftFileName || "").trim() || DEFAULT_FILE_NAME;
+        setDraftFileName(nextName);
+        onFileNameChange?.(nextName);
+        setIsEditing(false);
+    };
+
+    const handleBlur = () => commitFileName();
+    const handleKeyDown = (e) => {
+        if (e.key === "Enter") { e.preventDefault(); commitFileName(); return; }
+        if (e.key === "Escape") { setDraftFileName(fileName || DEFAULT_FILE_NAME); setIsEditing(false); }
+    };
+
+    // ── Cloud icon ─────────────────────────────────────────────────────────
+
+    const cloudLabel = syncStatus === 'syncing'
+        ? 'Syncing…'
+        : syncStatus === 'error'
+        ? 'Sync failed'
+        : 'Synced';
+
+    const cloudColor = syncStatus === 'error' ? '#C0392B' : '#6B8F78';
+
+    return (
+        <>
+            {/* Sync animation keyframes injected once */}
+            <style>{`
+                @keyframes cloud-spin {
+                    0%   { transform: rotate(0deg) scale(1); }
+                    50%  { transform: rotate(180deg) scale(1.1); }
+                    100% { transform: rotate(360deg) scale(1); }
+                }
+                @keyframes cloud-pulse {
+                    0%, 100% { opacity: 1; }
+                    50%       { opacity: 0.4; }
+                }
+            `}</style>
+
+            <div
+                className={`absolute ${showRuler ? "top-6" : "top-3"} ${showRuler ? "left-6" : "left-3"} z-40 flex h-[42px] items-center
+                            bg-white/60 backdrop-blur-2xl shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
+                            rounded-xl px-3 py-1 w-fit`}
+            >
+                {/* Left side */}
+                <div className="flex items-center space-x-1">
+                    <button className="p-1 hover:bg-gray-100 rounded-full">
+                        <MdOutlineMenu size={18} />
+                    </button>
+
+                    <img
+                        src="/big%20logo%202.png"
+                        alt="SCI Logo"
+                        className="h-9 w-9 object-contain mr-1 -my-1 cursor-pointer hover:opacity-80 transition-opacity"
+                        onClick={() => navigate('/dashboard')}
+                    />
+                </div>
+
+                {/* Separator */}
+                <div className="h-4 border-l border-gray-300 mx-3"></div>
+
+                {/* Editable Middle */}
+                <div className="px-2">
+                    {isEditing ? (
+                        <input
+                            type="text"
+                            value={draftFileName}
+                            onChange={(e) => setDraftFileName(e.target.value)}
+                            onBlur={handleBlur}
+                            onKeyDown={handleKeyDown}
+                            autoFocus
+                            className="border-none outline-none bg-transparent text-gray-700 font-medium text-xs"
+                        />
+                    ) : (
+                        <span
+                            onClick={() => { setDraftFileName(fileName || DEFAULT_FILE_NAME); setIsEditing(true); }}
+                            className="text-gray-700 font-medium text-xs cursor-text"
+                        >
+                            {fileName}
+                        </span>
+                    )}
+                </div>
+
+                {/* Right side: cloud icon + undo/redo */}
+                <div className="flex items-center space-x-1">
+                    {/* Cloud sync icon */}
+                    <Tooltip label={cloudLabel}>
+                        <button
+                            onClick={onSyncClick}
+                            className="p-1 hover:bg-gray-100 rounded-full flex items-center justify-center cursor-pointer"
+                            style={{ color: cloudColor }}
+                            aria-label={cloudLabel}
+                        >
+                            {syncStatus === 'syncing' ? (
+                                <div className="relative inline-flex items-center justify-center w-[18px] h-[18px]">
+                                    <AiOutlineCloud size={18} />
+                                    <RefreshCw 
+                                        size={7} 
+                                        strokeWidth={3}
+                                        className="absolute mt-[1.5px]" 
+                                        style={{ animation: 'cloud-spin 1s linear infinite' }} 
+                                    />
+                                </div>
+                            ) : (
+                                <AiOutlineCloudUpload
+                                    size={18}
+                                    style={{
+                                        animation: syncStatus === 'error' ? 'cloud-pulse 1.2s ease-in-out infinite' : 'none',
+                                    }}
+                                />
+                            )}
+                        </button>
+                    </Tooltip>
+
+                    <div className="h-4 border-l border-gray-300 mx-3"></div>
+
+                    <Tooltip label="Undo">
+                        <button
+                            onClick={onUndo}
+                            disabled={!canUndo}
+                            className={`p-1 rounded-full ${canUndo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"}`}
+                        >
+                            <IoMdUndo size={18} />
+                        </button>
+                    </Tooltip>
+                    <Tooltip label="Redo">
+                        <button
+                            onClick={onRedo}
+                            disabled={!canRedo}
+                            className={`p-1 rounded-full ${canRedo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"}`}
+                        >
+                            <IoMdRedo size={18} />
+                        </button>
+                    </Tooltip>
+                </div>
+            </div>
+
+            {/* Right pill — Export + Profile */}
+            <div
+                className={`absolute ${showRuler ? "top-6" : "top-3"} ${showRuler ? "right-6" : "right-3"} z-40 flex h-[42px] items-center gap-3 rounded-xl px-2 py-2 backdrop-blur-2xl shadow-[0_0_12px_0_rgba(0,0,0,0.15)]`}
+                style={{ background: 'rgba(255,255,255,0.78)' }}
+            >
+                <button
+                    type="button"
+                    className="flex h-[32px] items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition-transform"
+                    style={{ background: brand.primary, color: brand.white }}
+                >
+                    <Upload size={12} />
+                    Export
+                </button>
+
+                <ProfileMenu
+                    profile={profile}
+                    screenRightOffset={showRuler ? 24 : 12}
+                />
+            </div>
+        </>
+    );
+}

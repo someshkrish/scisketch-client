@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Command, Keyboard } from "lucide-react";
 import { FaLinux, FaWindows } from "react-icons/fa";
-import { ui } from "../../theme/colors";
+import { ui } from "@/theme/colors";
 
 const detectPlatform = () => {
   if (typeof navigator === "undefined") return "other";

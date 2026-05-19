@@ -1,0 +1,12 @@
+export * from './components/canva';
+export * from './components/toolbar';
+export * from './components/slides';
+export { default as BrushPanel } from './components/BrushPanel';
+export { default as SideBar } from './components/SideBar';
+export { default as TopBar } from './components/TopBar';
+export { default as IconsTemplatesPanel } from './components/IconsTemplatesPanel';
+export { CanvaSlide } from './components/CanvaSlide';
+export { default as Canvas } from './components/Canvas';
+export * from './store';
+import * as SketchActions from './store/sketchActions';
+export { SketchActions };
