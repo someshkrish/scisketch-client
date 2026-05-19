@@ -1,11 +1,18 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Search, X, Star, Loader2 } from "lucide-react";
-<<<<<<<< HEAD:src/components/SideBar/IconsTemplatesPanel.jsx
-import { SHAPES_DATA, LINES_DATA } from "../../data/shapesAndLines.jsx";
-import { tw } from '../../theme/colors';
-import { useFavorites } from "../utils/useFavorites";
+import { SHAPES_DATA, LINES_DATA } from "@/data/shapesAndLines";
+import { tw } from '@/theme/colors';
 
-const getFavoritePreview = (config) => {
+// Load all SVGs using Webpack's require.context (replaces Vite's import.meta.glob)
+const svgContext = require.context('./Assets/Assets', true, /\.svg$/);
+const iconLoaders = {};
+svgContext.keys().forEach((key) => {
+    // key looks like "./CategoryName/file.svg"
+    // Map to match Vite's glob format: "./Assets/Assets/CategoryName/file.svg"
+    const fullPath = `./Assets/Assets${key.slice(1)}`;
+    iconLoaders[fullPath] = () => Promise.resolve(svgContext(key));
+});
+import { useFavorites } from '@/utils/useFavorites';
     if (config.type === 'image' || config.type === 'img') return null; // Let the img loader handle it if url exists
     const fill = typeof config.fill === 'string' ? config.fill : '#e5e7eb';
     const stroke = config.stroke || 'transparent';
@@ -28,20 +35,6 @@ const getFavoritePreview = (config) => {
 
 // Load all SVGs lazily (default behavior of import.meta.glob without eager: true)
 const iconLoaders = import.meta.glob('../Assets/Assets/**/*.svg', { query: '?url', import: 'default' });
-========
-import { SHAPES_DATA, LINES_DATA } from "@/data/shapesAndLines";
-import { tw } from '@/theme/colors';
-
-// Load all SVGs using Webpack's require.context (replaces Vite's import.meta.glob)
-const svgContext = require.context('./Assets/Assets', true, /\.svg$/);
-const iconLoaders = {};
-svgContext.keys().forEach((key) => {
-    // key looks like "./CategoryName/file.svg"
-    // Map to match Vite's glob format: "./Assets/Assets/CategoryName/file.svg"
-    const fullPath = `./Assets/Assets${key.slice(1)}`;
-    iconLoaders[fullPath] = () => Promise.resolve(svgContext(key));
-});
->>>>>>>> main:src/features/sketch/components/IconsTemplatesPanel.jsx
 
 const AssetItem = ({ item, onClick, onDragStart }) => {
     const [src, setSrc] = useState(item.url || null);
@@ -354,12 +347,8 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
     if (!isOpen) return null;
 
     return (
-<<<<<<<< HEAD:src/components/SideBar/IconsTemplatesPanel.jsx
-        <div ref={panelRef} className="absolute left-24 top-1/2 -translate-y-1/2
-========
         <>
         <div className={`${isClosing ? 'panel-pop-out pointer-events-none' : 'panel-pop-in'} absolute left-20 top-1/2 -translate-y-1/2
->>>>>>>> main:src/features/sketch/components/IconsTemplatesPanel.jsx
                     bg-white/95 backdrop-blur-xl rounded-lg shadow-xl w-80 h-[500px]
                 flex flex-col overflow-hidden border border-gray-200 z-30`}>
             {/* Header */}

@@ -104,7 +104,7 @@ module.exports = (env, argv) => {
                 },
             ],
             client: {
-                webSocketURL: 'auto://localhost:3000/ws',
+                webSocketURL: 'ws://localhost:5173/ws',
                 overlay: { errors: true, warnings: false },
             },
         },

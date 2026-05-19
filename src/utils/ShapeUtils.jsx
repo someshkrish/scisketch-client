@@ -2,7 +2,7 @@ import React from "react";
 import { Circle, Rect, Text, TextPath, Line, Group, Image as KonvaImage, Arrow as KonvaArrow, RegularPolygon, Star, Wedge, Ring, Arc, Path } from "react-konva";
 import useImage from "use-image";
 import Konva from "konva";
-import { shapes as shapeColors } from '../../theme/colors';
+import { shapes as shapeColors } from '@/theme/colors';
 import { overrideSVGColorsToDataUrl } from './svgColors';
 
 // ============================================================================

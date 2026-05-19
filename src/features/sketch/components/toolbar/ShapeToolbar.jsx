@@ -27,7 +27,7 @@ import {
   BoxSelect,
   MousePointer2
 } from 'lucide-react';
-import { shapes } from '../../theme/colors';
+import { shapes } from '@/theme/colors';
 
 export const ShapeContextMenu = ({
   position,
