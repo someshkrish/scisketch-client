@@ -1,0 +1,410 @@
+import { useState } from "react";
+import { ChevronRight, FlipHorizontal } from "lucide-react";
+import { NumSpinnerSlider } from "../../ui/NumSpinnerSlider";
+import SharedHeader from "./SharedHeader";
+
+const COLOR_PRESETS = [
+  "#b0b8d0", "#4a7fc1", "#2d4fa0", "#1a6fc4",
+  "#2a8a8a", "#2d7a3a", "#3a6e1a",
+  "#3a5c1a", "#7ab030", "#b8a020", "#c07820", "#a04820",
+];
+
+const LINE_TYPES = ["Straight", "Curve", "Elbow", "Polyline", "Wavy", "ZigZag"];
+const EFFECT_OPTIONS = ["None", "Shadow", "Glow", "Outline"];
+
+const BIO_PRESETS = [
+  { label: "Activation", arrowEnd: "filled", dash: [] },
+  { label: "Inhibition", arrowEnd: "tee", dash: [] },
+  { label: "Stimulation", arrowEnd: "open", dash: [] },
+  { label: "Catalysis", arrowEnd: "filled", dash: [8, 5] },
+  { label: "Binding", arrowEnd: "circle", arrowStart: "circle", dash: [] },
+  { label: "Dissociation", arrowEnd: "diamond", dash: [] },
+];
+
+const ARROW_STYLES = [
+  { value: "none", label: "None" },
+  { value: "arrow", label: "Arrow" },
+  { value: "filled", label: "Filled" },
+  { value: "open", label: "Open" },
+  { value: "tee", label: "Tee ⊣" },
+  { value: "circle", label: "Circle" },
+  { value: "square", label: "Square" },
+  { value: "diamond", label: "Diamond" },
+  { value: "halfArrow", label: "Half Arrow" },
+];
+
+const ArrowIcon = ({ type, flip = false }) => {
+  const style = { transform: flip ? "scaleX(-1)" : "none" };
+  return (
+    <svg width="24" height="16" viewBox="0 0 24 16" style={style} className="text-gray-700 shrink-0">
+      {type === "none" && (
+        <line x1="3" y1="8" x2="21" y2="8" stroke="currentColor" strokeWidth="1.5" />
+      )}
+      {type === "arrow" && (
+        <>
+          <line x1="3" y1="8" x2="19" y2="8" stroke="currentColor" strokeWidth="1.5" />
+          <polyline points="14,4 19,8 14,12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+        </>
+      )}
+      {type === "filled" && (
+        <>
+          <line x1="3" y1="8" x2="16" y2="8" stroke="currentColor" strokeWidth="1.5" />
+          <polygon points="13,4 21,8 13,12" fill="currentColor" />
+        </>
+      )}
+      {type === "circle" && (
+        <>
+          <line x1="3" y1="8" x2="16" y2="8" stroke="currentColor" strokeWidth="1.5" />
+          <circle cx="19" cy="8" r="3" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </>
+      )}
+      {type === "square" && (
+        <>
+          <line x1="3" y1="8" x2="14" y2="8" stroke="currentColor" strokeWidth="1.5" />
+          <rect x="14" y="5" width="6" height="6" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </>
+      )}
+      {type === "diamond" && (
+        <>
+          <line x1="3" y1="8" x2="12" y2="8" stroke="currentColor" strokeWidth="1.5" />
+          <polygon points="12,8 16,5 20,8 16,11" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </>
+      )}
+      {type === "tee" && (
+        <>
+          <line x1="3" y1="8" x2="19" y2="8" stroke="currentColor" strokeWidth="1.5" />
+          <line x1="20" y1="4" x2="20" y2="12" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>
+        </>
+      )}
+      {type === "open" && (
+        <>
+          <line x1="3" y1="8" x2="16" y2="8" stroke="currentColor" strokeWidth="1.5" />
+          <polyline points="14,4 20,8 14,12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
+        </>
+      )}
+      {type === "halfArrow" && (
+        <>
+          <line x1="3" y1="8" x2="18" y2="8" stroke="currentColor" strokeWidth="1.5" />
+          <line x1="14" y1="4" x2="20" y2="8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+        </>
+      )}
+    </svg>
+  );
+};
+
+const ArrowSelect = ({ value, onChange, flip = false }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative flex-1">
+      <button
+        onClick={() => setOpen(!open)}
+        className="w-full flex items-center justify-between h-8 px-2 border border-gray-200 rounded bg-white hover:bg-gray-50 transition"
+      >
+        <ArrowIcon type={value} flip={flip} />
+        <svg width="10" height="10" viewBox="0 0 10 10" className="text-gray-400 shrink-0">
+          <polyline points="2,3 5,7 8,3" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      </button>
+      {open && (
+        <div className="absolute z-50 top-9 left-0 right-0 bg-white border border-gray-200 rounded shadow-lg py-1">
+          {ARROW_STYLES.map(style => (
+            <button
+              key={style.value}
+              onClick={() => { onChange(style.value); setOpen(false); }}
+              className={`w-full flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 transition ${value === style.value ? "bg-blue-50 text-blue-600" : ""}`}
+            >
+              <ArrowIcon type={style.value} flip={flip} />
+              <span className="text-xs">{style.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const DEFAULT_LINE = {
+  opacity: 1,
+  stroke: "#232323",
+  strokeWidth: 1.54,
+  dash: [],
+  lineType: "straight",
+  lineEffect: "none",
+  arrowStart: "none",
+  arrowEnd: "arrow",
+  arrowStartSize: 100,
+  arrowEndSize: 100,
+};
+
+const SectionHeader = ({ title, isOpen, onToggle }) => (
+  <div
+    className="flex justify-between items-center cursor-pointer py-1 select-none"
+    onClick={onToggle}
+  >
+    <h3 className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest">{title}</h3>
+    <div className={`text-gray-400 transition-transform ${isOpen ? 'rotate-90' : ''}`}>
+      <ChevronRight size={14} />
+    </div>
+  </div>
+);
+const LineEditPanel = ({
+  element = {},
+  sceneGraph,
+  updateTransform,
+  updateProperties,
+  onArrange,
+  onFlip,
+  onDelete,
+  onDuplicate,
+  onClose
+}) => {
+  const [showMorePresets, setShowMorePresets] = useState(false);
+  const [sections, setSections] = useState({
+    style: true,
+    line: true,
+    arrows: true
+  });
+
+  const isFreehand = element.type === 'freehand' || element.type === 'pencil';
+
+  const toggleSection = (key) => setSections(s => ({ ...s, [key]: !s[key] }));
+
+  const resetAll = () => {
+    if (!window.confirm("Reset all line styling?")) return;
+    updateProperties(element.id, { ...DEFAULT_LINE });
+  };
+
+  const opacity = element.opacity ?? 1;
+  const stroke = element.stroke || "#232323";
+  const strokeWidth = element.strokeWidth ?? 1.54;
+  const dashInfo = element.dash || [];
+  const lineType = element.lineType || "straight";
+  const effect = element.lineEffect || "none";
+  let effectColor = element.lineEffectColor || "#000000";
+  let effectIntensity = element.lineEffectIntensity ?? 50;
+  if (effect === "glow") effectColor = element.lineEffectColor || "#bfdbfe";
+
+  const arrowStart = element.arrowStart || "none";
+  const arrowEnd = element.arrowEnd || "arrow";
+  const arrowStartSize = element.arrowStartSize ?? 100;
+  const arrowEndSize = element.arrowEndSize ?? 100;
+
+  const visiblePresets = showMorePresets ? COLOR_PRESETS : COLOR_PRESETS.slice(0, 12);
+
+  return (
+    <div className="flex flex-col h-full bg-white text-gray-700 text-sm select-none">
+      <SharedHeader
+        element={element}
+        sceneGraph={sceneGraph}
+        updateTransform={updateTransform}
+        updateProperties={updateProperties}
+        onArrange={onArrange}
+        onFlip={onFlip}
+        onDelete={onDelete}
+        onDuplicate={onDuplicate}
+        onClose={onClose}
+        onReset={resetAll}
+        hideSize={true}
+      />
+
+      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+
+        {/* STYLE / PRESETS */}
+        <section className="space-y-3">
+          <SectionHeader title="Style Presets" isOpen={sections.style} onToggle={() => toggleSection('style')} />
+          {sections.style && (
+            <div className="space-y-3 animate-fadeIn">
+              <div className="flex justify-between items-center mb-1 text-xs text-gray-400">
+                <span>Color presets</span>
+              </div>
+              <div className="grid grid-cols-6 gap-2">
+                {visiblePresets.map((color, i) => (
+                  <button
+                    key={i}
+                    onClick={() => updateProperties(element.id, { stroke: color })}
+                    className="aspect-square rounded-full border-2 transition hover:scale-110"
+                    style={{
+                      background: color,
+                      borderColor: stroke === color ? "#3b82f6" : "transparent",
+                      boxShadow: stroke === color ? "0 0 0 2px #bfdbfe" : "none",
+                    }}
+                  />
+                ))}
+              </div>
+              <button onClick={() => setShowMorePresets(!showMorePresets)} className="text-blue-500 text-xs hover:underline">
+                {showMorePresets ? "See less" : "See more"}
+              </button>
+              <div className="pt-2">
+                <NumSpinnerSlider label="Transparency" value={Math.round(opacity * 100)} min={0} max={100} onChange={(v) => updateProperties(element.id, { opacity: v / 100 })} />
+              </div>
+            </div>
+          )}
+        </section>
+
+        <div className="border-t border-gray-100 pt-4" />
+
+        {/* LINE */}
+        <section className="space-y-3">
+          <SectionHeader title="Line" isOpen={sections.line} onToggle={() => toggleSection('line')} />
+          {sections.line && (
+            <div className="space-y-4 animate-fadeIn">
+              <div className="grid grid-cols-[80px_1fr] items-center gap-2">
+                <input
+                  type="color" value={stroke}
+                  onChange={(e) => updateProperties(element.id, { stroke: e.target.value })}
+                  className="w-8 h-8 rounded border border-gray-200 cursor-pointer p-0.5"
+                />
+                <input
+                  value={stroke}
+                  onChange={(e) => updateProperties(element.id, { stroke: e.target.value })}
+                  className="h-8 text-xs border border-gray-200 rounded-md px-2 focus:outline-none focus:ring-1 focus:ring-blue-400 focus:border-transparent flex-1 font-mono uppercase"
+                />
+              </div>
+
+              <NumSpinnerSlider label="Width" value={strokeWidth} min={0.5} max={20} step={0.5} onChange={(v) => updateProperties(element.id, { strokeWidth: v })} />
+
+              <div>
+                <span className="text-xs text-gray-500 mb-1 block">Dash type</span>
+                <div className="flex border border-gray-200 rounded-lg overflow-hidden">
+                  {[
+                    { label: "None", dash: [] },
+                    { label: "Dashed", dash: [8, 8] },
+                    { label: "Dotted", dash: [2, 6] },
+                    { label: "Custom", dash: [-1] } // Marker for custom UI
+                  ].map(opt => {
+                    const isCustom = dashInfo.length > 2 || (dashInfo.length === 2 && !((dashInfo[0] === 8 && dashInfo[1] === 8) || (dashInfo[0] === 2 && dashInfo[1] === 6)));
+                    const isActive = opt.label === "Custom" ? isCustom : (dashInfo.join(',') === opt.dash.join(',') || (dashInfo.length === 0 && opt.label === "None"));
+                    return (
+                      <button
+                        key={opt.label}
+                        onClick={() => updateProperties(element.id, { dash: opt.dash[0] === -1 ? [10, 5] : opt.dash })}
+                        className={`flex-1 py-1 text-xs text-center hover:bg-gray-50 ${isActive ? "bg-blue-50 text-blue-600 font-medium" : "text-gray-500"}`}
+                      >
+                        {opt.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                {(dashInfo.length > 2 || (dashInfo.length === 2 && !((dashInfo[0] === 8 && dashInfo[1] === 8) || (dashInfo[0] === 2 && dashInfo[1] === 6)))) && (
+                  <div className="flex gap-2 mt-2">
+                    <div className="flex-1">
+                      <NumSpinnerSlider label="Length" value={dashInfo[0] ?? 10} min={1} max={50} onChange={v => updateProperties(element.id, { dash: [v, dashInfo[1] ?? 5] })} />
+                    </div>
+                    <div className="flex-1">
+                      <NumSpinnerSlider label="Gap" value={dashInfo[1] ?? 5} min={1} max={50} onChange={v => updateProperties(element.id, { dash: [dashInfo[0] ?? 10, v] })} />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {!isFreehand && (
+                <div>
+                  <span className="text-xs text-gray-500 mb-1 block">Type</span>
+                  <div className="flex border border-gray-200 rounded-lg overflow-hidden flex-wrap">
+                    {LINE_TYPES.map(t => (
+                      <button
+                        key={t}
+                        onClick={() => updateProperties(element.id, { lineType: t.toLowerCase() })}
+                        className={`flex-1 py-1 text-xs text-center hover:bg-gray-50 ${lineType === t.toLowerCase() ? "bg-blue-50 text-blue-600 font-medium" : "text-gray-500"}`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  {lineType === "elbow" && (
+                    <div className="mt-3">
+                      <NumSpinnerSlider label="Corner Radius" value={element.cornerRadius ?? 10} min={0} max={50} onChange={(v) => updateProperties(element.id, { cornerRadius: v })} />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!isFreehand && (
+                <div>
+                  <span className="text-xs text-gray-500 mb-1 block">Effect</span>
+                  <select
+                    className="h-8 w-full text-xs border border-gray-200 rounded-md px-2 focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
+                    value={effect}
+                    onChange={(e) => updateProperties(element.id, { lineEffect: e.target.value })}
+                  >
+                    {EFFECT_OPTIONS.map(ef => <option key={ef} value={ef.toLowerCase()}>{ef}</option>)}
+                  </select>
+                  {(effect === "shadow" || effect === "glow" || effect === "outline") && (
+                    <div className="flex gap-2 items-start mt-3">
+                      <div className="flex-1">
+                        <NumSpinnerSlider label="Intensity" value={effectIntensity} min={0} max={100} onChange={v => updateProperties(element.id, { lineEffectIntensity: v })} />
+                      </div>
+                      <div className="pt-4 mt-1.5 text-center flex flex-col justify-end">
+                        <span className="text-[10px] text-gray-400 leading-none mb-1">Color</span>
+                        <input type="color" value={effectColor} onChange={e => updateProperties(element.id, { lineEffectColor: e.target.value })} className="w-7 h-7 p-0.5 rounded border border-gray-200 cursor-pointer shrink-0 bg-white" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        <div className="border-t border-gray-100 pt-4" />
+
+        {/* ARROW & BIO PRESETS — hidden for freehand */}
+        {!isFreehand && (
+          <>
+            <section className="space-y-3">
+              <SectionHeader title="Arrow Heads" isOpen={sections.arrows} onToggle={() => toggleSection('arrows')} />
+              {sections.arrows && (
+                <div className="space-y-4 animate-fadeIn">
+                  <div className="flex items-center justify-between text-xs text-gray-500">
+                    <span>Start / End</span>
+                    <button
+                      onClick={() => updateProperties(element.id, { arrowStart: arrowEnd, arrowEnd: arrowStart, arrowStartSize: arrowEndSize, arrowEndSize: arrowStartSize })}
+                      className="flex items-center gap-1 text-xs text-blue-500 hover:text-blue-600 hover:underline transition font-medium"
+                    >
+                      <FlipHorizontal size={13} />
+                      Flip Heads
+                    </button>
+                  </div>
+                  <div className="flex gap-2">
+                    <ArrowSelect value={arrowStart} onChange={(v) => updateProperties(element.id, { arrowStart: v })} flip />
+                    <ArrowSelect value={arrowEnd} onChange={(v) => updateProperties(element.id, { arrowEnd: v })} />
+                  </div>
+                  <NumSpinnerSlider label="Start size (%)" value={arrowStartSize} min={20} max={300} onChange={(v) => updateProperties(element.id, { arrowStartSize: v })} />
+                  <NumSpinnerSlider label="End size (%)" value={arrowEndSize} min={20} max={300} onChange={(v) => updateProperties(element.id, { arrowEndSize: v })} />
+                </div>
+              )}
+            </section>
+
+            <div className="border-t border-gray-100 pt-4" />
+
+            <section className="space-y-3">
+              <SectionHeader title="Biology Presets" isOpen={sections.bio ?? true} onToggle={() => toggleSection('bio')} />
+              {(sections.bio ?? true) && (
+                <div className="grid grid-cols-2 gap-2 animate-fadeIn">
+                  {BIO_PRESETS.map(preset => (
+                    <button
+                      key={preset.label}
+                      onClick={() => updateProperties(element.id, {
+                        arrowEnd: preset.arrowEnd,
+                        arrowStart: preset.arrowStart || 'none',
+                        dash: preset.dash,
+                        arrowEndSize: 100,
+                        arrowStartSize: 100,
+                      })}
+                      className="py-1.5 px-2 text-xs border border-gray-200 rounded hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition text-gray-600"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+
+      </div>
+    </div>
+  );
+};
+
+export default LineEditPanel;
