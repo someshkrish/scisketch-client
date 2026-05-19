@@ -10,7 +10,8 @@ export default function Canvas({
   setSceneGraph,
   setColour,
   setDimensions,
-  setFigurePositionsOnAllSlides
+  setFigurePositionsOnAllSlides,
+  stageRef,          // ← ADD: received from CanvaSlide → IllustrationPage
 }) {
   const MIN_SCALE = 0.1;
   const [gridSize, setGridSize] = useState(50);
@@ -53,7 +54,7 @@ export default function Canvas({
 
    useEffect(() => {
     resize();
-   }, [canvasSize]); 
+   }, [canvasSize]);
 
   useLayoutEffect(() => {
     const el = containerRef.current;
@@ -63,7 +64,6 @@ export default function Canvas({
     return () => window.removeEventListener("resize", resize);
   }, []);
 
-  // Flush canvas settings properties on slide change
   useEffect(() => {
     setCanvasSize({
       widthPx: activeSlide.width,
@@ -91,7 +91,6 @@ export default function Canvas({
 
   return (
     <>
-      {/* Canvas Area */}
       <CanvasArea
         setSceneGraph={setSceneGraph}
         viewport={viewport}
@@ -120,8 +119,8 @@ export default function Canvas({
         stagePosition={stagePosition}
         setCanvaSettingInputState={setCanvaSettingInputState}
         setFigurePositionsOnAllSlides={setFigurePositionsOnAllSlides}
+        stageRef={stageRef}    // ← ADD: forward to CanvasArea
       />
-      {/* Zoom Slider*/}
       {!isCanvasSizeEditing && (
         <ZoomSlider
           zoom={zoom}
@@ -134,22 +133,22 @@ export default function Canvas({
           showRuler={showRuler}
           showGuidelines={showGuidelines}
           gridSize={gridSize}
-          setGridSize={setGridSize}        enableSnapping={enableSnapping}
+          setGridSize={setGridSize}
+          enableSnapping={enableSnapping}
           setEnableSnapping={setEnableSnapping}
           snapToGrid={snapToGrid}
           setSnapToGrid={setSnapToGrid}
           snapToRuler={snapToRuler}
           setSnapToRuler={setSnapToRuler}
           snapToGuidelines={snapToGuidelines}
-          setSnapToGuidelines={setSnapToGuidelines}      
+          setSnapToGuidelines={setSnapToGuidelines}
         />
       )}
-      {/* Canvas Settings */}
       <CanvasSettings
-        canvasSize={canvasSize} 
+        canvasSize={canvasSize}
         setCanvasSize={setCanvasSize}
         isCanvasSizeEditing={isCanvasSizeEditing}
-        setIsCanvasSizeEditing={setIsCanvasSizeEditing} 
+        setIsCanvasSizeEditing={setIsCanvasSizeEditing}
         canvaSettingInputState={canvaSettingInputState}
         setDimensions={setDimensions}
         activeSlide={activeSlide}

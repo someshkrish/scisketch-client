@@ -23,7 +23,9 @@ import {
   Sparkles,
   Eye,
   X,
-  RotateCcw
+  RotateCcw,
+  BoxSelect,
+  MousePointer2
 } from 'lucide-react';
 import { shapes } from '../../theme/colors';
 
@@ -38,27 +40,77 @@ export const ShapeContextMenu = ({
   onAction
 }) => {
   const [activeSubmenu, setActiveSubmenu] = useState(null);
-  const isFlipEnabled = !['text', 'circle', 'line'].includes(selectedShape.type);
+  const [adjustedPosition, setAdjustedPosition] = useState(null);
+  const [submenuFlipLeft, setSubmenuFlipLeft] = useState(false);
+  const [submenuFlipUp, setSubmenuFlipUp] = useState({});
+  const menuRef = React.useRef(null);
+  const submenuRefs = React.useRef({});
+  const isFlipEnabled = !['text', 'circle', 'line', 'arrow', 'freehand', 'pencil', 'connector', 'polyline'].includes(selectedShape.type);
+  const isCropEnabled = ['image', 'img', 'sprite'].includes(selectedShape.type);
+  const isLineType = ['line', 'arrow', 'freehand', 'pencil', 'connector', 'polyline'].includes(selectedShape.type);
+
+  // Adjust menu position to stay within viewport
+  React.useLayoutEffect(() => {
+    if (!menuRef.current || !position) return;
+
+    const menu = menuRef.current;
+    const rect = menu.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+
+    let newX = position.x;
+    let newY = position.y;
+    let flipLeft = false;
+
+    // Flip horizontally if menu goes off right edge
+    if (position.x + rect.width > viewportWidth - 10) {
+      newX = Math.max(10, position.x - rect.width);
+      flipLeft = true;
+    }
+
+    // Flip vertically if menu goes off bottom edge
+    if (position.y + rect.height > viewportHeight - 10) {
+      newY = Math.max(10, viewportHeight - rect.height - 10);
+    }
+
+    setSubmenuFlipLeft(flipLeft);
+    setAdjustedPosition({ x: newX, y: newY });
+  }, [position]);
+
+  // Measure each submenu for vertical flip when it opens
+  React.useLayoutEffect(() => {
+    if (!activeSubmenu) return;
+    const el = submenuRefs.current[activeSubmenu];
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const viewportHeight = window.innerHeight;
+    if (rect.bottom > viewportHeight - 10) {
+      setSubmenuFlipUp(prev => ({ ...prev, [activeSubmenu]: true }));
+    } else {
+      setSubmenuFlipUp(prev => ({ ...prev, [activeSubmenu]: false }));
+    }
+  }, [activeSubmenu]);
 
   if (!position) return null;
+
+  // Use adjusted position if available, otherwise use original
+  const menuPos = adjustedPosition || position;
 
   const menuItems = [
     {
       id: 'edit',
       icon: Palette,
       label: 'Edit Panel',
-      hasSubmenu: true,
-      submenu: [
-        { id: 'color', label: 'Color', type: 'color' },
-        { id: 'transparency', label: 'Transparency', type: 'slider', min: 0, max: 100 },
-        { id: 'saturation', label: 'Saturation', type: 'slider', min: 0, max: 200 },
-        { id: 'glow', label: 'Glow', type: 'slider', min: 0, max: 20 }
-      ]
+      color: 'text-purple-500',
+      action: () => {
+        onAction('editPanel');
+      }
     },
     {
       id: 'arrange',
       icon: Layers,
       label: 'Arrange',
+      color: 'text-indigo-500',
       hasSubmenu: true,
       submenu: [
         { id: 'bring-front', icon: ChevronsUp, label: 'Bring to Front', action: () => onArrange('front') },
@@ -71,34 +123,39 @@ export const ShapeContextMenu = ({
       id: 'transform',
       icon: Move,
       label: 'Transform',
+      color: 'text-blue-500',
       action: () => onAction('transform')
+    },
+    !isLineType && {
+      id: 'ai',
+      icon: Sparkles,
+      label: 'AI',
+      color: 'text-teal-500',
+      action: () => onAction('ai')
     },
     isFlipEnabled && {
       id: 'flip',
       icon: FlipHorizontal,
       label: 'Flip',
+      color: 'text-pink-500',
       hasSubmenu: true,
       submenu: [
         { id: 'flip-h', icon: FlipHorizontal, label: 'Flip Horizontal', action: () => onFlip('horizontal') },
         { id: 'flip-v', icon: FlipVertical, label: 'Flip Vertical', action: () => onFlip('vertical') }
       ]
     },
-    {
+    isCropEnabled && {
       id: 'crop',
       icon: Crop,
       label: 'Crop',
-      hasSubmenu: true,
-      submenu: [
-        { id: 'crop-shape', label: 'Crop Shape', action: () => onCrop('shape') },
-        { id: 'outline-style', label: 'Outline Style', type: 'select' },
-        { id: 'outline-color', label: 'Outline Color', type: 'color' },
-        { id: 'reset-crop', label: 'Reset', action: () => onCrop('reset') }
-      ]
+      color: 'text-orange-500',
+      action: () => onCrop('shape')
     },
     {
       id: 'lock',
       icon: selectedShape?.locked ? Lock : Unlock,
       label: 'Lock',
+      color: 'text-yellow-600',
       hasSubmenu: true,
       submenu: [
         { id: 'lock', label: 'Lock', action: () => onAction('lock') },
@@ -112,13 +169,16 @@ export const ShapeContextMenu = ({
       id: 'more',
       icon: MoreHorizontal,
       label: 'More',
+      color: 'text-gray-500',
       hasSubmenu: true,
       submenu: [
-        { id: 'favorite', icon: Star, label: 'Favorite', action: () => onAction('favorite') },
-        { id: 'cut', icon: Scissors, label: 'Cut', action: () => onAction('cut') },
-        { id: 'copy', icon: Copy, label: 'Copy', action: () => onAction('copy') },
-        { id: 'duplicate', icon: Files, label: 'Duplicate', action: () => onAction('duplicate') },
-        { id: 'paste', icon: Clipboard, label: 'Paste', action: () => onAction('paste') },
+        { id: 'select-all', icon: BoxSelect, label: 'Select All', color: 'text-purple-500', action: () => onAction('selectAll') },
+        { id: 'select-same', icon: MousePointer2, label: 'Select Same Type', color: 'text-purple-400', action: () => onAction('selectSameType') },
+        { id: 'favorite', icon: Star, label: 'Favorite', color: 'text-yellow-400', action: () => onAction('favorite') },
+        { id: 'cut', icon: Scissors, label: 'Cut', color: 'text-blue-400', action: () => onAction('cut') },
+        { id: 'copy', icon: Copy, label: 'Copy', color: 'text-blue-500', action: () => onAction('copy') },
+        { id: 'duplicate', icon: Files, label: 'Duplicate', color: 'text-indigo-400', action: () => onAction('duplicate') },
+        { id: 'paste', icon: Clipboard, label: 'Paste', color: 'text-green-500', action: () => onAction('paste') },
         { id: 'delete', icon: Trash2, label: 'Delete', action: () => onAction('delete'), danger: true }
       ]
     }
@@ -134,20 +194,21 @@ export const ShapeContextMenu = ({
 
       {/* Main Menu */}
       <div
+        ref={menuRef}
         className="fixed bg-white rounded-lg shadow-2xl border border-gray-200 py-1 min-w-[200px] z-50"
         style={{
-          left: position.x,
-          top: position.y,
+          left: menuPos.x,
+          top: menuPos.y,
         }}
       >
         {menuItems.filter(Boolean).map((item) => {
           const Icon = item.icon;
+          const flipUp = submenuFlipUp[item.id];
           return (
             <div key={item.id} className="relative">
               <button
-                className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-100 transition-colors flex items-center gap-3 ${
-                  item.danger ? 'text-red-600 hover:bg-red-50' : 'text-gray-700'
-                }`}
+                className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-100 transition-colors flex items-center gap-3 ${item.danger ? 'text-red-600 hover:bg-red-50' : 'text-gray-700'
+                  }`}
                 onClick={() => {
                   if (item.hasSubmenu) {
                     setActiveSubmenu(activeSubmenu === item.id ? null : item.id);
@@ -162,15 +223,18 @@ export const ShapeContextMenu = ({
                   }
                 }}
               >
-                <Icon size={16} />
+                <Icon size={16} className={item.color || (item.danger ? "" : "text-gray-500")} />
                 <span className="flex-1">{item.label}</span>
-                {item.hasSubmenu && <ChevronRight size={14} />}
+                {item.hasSubmenu && <ChevronRight size={14} className="text-gray-400" />}
               </button>
 
               {/* Submenu */}
               {item.hasSubmenu && activeSubmenu === item.id && (
                 <div
-                  className="absolute left-full top-0 ml-1 bg-white rounded-lg shadow-2xl border border-gray-200 py-1 min-w-[180px] z-50"
+                  ref={el => { submenuRefs.current[item.id] = el; }}
+                  className={`absolute bg-white rounded-lg shadow-2xl border border-gray-200 py-1 min-w-[180px] z-50 ${
+                    submenuFlipLeft ? 'right-full mr-1' : 'left-full ml-1'
+                  } ${flipUp ? 'bottom-0' : 'top-0'}`}
                   onMouseLeave={() => setActiveSubmenu(null)}
                 >
                   {item.submenu.map((subItem) => {
@@ -178,9 +242,8 @@ export const ShapeContextMenu = ({
                     return (
                       <button
                         key={subItem.id}
-                        className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-100 transition-colors flex items-center gap-3 ${
-                          subItem.danger ? 'text-red-600 hover:bg-red-50' : 'text-gray-700'
-                        }`}
+                        className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-100 transition-colors flex items-center gap-3 ${subItem.danger ? 'text-red-600 hover:bg-red-50' : 'text-gray-700'
+                          }`}
                         onClick={() => {
                           if (subItem.action) {
                             subItem.action();
@@ -188,7 +251,7 @@ export const ShapeContextMenu = ({
                           }
                         }}
                       >
-                        {SubIcon && <SubIcon size={14} />}
+                        {SubIcon && <SubIcon size={14} className={subItem.color || (subItem.danger ? "" : "text-gray-500")} />}
                         <span>{subItem.label}</span>
                       </button>
                     );
@@ -356,17 +419,14 @@ export default function ShapeToolsDemo() {
           onArrange={handleArrange}
           onFlip={handleFlip}
           onCrop={handleCrop}
-          onAction={handleAction}
+          onAction={(action) => {
+            if (action === "editPanel") {
+              openEditPanel();
+            }
+          }}
         />
       )}
 
-        {showEditPanel && selectedShape && (
-          <EditPanel
-            shape={selectedShape}
-            onUpdate={handleUpdateShape}
-            onClose={() => setShowEditPanel(false)}
-          />
-        )}
 
     </div>
   );

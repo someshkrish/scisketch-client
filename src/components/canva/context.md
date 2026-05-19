@@ -14,6 +14,7 @@ This folder implements the editable Konva stage, viewport mechanics, selection U
 ### `CanvasArea.jsx` (main runtime)
 - Responsible for rendering scene graph into Konva `Stage` + `Layer`s.
 - Converts `activeSlide.sceneGraph` into render tree via `sceneGraphToRenderTree`.
+- Triggers a `window.dispatchEvent(new CustomEvent('canvas-mousedown'))` on canvas click to safely close external React UI panels (like Sidebar templates) without interfering with Konva's internal event propagation.
 - Handles:
 	- camera panning/zoom anchoring
 	- selection rectangle
@@ -21,9 +22,22 @@ This folder implements the editable Konva stage, viewport mechanics, selection U
 	- drag/transform sync back into scene graph (`updateNodeTransform`, `updateGroupTransform`)
 	- context menu and transform panel integration
 	- drop-to-canvas insertion flow
+	- 20px auto-offset duplication workflows (`handleDuplicate`)
 
 ## Rendering and Mutation Flow
 
+### Shape Rendering (`ShapeUtils.jsx`)
+- **Wrapper Components**: Complex shapes (`KonvaRectComponent`, `KonvaCircleComponent`) use local React refs to toggle `.cache()` on the underlying Konva node when effects (drop shadows, blur, glow) are enabled. This prevents shadows from rendering "inside" transparent elements.
+- **Text Backgrounds**: Text elements with `bgFill` utilize a specialized `<KonvaTextWithBg>` component that measures text bounds via `useLayoutEffect` to dynamically render a fitted background rectangle.
+- **Line/Arrow Pivots**: Line groups dynamically compute the visual center of their coordinate arrays (`midX`, `midY`) and apply them as `offsetX`/`offsetY` so that free-rotation pivots naturally around the center of the path rather than its origin.
+- **Stroke Positions**: Shapes map `strokePosition` ("inside", "outside", "center") to geometrical bounds calculations (adjusting radius or width/height offsets) prior to passing properties to Konva elements.
+
+### SVG Asset Parsing (`svgColors.js`)
+- SVGs are parsed by reading the DOM tree of the imported file. 
+- Elements (`path`, `rect`, `circle`, etc.) are indexed by their traversal order (`layer_0`, `layer_1`). 
+- `overrideSVGColorsToDataUrl` injects inline styles/attributes per-index, allowing users to independently edit the color, stroke, and opacity of every individual vector object within an imported biological asset.
+
+### Mutation Flow
 1. `activeSlide.sceneGraph` received from parent.
 2. Render tree built from hierarchical nodes (group + shape nodes).
 3. Konva nodes render with event handlers.

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AiOutlineCloudUpload } from "react-icons/ai";
 import { IoMdRedo, IoMdUndo } from "react-icons/io";
 import { MdOutlineMenu } from "react-icons/md";
+import { Download } from "lucide-react";
 import { Tooltip } from "./ui/ToolTip";
 
 const DEFAULT_FILE_NAME = "Untitled Illustration";
@@ -14,6 +15,7 @@ export default function TopNav({
     onRedo,
     fileName = DEFAULT_FILE_NAME,
     onFileNameChange,
+    onExport,
 }) {
     const [isEditing, setIsEditing] = useState(false);
     const [draftFileName, setDraftFileName] = useState(fileName || DEFAULT_FILE_NAME);
@@ -38,7 +40,6 @@ export default function TopNav({
             commitFileName();
             return;
         }
-
         if (e.key === "Escape") {
             setDraftFileName(fileName || DEFAULT_FILE_NAME);
             setIsEditing(false);
@@ -46,9 +47,10 @@ export default function TopNav({
     };
 
     return (
-        <div className={`absolute ${showRuler ? "top-6" : "top-3"} ${showRuler ? "left-6" : "left-3"} flex items-center
+        <div className={`absolute ${showRuler ? "top-6" : "top-3"} ${showRuler ? "left-6" : "left-3"} right-3 flex items-center
                         bg-white/60 backdrop-blur-2xl shadow-[0_0_12px_0_rgba(0,0,0,0.15)]
-                        rounded-xl px-3 py-1 w-fit z-40`}>
+                        rounded-xl px-3 py-1 z-40`}>
+
             {/* Left side */}
             <div className="flex items-center space-x-2">
                 <button className="p-1.5 hover:bg-gray-100 rounded-full">
@@ -63,9 +65,9 @@ export default function TopNav({
             </div>
 
             {/* Separator */}
-            <div className="h-5 border-l border-gray-300 mx-4"></div>
+            <div className="h-5 border-l border-gray-300 mx-4" />
 
-            {/* Editable Middle */}
+            {/* Editable file name — Middle */}
             <div className="px-4">
                 {isEditing ? (
                     <input
@@ -90,13 +92,13 @@ export default function TopNav({
                 )}
             </div>
 
-            {/* Separator */}
-            {/* Right side */}
-            <div className="flex items-center space-x-2">
+            {/* Push right controls to the far right */}
+            <div className="flex items-center space-x-2 ml-auto">
                 <button className="p-1.5 hover:bg-gray-100 rounded-full">
-                    <AiOutlineCloudUpload size={20}/>
+                    <AiOutlineCloudUpload size={20} />
                 </button>
-                <div className="h-5 border-l border-gray-300 mx-4"></div>
+
+                <div className="h-5 border-l border-gray-300 mx-1" />
 
                 <Tooltip label="Undo">
                     <button
@@ -106,9 +108,10 @@ export default function TopNav({
                             canUndo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"
                         }`}
                     >
-                        <IoMdUndo size={20}/>
+                        <IoMdUndo size={20} />
                     </button>
                 </Tooltip>
+
                 <Tooltip label="Redo">
                     <button
                         onClick={onRedo}
@@ -117,7 +120,20 @@ export default function TopNav({
                             canRedo ? "hover:bg-gray-100 text-gray-700" : "text-gray-300 cursor-not-allowed"
                         }`}
                     >
-                        <IoMdRedo size={20}/>
+                        <IoMdRedo size={20} />
+                    </button>
+                </Tooltip>
+
+                <div className="h-5 border-l border-gray-300 mx-1" />
+
+                {/* Export button */}
+                <Tooltip label="Export for Publication">
+                    <button
+                        onClick={onExport}
+                        className="flex items-center gap-2 h-8 px-4 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-sm font-semibold rounded-lg transition-colors shadow-sm"
+                    >
+                        <Download size={15} />
+                        Export
                     </button>
                 </Tooltip>
             </div>
