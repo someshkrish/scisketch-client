@@ -1,79 +1,190 @@
 import React from 'react';
 import { shapes } from '../theme/colors';
 
-const F = shapes.templateFill;
-const S = shapes.templateStroke;
-
-const P = (inner) => <svg width="40" height="40" viewBox="0 0 40 40">{inner}</svg>;
-
 export const SHAPES_DATA = [
-    { id:'shape-rect', name:'Rectangle', preview:P(<rect x="5" y="10" width="30" height="20" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'rect',width:120,height:80,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-rounded-rect', name:'Rounded Rect', preview:P(<rect x="5" y="10" width="30" height="20" rx="7" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'rect',width:120,height:80,cornerRadius:20,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-circle', name:'Circle', preview:P(<circle cx="20" cy="20" r="15" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'circle',radius:50,width:100,height:100,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-ellipse', name:'Ellipse', preview:P(<ellipse cx="20" cy="20" rx="17" ry="11" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'circle',radius:50,width:140,height:80,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-triangle', name:'Triangle', preview:P(<polygon points="20,5 35,35 5,35" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'regularPolygon',sides:3,radius:50,width:100,height:87,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-diamond', name:'Diamond', preview:P(<polygon points="20,3 37,20 20,37 3,20" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'diamond',width:100,height:100,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-parallelogram', name:'Parallelogram', preview:P(<polygon points="10,8 38,8 30,32 2,32" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'parallelogram',width:140,height:80,skewX:24,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-trapezoid', name:'Trapezoid', preview:P(<polygon points="10,8 30,8 38,32 2,32" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'trapezoid',width:140,height:80,topWidth:80,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-star', name:'Star', preview:P(<polygon points="20,5 24,15 35,15 26,22 29,32 20,26 11,32 14,22 5,15 16,15" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'star',numPoints:5,innerRadius:25,outerRadius:50,width:100,height:100,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-heart', name:'Heart', preview:<svg width="40" height="40" viewBox="0 0 100 100"><path d="M50 85 C50 85 10 60 10 35 A20 20 0 0 1 50 25 A20 20 0 0 1 90 35 C90 60 50 85 50 85 Z" fill={F} stroke={S} strokeWidth="3"/></svg>, config:{type:'heart',width:100,height:90,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-cloud', name:'Cloud', preview:<svg width="40" height="40" viewBox="0 0 100 60"><path d="M20 50 A15 15 0 0 1 20 20 A20 20 0 0 1 60 15 A15 15 0 0 1 80 30 A12 12 0 0 1 75 50 Z" fill={F} stroke={S} strokeWidth="3"/></svg>, config:{type:'cloud',width:140,height:90,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-pentagon', name:'Pentagon', preview:P(<polygon points="20,5 38,18 31,38 9,38 2,18" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'regularPolygon',sides:5,radius:50,width:100,height:100,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-hexagon', name:'Hexagon', preview:P(<polygon points="10,5 30,5 40,20 30,35 10,35 0,20" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'regularPolygon',sides:6,radius:50,width:100,height:100,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-octagon', name:'Octagon', preview:P(<polygon points="14,4 26,4 36,14 36,26 26,36 14,36 4,26 4,14" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'regularPolygon',sides:8,radius:50,width:100,height:100,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-cross', name:'Cross', preview:P(<path d="M14 5 H26 V14 H35 V26 H26 V35 H14 V26 H5 V14 H14 Z" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'cross',width:100,height:100,armWidth:30,fill:F,stroke:S,strokeWidth:2} },
-    { id:'shape-arrow-right', name:'Arrow Shape', preview:P(<path d="M3 15 H25 V8 L37 20 L25 32 V25 H3 Z" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'arrowShape',direction:'right',width:120,height:80,fill:F,stroke:S,strokeWidth:2} },
-    // Flowchart
-    { id:'flow-process', name:'Process', category:'flowchart', preview:P(<rect x="4" y="12" width="32" height="16" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'rect',width:140,height:70,fill:F,stroke:S,strokeWidth:2} },
-    { id:'flow-decision', name:'Decision', category:'flowchart', preview:P(<polygon points="20,4 36,20 20,36 4,20" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'diamond',width:120,height:100,fill:F,stroke:S,strokeWidth:2} },
-    { id:'flow-terminal', name:'Terminal', category:'flowchart', preview:P(<rect x="5" y="12" width="30" height="16" rx="8" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'rect',width:140,height:60,cornerRadius:30,fill:F,stroke:S,strokeWidth:2} },
-    { id:'flow-database', name:'Database', category:'flowchart', preview:P(<><ellipse cx="20" cy="10" rx="13" ry="5" fill={F} stroke={S} strokeWidth="1.5"/><rect x="7" y="10" width="26" height="20" fill={F} stroke={S} strokeWidth="1.5"/><ellipse cx="20" cy="30" rx="13" ry="5" fill={F} stroke={S} strokeWidth="1.5"/></>), config:{type:'database',width:100,height:120,fill:F,stroke:S,strokeWidth:2} },
-    { id:'flow-document', name:'Document', category:'flowchart', preview:P(<path d="M5 8 H35 V30 Q28 26 20 30 Q12 34 5 30 Z" fill={F} stroke={S} strokeWidth="1.5"/>), config:{type:'document',width:140,height:90,fill:F,stroke:S,strokeWidth:2} },
-    { id:'flow-manual-input', name:'Manual Input', category:'flowchart', preview:P(<polygon points="5,14 35,8 35,32 5,32" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'trapezoid',width:140,height:80,topWidth:110,fill:F,stroke:S,strokeWidth:2} },
-    { id:'flow-delay', name:'Delay', category:'flowchart', preview:P(<path d="M5 12 H26 A14 14 0 0 1 26 28 H5 Z" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'delay',width:140,height:80,fill:F,stroke:S,strokeWidth:2} },
-    { id:'flow-or', name:'Or (Circle)', category:'flowchart', preview:P(<><circle cx="20" cy="20" r="14" fill={F} stroke={S} strokeWidth="2"/><line x1="6" y1="20" x2="34" y2="20" stroke={S} strokeWidth="1.5"/><line x1="20" y1="6" x2="20" y2="34" stroke={S} strokeWidth="1.5"/></>), config:{type:'flowOr',width:80,height:80,fill:F,stroke:S,strokeWidth:2} },
-    { id:'flow-stored-data', name:'Stored Data', category:'flowchart', preview:P(<path d="M8 10 H34 A8 8 0 0 1 34 30 H8 A8 8 0 0 0 8 10 Z" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'storedData',width:140,height:80,fill:F,stroke:S,strokeWidth:2} },
-    // Biology
-    { id:'bio-cell', name:'Cell', category:'biology', preview:P(<><ellipse cx="20" cy="20" rx="17" ry="13" fill={F} stroke={S} strokeWidth="2"/><ellipse cx="20" cy="20" rx="7" ry="5" fill={S} opacity="0.5"/></>), config:{type:'bioCell',width:140,height:100,fill:F,stroke:S,strokeWidth:2,nucleusFill:'#8080c8',nucleusRx:0.3,nucleusRy:0.3} },
-    { id:'bio-animal-cell', name:'Animal Cell', category:'biology', preview:P(<><circle cx="20" cy="20" r="16" fill={F} stroke={S} strokeWidth="2"/><circle cx="20" cy="20" r="6" fill={S} opacity="0.4"/><circle cx="28" cy="14" r="3" fill={S} opacity="0.3"/></>), config:{type:'bioAnimalCell',width:140,height:140,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-plant-cell', name:'Plant Cell', category:'biology', preview:P(<><rect x="4" y="4" width="32" height="32" rx="3" fill={F} stroke={S} strokeWidth="2"/><circle cx="20" cy="20" r="6" fill={S} opacity="0.4"/></>), config:{type:'bioPlantCell',width:140,height:140,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-nucleus', name:'Nucleus', category:'biology', preview:P(<><circle cx="20" cy="20" r="16" fill="none" stroke={S} strokeWidth="2" strokeDasharray="3 2"/><circle cx="20" cy="20" r="10" fill={F} stroke={S} strokeWidth="1.5"/></>), config:{type:'ring',innerRadius:28,outerRadius:40,width:80,height:80,fill:S,stroke:S,strokeWidth:1,dash:[6,4],opacity:0.85} },
-    { id:'bio-mitochondria', name:'Mitochondria', category:'biology', preview:P(<><ellipse cx="20" cy="20" rx="16" ry="9" fill={F} stroke={S} strokeWidth="2"/><path d="M10,20 Q15,13 20,20 Q25,27 30,20" fill="none" stroke={S} strokeWidth="1.5"/></>), config:{type:'bioMitochondria',width:130,height:70,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-vesicle', name:'Vesicle', category:'biology', preview:P(<circle cx="20" cy="20" r="14" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'circle',radius:40,width:80,height:80,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-dna', name:'DNA', category:'biology', preview:P(<><path d="M14 4 Q22 12 14 20 Q6 28 14 36" fill="none" stroke={S} strokeWidth="2"/><path d="M26 4 Q18 12 26 20 Q34 28 26 36" fill="none" stroke={S} strokeWidth="2"/><line x1="14" y1="10" x2="26" y2="10" stroke={S} strokeWidth="1.5"/><line x1="14" y1="20" x2="26" y2="20" stroke={S} strokeWidth="1.5"/><line x1="14" y1="30" x2="26" y2="30" stroke={S} strokeWidth="1.5"/></>), config:{type:'bioDNA',width:80,height:160,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-chromosome', name:'Chromosome', category:'biology', preview:P(<><rect x="15" y="4" width="10" height="14" rx="5" fill={F} stroke={S} strokeWidth="2"/><rect x="15" y="22" width="10" height="14" rx="5" fill={F} stroke={S} strokeWidth="2"/><ellipse cx="20" cy="20" rx="6" ry="3" fill={S} opacity="0.4"/></>), config:{type:'bioChromosome',width:60,height:140,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-neuron', name:'Neuron', category:'biology', preview:P(<><circle cx="20" cy="20" r="7" fill={F} stroke={S} strokeWidth="2"/><line x1="20" y1="13" x2="20" y2="4" stroke={S} strokeWidth="1.5"/><line x1="20" y1="27" x2="20" y2="36" stroke={S} strokeWidth="2.5"/><line x1="13" y1="17" x2="4" y2="13" stroke={S} strokeWidth="1.5"/><line x1="27" y1="17" x2="36" y2="13" stroke={S} strokeWidth="1.5"/></>), config:{type:'bioNeuron',width:140,height:140,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-virus', name:'Virus', category:'biology', preview:P(<><circle cx="20" cy="20" r="10" fill={F} stroke={S} strokeWidth="2"/><line x1="20" y1="10" x2="20" y2="4" stroke={S} strokeWidth="2"/><line x1="20" y1="30" x2="20" y2="36" stroke={S} strokeWidth="2"/><line x1="10" y1="20" x2="4" y2="20" stroke={S} strokeWidth="2"/><line x1="30" y1="20" x2="36" y2="20" stroke={S} strokeWidth="2"/></>), config:{type:'bioVirus',width:120,height:120,fill:F,stroke:S,strokeWidth:2,spikes:8} },
-    { id:'bio-antibody', name:'Antibody', category:'biology', preview:P(<><line x1="20" y1="38" x2="20" y2="22" stroke={S} strokeWidth="2"/><line x1="20" y1="24" x2="8" y2="14" stroke={S} strokeWidth="2"/><line x1="20" y1="24" x2="32" y2="14" stroke={S} strokeWidth="2"/><circle cx="8" cy="11" r="4" fill={F} stroke={S} strokeWidth="2"/><circle cx="32" cy="11" r="4" fill={F} stroke={S} strokeWidth="2"/></>), config:{type:'bioAntibody',width:100,height:120,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-enzyme', name:'Enzyme', category:'biology', preview:P(<path d="M8 20 Q10 8 20 12 Q30 16 28 8 Q36 12 34 20 Q36 28 28 24 Q20 20 20 28 Q12 32 10 24 Q4 20 8 20 Z" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'bioEnzyme',width:100,height:90,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-bacteria', name:'Bacteria', category:'biology', preview:P(<rect x="8" y="14" width="24" height="12" rx="6" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'rect',width:120,height:60,cornerRadius:30,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-protein', name:'Protein', category:'biology', preview:P(<path d="M8,20 Q12,10 20,14 Q28,18 32,10 Q36,20 32,30 Q28,22 20,26 Q12,30 8,20Z" fill={F} stroke={S} strokeWidth="2"/>), config:{type:'bioProtein',width:100,height:80,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-ribosome', name:'Ribosome', category:'biology', preview:P(<><circle cx="17" cy="22" r="9" fill={F} stroke={S} strokeWidth="2"/><circle cx="26" cy="17" r="6" fill={F} stroke={S} strokeWidth="2"/></>), config:{type:'bioRibosome',width:80,height:70,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-membrane', name:'Membrane', category:'biology', preview:P(<><rect x="4" y="16" width="32" height="4" fill={S} rx="1"/><rect x="4" y="20" width="32" height="4" fill={F} stroke={S} strokeWidth="1" rx="1"/></>), config:{type:'rect',width:160,height:20,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-dna-base-pair', name:'Base Pair', category:'biology', preview:P(<><rect x="3" y="17" width="15" height="6" rx="2" fill={F} stroke={S} strokeWidth="1.5"/><rect x="22" y="17" width="15" height="6" rx="2" fill={F} stroke={S} strokeWidth="1.5"/><line x1="18" y1="20" x2="22" y2="20" stroke={S} strokeWidth="1.5" strokeDasharray="2 1"/></>), config:{type:'bioBasePair',width:140,height:40,fill:F,stroke:S,strokeWidth:2} },
-    { id:'bio-protein-chain', name:'Protein Chain', category:'biology', preview:P(<><circle cx="8" cy="22" r="4" fill={F} stroke={S} strokeWidth="1.5"/><line x1="12" y1="22" x2="16" y2="18" stroke={S} strokeWidth="1.5"/><circle cx="20" cy="18" r="4" fill={F} stroke={S} strokeWidth="1.5"/><line x1="24" y1="18" x2="28" y2="22" stroke={S} strokeWidth="1.5"/><circle cx="32" cy="22" r="4" fill={F} stroke={S} strokeWidth="1.5"/></>), config:{type:'bioProteinChain',width:180,height:60,fill:F,stroke:S,strokeWidth:2,nodes:6} },
+    {
+        id: 'shape-rect',
+        name: 'Rectangle',
+        type: 'rect',
+        preview: (
+            <svg width="40" height="40" viewBox="0 0 40 40">
+                <rect x="5" y="10" width="30" height="20" fill={shapes.templateFill} stroke={shapes.templateStroke} strokeWidth="2"/>
+            </svg>
+        ),
+        config: {
+            type: 'rect',
+            width: 100,
+            height: 100,
+            fill: shapes.templateFill,
+            stroke: shapes.templateStroke,
+            strokeWidth: 2
+        }
+    },
+    {
+        id: 'shape-circle',
+        name: 'Circle',
+        type: 'circle',
+        preview: (
+            <svg width="40" height="40" viewBox="0 0 40 40">
+                <circle cx="20" cy="20" r="15" fill={shapes.templateFill} stroke={shapes.templateStroke} strokeWidth="2"/>
+            </svg>
+        ),
+        config: {
+            type: 'circle',
+            radius: 50,
+            width: 100, // For drag offset calculation
+            height: 100, // For drag offset calculation
+            fill: shapes.templateFill,
+            stroke: shapes.templateStroke,
+            strokeWidth: 2
+        }
+    },
+    {
+        id: 'shape-triangle',
+        name: 'Triangle',
+        type: 'regularPolygon',
+        preview: (
+            <svg width="40" height="40" viewBox="0 0 40 40">
+                <polygon points="20,5 35,35 5,35" fill={shapes.templateFill} stroke={shapes.templateStroke} strokeWidth="2"/>
+            </svg>
+        ),
+        config: {
+            type: 'regularPolygon',
+            sides: 3,
+            radius: 50,
+            width: 100,
+            height: 87, // approx for centering
+            fill: shapes.templateFill,
+            stroke: shapes.templateStroke,
+            strokeWidth: 2
+        }
+    },
+    {
+        id: 'shape-star',
+        name: 'Star',
+        type: 'star',
+        preview: (
+            <svg width="40" height="40" viewBox="0 0 40 40">
+                <polygon points="20,5 24,15 35,15 26,22 29,32 20,26 11,32 14,22 5,15 16,15" fill={shapes.templateFill} stroke={shapes.templateStroke} strokeWidth="2"/>
+            </svg>
+        ),
+        config: {
+            type: 'star',
+            numPoints: 5,
+            innerRadius: 25,
+            outerRadius: 50,
+            width: 100,
+            height: 100,
+            fill: shapes.templateFill,
+            stroke: shapes.templateStroke,
+            strokeWidth: 2
+        }
+    },
+    {
+        id: 'shape-pentagon',
+        name: 'Pentagon',
+        type: 'regularPolygon',
+        preview: (
+            <svg width="40" height="40" viewBox="0 0 40 40">
+                <polygon points="20,5 38,18 31,38 9,38 2,18" fill={shapes.templateFill} stroke={shapes.templateStroke} strokeWidth="2"/>
+            </svg>
+        ),
+        config: {
+            type: 'regularPolygon',
+            sides: 5,
+            radius: 50,
+            width: 100,
+            height: 100,
+            fill: shapes.templateFill,
+            stroke: shapes.templateStroke,
+            strokeWidth: 2
+        }
+    },
+     {
+        id: 'shape-hexagon',
+        name: 'Hexagon',
+        type: 'regularPolygon',
+        preview: (
+            <svg width="40" height="40" viewBox="0 0 40 40">
+                <polygon points="10,5 30,5 40,20 30,35 10,35 0,20" fill={shapes.templateFill} stroke={shapes.templateStroke} strokeWidth="2"/>
+            </svg>
+        ),
+        config: {
+            type: 'regularPolygon',
+            sides: 6,
+            radius: 50,
+            width: 100,
+            height: 100,
+            fill: shapes.templateFill,
+            stroke: shapes.templateStroke,
+            strokeWidth: 2
+        }
+    }
 ];
 
 export const LINES_DATA = [
-    { id:'line-simple', name:'Line', preview:P(<line x1="5" y1="35" x2="35" y2="5" stroke={S} strokeWidth="2"/>), config:{type:'line',points:[0,100,100,0],width:100,height:100,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'none',lineType:'straight'} },
-    { id:'line-arrow', name:'Arrow', preview:P(<><line x1="5" y1="20" x2="28" y2="20" stroke={S} strokeWidth="2"/><polygon points="28,14 36,20 28,26" fill={S}/></>), config:{type:'arrow',points:[0,0,120,0],width:120,height:20,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'arrow',lineType:'straight'} },
-    { id:'line-double-arrow', name:'Double Arrow', preview:P(<><line x1="10" y1="20" x2="30" y2="20" stroke={S} strokeWidth="2"/><polygon points="10,14 3,20 10,26" fill={S}/><polygon points="30,14 37,20 30,26" fill={S}/></>), config:{type:'arrow',points:[0,0,120,0],width:120,height:20,stroke:S,strokeWidth:2,arrowStart:'arrow',arrowEnd:'arrow',lineType:'straight'} },
-    { id:'line-dashed', name:'Dashed', preview:P(<line x1="5" y1="20" x2="35" y2="20" stroke={S} strokeWidth="2" strokeDasharray="5 3"/>), config:{type:'line',points:[0,0,100,0],width:100,height:10,stroke:S,strokeWidth:2,dash:[8,8],arrowStart:'none',arrowEnd:'none',lineType:'straight'} },
-    { id:'line-dotted', name:'Dotted', preview:P(<line x1="5" y1="20" x2="35" y2="20" stroke={S} strokeWidth="2" strokeDasharray="2 4"/>), config:{type:'line',points:[0,0,100,0],width:100,height:10,stroke:S,strokeWidth:2,dash:[2,6],arrowStart:'none',arrowEnd:'none',lineType:'straight'} },
-    { id:'line-curved', name:'Curved', preview:P(<path d="M5 30 Q20 8 35 30" fill="none" stroke={S} strokeWidth="2"/>), config:{type:'line',points:[0,0,120,0],width:120,height:20,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'none',lineType:'curve'} },
-    { id:'line-elbow', name:'Elbow', preview:P(<polyline points="5,30 5,10 35,10" fill="none" stroke={S} strokeWidth="2"/>), config:{type:'line',points:[0,0,120,0],width:120,height:20,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'arrow',lineType:'elbow'} },
-    { id:'line-wavy', name:'Wavy', preview:P(<path d="M5 20 C10 12 15 28 20 20 C25 12 30 28 35 20" fill="none" stroke={S} strokeWidth="2"/>), config:{type:'line',points:[0,0,120,0],width:120,height:20,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'none',lineType:'wavy'} },
-    { id:'line-zigzag', name:'ZigZag', preview:P(<polyline points="5,20 12,10 19,30 26,10 33,20" fill="none" stroke={S} strokeWidth="2"/>), config:{type:'line',points:[0,0,120,0],width:120,height:20,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'none',lineType:'zigzag'} },
-    { id:'line-curved-arrow', name:'Curved Arrow', preview:P(<><path d="M5 30 Q20 8 33 25" fill="none" stroke={S} strokeWidth="2"/><polygon points="30,20 37,27 23,28" fill={S}/></>), config:{type:'arrow',points:[0,0,120,0],width:120,height:20,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'arrow',lineType:'curve'} },
-    // Biology
-    { id:'bio-activation', name:'Activation', category:'biology', preview:P(<><line x1="5" y1="20" x2="28" y2="20" stroke={S} strokeWidth="2"/><polygon points="28,14 36,20 28,26" fill={S}/></>), config:{type:'arrow',points:[0,0,100,0],width:100,height:20,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'filled',arrowEndSize:100,lineType:'straight'} },
-    { id:'bio-inhibition', name:'Inhibition', category:'biology', preview:P(<><line x1="5" y1="20" x2="30" y2="20" stroke={S} strokeWidth="2"/><line x1="32" y1="13" x2="32" y2="27" stroke={S} strokeWidth="3"/></>), config:{type:'line',points:[0,0,100,0],width:100,height:20,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'tee',arrowEndSize:100,lineType:'straight'} },
-    { id:'bio-stimulation', name:'Stimulation', category:'biology', preview:P(<><line x1="5" y1="20" x2="28" y2="20" stroke={S} strokeWidth="2"/><polyline points="28,14 36,20 28,26" fill="none" stroke={S} strokeWidth="2" strokeLinejoin="round"/></>), config:{type:'arrow',points:[0,0,100,0],width:100,height:20,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'open',arrowEndSize:100,lineType:'straight'} },
-    { id:'bio-binding', name:'Binding', category:'biology', preview:P(<><line x1="5" y1="20" x2="35" y2="20" stroke={S} strokeWidth="2"/><circle cx="5" cy="20" r="4" fill="none" stroke={S} strokeWidth="2"/><circle cx="35" cy="20" r="4" fill="none" stroke={S} strokeWidth="2"/></>), config:{type:'line',points:[0,0,100,0],width:100,height:20,stroke:S,strokeWidth:2,arrowStart:'circle',arrowEnd:'circle',arrowStartSize:80,arrowEndSize:80,lineType:'straight'} },
-    { id:'bio-catalysis', name:'Catalysis', category:'biology', preview:P(<><line x1="5" y1="20" x2="29" y2="20" stroke={S} strokeWidth="2" strokeDasharray="4 2"/><polygon points="29,14 37,20 29,26" fill={S}/></>), config:{type:'arrow',points:[0,0,100,0],width:100,height:20,stroke:S,strokeWidth:2,dash:[8,5],arrowStart:'none',arrowEnd:'filled',arrowEndSize:100,lineType:'straight'} },
-    { id:'bio-reversible', name:'Reversible', category:'biology', preview:P(<><line x1="5" y1="18" x2="35" y2="18" stroke={S} strokeWidth="1.5"/><line x1="5" y1="22" x2="35" y2="22" stroke={S} strokeWidth="1.5"/><polygon points="5,14 5,21 12,17" fill={S}/><polygon points="35,19 35,26 28,23" fill={S}/></>), config:{type:'arrow',points:[0,0,100,0],width:100,height:20,stroke:S,strokeWidth:2,arrowStart:'arrow',arrowEnd:'arrow',lineType:'straight'} },
-    { id:'bio-phosphorylation', name:'Phosphorylation', category:'biology', preview:P(<><line x1="5" y1="20" x2="28" y2="20" stroke={S} strokeWidth="2"/><polygon points="28,14 36,20 28,26" fill={S}/><circle cx="16" cy="13" r="4" fill="#e8c870" stroke={S} strokeWidth="1"/></>), config:{type:'arrow',points:[0,0,100,0],width:100,height:20,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'filled',arrowEndSize:100,lineType:'straight'} },
-    { id:'bio-dissociation', name:'Dissociation', category:'biology', preview:P(<><line x1="5" y1="20" x2="30" y2="20" stroke={S} strokeWidth="2"/><polygon points="29,14 37,20 29,26" fill="white" stroke={S} strokeWidth="1.5"/></>), config:{type:'arrow',points:[0,0,100,0],width:100,height:20,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'diamond',arrowEndSize:100,lineType:'straight'} },
-    { id:'bio-feedback', name:'Feedback', category:'biology', preview:P(<><path d="M10 20 A10 10 0 1 1 30 20" fill="none" stroke={S} strokeWidth="2"/><polygon points="28,14 35,21 22,22" fill={S}/></>), config:{type:'arrow',points:[0,0,80,0],width:80,height:20,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'arrow',lineType:'curve'} },
-    { id:'bio-signal', name:'Signal', category:'biology', preview:P(<><path d="M5 25 Q12 8 20 20 Q28 32 35 15" fill="none" stroke={S} strokeWidth="2"/><polygon points="32,10 37,17 28,16" fill={S}/></>), config:{type:'arrow',points:[0,0,120,0],width:120,height:20,stroke:S,strokeWidth:2,arrowStart:'none',arrowEnd:'arrow',lineType:'curve'} },
+    {
+        id: 'line-simple',
+        name: 'Line',
+        type: 'line',
+        preview: (
+            <svg width="40" height="40" viewBox="0 0 40 40">
+                <line x1="5" y1="35" x2="35" y2="5" stroke={shapes.templateStroke} strokeWidth="2"/>
+            </svg>
+        ),
+        config: {
+            type: 'line',
+            points: [0, 100, 100, 0], // Diagonal line relative to start
+            width: 100,
+            height: 100,
+            stroke: shapes.templateStroke,
+            strokeWidth: 2
+        }
+    },
+    {
+        id: 'line-arrow',
+        name: 'Arrow',
+        type: 'arrow',
+        preview: (
+            <svg width="40" height="40" viewBox="0 0 40 40">
+                <defs>
+                    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                        <polygon points="0 0, 10 3.5, 0 7" fill={shapes.templateStroke} />
+                    </marker>
+                </defs>
+                <line x1="5" y1="20" x2="30" y2="20" stroke={shapes.templateStroke} strokeWidth="2" markerEnd="url(#arrowhead)"/>
+                <polygon points="30,20 25,17 25,23" fill={shapes.templateStroke}/>
+            </svg>
+        ),
+        config: {
+            type: 'arrow',
+            points: [0, 0, 100, 0],
+            width: 100,
+            height: 20,
+            pointerLength: 10,
+            pointerWidth: 10,
+            stroke: shapes.templateStroke,
+            strokeWidth: 2,
+            fill: shapes.templateStroke
+        }
+    },
+    {
+         id: 'line-dashed',
+         name: 'Dashed',
+         type: 'line',
+         preview: (
+             <svg width="40" height="40" viewBox="0 0 40 40">
+                 <line x1="5" y1="20" x2="35" y2="20" stroke={shapes.templateStroke} strokeWidth="2" strokeDasharray="4 2"/>
+             </svg>
+         ),
+         config: {
+             type: 'line',
+             points: [0, 0, 100, 0],
+             width: 100,
+             height: 10,
+             stroke: shapes.templateStroke,
+             strokeWidth: 2,
+             dash: [10, 5]
+         }
+     }
 ];

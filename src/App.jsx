@@ -1,39 +1,18 @@
 import './App.css'
-import TopNav from "./components/TopBar.jsx";
-import {SlidesWrapper} from "./components/SlidesWrapper.jsx";
-import {CanvasSettings} from "./components/CanvasSettings.jsx";
-import SideBar from "./components/SideBar.jsx";
-import CanvasArea from "./components/CanvasArea.jsx";
-import ZoomSlider from "./components/ZoomSlider.jsx";
-import {useState} from "react";
-import {Sidebar} from "lucide-react";
-import CanvaAndZoom from './components/CanvaAndZoom.jsx';
+import { Routes, Route } from 'react-router-dom'
+import IllustrationPage from './IllustrationPage.jsx';
+import GraphPage from './components/DatasetUploadPage.jsx';
+import DatasetAndGraphIllustrationPage from './components/DatasetAndGraphIllustrationPage.jsx';
 
 function App() {
-    const [zoomLevel, setZoomLevel] = useState(100); // Manage zoom state
-    const [canvasColor, setCanvasColor] = useState(null); // Manage canvas background color
-
-    // Function to handle color changes from CanvasSettings
-    const handleColorChange = (newColor) => {
-        setCanvasColor(newColor);
-    };
-
     return (
-        <div className="relative w-screen h-screen bg-gray-100 overflow-hidden">
-            {/* Top Navigation */}
-            <TopNav />
-
-            {/* Canvas Settings */}
-            <CanvasSettings onColorChange={handleColorChange} />
-
-            {/* Slides Info */}
-            <SlidesWrapper />
-
-            {/* Sidebar with Tools */}
-            <SideBar />
-
-            <CanvaAndZoom />
-        </div>
+        <>
+            <Routes>
+                <Route path="/" element={<IllustrationPage />} />
+                <Route path="/upload" element={<GraphPage />} />
+                <Route path="/analysis" element={<DatasetAndGraphIllustrationPage />} />
+            </Routes>
+        </>
     );
 }
 

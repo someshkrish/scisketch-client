@@ -171,7 +171,7 @@ export const ui = {
   shortcutsPanelText: '#374151',
   shortcutsPanelKey: '#2D4A3E',
   shortcutsPanelWidth: 340,
-  shortcutsPanelMaxHeight: 600,
+  shortcutsPanelMaxHeight: 420,
 };
 
 // ── Chart / Graph defaults ───────────────────────────────

@@ -15,10 +15,10 @@ function IllustrationPage() {
     const [slides, setSlides] = useState([]);
     const [activeSlideId, setActiveSlideId] = useState(null);
 
-    const historyHandlersRef   = useRef({ undo: null, redo: null });
-    const fileNameHandlerRef   = useRef(null);
-    const switchSlideHandlerRef = useRef(null); // ← registered by CanvaSlide
-    const stageRef             = useRef(null);
+    const historyHandlersRef    = useRef({ undo: null, redo: null });
+    const fileNameHandlerRef    = useRef(null);
+    const switchSlideHandlerRef = useRef(null);
+    const stageRef              = useRef(null);
 
     const registerUndoRedoHandlers = useCallback((handlers) => {
         historyHandlersRef.current = handlers || { undo: null, redo: null };
@@ -35,13 +35,13 @@ function IllustrationPage() {
         fileNameHandlerRef.current?.(name);
     }, []);
 
-    // Called by ExportModal to switch the active slide (so we can capture each one)
     const handleSwitchSlide = useCallback((id) => {
         switchSlideHandlerRef.current?.(id);
     }, []);
 
     return (
         <div className="relative w-screen h-screen bg-gray-100 overflow-hidden">
+            {/* Top Navigation */}
             <TopNav
                 showRuler={showRuler}
                 canUndo={historyState.canUndo}
@@ -53,6 +53,7 @@ function IllustrationPage() {
                 onExport={() => setShowExportModal(true)}
             />
 
+            {/* Slides Info */}
             <CanvaSlide
                 showRuler={showRuler}
                 setShowRuler={setShowRuler}
@@ -61,10 +62,8 @@ function IllustrationPage() {
                 onFileNameStateChange={setIllustrationName}
                 onRegisterFileNameHandler={registerFileNameHandler}
                 stageRef={stageRef}
-                // Mirror slides state upward for ExportModal
                 onSlidesChange={setSlides}
                 onActiveSlideChange={setActiveSlideId}
-                // Register a handler so ExportModal can programmatically switch slides
                 onRegisterSwitchSlideHandler={(fn) => { switchSlideHandlerRef.current = fn; }}
             />
 

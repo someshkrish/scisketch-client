@@ -1,0 +1,110 @@
+# UI Context
+
+This folder contains reusable primitives used across canvas settings and dataset graph configuration UIs.
+
+## Component Catalog
+
+### `CustomDropdown.jsx`
+- Single-select dropdown with outside-click close.
+- Supports:
+	- label + placeholder
+	- disabled options
+	- optional sub-label display
+- Used heavily by graph creator configuration.
+
+### `MultiSelectDropdown.jsx`
+- Multi-select variant with count summary and select-all behavior.
+- Emits full selected array via `onChange`.
+- Used for matrix/wide data column selection.
+
+### `NumericInput.jsx`
+- Numeric input with up/down steppers.
+- Shift-modified larger stepping (`SHIFT_MULTIPLIER`).
+- Enforces minimum clamp before callback emit.
+
+### `ToolTip.jsx`
+- Viewport-aware hover tooltip wrapper that renders through a portal and repositions on resize/scroll.
+- Used for icon and compact control affordances.
+
+### `ShortcutsHelp.jsx`
+- Bottom-left shortcuts helper FAB rendered at page level (`IllustrationPage.jsx`).
+- Shows OS-aware trigger icon:
+	- macOS: command icon
+	- Windows: windows icon
+	- Linux: linux icon
+- Hover/click opens a constrained shortcuts menu (`min(90vw, token width)` and `min(70vh, token max height)`).
+- Lists navigation/editing shortcuts (arrow nudge, shift+nudge, group/ungroup, undo/redo, escape).
+- Uses centralized `ui` theme tokens for FAB placement/size and menu colours.
+
+### `MessageBox.jsx`
+- **Plug-and-play** notification / dialog / inline banner component.
+- Three layout modes:
+	- `toast` — fixed-position, auto-dismiss with animated progress bar.
+	- `dialog` — centered modal with backdrop blur + outside-click close.
+	- `inline` — in-flow banner rendered at mount point.
+- Five visual variants (`type` prop): `info`, `success`, `warning`, `error`, `confirm`.
+	- Each maps to a colour scheme drawn from the SciSketch palette (`#2D4A3E`, `#2F8F6A`, `#F59E0B`, `#DC2626`).
+	- Auto-selects a Lucide icon per variant; callers can override or hide via `icon` prop.
+- Props:
+	| Prop | Type | Default | Notes |
+	|------|------|---------|-------|
+	| `visible` | boolean | `true` | Controls mount/unmount |
+	| `type` | `"info"\|"success"\|"warning"\|"error"\|"confirm"` | `"info"` | Visual variant |
+	| `mode` | `"toast"\|"dialog"\|"inline"` | `"toast"` | Layout mode |
+	| `title` | string / ReactNode | — | Optional bold heading |
+	| `message` | string / ReactNode | — | Body text (required) |
+	| `icon` | ReactNode / `false` | auto | Override or hide |
+	| `closable` | boolean | `true` | Show close button |
+	| `duration` | number (ms) | `4000` | Auto-dismiss for toast (0 = never) |
+	| `position` | 6 placements | `"top-right"` | Toast anchor position |
+	| `actions` | `[{ label, onClick, variant?, closeOnClick? }]` | `[]` | Buttons: `primary` / `secondary` / `danger` |
+	| `onClose` | function | — | Callback on dismiss |
+	| `className` | string | `""` | Extra classes on outermost wrapper |
+- Animations: fade + scale entry/exit (`200ms ease-out`), shrinking progress bar for toast auto-dismiss.
+- Accessibility: `role="alert"` for error type, `role="status"` otherwise; close button has `aria-label`.
+
+#### `useMessageBox` hook (exported from same file)
+- Imperative fire-and-forget API for toast notifications.
+- Returns `{ showMessage, dismiss, dismissAll, MessageBoxPortal }`.
+- `showMessage(opts)` — push a toast with any `MessageBox` prop; returns an `id` for manual dismiss.
+- `MessageBoxPortal` — render once at a high-level mount point; auto-stacks multiple toasts vertically.
+- Used in `CanvasArea.jsx` for group/ungroup feedback toasts.
+
+### Other primitives in folder
+- `MenuItem.jsx`: menu row primitive (used in slider/options menus).
+- `ResizeTooltip.jsx`: transient size overlay during canvas resize interactions.
+
+## Shared UX Patterns
+- Close-on-outside-click for popup primitives (dropdowns, dialog MessageBox).
+- Compact text sizing and constrained widths to support dense control panels.
+- Callback-first architecture: primitives do not own domain state.
+- Auto-dismiss with visual countdown for transient notifications (MessageBox toast mode).
+
+## Data and Event Contracts
+- Controlled inputs expected for all value-bearing components (`value` + `onChange`).
+- Parent components must provide valid options arrays (`{value,label}`) and stable keys.
+- For performance-sensitive flows, parent should debounce expensive updates (done in canvas settings).
+- MessageBox: `onClose` is called after exit animation completes (200ms delay); actions auto-close unless `closeOnClick: false`.
+- `useMessageBox`: callers must render `<MessageBoxPortal />` in JSX for toasts to appear.
+
+## Styling / Theme Notes
+- All colour tokens are centralized in `src/theme/colors.js`. No component should hardcode hex values.
+- Components in this folder import from the theme as follows:
+  - `CustomDropdown.jsx` → `brand` (primary, secondary, border, scrollbar colours)
+  - `MultiSelectDropdown.jsx` → `brand` (primary, secondary, border)
+  - `NumericInput.jsx` → `brand` (accent for focus ring and hover)
+  - `MessageBox.jsx` → `brand`, `feedback`, `tw` (semantic colour schemes, button variants)
+  - `ResizeTooltip.jsx` → `ui` (tooltipBg, tooltipText)
+  - `ShortcutsHelp.jsx` → `ui` (FAB offset/size/icon size, FAB bg/hover/text, panel bg/border/title/text/key, panel width/max-height)
+  - `MenuItem.jsx` → `tw` (textPrimary for check icon)
+- MessageBox theme is driven by `feedback.*` export: `info`, `success`, `warning`, `error`, `danger`.
+- If introducing new primitives, align with panel look-and-feel and import colours from `src/theme/colors.js`.
+- Glassmorphism: `backdrop-blur-xl`, `shadow-[0_0_12px_0_rgba(0,0,0,0.10)]`, `rounded-xl` — matches TopBar and canvas overlay style.
+
+## Maintenance Checklist
+- Keep prop names and behavior consistent between single and multi select variants.
+- Document any keyboard accessibility updates here (arrow navigation, enter selection, etc.) when added.
+- Keep shortcuts list in `ShortcutsHelp.jsx` synced with actual bindings in `CanvaSlide.jsx` and `canva/CanvasArea.jsx`.
+- When adding new MessageBox `type` variants, extend the `feedback` export in `src/theme/colors.js` and add matching icon import.
+- Toast z-index is `9999`; avoid conflicts with other fixed overlays (context menus, transform panel).
+- Never hardcode hex colours; import from `src/theme/colors.js` (`brand`, `tw`, `feedback`, or `ui`).

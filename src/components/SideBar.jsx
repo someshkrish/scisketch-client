@@ -1,0 +1,79 @@
+import React, { useState } from "react";
+import {
+    Search,
+    Upload,
+    Type,
+    ArrowRight,
+    MoreHorizontal,
+} from "lucide-react";
+import { LuShapes } from "react-icons/lu";
+import IconsTemplatesPanel from "./IconsTemplatesPanel";
+import { tw } from '../theme/colors';
+
+const Sidebar = ({showRuler, onAddShape}) => {
+    const [activePanel, setActivePanel] = useState(null);
+
+    const sidebarItems = [
+        { icon: Search, label: "Search", id: "search" },
+        { icon: Upload, label: "Uploads", id: "uploads" },
+        { icon: Type, label: "Text", id: "text" },
+        { icon: ArrowRight, label: "Lines", id: "lines" },
+        { icon: LuShapes, label: "Shapes", id: "shapes" },
+        { icon: MoreHorizontal, label: "More", id: "more" },
+    ];
+
+    return (
+        <div className={`absolute ${showRuler ? "left-6" : "left-3"} top-1/2 transform -translate-y-1/2 flex z-40`}>
+            {/* Sidebar column */}
+            <div className="
+                w-14 
+                bg-white/60 backdrop-blur-2xl 
+                border-y border-r border-gray-200/50 
+                rounded-xl
+                shadow-[0_8px_30px_rgb(0,0,0,0.04)] 
+                flex flex-col items-center 
+                py-2 gap-5
+            ">
+                {sidebarItems.map((item, index) => (
+                    <div
+                        key={index}
+                        className={`
+                            flex flex-col items-center justify-center cursor-pointer group w-full 
+                            ${item.color || "text-gray-900"}
+                        `}
+                        onClick={() =>
+                            setActivePanel((prev) => (prev === item.id ? null : item.id))
+                        }
+                    >
+                        <div className={`
+                            p-2.5 rounded-xl transition-all duration-200 ease-out
+                            ${tw.groupHoverBgPrimary} ${tw.groupHoverTextSecondary} group-hover:scale-105
+                            ${activePanel === item.id ? `${tw.bgPrimary} ${tw.textSecondary} shadow-sm ring-1 ${tw.ringPrimary}` : 'hover:shadow-sm'}
+                        `}>
+                            <item.icon
+                                size={20}
+                                strokeWidth={1.5}
+                                className="transition-colors"
+                            />
+                        </div>
+                        <span className={`text-[10px] font-medium text-gray-900 ${tw.groupHoverTextPrimary} transition-colors`}>
+                            {item.label}
+                        </span>
+                    </div>
+                ))}
+            </div>
+
+            {/* Toolbar panel area */}
+            {(activePanel === "search" || activePanel === "shapes" || activePanel === "lines") && (
+                <IconsTemplatesPanel 
+                    isOpen={true} 
+                    onClose={() => setActivePanel(null)} 
+                    onAddShape={onAddShape} 
+                    category={activePanel === "search" ? "icons" : activePanel}
+                />
+            )}
+        </div>
+    );
+};
+
+export default Sidebar;
