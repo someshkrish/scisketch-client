@@ -11,7 +11,8 @@ import {
   updateNodeProperties, 
   groupSelectedNodes, 
   ungroupOneLevel, 
-  addNodeToSceneGraph 
+  addNodeToSceneGraph,
+  arrangeNode
 } from '@/utils';
 import { 
   Selection,
@@ -1463,40 +1464,17 @@ const CanvasArea = ({
 
   const handleArrange = (type) => {
     if (selectedIds.length === 0) return;
-    const stage = stageRef.current;
-    const selectedNodes = selectedIds.map(id => stage.findOne(`#${id}`)).filter(Boolean);
-    if (selectedNodes.length === 0) return;
-
-    if (type === 'toBack') selectedNodes.forEach(n => n.moveToBottom());
-    else if (type === 'toFront') selectedNodes.forEach(n => n.moveToTop());
-    else if (type === 'backward') selectedNodes.forEach(n => n.moveDown());
-    else if (type === 'forward') selectedNodes.forEach(n => n.moveUp());
-
-    // Sync sceneGraph order
-    const parentId = activeSlide.sceneGraph.root;
-    const parent = activeSlide.sceneGraph.nodes[parentId];
-    if (!parent) return;
     
-    const children = [...parent.children];
-    const movedIds = selectedIds.filter(id => children.includes(id));
-    if (!movedIds.length) return;
-
-    const newChildren = children.filter(id => !movedIds.includes(id));
-    if (type === 'toBack') newChildren.unshift(...movedIds);
-    else if (type === 'toFront') newChildren.push(...movedIds);
-    else if (type === 'backward' || type === 'forward') {
-        // Complex reordering for single level - for now we just rely on Konva visual z-index
-        // but ideally we sync the sceneGraph children array.
+    let nextSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    
+    // Process each selected id in order
+    selectedIds.forEach(id => {
+      nextSg = arrangeNode(nextSg, id, type);
+    });
+    
+    if (nextSg !== activeSlide.sceneGraph) {
+      pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: 'arrange' });
     }
-
-    const nextSg = {
-        ...activeSlide.sceneGraph,
-        nodes: {
-            ...activeSlide.sceneGraph.nodes,
-            [parentId]: { ...parent, children: newChildren }
-        }
-    };
-    pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: "arrange" });
   };
 
   const handleFlip = (dir) => {
@@ -1507,6 +1485,11 @@ const CanvasArea = ({
     handleUpdateShape(updates);
   };
 
+  const handleCrop = () => {
+    // Stub for crop; no-op until crop tool is built
+    console.warn('Crop not implemented yet');
+  };
+
   const handleAction = (action, payload) => {
     if (action === 'delete') {
       const nextSg = selectedIds.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), activeSlide.sceneGraph);
@@ -1514,6 +1497,18 @@ const CanvasArea = ({
       updateSelection(s => s.clear());
     } else if (action === 'duplicate') {
       // Duplication logic can be added here
+    } else if (action === 'transform') {
+      setShowTransformPanel(true);
+    } else if (action === 'editPanel') {
+      if (mode !== 'poster') setShowEditorPanel(true);
+    } else if (action === 'lock') {
+      handleUpdateShape({ locked: true });
+    } else if (action === 'unlock') {
+      handleUpdateShape({ locked: false });
+    } else if (action === 'lockAll' || action === 'unlockAll' || action === 'lockOthers') {
+      console.warn(`Action ${action} not fully implemented yet`);
+    } else if (['selectAll', 'selectSameType', 'favorite', 'cut', 'copy', 'paste', 'ai'].includes(action)) {
+      console.warn(`Action ${action} not implemented yet`);
     } else if (action === 'add-layout') {
       // Use onInsertSection with empty insertion so reducer picks default placement
       const { type } = payload;
@@ -2244,7 +2239,7 @@ const CanvasArea = ({
           <Layer><InPlaceEditor initialText={activeSlide.sceneGraph.nodes[editingNodeId]?.properties?.text || ""} x={editingNodeLayout.x} y={editingNodeLayout.y} width={editingNodeLayout.width} height={editingNodeLayout.height} {...editingNodeProps} onSave={(text) => { handleUpdateNodeProperties(editingNodeId, { text }); setEditingNodeId(null); }} onCancel={() => setEditingNodeId(null)} /></Layer>
         )}
       </Stage>
-      {contextMenu && selectedShape && <ShapeContextMenu position={contextMenu} onClose={() => setContextMenu(null)} selectedShape={selectedShape} onUpdateShape={handleUpdateShape} onAction={handleAction} />}
+      {contextMenu && selectedShape && <ShapeContextMenu position={contextMenu} onClose={() => setContextMenu(null)} selectedShape={selectedShape} onUpdateShape={handleUpdateShape} onArrange={handleArrange} onFlip={handleFlip} onCrop={handleCrop} onAction={handleAction} />}
       {showTransformPanel && selectedShape && <TransformPanel shape={selectedShape} position={frozenTransformPosRef.current} onUpdate={handleUpdateShape} onClose={() => setShowTransformPanel(false)} />}
       {showEditorPanel && selectedShape && (
         <EditorPanel

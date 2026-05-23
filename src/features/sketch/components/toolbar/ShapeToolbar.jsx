@@ -49,6 +49,12 @@ export const ShapeContextMenu = ({
   const isCropEnabled = ['image', 'img', 'sprite'].includes(selectedShape.type);
   const isLineType = ['line', 'arrow', 'freehand', 'pencil', 'connector', 'polyline'].includes(selectedShape.type);
 
+  const safeCall = (fn, ...args) => {
+    if (typeof fn === 'function') {
+      fn(...args);
+    }
+  };
+
   // Adjust menu position to stay within viewport
   React.useLayoutEffect(() => {
     if (!menuRef.current || !position) return;
@@ -103,7 +109,7 @@ export const ShapeContextMenu = ({
       label: 'Edit Panel',
       color: 'text-purple-500',
       action: () => {
-        onAction('editPanel');
+        safeCall(onAction, 'editPanel');
       }
     },
     {
@@ -113,10 +119,10 @@ export const ShapeContextMenu = ({
       color: 'text-indigo-500',
       hasSubmenu: true,
       submenu: [
-        { id: 'bring-front', icon: ChevronsUp, label: 'Bring to Front', action: () => onArrange('front') },
-        { id: 'bring-forward', icon: ArrowUp, label: 'Bring Forward', action: () => onArrange('forward') },
-        { id: 'send-backward', icon: ArrowDown, label: 'Send Backward', action: () => onArrange('backward') },
-        { id: 'send-back', icon: ChevronsDown, label: 'Send to Back', action: () => onArrange('back') }
+        { id: 'bring-front', icon: ChevronsUp, label: 'Bring to Front', action: () => safeCall(onArrange, 'front') },
+        { id: 'bring-forward', icon: ArrowUp, label: 'Bring Forward', action: () => safeCall(onArrange, 'forward') },
+        { id: 'send-backward', icon: ArrowDown, label: 'Send Backward', action: () => safeCall(onArrange, 'backward') },
+        { id: 'send-back', icon: ChevronsDown, label: 'Send to Back', action: () => safeCall(onArrange, 'back') }
       ]
     },
     {
@@ -124,14 +130,14 @@ export const ShapeContextMenu = ({
       icon: Move,
       label: 'Transform',
       color: 'text-blue-500',
-      action: () => onAction('transform')
+      action: () => safeCall(onAction, 'transform')
     },
     !isLineType && {
       id: 'ai',
       icon: Sparkles,
       label: 'AI',
       color: 'text-teal-500',
-      action: () => onAction('ai')
+      action: () => safeCall(onAction, 'ai')
     },
     isFlipEnabled && {
       id: 'flip',
@@ -140,8 +146,8 @@ export const ShapeContextMenu = ({
       color: 'text-pink-500',
       hasSubmenu: true,
       submenu: [
-        { id: 'flip-h', icon: FlipHorizontal, label: 'Flip Horizontal', action: () => onFlip('horizontal') },
-        { id: 'flip-v', icon: FlipVertical, label: 'Flip Vertical', action: () => onFlip('vertical') }
+        { id: 'flip-h', icon: FlipHorizontal, label: 'Flip Horizontal', action: () => safeCall(onFlip, 'horizontal') },
+        { id: 'flip-v', icon: FlipVertical, label: 'Flip Vertical', action: () => safeCall(onFlip, 'vertical') }
       ]
     },
     isCropEnabled && {
@@ -149,7 +155,7 @@ export const ShapeContextMenu = ({
       icon: Crop,
       label: 'Crop',
       color: 'text-orange-500',
-      action: () => onCrop('shape')
+      action: () => safeCall(onCrop, 'shape')
     },
     {
       id: 'lock',
@@ -158,11 +164,11 @@ export const ShapeContextMenu = ({
       color: 'text-yellow-600',
       hasSubmenu: true,
       submenu: [
-        { id: 'lock', label: 'Lock', action: () => onAction('lock') },
-        { id: 'unlock', label: 'Unlock', action: () => onAction('unlock') },
-        { id: 'lock-all', label: 'Lock All', action: () => onAction('lockAll') },
-        { id: 'unlock-all', label: 'Unlock All', action: () => onAction('unlockAll') },
-        { id: 'lock-others', label: 'Lock Others', action: () => onAction('lockOthers') }
+        { id: 'lock', label: 'Lock', action: () => safeCall(onAction, 'lock') },
+        { id: 'unlock', label: 'Unlock', action: () => safeCall(onAction, 'unlock') },
+        { id: 'lock-all', label: 'Lock All', action: () => safeCall(onAction, 'lockAll') },
+        { id: 'unlock-all', label: 'Unlock All', action: () => safeCall(onAction, 'unlockAll') },
+        { id: 'lock-others', label: 'Lock Others', action: () => safeCall(onAction, 'lockOthers') }
       ]
     },
     {
@@ -172,14 +178,14 @@ export const ShapeContextMenu = ({
       color: 'text-gray-500',
       hasSubmenu: true,
       submenu: [
-        { id: 'select-all', icon: BoxSelect, label: 'Select All', color: 'text-purple-500', action: () => onAction('selectAll') },
-        { id: 'select-same', icon: MousePointer2, label: 'Select Same Type', color: 'text-purple-400', action: () => onAction('selectSameType') },
-        { id: 'favorite', icon: Star, label: 'Favorite', color: 'text-yellow-400', action: () => onAction('favorite') },
-        { id: 'cut', icon: Scissors, label: 'Cut', color: 'text-blue-400', action: () => onAction('cut') },
-        { id: 'copy', icon: Copy, label: 'Copy', color: 'text-blue-500', action: () => onAction('copy') },
-        { id: 'duplicate', icon: Files, label: 'Duplicate', color: 'text-indigo-400', action: () => onAction('duplicate') },
-        { id: 'paste', icon: Clipboard, label: 'Paste', color: 'text-green-500', action: () => onAction('paste') },
-        { id: 'delete', icon: Trash2, label: 'Delete', action: () => onAction('delete'), danger: true }
+        { id: 'select-all', icon: BoxSelect, label: 'Select All', color: 'text-purple-500', action: () => safeCall(onAction, 'selectAll') },
+        { id: 'select-same', icon: MousePointer2, label: 'Select Same Type', color: 'text-purple-400', action: () => safeCall(onAction, 'selectSameType') },
+        { id: 'favorite', icon: Star, label: 'Favorite', color: 'text-yellow-400', action: () => safeCall(onAction, 'favorite') },
+        { id: 'cut', icon: Scissors, label: 'Cut', color: 'text-blue-400', action: () => safeCall(onAction, 'cut') },
+        { id: 'copy', icon: Copy, label: 'Copy', color: 'text-blue-500', action: () => safeCall(onAction, 'copy') },
+        { id: 'duplicate', icon: Files, label: 'Duplicate', color: 'text-indigo-400', action: () => safeCall(onAction, 'duplicate') },
+        { id: 'paste', icon: Clipboard, label: 'Paste', color: 'text-green-500', action: () => safeCall(onAction, 'paste') },
+        { id: 'delete', icon: Trash2, label: 'Delete', action: () => safeCall(onAction, 'delete'), danger: true }
       ]
     }
   ];
@@ -366,68 +372,3 @@ export const EditPanel = ({ shape, onUpdate, onClose }) => {
     </div>
   );
 };
-
-// Demo Component
-export default function ShapeToolsDemo() {
-  const [contextMenu, setContextMenu] = useState(null);
-  const [showEditPanel, setShowEditPanel] = useState(false);
-  const [selectedShape, setSelectedShape] = useState({
-    id: 'shape-1',
-    fill: shapes.defaultFill,
-    opacity: 1,
-    locked: false
-  });
-
-  const handleContextMenu = (e) => {
-    e.preventDefault();
-    setContextMenu({ x: e.clientX, y: e.clientY });
-  };
-
-
-
-  return (
-    <div className="w-full h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
-      <div className="text-center">
-        <div
-          className="inline-block bg-blue-500 text-white px-8 py-4 rounded-lg shadow-lg cursor-pointer hover:bg-blue-600 transition-colors"
-          onContextMenu={handleContextMenu}
-        >
-          <div className="flex items-center gap-2">
-            <Eye size={20} />
-            <span className="font-medium">Right-click on this shape</span>
-          </div>
-        </div>
-
-        <p className="mt-4 text-gray-600 text-sm">
-          Right-click to open the context menu
-        </p>
-
-        {selectedShape.locked && (
-          <div className="mt-4 inline-flex items-center gap-2 bg-yellow-50 text-yellow-700 px-3 py-1 rounded-full text-sm">
-            <Lock size={14} />
-            Shape is locked
-          </div>
-        )}
-      </div>
-
-      {contextMenu && (
-        <ShapeContextMenu
-          position={contextMenu}
-          onClose={() => setContextMenu(null)}
-          selectedShape={selectedShape}
-          onUpdateShape={handleUpdateShape}
-          onArrange={handleArrange}
-          onFlip={handleFlip}
-          onCrop={handleCrop}
-          onAction={(action) => {
-            if (action === "editPanel") {
-              openEditPanel();
-            }
-          }}
-        />
-      )}
-
-
-    </div>
-  );
-}
