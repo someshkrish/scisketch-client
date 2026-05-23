@@ -63,6 +63,7 @@ import {
   InPlaceEditor,
   FloatingContentMenu
 } from '@/features/poster';
+import { EditorPanel } from '@/features/editPanel';
 
 //  Theme Colours (from centralized theme) 
 const SELECTION_FILL          = C.selectionFill;
@@ -162,6 +163,7 @@ const CanvasArea = ({
   const [isDragging, setIsDragging] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
   const [showTransformPanel, setShowTransformPanel] = useState(false);
+  const [showEditorPanel, setShowEditorPanel] = useState(false);
   const [hoveredId, setHoveredId] = useState(null);
   const [hoveredGroupId, setHoveredGroupId] = useState(null);
   const [activeSnapTargets, setActiveSnapTargets] = useState({ x: null, y: null });
@@ -1432,6 +1434,19 @@ const CanvasArea = ({
     }
   }, [editingPatternLineId, selectedIds]);
 
+  // Open / close EditorPanel based on single-shape selection (illustration mode only)
+  useEffect(() => {
+    if (mode === 'poster') {
+      setShowEditorPanel(false);
+      return;
+    }
+    if (selectedIds.length === 1 && selectedShape) {
+      setShowEditorPanel(true);
+    } else {
+      setShowEditorPanel(false);
+    }
+  }, [selectedIds, selectedShape, mode]);
+
   const handleUpdateShape = (updates) => {
     if (!selectedShape) return;
     const nextSg = updateNodeProperties(activeSlide.sceneGraph, selectedShape.id, updates);
@@ -2231,6 +2246,30 @@ const CanvasArea = ({
       </Stage>
       {contextMenu && selectedShape && <ShapeContextMenu position={contextMenu} onClose={() => setContextMenu(null)} selectedShape={selectedShape} onUpdateShape={handleUpdateShape} onAction={handleAction} />}
       {showTransformPanel && selectedShape && <TransformPanel shape={selectedShape} position={frozenTransformPosRef.current} onUpdate={handleUpdateShape} onClose={() => setShowTransformPanel(false)} />}
+      {showEditorPanel && selectedShape && (
+        <EditorPanel
+          selectedElement={selectedShape}
+          sceneGraph={activeSlide?.sceneGraph}
+          selectionIds={selectedIds}
+          updateTransform={(id, updates) => {
+            const basesg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+            const nextSg = updateNodeTransform(basesg, id, updates);
+            pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: basesg, historyLabel: 'editor-panel-transform' });
+          }}
+          updateProperties={(id, props) => handleUpdateNodeProperties(id, props)}
+          onArrange={(id, type) => handleArrange(type)}
+          onFlip={(dir) => handleFlip(dir)}
+          onDelete={(id) => {
+            const nextSg = removeNodeFromSceneGraph(activeSlide.sceneGraph, id);
+            pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: 'delete' });
+            updateSelection(s => s.clear());
+            setShowEditorPanel(false);
+          }}
+          onDuplicate={() => {}}
+          onClose={() => setShowEditorPanel(false)}
+          onSelectAllSame={() => {}}
+        />
+      )}
       <MessageBoxPortal />
     </div>
   );

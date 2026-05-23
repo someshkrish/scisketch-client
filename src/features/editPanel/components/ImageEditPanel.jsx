@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo } from "react";
 import { ChevronRight, CopyPlus, RefreshCw, ChevronDown } from "lucide-react";
-import { NumSpinnerSlider } from "../../ui/NumSpinnerSlider";
+import { NumSpinnerSlider } from "@/components/ui";
 import SharedHeader from "./SharedHeader";
 
 const COLOR_OVERLAYS = [
@@ -188,7 +188,7 @@ const ImageEditPanel = ({
     if (!element.url) return;
     try {
       const svgText = element.svgSource || await fetch(element.url).then(r => r.text());
-      const { extractSVGLayers } = await import('../../utils/svgColors.js');
+      const { extractSVGLayers } = await import('@/utils/svgColors.js');
       const layers = extractSVGLayers(svgText);
       if (layers && layers.length > 0) {
         updateProperties(element.id, {

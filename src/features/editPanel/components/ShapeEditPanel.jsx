@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { NumSpinnerSlider } from "../../ui/NumSpinnerSlider";
+import { NumSpinnerSlider } from "@/components/ui";
 import SharedHeader from "./SharedHeader";
 
 const PRESETS = [

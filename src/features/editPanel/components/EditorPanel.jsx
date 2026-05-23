@@ -1,8 +1,8 @@
-import { EDIT_PANEL_REGISTRY } from "./EditPanel/editPanelRegistry";
-import EmptyStatePanel from "./EditPanel/EmptyStatePanel";
+import { EDIT_PANEL_REGISTRY } from "./editPanelRegistry";
+import EmptyStatePanel from "./EmptyStatePanel";
 import { useEffect, useRef } from "react";
 
-const EditPanel = ({
+const EditorPanel = ({
   selectedElement,
   updateTransform,
   updateProperties,
@@ -100,4 +100,4 @@ const EditPanel = ({
   );
 };
 
-export default EditPanel;
+export default EditorPanel;

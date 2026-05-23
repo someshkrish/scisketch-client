@@ -1,6 +1,6 @@
 import { Square, Circle, Type, Minus, ImageIcon, Lock, LockOpen, FlipHorizontal, FlipVertical, Copy, Trash2, RotateCw, X, ArrowUpToLine, ArrowUp, ArrowDown, ArrowDownToLine, Hexagon, Star } from "lucide-react";
 import { useState, useEffect } from "react";
-import { useFavorites } from "../../utils/useFavorites";
+import { useFavorites } from "@/utils/useFavorites";
 
 function getDisplaySize(element) {
     if (element.radius !== undefined) {
