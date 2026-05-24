@@ -23,7 +23,8 @@ export default function Canvas({
   onSelectionChange,
   isPreviewing,
   setIsPreviewing,
-  isAdjusting
+  isAdjusting,
+  stageRef
 }) {
   const MIN_SCALE = 0.1;
   const POSTER_INITIAL_ZOOM = 16;
@@ -157,6 +158,7 @@ export default function Canvas({
         stagePosition={stagePosition}
         setCanvaSettingInputState={setCanvaSettingInputState}
         setFigurePositionsOnAllSlides={setFigurePositionsOnAllSlides}
+        stageRef={stageRef}
       />
       {/* Zoom Slider */}
       {!isCanvasSizeEditing && (

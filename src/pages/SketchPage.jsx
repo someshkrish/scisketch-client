@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useReducer } from 'react';
 import '../App.css';
 import { TopBar as TopNav, CanvaSlide, SketchActions, slidesReducer, createDefaultIllustrationState } from '@/features/sketch';
+import ExportModal from '@/components/ExportModal';
 import { ShortcutsHelp, MessageBox, ConfirmDialog } from '@/components/ui';
 import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail } from '@/services';
 import { posterReducer, createDefaultPosterState } from '@/features/poster';
@@ -34,11 +35,13 @@ function SketchPage({ mode = 'illustration' }) {
     const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
     const [sketchName, setSketchName]     = useState(DEFAULT_NAME);
     const [syncStatus, setSyncStatus]     = useState('idle');
+    const [showExportModal, setShowExportModal] = useState(false);
 
     // ── Refs ──────────────────────────────────────────────────────────────────
     const initRef      = useRef(false);
     const sketchIdRef  = useRef(null);
     const captureRef   = useRef(null);
+    const stageRef     = useRef(null);
 
     // ── Reducer ───────────────────────────────────────────────────────────────
     // Default state comes from the reducer module; cloud data is pushed in
@@ -392,6 +395,7 @@ function SketchPage({ mode = 'illustration' }) {
                 )}
                 syncStatus={syncStatus}
                 onSyncClick={runSync}
+                onExportClick={() => setShowExportModal(true)}
             />
 
             <CanvaSlide
@@ -402,6 +406,7 @@ function SketchPage({ mode = 'illustration' }) {
                 dispatch={dispatch}
                 onRegisterCapture={(fn) => { captureRef.current = fn; }}
                 illustrationId={sketchId}
+                stageRef={stageRef}
             />
 
             <ShortcutsHelp showRuler={showRuler} />
@@ -445,6 +450,17 @@ function SketchPage({ mode = 'illustration' }) {
                     { label: 'Stay on page',  variant: 'secondary', onClick: handleLeaveDialogStay },
                     { label: 'Discard & leave', variant: 'danger',  onClick: handleLeaveDialogDiscard },
                 ]}
+            />
+
+            {/* ── Export Modal ── */}
+            <ExportModal
+                isOpen={showExportModal}
+                onClose={() => setShowExportModal(false)}
+                stageRef={stageRef}
+                slides={mode === 'poster' ? [{ id: 'poster-root', title: sketchName }] : state.slides}
+                activeSlideId={mode === 'poster' ? 'poster-root' : state.slides?.find(s => s.active)?.id}
+                illustrationName={sketchName}
+                onSwitchSlide={mode === 'poster' ? undefined : (id) => dispatch(SketchActions.selectSlide(id))}
             />
         </div>
     );

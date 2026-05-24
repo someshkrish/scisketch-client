@@ -24,6 +24,7 @@ export default function TopNav({
     onFileNameChange,
     syncStatus = 'idle',
     onSyncClick,
+    onExportClick,
 }) {
     const [isEditing, setIsEditing] = useState(false);
     const [draftFileName, setDraftFileName] = useState(fileName || DEFAULT_FILE_NAME);
@@ -180,6 +181,7 @@ export default function TopNav({
             >
                 <button
                     type="button"
+                    onClick={onExportClick}
                     className="flex h-[32px] items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition-transform"
                     style={{ background: brand.primary, color: brand.white }}
                 >

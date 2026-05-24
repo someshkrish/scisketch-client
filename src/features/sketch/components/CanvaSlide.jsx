@@ -45,6 +45,7 @@ export function CanvaSlide({
   dispatch,
   onRegisterCapture,
   illustrationId,
+  stageRef,
 }) {
 
   // ── Derived state ───────────────────────────────────────────────────────────
@@ -319,6 +320,7 @@ export function CanvaSlide({
         setFigurePositionsOnAllSlides={(width, height, activeAnchor) =>
           dispatch(SketchActions.updateFigurePosOnAllSlides(width, height, activeAnchor))
         }
+        stageRef={stageRef}
       />
 
       {mode === 'poster' ? (

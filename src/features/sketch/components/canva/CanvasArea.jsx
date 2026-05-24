@@ -139,9 +139,11 @@ const CanvasArea = ({
   onAttachCaption,
   onSelectionChange,
   isPreviewing,
-  isAdjusting
+  isAdjusting,
+  stageRef: externalStageRef
 }) => {
-  const stageRef = useRef();
+  const internalStageRef = useRef();
+  const stageRef = externalStageRef || internalStageRef;
   const canvaRef = useRef();
   const transformerRef = useRef();
   const hoverTransformerRef = useRef();
