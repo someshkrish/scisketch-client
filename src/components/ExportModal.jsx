@@ -1047,21 +1047,63 @@ const ExportModal = ({
         }
       }
 
-      // ── PDF ───────────────────────────────────────────────────────────────
-      else if (mode === "pdf") {
-        const captured = await captureSelected(pixelRatio);
-        setProgress({ current: 0, total: 1, label: "Building PDF…" });
-        const pdfUrl = await buildPdf(captured, PDF_QUALITY_MAP[pdfQuality]);
-        triggerDownload(pdfUrl, `${name}.pdf`);
-        setTimeout(() => URL.revokeObjectURL(pdfUrl), 10_000);
-      }
+      // ── PDF and PPTX (Server-side) ───────────────────────────────────────────────────────────────
+      else if (mode === "pdf" || mode === "pptx") {
+        console.log(window.location.pathname);
+        const sketchId = window.location.pathname.split('/').pop();
+        if (!sketchId || sketchId === 'new') {
+          alert("Please save the sketch before exporting to PDF/PPTX.");
+          return;
+        }
 
-      // ── PPTX (editable) ───────────────────────────────────────────────────
-      else if (mode === "pptx") {
-        const ordered = slides.filter((s) => selected.has(s.id));
-        // buildEditablePptx is defined above, inside ExportModal,
-        // so stageRef, onSwitchSlide, originalSlideRef are all in scope.
-        await buildEditablePptx(ordered, illustrationName);
+        console.log(slides);
+        
+        const orderedIds = slides.filter((s) => selected.has(s.id)).map(s => s.id);
+        setProgress({ current: 0, total: 1, label: `Requesting ${mode.toUpperCase()} export...` });
+
+        console.log("SketchId: ", sketchId);
+        const res = await fetch(`/api/sketch/v1/${sketchId}/exports`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ format: mode, slideIds: orderedIds })
+        });
+        
+        if (!res.ok) throw new Error(`Failed to initiate export: ${await res.text()}`);
+        const data = await res.json();
+        const jobId = data.jobId;
+
+        // Poll for completion
+        let status = data.status || 'PENDING';
+        let downloadUrl = null;
+        
+        const startTime = Date.now();
+        const MAX_TIMEOUT_MS = 5 * 60 * 1000;
+
+        while (status === 'PENDING' || status === 'RUNNING') {
+          if (Date.now() - startTime > MAX_TIMEOUT_MS) {
+            throw new Error('Export job timed out after 5 minutes');
+          }
+
+          await new Promise(r => setTimeout(r, 2000));
+          const pollRes = await fetch(`/api/sketch/v1/exports/${jobId}`);
+          if (!pollRes.ok) throw new Error("Failed to poll job status");
+          const pollData = await pollRes.json();
+          status = pollData.status;
+          
+          setProgress({ current: 0, total: 1, label: `Status: ${status}...` });
+          
+          if (status === 'COMPLETED') {
+            downloadUrl = pollData.downloadUrl;
+            break;
+          } else if (status === 'FAILED') {
+            throw new Error(pollData.errorMessage || 'Export job failed on server');
+          }
+        }
+        
+        if (downloadUrl) {
+          setProgress({ current: 1, total: 1, label: 'Downloading file...' });
+          window.location.href = downloadUrl;
+        }
       }
 
       setProgress(null);

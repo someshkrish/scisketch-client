@@ -95,6 +95,7 @@ module.exports = (env, argv) => {
             liveReload: true,
             open: false,
             historyApiFallback: true,
+            allowedHosts: 'all',
             proxy: [
                 {
                     context: ['/api'],

@@ -1,0 +1,202 @@
+import React, { useState, useEffect, useRef } from 'react';
+import Canvas from '@/features/sketch/components/Canvas';
+
+export const ExportRendererPage = () => {
+  const [activeSlide, setActiveSlide] = useState(null);
+  const stageRef = useRef(null);
+  
+  // Track state in a ref to avoid stale closures in the contract
+  const stateRef = useRef({ slideById: {}, activeSlide: null });
+
+  useEffect(() => {
+    // Expose the contract to the window object for Playwright to consume ONCE
+    window.scisketchExport = {
+      loadSketch: async (payload) => {
+        console.log('[ExportRenderer] Payload loaded');
+        
+        let normalizedSlides = [];
+        
+        const normalizeSlide = (slide, fallbackId) => {
+          if (!slide) return null;
+          
+          let root = slide.sceneGraph?.root;
+          let nodes = slide.sceneGraph?.nodes;
+          
+          // If sceneGraph is just the nodes object itself
+          if (!root && slide.sceneGraph && slide.sceneGraph.root) {
+            root = slide.sceneGraph.root;
+            nodes = slide.sceneGraph.nodes;
+          }
+
+          if (!nodes) {
+            throw new Error(`Invalid sceneGraph in slide ${slide.id || fallbackId}`);
+          }
+
+          if (!root) {
+            root = Object.values(nodes).find((node) => node?.type === 'root')?.id || 'root';
+          }
+
+          if (!nodes[root]) {
+            throw new Error(`Invalid sceneGraph in slide ${slide.id || fallbackId}: missing root node "${root}"`);
+          }
+
+          return {
+            id: slide.id || fallbackId,
+            title: slide.title || 'Export',
+            width: slide.width || 1920,
+            height: slide.height || 1080,
+            colour: slide.colour || '#ffffff',
+            sceneGraph: { root, nodes },
+            layoutState: slide.layoutState
+          };
+        };
+
+        if (payload.slides && Array.isArray(payload.slides)) {
+          // Full saved illustration state
+          normalizedSlides = payload.slides.map((s, i) => normalizeSlide(s, `slide-${i}`));
+        } else if (payload.layers && Array.isArray(payload.layers)) {
+          // Persisted illustration state from SketchPage.buildSyncPayload()
+          normalizedSlides = payload.layers.map((s, i) => normalizeSlide(s, `slide-${i}`));
+        } else if (payload.sceneGraph?.slides && Array.isArray(payload.sceneGraph.slides)) {
+          // Wrapped payload
+          normalizedSlides = payload.sceneGraph.slides.map((s, i) => normalizeSlide(s, `slide-${i}`));
+        } else if (payload.sceneGraph?.layers && Array.isArray(payload.sceneGraph.layers)) {
+          // Wrapped persisted illustration state
+          normalizedSlides = payload.sceneGraph.layers.map((s, i) => normalizeSlide(s, `slide-${i}`));
+        } else if (payload.sceneGraph?.nodes) {
+          // Single active slide
+          normalizedSlides = [normalizeSlide(payload, 'slide-0')];
+        } else if (payload.nodes) {
+          // Raw scene graph
+          normalizedSlides = [normalizeSlide({ sceneGraph: payload }, 'slide-0')];
+        } else {
+          const keys = payload && typeof payload === 'object' ? Object.keys(payload).join(', ') : typeof payload;
+          throw new Error(`Unsupported payload format. Expected { layers: [...] }, { slides: [...] }, or { sceneGraph: { nodes } }. Received keys: ${keys}`);
+        }
+
+        const slideById = {};
+        normalizedSlides.forEach(s => {
+          if (s) slideById[s.id] = s;
+        });
+        
+        stateRef.current.slideById = slideById;
+      },
+      
+      renderSlide: async (slideId) => {
+        const { slideById } = stateRef.current;
+        
+        // Find slide or default to poster-root if it's the only one available
+        let slide = slideById[slideId];
+        if (!slide && slideId === 'poster-root' && Object.keys(slideById).length === 1) {
+          slide = Object.values(slideById)[0];
+        }
+
+        if (!slide) {
+          throw new Error(`Slide ${slideId} not found. Available slides: ${Object.keys(slideById).join(', ')}`);
+        }
+        
+        console.log(`[ExportRenderer] Rendering slide ${slide.id}`);
+        stateRef.current.activeSlide = slide;
+        setActiveSlide(slide);
+      },
+      
+      waitUntilReady: async () => {
+        // Wait up to 10s for the React Konva Stage to mount and attach the ref
+        let isReady = false;
+        for (let i = 0; i < 100; i++) {
+            const hasKonva = !!document.querySelector('.konvajs-content');
+            if (stageRef.current && hasKonva) {
+                isReady = true;
+                break;
+            }
+            await new Promise(r => setTimeout(r, 100));
+        }
+        
+        if (!isReady) {
+            throw new Error(`Timeout waiting for Canvas to mount. StageRef: ${!!stageRef.current}, DOM: ${!!document.querySelector('.konvajs-content')}`);
+        }
+        
+        // Wait for fonts, images, and Konva to finish rendering
+        await new Promise((r) => setTimeout(r, 1000));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        console.log('[ExportRenderer] Stage ready');
+      },
+      
+      capturePng: async ({ pixelRatio }) => {
+        if (!stageRef.current) {
+           throw new Error('Stage not ready in capturePng. Did the component unmount?');
+        }
+        
+        // Find actual drawing layer/background to get exact dimensions
+        const bg = stageRef.current.findOne('Rect');
+        const W = bg ? bg.width() : stageRef.current.width();
+        const H = bg ? bg.height() : stageRef.current.height();
+        const X = bg ? bg.x() : 0;
+        const Y = bg ? bg.y() : 0;
+
+        // Reset stage transform temporarily to get a clean, unscaled capture
+        const px = stageRef.current.x(), py = stageRef.current.y();
+        const sx = stageRef.current.scaleX(), sy = stageRef.current.scaleY();
+        stageRef.current.x(0); 
+        stageRef.current.y(0); 
+        stageRef.current.scaleX(1); 
+        stageRef.current.scaleY(1);
+        
+        stageRef.current.batchDraw();
+
+        const dataUrl = stageRef.current.toDataURL({
+          mimeType: 'image/png',
+          quality: 1,
+          x: X,
+          y: Y,
+          width: W,
+          height: H,
+          pixelRatio: pixelRatio || 1
+        });
+
+        // Restore transform
+        stageRef.current.x(px);
+        stageRef.current.y(py);
+        stageRef.current.scaleX(sx);
+        stageRef.current.scaleY(sy);
+        stageRef.current.batchDraw();
+
+        console.log('[ExportRenderer] Capture complete');
+        return {
+          title: stateRef.current.activeSlide?.title || 'Slide',
+          width: Math.round(W * (pixelRatio || 1)),
+          height: Math.round(H * (pixelRatio || 1)),
+          dataUrl
+        };
+      }
+    };
+  }, []); // Run only once!
+
+  if (!activeSlide) {
+    return <div style={{ width: '100vw', height: '100vh', background: '#e5e7eb' }} />;
+  }
+
+  return (
+    <div style={{ width: '100vw', height: '100vh', overflow: 'hidden' }}>
+      <Canvas
+        activeSlide={activeSlide}
+        stageRef={stageRef}
+        isExporting={true}
+        // Mock required handlers to prevent crashes
+        setSceneGraph={() => {}}
+        setColour={() => {}}
+        setDimensions={() => {}}
+        setFigurePositionsOnAllSlides={() => {}}
+        onAddSection={() => {}}
+        onInsertSection={() => {}}
+        onResizeLayout={() => {}}
+        onInsertContent={() => {}}
+        onResizeContentLayout={() => {}}
+        onAttachCaption={() => {}}
+        onSetBackgroundImage={() => {}}
+        onRegisterCapture={() => {}}
+        onSelectionChange={() => {}}
+      />
+    </div>
+  );
+};
