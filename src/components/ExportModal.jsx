@@ -783,6 +783,7 @@ const ExportModal = ({
   onSwitchSlide,
   activeSlideId,
   illustrationName = "Illustration",
+  sketchId,
 }) => {
   const [mode,       setMode]       = useState("images");
   const [imgFormat,  setImgFormat]  = useState("PNG");
@@ -1049,8 +1050,6 @@ const ExportModal = ({
 
       // ── PDF and PPTX (Server-side) ───────────────────────────────────────────────────────────────
       else if (mode === "pdf" || mode === "pptx") {
-        console.log(window.location.pathname);
-        const sketchId = window.location.pathname.split('/').pop();
         if (!sketchId || sketchId === 'new') {
           alert("Please save the sketch before exporting to PDF/PPTX.");
           return;
@@ -1102,7 +1101,7 @@ const ExportModal = ({
         
         if (downloadUrl) {
           setProgress({ current: 1, total: 1, label: 'Downloading file...' });
-          window.location.href = downloadUrl;
+          triggerDownload(downloadUrl, `${name}.${mode}`);
         }
       }
 
