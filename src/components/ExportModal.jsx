@@ -11,7 +11,8 @@
  * Dependencies:  react · lucide-react · fflate · konva-to-pptx-editable.js
  */
 
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import MessageBox from "./ui/MessageBox";
 import { generateEditableSlideXml, pptxEditableSlideRels } from "./konva-to-pptx-editable.js";
 import {
   X, Download, Shield, ChevronDown,
@@ -63,9 +64,16 @@ const xmlEsc = (s) =>
     .replace(/'/g, "&apos;");
 
 const triggerDownload = (url, filename) => {
-  const a = document.createElement("a");
-  a.href = url; a.download = filename;
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  const iframe = document.createElement("iframe");
+  iframe.style.display = "none";
+  iframe.src = url;
+  document.body.appendChild(iframe);
+  // Clean up iframe after download initiates
+  setTimeout(() => {
+    if (document.body.contains(iframe)) {
+      document.body.removeChild(iframe);
+    }
+  }, 10000);
 };
 
 const loadImage = (src) =>
@@ -793,6 +801,7 @@ const ExportModal = ({
   const [previews,   setPreviews]   = useState({});
   const [progress,   setProgress]   = useState(null);
   const [pdfQuality, setPdfQuality] = useState("High");
+  const [errorDialog, setErrorDialog] = useState(null);
 
   const PDF_QUALITY_OPTIONS = ["High", "Medium", "Compact"];
   const PDF_QUALITY_MAP     = { High: 0.92, Medium: 0.85, Compact: 0.75 };
@@ -999,118 +1008,79 @@ const ExportModal = ({
 
   // ── Export handler ──────────────────────────────────────────────────────────
   const handleExport = async () => {
-    if (!selected.size)     { alert("Select at least one slide."); return; }
-    if (!stageRef?.current) { alert("Canvas not ready."); return; }
+    if (!selected.size) { alert("Select at least one slide."); return; }
 
-    const pixelRatio = dpi / SCREEN_DPI;
-    const name       = safeName(illustrationName);
+    const name = safeName(illustrationName);
+
+    if (!sketchId || sketchId === 'new') {
+      alert("Please save the sketch before exporting.");
+      return;
+    }
+
+    const orderedIds = slides.filter((s) => selected.has(s.id)).map(s => s.id);
 
     try {
-      // ── Images → ZIP ──────────────────────────────────────────────────────
-      if (mode === "images") {
-        const captured = await captureSelected(pixelRatio);
-        setProgress({ current: 0, total: 1, label: "Building ZIP…" });
+      setProgress({ current: 0, total: 1, label: `Requesting ${mode.toUpperCase()} export...` });
 
-        const ext      = imgFormat === "PNG" ? "png" : "jpg";
-        const zipFiles = await Promise.all(
-          captured.map(async ({ dataUrl, title, index }) => {
-            const fname = `${name}_slide${String(index + 1).padStart(2, "0")}_${safeName(title)}.${ext}`;
-
-            if (imgFormat === "PNG") {
-              try {
-                const blobUrl = embedDpiInPng(dataUrl, dpi);
-                const resp    = await fetch(blobUrl);
-                const buf     = await resp.arrayBuffer();
-                URL.revokeObjectURL(blobUrl);
-                return { name: fname, bytes: new Uint8Array(buf) };
-              } catch (_) { /* fallthrough to plain PNG */ }
-              return { name: fname, dataUrl };
-            }
-
-            return { name: fname, dataUrl: await toJpegDataUrl(dataUrl) };
-          })
-        );
-
-        if (zipFiles.length === 1) {
-          const file = zipFiles[0];
-          if (file.bytes) {
-            const blob = new Blob([file.bytes], { type: imgFormat === "PNG" ? "image/png" : "image/jpeg" });
-            const url  = URL.createObjectURL(blob);
-            triggerDownload(url, file.name);
-            setTimeout(() => URL.revokeObjectURL(url), 10_000);
-          } else {
-            triggerDownload(file.dataUrl, file.name);
+      const res = await fetch(`/api/sketch/v1/${sketchId}/exports`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          format: mode,
+          slideIds: orderedIds,
+          options: {
+            dpi,
+            colorSpace,
+            imgFormat,
+            ...(mode === "pdf" && { pdfQuality: PDF_QUALITY_MAP[pdfQuality] }),
           }
-        } else {
-          const zipUrl = buildZip(zipFiles);
-          triggerDownload(zipUrl, `${name}_slides.zip`);
-          setTimeout(() => URL.revokeObjectURL(zipUrl), 10_000);
+        })
+      });
+
+      if (!res.ok) throw new Error(`Failed to initiate export: ${await res.text()}`);
+      const data = await res.json();
+      const jobId = data.jobId;
+
+      // Poll for completion
+      let status = data.status || 'PENDING';
+      let downloadUrl = null;
+
+      const startTime = Date.now();
+      const MAX_TIMEOUT_MS = 5 * 60 * 1000;
+
+      while (status === 'PENDING' || status === 'RUNNING') {
+        if (Date.now() - startTime > MAX_TIMEOUT_MS) {
+          throw new Error('Export job timed out after 5 minutes');
+        }
+
+        await new Promise(r => setTimeout(r, 2000));
+        const pollRes = await fetch(`/api/sketch/v1/exports/${jobId}`);
+        if (!pollRes.ok) throw new Error("Failed to poll job status");
+        const pollData = await pollRes.json();
+        status = pollData.status;
+
+        setProgress({ current: 0, total: 1, label: `Status: ${status}...` });
+
+        if (status === 'COMPLETED') {
+          downloadUrl = pollData.downloadUrl;
+          break;
+        } else if (status === 'FAILED') {
+          throw new Error(pollData.errorMessage || 'Export job failed on server');
         }
       }
 
-      // ── PDF and PPTX (Server-side) ───────────────────────────────────────────────────────────────
-      else if (mode === "pdf" || mode === "pptx") {
-        if (!sketchId || sketchId === 'new') {
-          alert("Please save the sketch before exporting to PDF/PPTX.");
-          return;
-        }
-
-        console.log(slides);
-        
-        const orderedIds = slides.filter((s) => selected.has(s.id)).map(s => s.id);
-        setProgress({ current: 0, total: 1, label: `Requesting ${mode.toUpperCase()} export...` });
-
-        console.log("SketchId: ", sketchId);
-        const res = await fetch(`/api/sketch/v1/${sketchId}/exports`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ format: mode, slideIds: orderedIds })
-        });
-        
-        if (!res.ok) throw new Error(`Failed to initiate export: ${await res.text()}`);
-        const data = await res.json();
-        const jobId = data.jobId;
-
-        // Poll for completion
-        let status = data.status || 'PENDING';
-        let downloadUrl = null;
-        
-        const startTime = Date.now();
-        const MAX_TIMEOUT_MS = 5 * 60 * 1000;
-
-        while (status === 'PENDING' || status === 'RUNNING') {
-          if (Date.now() - startTime > MAX_TIMEOUT_MS) {
-            throw new Error('Export job timed out after 5 minutes');
-          }
-
-          await new Promise(r => setTimeout(r, 2000));
-          const pollRes = await fetch(`/api/sketch/v1/exports/${jobId}`);
-          if (!pollRes.ok) throw new Error("Failed to poll job status");
-          const pollData = await pollRes.json();
-          status = pollData.status;
-          
-          setProgress({ current: 0, total: 1, label: `Status: ${status}...` });
-          
-          if (status === 'COMPLETED') {
-            downloadUrl = pollData.downloadUrl;
-            break;
-          } else if (status === 'FAILED') {
-            throw new Error(pollData.errorMessage || 'Export job failed on server');
-          }
-        }
-        
-        if (downloadUrl) {
-          setProgress({ current: 1, total: 1, label: 'Downloading file...' });
-          triggerDownload(downloadUrl, `${name}.${mode}`);
-        }
+      if (downloadUrl) {
+        setProgress({ current: 1, total: 1, label: 'Downloading file...' });
+        // Determine the file extension for the download
+        const ext = mode === 'images' ? 'zip' : mode;
+        triggerDownload(downloadUrl, `${name}.${ext}`);
       }
 
       setProgress(null);
     } catch (err) {
       console.error("Export failed:", err);
-      alert(`Export failed: ${err.message}`);
+      setErrorDialog(err.message || "An unknown error occurred.");
       setProgress(null);
-      if (originalSlideRef.current) onSwitchSlide?.(originalSlideRef.current);
     }
   };
 
@@ -1264,6 +1234,16 @@ const ExportModal = ({
           </div>
         </div>
       </div>
+      <MessageBox
+        visible={!!errorDialog}
+        mode="toast"
+        position="top-right"
+        type="error"
+        title="Export Failed"
+        message={errorDialog}
+        onClose={() => setErrorDialog(null)}
+        duration={5000}
+      />
     </div>
   );
 };

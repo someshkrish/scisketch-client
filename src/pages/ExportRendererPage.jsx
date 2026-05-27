@@ -1,6 +1,26 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Canvas from '@/features/sketch/components/Canvas';
 
+const toGrayscale = (dataUrl, mimeType = "image/png", quality = 1.0) =>
+  new Promise((res) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      const id = ctx.getImageData(0, 0, c.width, c.height);
+      const d  = id.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const l = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+        d[i] = d[i + 1] = d[i + 2] = l;
+      }
+      ctx.putImageData(id, 0, 0);
+      res(c.toDataURL(mimeType, quality));
+    };
+    img.src = dataUrl;
+  });
+
 export const ExportRendererPage = () => {
   const [activeSlide, setActiveSlide] = useState(null);
   const stageRef = useRef(null);
@@ -121,8 +141,7 @@ export const ExportRendererPage = () => {
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         console.log('[ExportRenderer] Stage ready');
       },
-      
-      capturePng: async ({ pixelRatio }) => {
+      capturePng: async ({ pixelRatio, grayscale }) => {
         if (!stageRef.current) {
            throw new Error('Stage not ready in capturePng. Did the component unmount?');
         }
@@ -144,7 +163,7 @@ export const ExportRendererPage = () => {
         
         stageRef.current.batchDraw();
 
-        const dataUrl = stageRef.current.toDataURL({
+        let dataUrl = stageRef.current.toDataURL({
           mimeType: 'image/png',
           quality: 1,
           x: X,
@@ -153,6 +172,10 @@ export const ExportRendererPage = () => {
           height: H,
           pixelRatio: pixelRatio || 1
         });
+        
+        if (grayscale) {
+          dataUrl = await toGrayscale(dataUrl);
+        }
 
         // Restore transform
         stageRef.current.x(px);
@@ -164,6 +187,59 @@ export const ExportRendererPage = () => {
         console.log('[ExportRenderer] Capture complete');
         return {
           title: stateRef.current.activeSlide?.title || 'Slide',
+          logicalWidth: W,
+          logicalHeight: H,
+          width: Math.round(W * (pixelRatio || 1)),
+          height: Math.round(H * (pixelRatio || 1)),
+          dataUrl
+        };
+      },
+
+      captureJpeg: async ({ pixelRatio, quality = 0.92, grayscale }) => {
+        if (!stageRef.current) {
+           throw new Error('Stage not ready in captureJpeg. Did the component unmount?');
+        }
+        
+        const bg = stageRef.current.findOne('Rect');
+        const W = bg ? bg.width() : stageRef.current.width();
+        const H = bg ? bg.height() : stageRef.current.height();
+        const X = bg ? bg.x() : 0;
+        const Y = bg ? bg.y() : 0;
+
+        const px = stageRef.current.x(), py = stageRef.current.y();
+        const sx = stageRef.current.scaleX(), sy = stageRef.current.scaleY();
+        stageRef.current.x(0); 
+        stageRef.current.y(0); 
+        stageRef.current.scaleX(1); 
+        stageRef.current.scaleY(1);
+        
+        stageRef.current.batchDraw();
+
+        let dataUrl = stageRef.current.toDataURL({
+          mimeType: 'image/jpeg',
+          quality: quality || 0.92,
+          x: X,
+          y: Y,
+          width: W,
+          height: H,
+          pixelRatio: pixelRatio || 1
+        });
+        
+        if (grayscale) {
+          dataUrl = await toGrayscale(dataUrl, 'image/jpeg', quality || 0.92);
+        }
+
+        stageRef.current.x(px);
+        stageRef.current.y(py);
+        stageRef.current.scaleX(sx);
+        stageRef.current.scaleY(sy);
+        stageRef.current.batchDraw();
+
+        console.log('[ExportRenderer] JPEG Capture complete');
+        return {
+          title: stateRef.current.activeSlide?.title || 'Slide',
+          logicalWidth: W,
+          logicalHeight: H,
           width: Math.round(W * (pixelRatio || 1)),
           height: Math.round(H * (pixelRatio || 1)),
           dataUrl
