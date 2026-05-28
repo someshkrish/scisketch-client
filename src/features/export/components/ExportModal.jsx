@@ -8,7 +8,7 @@
  */
 
 import React, { useState, useEffect, useRef } from "react";
-import MessageBox from "./ui/MessageBox";
+import MessageBox from "@/components/ui/MessageBox";
 
 import {
   X, Download, Shield, ChevronDown,
@@ -147,7 +147,7 @@ const CustomSelect = ({ value, onChange, options }) => {
             <button type="button" key={opt}
               onClick={() => { onChange(opt); setOpen(false); }}
               className={`w-full text-left px-3 py-2 text-sm hover:bg-gray-50 transition-colors ${
-                value === opt ? "text-blue-600 font-semibold bg-blue-50/60" : "text-gray-700"
+                value === opt ? "text-[#2D4A3E] font-semibold bg-[#EFF1E9]" : "text-gray-700"
               }`}>
               {opt}
             </button>
@@ -164,11 +164,11 @@ const DpiSlider = ({ dpi, onChange }) => {
   return (
     <div className="space-y-3">
       <div className="relative h-1.5 rounded-full bg-gray-200">
-        <div className="absolute top-0 left-0 h-full rounded-full bg-blue-600" style={{ width: `${pct}%` }} />
+        <div className="absolute top-0 left-0 h-full rounded-full bg-[#2F8F6A]" style={{ width: `${pct}%` }} />
         <input type="range" min={min} max={max} value={dpi}
           onChange={(e) => onChange(Number(e.target.value))}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-        <div className="absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-[3px] border-blue-600 shadow-md pointer-events-none"
+        <div className="absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-[3px] border-[#2F8F6A] shadow-md pointer-events-none"
           style={{ left: `calc(${pct}% - 8px)` }} />
       </div>
       <div className="relative h-4">
@@ -176,8 +176,8 @@ const DpiSlider = ({ dpi, onChange }) => {
           const mp = ((m - min) / (max - min)) * 100;
           return (
             <button type="button" key={m} onClick={() => onChange(m)}
-              className={`absolute text-[10px] font-medium -translate-x-1/2 hover:text-blue-500 transition-colors ${
-                dpi === m ? "text-blue-600 font-bold" : "text-gray-400"
+              className={`absolute text-[10px] font-medium -translate-x-1/2 hover:text-[#2F8F6A] transition-colors ${
+                dpi === m ? "text-[#2F8F6A] font-bold" : "text-gray-400"
               }`}
               style={{ left: `${mp}%` }}>
               {m}{m === 300 ? " ★" : ""}
@@ -198,7 +198,7 @@ const SlideSelector = ({ slides, selected, onToggle, previews }) => (
       <div className="flex gap-2">
         <button type="button"
           onClick={() => slides.forEach((s) => !selected.has(s.id) && onToggle(s.id))}
-          className="text-[11px] text-blue-500 hover:text-blue-700 font-medium">All</button>
+          className="text-[11px] text-[#2F8F6A] hover:text-[#1f352c] font-medium">All</button>
         <span className="text-gray-300">·</span>
         <button type="button"
           onClick={() => [...selected].forEach((id) => onToggle(id))}
@@ -212,7 +212,7 @@ const SlideSelector = ({ slides, selected, onToggle, previews }) => (
         return (
           <button type="button" key={slide.id} onClick={() => onToggle(slide.id)}
             className={`flex items-center gap-3 p-2 rounded-xl border-2 transition-all text-left ${
-              on ? "border-blue-500 bg-blue-50/50" : "border-gray-100 bg-gray-50 hover:border-gray-200"
+              on ? "border-[#2F8F6A] bg-[#F2FBF7]" : "border-gray-100 bg-gray-50 hover:border-gray-200"
             }`}>
             <div className="w-16 h-10 rounded-lg overflow-hidden bg-white border border-gray-200 shrink-0 flex items-center justify-center">
               {preview
@@ -224,7 +224,7 @@ const SlideSelector = ({ slides, selected, onToggle, previews }) => (
               <div className="text-[10px] text-gray-400">Slide {i + 1}</div>
             </div>
             <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
-              on ? "border-blue-500 bg-blue-500" : "border-gray-300 bg-white"
+              on ? "border-[#2F8F6A] bg-[#2F8F6A]" : "border-gray-300 bg-white"
             }`}>
               {on && <Check size={11} className="text-white" strokeWidth={3} />}
             </div>
@@ -441,10 +441,10 @@ const ExportModal = ({
               {EXPORT_MODES.map(({ id, label, icon: Icon, desc }) => (
                 <button type="button" key={id} onClick={() => setMode(id)}
                   className={`flex flex-col items-center gap-2 p-3 rounded-xl border-2 transition-all text-center ${
-                    mode === id ? "border-blue-500 bg-blue-50" : "border-gray-100 hover:border-gray-200 bg-gray-50"
+                    mode === id ? "border-[#2F8F6A] bg-[#F2FBF7]" : "border-gray-100 hover:border-gray-200 bg-gray-50"
                   }`}>
-                  <Icon size={22} className={mode === id ? "text-blue-500" : "text-gray-400"} />
-                  <span className={`text-xs font-bold ${mode === id ? "text-blue-600" : "text-gray-600"}`}>{label}</span>
+                  <Icon size={22} className={mode === id ? "text-[#2F8F6A]" : "text-gray-400"} />
+                  <span className={`text-xs font-bold ${mode === id ? "text-[#2D4A3E]" : "text-gray-600"}`}>{label}</span>
                   <span className="text-[10px] text-gray-400 leading-tight">{desc}</span>
                 </button>
               ))}
@@ -486,7 +486,7 @@ const ExportModal = ({
             <div className="mb-6">
               <div className="flex items-center justify-between mb-1">
                 <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">Resolution</label>
-                <span className="bg-blue-600 text-white text-xs font-bold px-2.5 py-1 rounded-md">{dpi} DPI</span>
+                <span className="bg-[#2D4A3E] text-white text-xs font-bold px-2.5 py-1 rounded-md">{dpi} DPI</span>
               </div>
               <p className="text-[11px] text-gray-400 mb-3">
                 150 DPI for screen · 300 DPI for print / journals · 600 DPI for high-fidelity output
@@ -497,7 +497,7 @@ const ExportModal = ({
 
           {/* PPTX info banner */}
           {mode === "pptx" && (
-            <div className="mb-4 text-[11px] text-blue-700 bg-blue-50 border border-blue-100 rounded-xl px-3 py-2.5 leading-relaxed">
+            <div className="mb-4 text-[11px] text-[#2D4A3E] bg-[#F2FBF7] border border-[#D1D5D0] rounded-xl px-3 py-2.5 leading-relaxed">
               Exports fully editable shapes — text, rectangles, ellipses, lines and arrows
               become native PowerPoint objects. Opens on Mac and Windows without a repair prompt.
             </div>
@@ -514,7 +514,7 @@ const ExportModal = ({
               </div>
               <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-blue-500 rounded-full transition-all duration-300"
+                  className="h-full bg-[#2F8F6A] rounded-full transition-all duration-300"
                   style={{ width: progress.total > 0 ? `${(progress.current / progress.total) * 100}%` : "0%" }}
                 />
               </div>
@@ -524,7 +524,7 @@ const ExportModal = ({
           {/* Export button */}
           <button type="button" onClick={handleExport}
             disabled={isExporting || !selected.size}
-            className="w-full flex items-center justify-center gap-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-xl transition-all shadow-md"
+            className="w-full flex items-center justify-center gap-2.5 bg-[#2D4A3E] hover:bg-[#1f352c] active:bg-[#12211b] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-xl transition-all shadow-md"
             style={{ height: 52 }}>
             {isExporting ? (
               <>
