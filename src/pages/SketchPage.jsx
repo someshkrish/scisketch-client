@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useReducer } from 'react';
 import '../App.css';
 import { TopBar as TopNav, CanvaSlide, SketchActions, slidesReducer, createDefaultIllustrationState } from '@/features/sketch';
-import ExportModal from '@/components/ExportModal';
+import { ExportModal } from '@/features/export';
 import { ShortcutsHelp, MessageBox, ConfirmDialog } from '@/components/ui';
 import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail } from '@/services';
 import { posterReducer, createDefaultPosterState } from '@/features/poster';
@@ -460,6 +460,7 @@ function SketchPage({ mode = 'illustration' }) {
                 slides={mode === 'poster' ? [{ id: 'poster-root', title: sketchName }] : state.slides}
                 activeSlideId={mode === 'poster' ? 'poster-root' : state.slides?.find(s => s.active)?.id}
                 illustrationName={sketchName}
+                sketchId={sketchId}
                 onSwitchSlide={mode === 'poster' ? undefined : (id) => dispatch(SketchActions.selectSlide(id))}
             />
         </div>

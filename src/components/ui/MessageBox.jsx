@@ -14,38 +14,38 @@ import { brand, feedback, tw } from '@/theme/colors';
    ────────────────────────────────────────────────────────────── */
 const THEME = {
   info: {
-    bg: `bg-[${feedback.info.bg}]`,
-    border: `border-[${feedback.info.border}]`,
-    text: `text-[${feedback.info.text}]`,
-    icon: <Info size={18} className={`text-[${feedback.info.accent}] shrink-0`} />,
+    bg: feedback.info.bg,
+    border: feedback.info.border,
+    text: feedback.info.text,
+    icon: <Info size={18} color={feedback.info.accent} className="shrink-0" />,
     accent: feedback.info.accent,
   },
   success: {
-    bg: `bg-[${feedback.success.bg}]`,
-    border: `border-[${feedback.success.border}]`,
-    text: `text-[${feedback.success.text}]`,
-    icon: <CheckCircle2 size={18} className={`text-[${feedback.success.accent}] shrink-0`} />,
+    bg: feedback.success.bg,
+    border: feedback.success.border,
+    text: feedback.success.text,
+    icon: <CheckCircle2 size={18} color={feedback.success.accent} className="shrink-0" />,
     accent: feedback.success.accent,
   },
   warning: {
-    bg: `bg-[${feedback.warning.bg}]`,
-    border: `border-[${feedback.warning.border}]`,
-    text: `text-[${feedback.warning.text}]`,
-    icon: <AlertTriangle size={18} className={`text-[${feedback.warning.accent}] shrink-0`} />,
+    bg: feedback.warning.bg,
+    border: feedback.warning.border,
+    text: feedback.warning.text,
+    icon: <AlertTriangle size={18} color={feedback.warning.accent} className="shrink-0" />,
     accent: feedback.warning.accent,
   },
   error: {
-    bg: `bg-[${feedback.error.bgLight}]`,
-    border: `border-[${feedback.error.border}]`,
-    text: `text-[${feedback.error.text}]`,
-    icon: <XCircle size={18} className={`text-[${feedback.error.accent}] shrink-0`} />,
+    bg: feedback.error.bgLight,
+    border: feedback.error.border,
+    text: feedback.error.text,
+    icon: <XCircle size={18} color={feedback.error.accent} className="shrink-0" />,
     accent: feedback.error.accent,
   },
   confirm: {
-    bg: `bg-[${feedback.info.bg}]`,
-    border: `border-[${feedback.info.border}]`,
-    text: `text-[${feedback.info.text}]`,
-    icon: <HelpCircle size={18} className={`text-[${feedback.info.accent}] shrink-0`} />,
+    bg: feedback.info.bg,
+    border: feedback.info.border,
+    text: feedback.info.text,
+    icon: <HelpCircle size={18} color={feedback.info.accent} className="shrink-0" />,
     accent: feedback.info.accent,
   },
 };
@@ -161,8 +161,9 @@ export default function MessageBox({
     <div
       ref={boxRef}
       role={type === "error" ? "alert" : "status"}
+      style={{ backgroundColor: theme.bg, borderColor: theme.border }}
       className={`
-        border ${theme.border} ${theme.bg} rounded-xl
+        border rounded-xl
         shadow-[0_0_12px_0_rgba(0,0,0,0.10)]
         backdrop-blur-xl
         transition-all duration-200 ease-out
@@ -177,12 +178,13 @@ export default function MessageBox({
 
         <div className="flex-1 min-w-0">
           {title && (
-            <p className={`text-sm font-semibold ${theme.text} leading-snug`}>
+            <p style={{ color: theme.text }} className="text-sm font-semibold leading-snug">
               {title}
             </p>
           )}
           <p
-            className={`text-xs ${title ? "text-gray-600 mt-0.5" : `${theme.text} font-medium`} leading-relaxed`}
+            style={{ color: title ? undefined : theme.text }}
+            className={`text-xs ${title ? "text-gray-600 mt-0.5" : "font-medium"} leading-relaxed`}
           >
             {message}
           </p>
