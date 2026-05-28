@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Canvas from '@/features/sketch/components/Canvas';
+import { generateEditableSlideXml } from '@/components/konva-to-pptx-editable';
 
 const toGrayscale = (dataUrl, mimeType = "image/png", quality = 1.0) =>
   new Promise((res) => {
@@ -244,6 +245,36 @@ export const ExportRendererPage = () => {
           height: Math.round(H * (pixelRatio || 1)),
           dataUrl
         };
+      },
+
+      capturePptxSlide: async ({ grayscale }) => {
+        if (!stageRef.current) {
+           throw new Error('Stage not ready in capturePptxSlide.');
+        }
+
+        const stage = stageRef.current;
+        const bg = stage.findOne('Rect');
+        const W = bg ? bg.width() : stage.width();
+        const H = bg ? bg.height() : stage.height();
+
+        const EMU_W = Math.round((W / 96) * 914400);
+        const EMU_H = Math.round((H / 96) * 914400);
+
+        const stageJson = JSON.parse(stage.toJSON());
+        const title = stateRef.current.activeSlide?.title || 'Slide';
+
+        const { xml, mediaFiles } = await generateEditableSlideXml(
+          stageJson,
+          W,
+          H,
+          title,
+          stage,
+          EMU_W,
+          EMU_H,
+          grayscale
+        );
+
+        return { xml, mediaFiles };
       }
     };
   }, []); // Run only once!

@@ -22,20 +22,29 @@ const pxToEmuY = (py, slideH, EMU_H) =>
 const degreesToOxml = (deg=0) =>
   Math.round(((deg % 360)+360)%360 * 60000);
 
-const parseColor = (color) => {
+const parseColor = (color, grayscale = false) => {
   if (!color || color==="transparent" || color==="none") return null;
   const ctx = document.createElement("canvas").getContext("2d");
   ctx.fillStyle = color;
   ctx.fillRect(0,0,1,1);
   const [r,g,b,a] = ctx.getImageData(0,0,1,1).data;
+  
+  if (grayscale) {
+    const l = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+    return {
+      hex: `${l.toString(16).padStart(2,"0")}${l.toString(16).padStart(2,"0")}${l.toString(16).padStart(2,"0")}`.toUpperCase(),
+      alpha: Math.round((a/255)*100000)
+    };
+  }
+
   return {
     hex: `${r.toString(16).padStart(2,"0")}${g.toString(16).padStart(2,"0")}${b.toString(16).padStart(2,"0")}`.toUpperCase(),
     alpha: Math.round((a/255)*100000)
   };
 };
 
-const solidFillXml = (color, opacity=1) => {
-  const c = parseColor(color);
+const solidFillXml = (color, opacity=1, grayscale=false) => {
+  const c = parseColor(color, grayscale);
   if (!c) return `<a:noFill/>`;
   const alpha = Math.round(c.alpha * opacity);
   const aTag = alpha<100000?`<a:alpha val="${alpha}"/>`:"";
@@ -46,27 +55,43 @@ const solidFillXml = (color, opacity=1) => {
 /* Raster helpers                           */
 /* ───────────────────────────────────────── */
 
-const konvaNodeToPng = (node) => {
+const konvaNodeToPng = (node, grayscale = false) => {
   return new Promise((resolve) => {
-    const dataURL = node.toDataURL({
+    let dataURL = node.toDataURL({
       mimeType: "image/png",
       pixelRatio: 2
     });
 
-    const b64 = dataURL.split(",")[1];
-    const raw = atob(b64);
-    const buf = new Uint8Array(raw.length);
-
-    for (let i = 0; i < raw.length; i++) {
-      buf[i] = raw.charCodeAt(i);
+    if (grayscale) {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0);
+        const id = ctx.getImageData(0, 0, c.width, c.height);
+        const d  = id.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const l = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+          d[i] = d[i + 1] = d[i + 2] = l;
+        }
+        ctx.putImageData(id, 0, 0);
+        resolveBase64(c.toDataURL("image/png"));
+      };
+      img.src = dataURL;
+    } else {
+      resolveBase64(dataURL);
     }
 
-    resolve(buf);
+    function resolveBase64(b64url) {
+      const b64 = b64url.split(",")[1];
+      resolve(b64); // Return Base64 string directly for Playwright boundary!
+    }
   });
 };
 
 
-const buildArrow = (node, slideW, slideH, id, EMU_W, EMU_H) => {
+const buildArrow = (node, slideW, slideH, id, EMU_W, EMU_H, grayscale = false) => {
 
   const points = node.points();
   const absTransform = node.getAbsoluteTransform().copy();
@@ -78,7 +103,7 @@ const buildArrow = (node, slideW, slideH, id, EMU_W, EMU_H) => {
   const strokeWidth = node.strokeWidth() || 2;
   const opacity = node.opacity() || 1;
 
-  const color = parseColor(stroke);
+  const color = parseColor(stroke, grayscale);
   const alpha = Math.round(color.alpha * opacity);
 
   const minX = Math.min(p1.x, p2.x);
@@ -138,7 +163,7 @@ const buildXfrmFromNode = (node, slideW, slideH, EMU_W, EMU_H) => {
 
 /* TEXT */
 
-const buildText = (node, slideW, slideH, id, EMU_W, EMU_H) => {
+const buildText = (node, slideW, slideH, id, EMU_W, EMU_H, grayscale = false) => {
 
   const abs = node.getAbsoluteTransform().copy();
   const topLeft = abs.point({ x: 0, y: 0 });
@@ -159,7 +184,7 @@ const buildText = (node, slideW, slideH, id, EMU_W, EMU_H) => {
   const bold = fontStyle.includes("bold") ? 'b="1"' : 'b="0"';
   const italic = fontStyle.includes("italic") ? 'i="1"' : 'i="0"';
 
-  const fillXml = solidFillXml(fill);
+  const fillXml = solidFillXml(fill, 1, grayscale);
 
   const rPr =
     `<a:rPr lang="en-US" sz="${sz}" ${bold} ${italic} baseline="0" kern="0" spc="0">
@@ -203,7 +228,7 @@ const buildText = (node, slideW, slideH, id, EMU_W, EMU_H) => {
 
 /* RECT */
 
-const buildRect = (node, slideW, slideH, id, EMU_W, EMU_H) => {
+const buildRect = (node, slideW, slideH, id, EMU_W, EMU_H, grayscale = false) => {
 
   const box = node.getClientRect({ skipTransform: false });
 
@@ -214,7 +239,7 @@ const buildRect = (node, slideW, slideH, id, EMU_W, EMU_H) => {
 
   const lineXml = stroke && strokeWidth > 0
     ? `<a:ln w="${pxToEmuX(strokeWidth, slideW, EMU_W)}">
-         ${solidFillXml(stroke, opacity)}
+         ${solidFillXml(stroke, opacity, grayscale)}
        </a:ln>`
     : `<a:ln><a:noFill/></a:ln>`;
 
@@ -254,7 +279,7 @@ const buildRect = (node, slideW, slideH, id, EMU_W, EMU_H) => {
              cy="${pxToEmuY(box.height, slideH, EMU_H)}"/>
     </a:xfrm>
     ${geomXml}
-    ${solidFillXml(node.fill(), opacity)}
+    ${solidFillXml(node.fill(), opacity, grayscale)}
     ${lineXml}
   </p:spPr>
 </p:sp>`;
@@ -262,14 +287,14 @@ const buildRect = (node, slideW, slideH, id, EMU_W, EMU_H) => {
 
 /* ELLIPSE */
 
-const buildEllipse = (node, slideW, slideH, id, EMU_W, EMU_H) => {
+const buildEllipse = (node, slideW, slideH, id, EMU_W, EMU_H, grayscale = false) => {
   const stroke = node.stroke();
   const strokeWidth = node.strokeWidth() || 0;
   const opacity = node.opacity() || 1;
 
   const lineXml = stroke && strokeWidth > 0
     ? `<a:ln w="${pxToEmuX(strokeWidth, slideW,EMU_W)}">
-         ${solidFillXml(stroke, opacity)}
+         ${solidFillXml(stroke, opacity, grayscale)}
        </a:ln>`
     : `<a:ln><a:noFill/></a:ln>`;
 
@@ -283,7 +308,7 @@ const buildEllipse = (node, slideW, slideH, id, EMU_W, EMU_H) => {
   <p:spPr>
     ${buildXfrmFromNode(node,slideW,slideH, EMU_W, EMU_H)}
     <a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>
-    ${solidFillXml(node.fill(), opacity)}
+    ${solidFillXml(node.fill(), opacity, grayscale)}
     ${lineXml}
   </p:spPr>
 </p:sp>`;
@@ -319,7 +344,8 @@ export const generateEditableSlideXml = async (
   title = "Slide",
   stage,
   EMU_W,
-  EMU_H
+  EMU_H,
+  grayscale = false
 ) => {
 
 
@@ -344,13 +370,13 @@ export const generateEditableSlideXml = async (
     id++;
 
     if (type === "Text") {
-      xmlParts.push(buildText(node, slideW, slideH, id, EMU_W, EMU_H));
+      xmlParts.push(buildText(node, slideW, slideH, id, EMU_W, EMU_H, grayscale));
     }
     else if (type === "Rect") {
-      xmlParts.push(buildRect(node, slideW, slideH, id, EMU_W, EMU_H));
+      xmlParts.push(buildRect(node, slideW, slideH, id, EMU_W, EMU_H, grayscale));
     }
     else if (type === "Circle" || type === "Ellipse") {
-      xmlParts.push(buildEllipse(node, slideW, slideH, id, EMU_W, EMU_H));
+      xmlParts.push(buildEllipse(node, slideW, slideH, id, EMU_W, EMU_H, grayscale));
     }
     else if (
       type === "Image" ||
@@ -361,17 +387,17 @@ export const generateEditableSlideXml = async (
       type === "Wedge" ||
       type === "Arc"
     ) {
-      const bytes = await konvaNodeToPng(node);
+      const bytesAsBase64 = await konvaNodeToPng(node, grayscale);
 
       mediaCounter++;
       const rId = `rId${mediaCounter + 1}`;
       const name = `image${mediaCounter}.png`;
 
-      mediaFiles.push({ name, bytes, rId });
+      mediaFiles.push({ name, bytesAsBase64, rId });
       xmlParts.push(buildImage(node, slideW, slideH, id, rId, EMU_W, EMU_H));
     }
     else if (type === "Arrow") {
-      xmlParts.push(buildArrow(node, slideW, slideH, id, EMU_W, EMU_H));
+      xmlParts.push(buildArrow(node, slideW, slideH, id, EMU_W, EMU_H, grayscale));
     }
   }
 
