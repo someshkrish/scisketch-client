@@ -2,13 +2,9 @@
  * ExportModal.jsx
  *
  * Fully self-contained React export modal for Konva-based slide editors.
- * Exports slides as:
- *   • PNG / JPEG  — downloaded as a ZIP (fflate)
- *   • PDF         — pure-JS binary, no external libs
- *   • PPTX        — pure OpenXML, Mac + Windows PowerPoint compatible
- *                   ↳ editable mode: Konva nodes → native PowerPoint shapes
+ * Delegation to backend API for PDF, PPTX and Image ZIP exports.
  *
- * Dependencies:  react · lucide-react · fflate · konva-to-pptx-editable.js
+ * Dependencies:  react · lucide-react
  */
 
 import React, { useState, useEffect, useRef } from "react";
@@ -18,7 +14,6 @@ import {
   X, Download, Shield, ChevronDown,
   FileImage, FileText, Presentation, Check,
 } from "lucide-react";
-import { zipSync } from "fflate";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -88,13 +83,7 @@ const triggerDownload = async (url, filename) => {
   }
 };
 
-const loadImage = (src) =>
-  new Promise((res, rej) => {
-    const img = new Image();
-    img.onload  = () => res(img);
-    img.onerror = () => rej(new Error("Image load failed"));
-    img.src     = src;
-  });
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Canvas / Konva helpers
@@ -128,219 +117,7 @@ const captureStage = (stage, pixelRatio = 1) => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Image conversion helpers
-// ─────────────────────────────────────────────────────────────────────────────
 
-const toGrayscale = (dataUrl) =>
-  new Promise((res) => {
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement("canvas");
-      c.width = img.naturalWidth; c.height = img.naturalHeight;
-      const ctx = c.getContext("2d");
-      ctx.drawImage(img, 0, 0);
-      const id = ctx.getImageData(0, 0, c.width, c.height);
-      const d  = id.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const l = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
-        d[i] = d[i + 1] = d[i + 2] = l;
-      }
-      ctx.putImageData(id, 0, 0);
-      res(c.toDataURL("image/png"));
-    };
-    img.src = dataUrl;
-  });
-
-const toJpegDataUrl = async (dataUrl, quality = 0.93) => {
-  const img = await loadImage(dataUrl);
-  const c   = document.createElement("canvas");
-  c.width   = img.naturalWidth; c.height = img.naturalHeight;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
-  ctx.drawImage(img, 0, 0);
-  return c.toDataURL("image/jpeg", quality);
-};
-
-const toJpegBytes = async (dataUrl, quality = 0.92) => {
-  const jpeg = await toJpegDataUrl(dataUrl, quality);
-  const raw  = atob(jpeg.split(",")[1]);
-  const buf  = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
-  return buf;
-};
-
-const embedDpiInPng = (dataUrl, dpi) => {
-  const ppm = Math.round(dpi * 39.3701);
-  const tbl = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    tbl[n] = c;
-  }
-  const crc32 = (buf) => {
-    let c = 0xffffffff;
-    for (const b of buf) c = tbl[(c ^ b) & 0xff] ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-
-  const raw = atob(dataUrl.split(",")[1]);
-  const src = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) src[i] = raw.charCodeAt(i);
-
-  const typeBytes = new TextEncoder().encode("pHYs");
-  const data = new Uint8Array(9);
-  new DataView(data.buffer).setUint32(0, ppm);
-  new DataView(data.buffer).setUint32(4, ppm);
-  data[8] = 1;
-
-  const crc   = crc32(new Uint8Array([...typeBytes, ...data]));
-  const chunk = new Uint8Array(12 + data.length);
-  const cv    = new DataView(chunk.buffer);
-  cv.setUint32(0, 9);
-  chunk.set(typeBytes, 4); chunk.set(data, 8);
-  cv.setUint32(17, crc);
-
-  const IHDR_END = 33;
-  const out = new Uint8Array(src.length + chunk.length);
-  out.set(src.slice(0, IHDR_END));
-  out.set(chunk, IHDR_END);
-  out.set(src.slice(IHDR_END), IHDR_END + chunk.length);
-
-  return URL.createObjectURL(new Blob([out], { type: "image/png" }));
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// ZIP builder (fflate)
-// ─────────────────────────────────────────────────────────────────────────────
-
-const buildZip = (files) => {
-  const entries = {};
-  for (const f of files) {
-    let bytes;
-    if (f.bytes instanceof Uint8Array) {
-      bytes = f.bytes;
-    } else if (typeof f.dataUrl === "string") {
-      // decode the base64 data-URL into raw bytes
-      const b64 = f.dataUrl.split(",")[1];   // ← fixed: was referencing undefined `c`
-      const raw = atob(b64);
-      bytes = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    } else {
-      console.warn("buildZip: skipping", f.name);
-      continue;
-    }
-    entries[f.name] = [bytes, { level: 0 }];
-  }
-  const zipped = zipSync(entries);
-  return URL.createObjectURL(new Blob([zipped], { type: "application/octet-stream" }));
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// PDF builder — pure JS, no libraries
-// ─────────────────────────────────────────────────────────────────────────────
-
-const buildPdf = async (slideEntries, jpegQuality = 0.92) => {
-  const enc    = new TextEncoder();
-  const parts  = [];
-  const offMap = {};
-
-  const push    = (s) => parts.push(typeof s === "string" ? enc.encode(s) : s);
-  const byteLen = ()  => parts.reduce((n, p) => n + p.length, 0);
-
-  push("%PDF-1.4\n%\xFF\xFF\xFF\xFF\n");
-
-  const A4W = 1280;
-  const A4H = 720;
-  const n   = slideEntries.length;
-
-  const jpegs = await Promise.all(slideEntries.map(async ({ dataUrl }) => {
-    const img = await loadImage(dataUrl);
-    const c   = document.createElement("canvas");
-    c.width   = img.naturalWidth; c.height = img.naturalHeight;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
-    ctx.drawImage(img, 0, 0);
-    const b64 = c.toDataURL("image/jpeg", jpegQuality).split(",")[1];
-    const raw = atob(b64);
-    const buf = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
-    return { buf, w: img.naturalWidth, h: img.naturalHeight };
-  }));
-
-  const imgBase     = 1;
-  const contentBase = n + 1;
-  const pageBase    = 2 * n + 1;
-  const pagesId     = 3 * n + 1;
-  const catalogId   = 3 * n + 2;
-
-  for (let i = 0; i < n; i++) {
-    const id = imgBase + i;
-    const { buf, w, h } = jpegs[i];
-    offMap[id] = byteLen();
-    push(`${id} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${buf.length} >>\nstream\n`);
-    push(buf);
-    push(`\nendstream\nendobj\n`);
-  }
-
-  for (let i = 0; i < n; i++) {
-    const id       = contentBase + i;
-    const { w, h } = jpegs[i];
-    const scale    = Math.min(A4W / w, A4H / h);
-    const pw       = Math.round(w * scale), ph = Math.round(h * scale);
-    const ox       = Math.round((A4W - pw) / 2), oy = Math.round((A4H - ph) / 2);
-    const stream   = enc.encode(`q ${pw} 0 0 ${ph} ${ox} ${oy} cm /Img${i} Do Q`);
-    offMap[id] = byteLen();
-    push(`${id} 0 obj\n<< /Length ${stream.length} >>\nstream\n`);
-    push(stream);
-    push(`\nendstream\nendobj\n`);
-  }
-
-  for (let i = 0; i < n; i++) {
-    const id = pageBase + i;
-    offMap[id] = byteLen();
-    push(`${id} 0 obj\n<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${A4W} ${A4H}] /Contents ${contentBase + i} 0 R /Resources << /XObject << /Img${i} ${imgBase + i} 0 R >> >> >>\nendobj\n`);
-  }
-
-  offMap[pagesId] = byteLen();
-  const kids = Array.from({ length: n }, (_, i) => `${pageBase + i} 0 R`).join(" ");
-  push(`${pagesId} 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${n} >>\nendobj\n`);
-
-  offMap[catalogId] = byteLen();
-  push(`${catalogId} 0 obj\n<< /Type /Catalog /Pages ${pagesId} 0 R >>\nendobj\n`);
-
-  const xrefOffset = byteLen();
-  const maxId      = catalogId;
-  let xref = `xref\n0 ${maxId + 1}\n0000000000 65535 f \n`;
-  for (let id = 1; id <= maxId; id++) {
-    xref += `${String(offMap[id] ?? 0).padStart(10, "0")} 00000 n \n`;
-  }
-  push(xref);
-  push(`trailer\n<< /Size ${maxId + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
-
-  const total = parts.reduce((s, p) => s + p.length, 0);
-  const out   = new Uint8Array(total);
-  let cur = 0;
-  for (const p of parts) { out.set(p, cur); cur += p.length; }
-  return URL.createObjectURL(new Blob([out], { type: "application/pdf" }));
-};
-
-
-
-// ─────────────────────────────────────────────────────────────────────────────
-// PPTX raster builder (original — kept for reference, not used in pptx mode)
-// ─────────────────────────────────────────────────────────────────────────────
-
-// rId1 = layout  rId2 = image
-const pptxSlideRels = (idx) =>
-`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1"
-    Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout"
-    Target="../slideLayouts/slideLayout1.xml"/>
-  <Relationship Id="rId2"
-    Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
-    Target="../media/image${idx + 1}.jpeg"/>
-</Relationships>`;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // UI sub-components
@@ -540,55 +317,7 @@ const ExportModal = ({
       return next;
     });
 
-  // ── Capture selected slides at export resolution (images + PDF) ─────────────
-  const captureSelected = async (pixelRatio) => {
-    const ordered = slides.filter((s) => selected.has(s.id));
-    const results = [];
 
-    for (let i = 0; i < ordered.length; i++) {
-      const slide = ordered[i];
-      setProgress({
-        current: i + 1,
-        total:   ordered.length,
-        label:   `Capturing "${slide.title || `Slide ${i + 1}`}"…`,
-      });
-
-      onSwitchSlide?.(slide.id);
-      await new Promise((r) => setTimeout(r, 400));
-
-      let capture = null;
-      for (let attempt = 0; attempt < 10; attempt++) {
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        capture = captureStage(stageRef.current, pixelRatio);
-        if (capture?.dataUrl) break;
-        await new Promise((r) => setTimeout(r, 150));
-      }
-
-      if (!capture?.dataUrl) {
-        console.warn(`Skipping "${slide.title}" — capture failed`);
-        continue;
-      }
-
-      let { dataUrl } = capture;
-      if (colorSpace === "Grayscale") dataUrl = await toGrayscale(dataUrl);
-
-      results.push({
-        dataUrl,
-        W:     capture.W,
-        H:     capture.H,
-        title: slide.title || `Slide ${i + 1}`,
-        index: i,
-        id:    slide.id,
-      });
-    }
-
-    if (originalSlideRef.current) {
-      onSwitchSlide?.(originalSlideRef.current);
-      await new Promise((r) => setTimeout(r, 200));
-    }
-
-    return results;
-  };
 
 
   // ── Export handler ──────────────────────────────────────────────────────────
