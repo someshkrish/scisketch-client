@@ -351,8 +351,15 @@ const ExportModal = ({
         })
       });
 
-      if (!res.ok) throw new Error(`Failed to initiate export: ${await res.text()}`);
+      if (!res.ok) {
+        throw new Error("Download initiation failed. Try again later");
+      }
       const data = await res.json();
+      
+      if (data.status === 'FAILED') {
+        throw new Error("Download initiation failed. Try again later");
+      }
+
       const jobId = data.jobId;
 
       // Poll for completion
@@ -379,7 +386,7 @@ const ExportModal = ({
           downloadUrl = pollData.downloadUrl;
           break;
         } else if (status === 'FAILED') {
-          throw new Error(pollData.errorMessage || 'Export job failed on server');
+          throw new Error('Download initiation failed. Try again later');
         }
       }
 
