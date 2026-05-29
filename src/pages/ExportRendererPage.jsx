@@ -62,6 +62,8 @@ export const ExportRendererPage = () => {
           }
 
           return {
+            ...slide,
+            mode: slide.mode || (slide.layoutState ? 'poster' : 'illustration'),
             id: slide.id || fallbackId,
             title: slide.title || 'Export',
             width: slide.width || 1920,
@@ -137,24 +139,83 @@ export const ExportRendererPage = () => {
             throw new Error(`Timeout waiting for Canvas to mount. StageRef: ${!!stageRef.current}, DOM: ${!!document.querySelector('.konvajs-content')}`);
         }
         
-        // Wait for fonts, images, and Konva to finish rendering
-        await new Promise((r) => setTimeout(r, 1000));
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        // Wait for all <img> elements to finish loading before capturing
+        await Promise.all(
+          Array.from(document.images).map(img =>
+            img.complete
+              ? Promise.resolve()
+              : new Promise(r => { img.onload = img.onerror = r; })
+          )
+        );
+        // Then grant two rAF cycles so Konva repaints with the loaded images
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
         console.log('[ExportRenderer] Stage ready');
       },
-      capturePng: async ({ pixelRatio, grayscale }) => {
+      getCanvasInfo: async ({ pixelRatio = 1, maxTilePixels = 64000000 }) => {
         if (!stageRef.current) {
-           throw new Error('Stage not ready in capturePng. Did the component unmount?');
+          throw new Error('Stage not ready in getCanvasInfo.');
         }
-        
-        // Find actual drawing layer/background to get exact dimensions
-        const bg = stageRef.current.findOne('Rect');
-        const W = bg ? bg.width() : stageRef.current.width();
-        const H = bg ? bg.height() : stageRef.current.height();
+        const bg = stageRef.current.findOne('.canvas-background') || stageRef.current.findOne('Rect');
+        const W = bg ? bg.width() : (stateRef.current.activeSlide?.width || stageRef.current.width());
+        const H = bg ? bg.height() : (stateRef.current.activeSlide?.height || stageRef.current.height());
         const X = bg ? bg.x() : 0;
         const Y = bg ? bg.y() : 0;
 
-        // Reset stage transform temporarily to get a clean, unscaled capture
+        const totalPixels = (W * pixelRatio) * (H * pixelRatio);
+        const needsTiling = totalPixels > maxTilePixels;
+
+        const tiles = [];
+        if (needsTiling) {
+          const maxSide = Math.floor(Math.sqrt(maxTilePixels) / pixelRatio);
+          const cols = Math.ceil(W / maxSide);
+          const rows = Math.ceil(H / maxSide);
+
+          const tileW = Math.ceil(W / cols);
+          const tileH = Math.ceil(H / rows);
+
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const x = X + c * tileW;
+              const y = Y + r * tileH;
+              const w = Math.min(tileW, W - (c * tileW));
+              const h = Math.min(tileH, H - (r * tileH));
+              
+              tiles.push({
+                x,
+                y,
+                width: w,
+                height: h,
+                col: c,
+                row: r
+              });
+            }
+          }
+        } else {
+          tiles.push({
+            x: X,
+            y: Y,
+            width: W,
+            height: H,
+            col: 0,
+            row: 0
+          });
+        }
+
+        return {
+          logicalWidth: W,
+          logicalHeight: H,
+          originX: X,
+          originY: Y,
+          needsTiling,
+          tiles
+        };
+      },
+
+      captureTile: async ({ x, y, width, height, pixelRatio = 1, mimeType = 'image/png', quality = 1, grayscale }) => {
+        if (!stageRef.current) {
+          throw new Error('Stage not ready in captureTile. Did the component unmount?');
+        }
+
         const px = stageRef.current.x(), py = stageRef.current.y();
         const sx = stageRef.current.scaleX(), sy = stageRef.current.scaleY();
         stageRef.current.x(0); 
@@ -164,6 +225,100 @@ export const ExportRendererPage = () => {
         
         stageRef.current.batchDraw();
 
+        let dataUrl;
+        try {
+          dataUrl = stageRef.current.toDataURL({
+            mimeType: mimeType || 'image/png',
+            quality: quality || 1,
+            x,
+            y,
+            width,
+            height,
+            pixelRatio
+          });
+        } catch (err) {
+          stageRef.current.x(px);
+          stageRef.current.y(py);
+          stageRef.current.scaleX(sx);
+          stageRef.current.scaleY(sy);
+          stageRef.current.batchDraw();
+          throw err;
+        }
+
+        if (!dataUrl || dataUrl === 'data:,' || dataUrl.length < 100) {
+          stageRef.current.x(px);
+          stageRef.current.y(py);
+          stageRef.current.scaleX(sx);
+          stageRef.current.scaleY(sy);
+          stageRef.current.batchDraw();
+          throw new Error(`Tile capture failed: browser returned empty dataUrl (tile ${Math.round(width * pixelRatio)}×${Math.round(height * pixelRatio)} may exceed limits or canvas is tainted)`);
+        }
+        
+        if (grayscale) {
+          try {
+            dataUrl = await toGrayscale(dataUrl, mimeType, quality);
+          } catch (err) {
+            console.error('[ExportRenderer] Grayscale conversion failed', err);
+          }
+        }
+
+        stageRef.current.x(px);
+        stageRef.current.y(py);
+        stageRef.current.scaleX(sx);
+        stageRef.current.scaleY(sy);
+        stageRef.current.batchDraw();
+
+        const bg = stageRef.current.findOne('.canvas-background') || stageRef.current.findOne('Rect');
+        const bgX = bg ? bg.x() : 0;
+        const bgY = bg ? bg.y() : 0;
+
+        console.log(`[ExportRenderer] Tile capture complete: ${Math.round(width * pixelRatio)}×${Math.round(height * pixelRatio)} px (at logical x=${x}, y=${y})`);
+        return {
+          logicalX: x - bgX,
+          logicalY: y - bgY,
+          logicalWidth: width,
+          logicalHeight: height,
+          width: Math.round(width * pixelRatio),
+          height: Math.round(height * pixelRatio),
+          dataUrl
+        };
+      },
+
+      capturePng: async ({ pixelRatio, grayscale }) => {
+        if (!stageRef.current) {
+           throw new Error('Stage not ready in capturePng. Did the component unmount?');
+        }
+        
+        const bg = stageRef.current.findOne('.canvas-background') || stageRef.current.findOne('Rect');
+        const W = bg ? bg.width() : (stateRef.current.activeSlide?.width || stageRef.current.width());
+        const H = bg ? bg.height() : (stateRef.current.activeSlide?.height || stageRef.current.height());
+        const X = bg ? bg.x() : 0;
+        const Y = bg ? bg.y() : 0;
+
+        const effectiveRatio = pixelRatio || 1;
+
+        const px = stageRef.current.x(), py = stageRef.current.y();
+        const sx = stageRef.current.scaleX(), sy = stageRef.current.scaleY();
+        stageRef.current.x(0); 
+        stageRef.current.y(0); 
+        stageRef.current.scaleX(1); 
+        stageRef.current.scaleY(1);
+        
+        stageRef.current.batchDraw();
+
+        // Debug logging for empty PDF issue
+        try {
+          const children = stageRef.current.find('Node');
+          const types = children.map(n => n.className()).reduce((acc, type) => {
+             acc[type] = (acc[type] || 0) + 1;
+             return acc;
+          }, {});
+          console.log(`[ExportRenderer] Stage nodes: ${children.length}, types: ${JSON.stringify(types)}`);
+          console.log(`[ExportRenderer] Canvas Mode passed to CanvasArea: ${stateRef.current.activeSlide?.mode}`);
+        } catch(e) {
+          console.error('[ExportRenderer] Debug log failed', e);
+        }
+
         let dataUrl = stageRef.current.toDataURL({
           mimeType: 'image/png',
           quality: 1,
@@ -171,27 +326,35 @@ export const ExportRendererPage = () => {
           y: Y,
           width: W,
           height: H,
-          pixelRatio: pixelRatio || 1
+          pixelRatio: effectiveRatio
         });
+
+        if (!dataUrl || dataUrl === 'data:,' || dataUrl.length < 100) {
+          stageRef.current.x(px);
+          stageRef.current.y(py);
+          stageRef.current.scaleX(sx);
+          stageRef.current.scaleY(sy);
+          stageRef.current.batchDraw();
+          throw new Error(`PNG capture failed: browser returned empty dataUrl (canvas ${Math.round(W * effectiveRatio)}×${Math.round(H * effectiveRatio)} may exceed limits)`);
+        }
         
         if (grayscale) {
           dataUrl = await toGrayscale(dataUrl);
         }
 
-        // Restore transform
         stageRef.current.x(px);
         stageRef.current.y(py);
         stageRef.current.scaleX(sx);
         stageRef.current.scaleY(sy);
         stageRef.current.batchDraw();
 
-        console.log('[ExportRenderer] Capture complete');
+        console.log(`[ExportRenderer] PNG capture complete: ${Math.round(W * effectiveRatio)}×${Math.round(H * effectiveRatio)} px (ratio ${effectiveRatio.toFixed(3)})`);
         return {
           title: stateRef.current.activeSlide?.title || 'Slide',
           logicalWidth: W,
           logicalHeight: H,
-          width: Math.round(W * (pixelRatio || 1)),
-          height: Math.round(H * (pixelRatio || 1)),
+          width: Math.round(W * effectiveRatio),
+          height: Math.round(H * effectiveRatio),
           dataUrl
         };
       },
@@ -201,11 +364,13 @@ export const ExportRendererPage = () => {
            throw new Error('Stage not ready in captureJpeg. Did the component unmount?');
         }
         
-        const bg = stageRef.current.findOne('Rect');
-        const W = bg ? bg.width() : stageRef.current.width();
-        const H = bg ? bg.height() : stageRef.current.height();
+        const bg = stageRef.current.findOne('.canvas-background') || stageRef.current.findOne('Rect');
+        const W = bg ? bg.width() : (stateRef.current.activeSlide?.width || stageRef.current.width());
+        const H = bg ? bg.height() : (stateRef.current.activeSlide?.height || stageRef.current.height());
         const X = bg ? bg.x() : 0;
         const Y = bg ? bg.y() : 0;
+
+        const effectiveRatio = pixelRatio || 1;
 
         const px = stageRef.current.x(), py = stageRef.current.y();
         const sx = stageRef.current.scaleX(), sy = stageRef.current.scaleY();
@@ -223,8 +388,17 @@ export const ExportRendererPage = () => {
           y: Y,
           width: W,
           height: H,
-          pixelRatio: pixelRatio || 1
+          pixelRatio: effectiveRatio
         });
+
+        if (!dataUrl || dataUrl === 'data:,' || dataUrl.length < 100) {
+          stageRef.current.x(px);
+          stageRef.current.y(py);
+          stageRef.current.scaleX(sx);
+          stageRef.current.scaleY(sy);
+          stageRef.current.batchDraw();
+          throw new Error(`JPEG capture failed: browser returned empty dataUrl (canvas ${Math.round(W * effectiveRatio)}×${Math.round(H * effectiveRatio)} may exceed limits)`);
+        }
         
         if (grayscale) {
           dataUrl = await toGrayscale(dataUrl, 'image/jpeg', quality || 0.92);
@@ -236,13 +410,13 @@ export const ExportRendererPage = () => {
         stageRef.current.scaleY(sy);
         stageRef.current.batchDraw();
 
-        console.log('[ExportRenderer] JPEG Capture complete');
+        console.log(`[ExportRenderer] JPEG capture complete: ${Math.round(W * effectiveRatio)}×${Math.round(H * effectiveRatio)} px (ratio ${effectiveRatio.toFixed(3)})`);
         return {
           title: stateRef.current.activeSlide?.title || 'Slide',
           logicalWidth: W,
           logicalHeight: H,
-          width: Math.round(W * (pixelRatio || 1)),
-          height: Math.round(H * (pixelRatio || 1)),
+          width: Math.round(W * effectiveRatio),
+          height: Math.round(H * effectiveRatio),
           dataUrl
         };
       },
@@ -287,6 +461,7 @@ export const ExportRendererPage = () => {
     <div style={{ width: '100vw', height: '100vh', overflow: 'hidden' }}>
       <Canvas
         activeSlide={activeSlide}
+        mode={activeSlide.mode}
         stageRef={stageRef}
         isExporting={true}
         // Mock required handlers to prevent crashes

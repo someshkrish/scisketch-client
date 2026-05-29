@@ -461,6 +461,7 @@ function SketchPage({ mode = 'illustration' }) {
                 activeSlideId={mode === 'poster' ? 'poster-root' : state.slides?.find(s => s.active)?.id}
                 illustrationName={sketchName}
                 sketchId={sketchId}
+                sketchMode={mode}
                 onSwitchSlide={mode === 'poster' ? undefined : (id) => dispatch(SketchActions.selectSlide(id))}
             />
         </div>

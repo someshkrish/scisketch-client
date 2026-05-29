@@ -249,6 +249,7 @@ const ExportModal = ({
   activeSlideId,
   illustrationName = "Illustration",
   sketchId,
+  sketchMode = "illustration",
 }) => {
   const [mode,       setMode]       = useState("images");
   const [imgFormat,  setImgFormat]  = useState("PNG");
@@ -310,6 +311,13 @@ const ExportModal = ({
     return () => window.removeEventListener("keydown", h);
   }, [isOpen, isExporting, onClose]);
 
+  // ── Poster mode pptx safety check ──────────────────────────────────────────
+  useEffect(() => {
+    if (sketchMode === "poster" && mode === "pptx") {
+      setMode("images");
+    }
+  }, [sketchMode, mode]);
+
   const toggleSlide = (id) =>
     setSelected((prev) => {
       const next = new Set(prev);
@@ -365,6 +373,7 @@ const ExportModal = ({
       // Poll for completion
       let status = data.status || 'PENDING';
       let downloadUrl = null;
+      let downloadExt = mode === 'images' ? 'zip' : mode; // sensible default
 
       const startTime = Date.now();
       const MAX_TIMEOUT_MS = 5 * 60 * 1000;
@@ -384,6 +393,15 @@ const ExportModal = ({
 
         if (status === 'COMPLETED') {
           downloadUrl = pollData.downloadUrl;
+          // S3 presigned URLs contain the filename in the path before '?'
+          // e.g. https://minio/.../jobId/jobId.jpeg?X-Amz-...
+          // Use that to derive the actual extension rather than assuming 'zip'
+          const s3Path = (downloadUrl || '').split('?')[0];
+          const s3Filename = s3Path.split('/').pop() || '';
+          const detectedExt = s3Filename.includes('.') ? s3Filename.split('.').pop().toLowerCase() : null;
+          if (detectedExt && detectedExt.length <= 5) {
+            downloadExt = detectedExt;
+          }
           break;
         } else if (status === 'FAILED') {
           throw new Error('Download initiation failed. Try again later');
@@ -392,9 +410,7 @@ const ExportModal = ({
 
       if (downloadUrl) {
         setProgress({ current: 1, total: 1, label: 'Downloading file...' });
-        // Determine the file extension for the download
-        const ext = mode === 'images' ? 'zip' : mode;
-        triggerDownload(downloadUrl, `${name}.${ext}`);
+        triggerDownload(downloadUrl, `${name}.${downloadExt}`);
       }
 
       setProgress(null);
@@ -444,17 +460,19 @@ const ExportModal = ({
             <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-2">
               Export As
             </label>
-            <div className="grid grid-cols-3 gap-2">
-              {EXPORT_MODES.map(({ id, label, icon: Icon, desc }) => (
-                <button type="button" key={id} onClick={() => setMode(id)}
-                  className={`flex flex-col items-center gap-2 p-3 rounded-xl border-2 transition-all text-center ${
-                    mode === id ? "border-[#2F8F6A] bg-[#F2FBF7]" : "border-gray-100 hover:border-gray-200 bg-gray-50"
-                  }`}>
-                  <Icon size={22} className={mode === id ? "text-[#2F8F6A]" : "text-gray-400"} />
-                  <span className={`text-xs font-bold ${mode === id ? "text-[#2D4A3E]" : "text-gray-600"}`}>{label}</span>
-                  <span className="text-[10px] text-gray-400 leading-tight">{desc}</span>
-                </button>
-              ))}
+            <div className={`grid ${sketchMode === "poster" ? "grid-cols-2" : "grid-cols-3"} gap-2`}>
+              {EXPORT_MODES
+                .filter(({ id }) => !(sketchMode === "poster" && id === "pptx"))
+                .map(({ id, label, icon: Icon, desc }) => (
+                  <button type="button" key={id} onClick={() => setMode(id)}
+                    className={`flex flex-col items-center gap-2 p-3 rounded-xl border-2 transition-all text-center ${
+                      mode === id ? "border-[#2F8F6A] bg-[#F2FBF7]" : "border-gray-100 hover:border-gray-200 bg-gray-50"
+                    }`}>
+                    <Icon size={22} className={mode === id ? "text-[#2F8F6A]" : "text-gray-400"} />
+                    <span className={`text-xs font-bold ${mode === id ? "text-[#2D4A3E]" : "text-gray-600"}`}>{label}</span>
+                    <span className="text-[10px] text-gray-400 leading-tight">{desc}</span>
+                  </button>
+                ))}
             </div>
           </div>
 

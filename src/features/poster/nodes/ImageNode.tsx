@@ -43,7 +43,7 @@ const ImageNode: React.FC<ImageNodeProps> = ({
   hasCaption,
   onClick
 }) => {
-  const [img] = useImage(url || '');
+  const [img] = useImage(url || '', 'anonymous');
   const [showTooltip, setShowTooltip] = React.useState(false);
   const invScale = 1 / (zoom / 100);
   const hasImage = Boolean(url && img);
