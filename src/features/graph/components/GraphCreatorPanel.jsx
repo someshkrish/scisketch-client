@@ -10,14 +10,11 @@
  * Charts with matrix axes:          heatmap
  */
 import React, { useState, useMemo } from 'react';
-<<<<<<< HEAD:src/features/graph/components/GraphCreatorPanel.jsx
 import { FiChevronDown, FiAlertCircle } from "react-icons/fi";
 import { MdAdd, MdRefresh } from "react-icons/md";
 import CustomDropdown from "@/components/ui/CustomDropdown";
 import MultiSelectDropdown from "@/components/ui/MultiSelectDropdown";
 import { brand } from '@/theme/colors';
-=======
->>>>>>> graph:src/components/analyze-graph/GraphCreatorPanel.jsx
 
 // ─── Design tokens (SciSketch brand) ─────────────────────────────────────────
 const T = {

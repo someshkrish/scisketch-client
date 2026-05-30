@@ -4,24 +4,13 @@ import { MdContentCopy, MdEdit, MdDelete } from "react-icons/md";
 import { useLocation } from "react-router-dom";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
-<<<<<<< HEAD:src/features/dataset/components/DatasetAndGraphIllustrationPage.jsx
-import { 
-    Sidebar, 
-    GraphCreatorPanel, 
-    TableView, 
-    ReportTableView, 
-    GraphView 
-} from "@/features/graph";
-import { tw, chart } from "@/theme/colors";
-=======
-import Sidebar from "./analyze-graph/Sidebar";
-import GraphCreatorPanel from "./analyze-graph/GraphCreatorPanel";
-import TableView from "./analyze-graph/TableView";
-import ReportTableView from "./analyze-graph/ReportTableView";
-import GraphView from "./analyze-graph/GraphView";
-import GraphEditPanel from "./analyze-graph/GraphEditPanel";
-import { tw, chart } from "../theme/colors";
->>>>>>> graph:src/components/DatasetAndGraphIllustrationPage.jsx
+import Sidebar from '@/features/graph/components/Sidebar';
+import GraphCreatorPanel from '@/features/graph/components/GraphCreatorPanel';
+import TableView from '@/features/graph/components/TableView';
+import ReportTableView from '@/features/graph/components/ReportTableView';
+import GraphView from '@/features/graph/components/GraphView';
+import GraphEditPanel from '@/features/graph/components/GraphEditPanel';
+import { tw, chart } from '@/theme/colors';
 
 const TABLE_DATASETS_STORAGE_KEY = 'scisketch.datasets.v1';
 
