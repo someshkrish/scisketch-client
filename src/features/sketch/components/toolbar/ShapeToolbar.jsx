@@ -187,6 +187,24 @@ export const ShapeContextMenu = ({
         { id: 'paste', icon: Clipboard, label: 'Paste', color: 'text-green-500', action: () => safeCall(onAction, 'paste') },
         { id: 'delete', icon: Trash2, label: 'Delete', action: () => safeCall(onAction, 'delete'), danger: true }
       ]
+    },
+    selectedShape?.type === 'pattern-line' && {
+      id: 'curve',
+      icon: Activity,
+      label: selectedShape.tension > 0 ? 'Straight Mode' : 'Curve Mode',
+      action: () => onUpdateShape({ tension: selectedShape.tension > 0 ? 0 : 0.5 })
+    },
+    selectedShape?.type === 'pattern-line' && selectedShape?.shapeType === 'circle' && {
+      id: 'edit-radius',
+      icon: Palette,
+      label: 'Edit Radius',
+      action: () => onAction('edit-radius')
+    },
+    selectedShape?.type === 'pattern-line' && selectedShape?.shapeType === 'rect' && {
+      id: 'edit-rect',
+      icon: Palette,
+      label: 'Edit Dimensions',
+      action: () => onAction('edit-rect')
     }
   ];
 

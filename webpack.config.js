@@ -98,7 +98,15 @@ module.exports = (env, argv) => {
             allowedHosts: 'all',
             proxy: [
                 {
-                    context: ['/api'],
+                    // Python utils backend handles datasets, analytics, and chart generation
+                    context: ['/api/datasets', '/api/analytics', '/api/chart'],
+                    target: isDev ? (process.env.DOCKER_ENV ? 'http://scisketch-utils:5001' : 'http://localhost:5001') : 'http://localhost:5001',
+                    pathRewrite: { '^/api': '' },
+                    changeOrigin: true,
+                },
+                {
+                    // Java backend handles everything else under /api and other prefixes
+                    context: ['/api', '/auth/v1', '/sketch/v1', '/illustration/v1', '/accounts/v1'],
                     target: isDev ? (process.env.DOCKER_ENV ? 'http://scisketch-server:8080' : 'http://localhost:8080') : 'http://localhost:8080',
                     pathRewrite: { '^/api': '' },
                     changeOrigin: true,

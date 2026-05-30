@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { IoArrowBack, IoDocumentText } from 'react-icons/io5';
 import { FaFileExcel, FaFileCsv } from 'react-icons/fa';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
 import { brand, tw } from '@/theme/colors';
@@ -116,6 +116,9 @@ const GraphPage = () => {
         const [uploadProgress, setUploadProgress] = useState(0);
         const fileInputRef = useRef(null);
         const navigate = useNavigate();
+        const location = useLocation();
+        const query = new URLSearchParams(location.search);
+        const projectId = query.get('id');
 
         const getFileIcon = (fileName) => {
                 const extension = fileName.split('.').pop().toLowerCase();
@@ -196,7 +199,7 @@ const GraphPage = () => {
                 if (uploadedFile) {
                         const fileExtension = uploadedFile.name.split('.').pop().toLowerCase();
                         
-                        const processData = (data, meta = {}) => {
+                        const processData = async (data, meta = {}) => {
                                 // Extract headers to create items (columns) for the sidebar
                                 
                                 const items =[ {
@@ -231,15 +234,72 @@ const GraphPage = () => {
                                         }
                                 });
 
+                                // Upload raw file to MinIO
+                                let file_s3_key = null;
+                                try {
+                                    const formData = new FormData();
+                                    formData.append("file", uploadedFile);
+                                    const uploadRes = await fetch('/api/datasets/upload', {
+                                        method: 'POST',
+                                        body: formData
+                                    });
+                                    if (uploadRes.ok) {
+                                        const uploadData = await uploadRes.json();
+                                        file_s3_key = uploadData.s3_key;
+                                    }
+                                } catch (err) {
+                                    console.warn("Failed to upload file to MinIO:", err);
+                                }
+
                                 const newDataset = {
                                                 name: uploadedFile.name,
                                                 expanded: true, // Auto-expand the new dataset
                                                 data: data,
                                                 columns: columns,   // plain string array — preserves original column order
                                                 columnTypes: columnTypes,
-                                                items: items
+                                                items: items,
+                                                project_id: projectId
                                 };
-                                navigate('/analysis', { state: { newDataset } });
+
+                                try {
+                                    const response = await fetch('/api/datasets/', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({
+                                            name: uploadedFile.name,
+                                            data: data,
+                                            project_id: projectId,
+                                            project_metadata: {
+                                                columns,
+                                                columnTypes,
+                                                items,
+                                                file_s3_key
+                                            }
+                                        })
+                                    });
+                                    if (response.ok) {
+                                        const saved = await response.json();
+                                        
+                                        // Auto-rename the project to match the dataset name
+                                        try {
+                                            const baseName = uploadedFile.name.replace(/\.[^/.]+$/, "");
+                                            await fetch(`/api/sketch/v1/${projectId}/rename`, {
+                                                method: 'PUT',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ name: baseName })
+                                            });
+                                        } catch (e) {
+                                            console.warn("Could not auto-rename project:", e);
+                                        }
+
+                                        navigate(`/analysis?id=${saved.id}&projectId=${projectId}`);
+                                    } else {
+                                        navigate('/analysis', { state: { newDataset } });
+                                    }
+                                } catch (err) {
+                                    console.error("Failed to save dataset:", err);
+                                    navigate('/analysis', { state: { newDataset } });
+                                }
                         };
 
                         if (fileExtension === 'csv') {
