@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, Layers } from 'lucide-react';
+import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, Layers, Table } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useNavigate } from 'react-router-dom';
 import { deleteSketch } from '@/services';
@@ -25,6 +25,8 @@ function SketchCard({ item, onDelete }) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [hovered, setHovered] = useState(false);
     const menuRef = useRef(null);
+    const [isEditingName, setIsEditingName] = useState(false);
+    const [editName, setEditName] = useState(item.name);
 
     useEffect(() => {
         function handleClickOutside(e) {
@@ -35,6 +37,35 @@ function SketchCard({ item, onDelete }) {
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
+
+    const handleRenameSubmit = async () => {
+        if (!editName.trim() || editName.trim() === item.name) {
+            setIsEditingName(false);
+            setEditName(item.name);
+            return;
+        }
+        try {
+            const res = await fetch(`/api/sketch/v1/${item.id}/rename`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: editName.trim() })
+            });
+            if (res.ok) {
+                const data = await res.json();
+                item.name = data.name; // Optimistically update local item state
+                setIsEditingName(false);
+            } else {
+                console.error("Rename failed");
+                setEditName(item.name);
+                setIsEditingName(false);
+            }
+        } catch (err) {
+            console.error(err);
+            setEditName(item.name);
+            setIsEditingName(false);
+        }
+    };
+
 
     return (
         <article
@@ -51,8 +82,12 @@ function SketchCard({ item, onDelete }) {
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
             onClick={() => {
-                const path = item.type === 3 ? '/poster' : '/illustration';
-                navigate(`${path}?id=${item.id}`);
+                if (item.type === 4) {
+                    navigate(`/analysis?projectId=${item.id}`);
+                } else {
+                    const path = item.type === 3 ? '/poster' : '/illustration';
+                    navigate(`${path}?id=${item.id}`);
+                }
             }}
         >
             {/* Preview area */}
@@ -76,7 +111,9 @@ function SketchCard({ item, onDelete }) {
                     />
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                        {item.type === 3 ? (
+                        {item.type === 4 ? (
+                            <Table size={28} color={brand.primary} strokeWidth={1.5} />
+                        ) : item.type === 3 ? (
                             <Image size={28} color={dashboard.emptyIcon} strokeWidth={1.5} />
                         ) : (
                             <PenTool size={28} color={dashboard.emptyIcon} strokeWidth={1.5} />
@@ -105,19 +142,50 @@ function SketchCard({ item, onDelete }) {
             }}
                 onClick={e => e.stopPropagation()}
             >
-                <div style={{ overflow: 'hidden' }}>
-                    <p style={{
-                        margin: 0,
-                        fontFamily: 'Manrope, sans-serif',
-                        fontWeight: 600,
-                        fontSize: '13px',
-                        color: dashboard.sectionTitle,
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                    }}>
-                        {item.name}
-                    </p>
+                <div style={{ overflow: 'hidden', flex: 1 }}>
+                    <div style={{ minHeight: '26px', display: 'flex', alignItems: 'center' }}>
+                        {isEditingName ? (
+                            <input
+                                autoFocus
+                                value={editName}
+                                onChange={e => setEditName(e.target.value)}
+                                onBlur={handleRenameSubmit}
+                                onKeyDown={e => {
+                                    if (e.key === 'Enter') handleRenameSubmit();
+                                    if (e.key === 'Escape') { setIsEditingName(false); setEditName(item.name); }
+                                }}
+                                style={{
+                                    margin: 0,
+                                    fontFamily: 'Manrope, sans-serif',
+                                    fontWeight: 600,
+                                    fontSize: '13px',
+                                    color: dashboard.sectionTitle,
+                                    border: `1px solid ${brand.primary}`,
+                                    outline: 'none',
+                                    backgroundColor: 'transparent',
+                                    borderRadius: '4px',
+                                    padding: '2px 4px',
+                                    width: '100%',
+                                    boxSizing: 'border-box'
+                                }}
+                                onClick={e => e.stopPropagation()}
+                            />
+                        ) : (
+                            <p style={{
+                                margin: 0,
+                                fontFamily: 'Manrope, sans-serif',
+                                fontWeight: 600,
+                                fontSize: '13px',
+                                color: dashboard.sectionTitle,
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                width: '100%'
+                            }}>
+                                {item.name}
+                            </p>
+                        )}
+                    </div>
                     <p style={{
                         margin: '2px 0 0',
                         fontFamily: 'Inter, sans-serif',
@@ -168,7 +236,7 @@ function SketchCard({ item, onDelete }) {
                                     navigate(`${path}?id=${item.id}`); 
                                     setMenuOpen(false); 
                                 } },
-                                { icon: Edit2, label: 'Rename', action: () => setMenuOpen(false) },
+                                { icon: Edit2, label: 'Rename', action: () => { setMenuOpen(false); setIsEditingName(true); } },
                                 { icon: FileText, label: 'Duplicate', action: () => setMenuOpen(false) },
                             ].map(m => (
                                 <button key={m.label} onClick={m.action} style={contextMenuItemStyle(false)}
@@ -307,10 +375,29 @@ function EmptyState() {
                             <button
                                 key={item.id}
                                 id={`empty-create-${item.id}`}
-                                onClick={() => {
+                                onClick={async () => {
                                     if (item.comingSoon) return;
                                     setMenuOpen(false);
-                                    navigate(item.path);
+                                    if (item.id === 'graph') {
+                                        try {
+                                            const response = await fetch('/api/sketch/v1/create', {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ name: 'Untitled Graph', type: 4 })
+                                            });
+                                            if (response.ok) {
+                                                const project = await response.json();
+                                                navigate(`/graph?id=${project.id}`);
+                                            } else {
+                                                navigate(item.path);
+                                            }
+                                        } catch (err) {
+                                            console.error("Failed to create graph project:", err);
+                                            navigate(item.path);
+                                        }
+                                    } else {
+                                        navigate(item.path);
+                                    }
                                 }}
                                 style={{
                                     display: 'flex',
