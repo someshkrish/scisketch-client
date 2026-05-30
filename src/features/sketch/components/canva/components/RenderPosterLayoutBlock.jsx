@@ -37,6 +37,7 @@ const RenderPosterLayoutBlock = React.memo(({
   offsetX,
   offsetY,
   isPreviewing,
+  isExporting,
 }) => {
   const renderedLayout = canvasSections[node.id];
   let layout = renderedLayout ? { ...renderedLayout } : {
@@ -108,6 +109,7 @@ const RenderPosterLayoutBlock = React.memo(({
       zoom={zoom}
       headerHeight={headerHeight}
       isSelected={selectedIds.includes(node.id)}
+      isExporting={isExporting}
       {...layout}
     >
       {headerNode && (
@@ -166,6 +168,7 @@ const RenderPosterLayoutBlock = React.memo(({
             });
           }}
           zoom={zoom}
+          isExporting={isExporting}
         />
       )}
 
@@ -190,6 +193,7 @@ const RenderPosterLayoutBlock = React.memo(({
                 height={childLayout.height}
                 isSelected={selectedIds.includes(childNode.id) && !isPreviewing}
                 zoom={zoom}
+                isExporting={isExporting}
                 onUpdateProperties={(props) => handleUpdateNodeProperties(childNode.id, props)}
                 onAttachCaption={() => onAttachCaption?.(childNode.id)}
                 hasCaption={hasCaption}
@@ -269,6 +273,7 @@ const RenderPosterLayoutBlock = React.memo(({
                 });
               }}
               zoom={zoom}
+              isExporting={isExporting}
             />
           );
         }
@@ -335,11 +340,14 @@ const RenderPosterLayoutBlock = React.memo(({
                 });
               }}
               zoom={zoom}
+              isExporting={isExporting}
             />
           );
         }
 
         if (childNode.subType === 'empty') {
+          if (isExporting) return null; // Don't show dashed borders/plus button in exports
+
           const invScale = 1 / (zoom / 100);
           return (
             <Group key={childId} x={childLayout.x} y={childLayout.y}>

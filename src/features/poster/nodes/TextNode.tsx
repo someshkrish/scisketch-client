@@ -80,6 +80,7 @@ interface TextNodeProps {
   paddingBottom?: number;
   zoom?: number;
   id?: string;
+  isExporting?: boolean;
 }
 
 const TextNode: React.FC<TextNodeProps> = ({
@@ -111,6 +112,7 @@ const TextNode: React.FC<TextNodeProps> = ({
   paddingBottom = 10,
   zoom = 100,
   id = undefined,
+  isExporting = false,
 }) => {
   const safeWidth = Math.max(1, width || 0);
   const safeHeight = Math.max(1, height || 0);
@@ -120,10 +122,10 @@ const TextNode: React.FC<TextNodeProps> = ({
   const normalizedText = typeof text === 'string' ? text : '';
   const isEmpty = normalizedText.trim().length === 0;
   
-  // Placeholder logic: Don't show placeholder while actively editing
+  // Placeholder logic: Don't show placeholder while actively editing or exporting
   const placeholderText = flavor.placeholder;
-  const shouldShowPlaceholder = isEmpty && !isEditing;
-  const actualText = shouldShowPlaceholder ? placeholderText : normalizedText;
+  const shouldShowPlaceholder = isEmpty && !isEditing && !isExporting;
+  const actualText = shouldShowPlaceholder ? placeholderText : (isExporting && isEmpty ? '' : normalizedText);
   
   const actualFontFamily = fontFamily || flavor.fontFamily;
   
@@ -193,7 +195,7 @@ const TextNode: React.FC<TextNodeProps> = ({
           listening={false}
         />
       )}
-      {isEmpty && (
+      {isEmpty && !isExporting && (
         <Rect
           x={placeholderInset}
           y={placeholderInset}
@@ -206,7 +208,7 @@ const TextNode: React.FC<TextNodeProps> = ({
           listening={false}
         />
       )}
-      {isSelected && (
+      {isSelected && !isExporting && (
         <Rect
           width={safeWidth}
           height={safeHeight}

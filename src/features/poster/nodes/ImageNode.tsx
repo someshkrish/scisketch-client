@@ -22,6 +22,7 @@ interface ImageNodeProps {
   onAttachCaption?: () => void;
   hasCaption?: boolean;
   onClick?: (e: any) => void;
+  isExporting?: boolean;
 }
 
 const ImageNode: React.FC<ImageNodeProps> = ({
@@ -41,7 +42,8 @@ const ImageNode: React.FC<ImageNodeProps> = ({
   onUpdateProperties,
   onAttachCaption,
   hasCaption,
-  onClick
+  onClick,
+  isExporting = false
 }) => {
   const [img] = useImage(url || '', 'anonymous');
   const [showTooltip, setShowTooltip] = React.useState(false);
@@ -51,9 +53,9 @@ const ImageNode: React.FC<ImageNodeProps> = ({
   const showBorder = isEmpty && !isSelected;
   const selectedBorderColor = isSelected ? brand.slideActive : 'transparent';
 
-  const borderColor = showBorder ? brand.border : 'transparent';
+  const borderColor = showBorder && !isExporting ? brand.border : 'transparent';
   // Outer boundary is now zoom-aware and dotted
-  const borderWidth = showBorder ? 1 * invScale : 0;
+  const borderWidth = showBorder && !isExporting ? 1 * invScale : 0;
 
   return (
     <Group
@@ -84,7 +86,7 @@ const ImageNode: React.FC<ImageNodeProps> = ({
         dash={isSelected ? undefined : [5 * invScale, 4 * invScale]}
         cornerRadius={4 * invScale}
       />
-      {isSelected && (
+      {isSelected && !isExporting && (
         <Rect
           width={width}
           height={height}
@@ -98,7 +100,7 @@ const ImageNode: React.FC<ImageNodeProps> = ({
 
       {/* Image Area with Clipping */}
       <Group clipX={0} clipY={0} clipWidth={width} clipHeight={height}>
-        {isEmpty && (
+        {isEmpty && !isExporting && (
           <Group
             onClick={(e) => {
               e.cancelBubble = true;

@@ -160,6 +160,7 @@ export default function Canvas({
         setCanvaSettingInputState={setCanvaSettingInputState}
         setFigurePositionsOnAllSlides={setFigurePositionsOnAllSlides}
         stageRef={stageRef}
+        isExporting={isExporting}
       />
       {/* Zoom Slider */}
       {!isCanvasSizeEditing && !isExporting && (

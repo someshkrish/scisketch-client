@@ -140,6 +140,7 @@ const CanvasArea = ({
   onSelectionChange,
   isPreviewing,
   isAdjusting,
+  isExporting,
   stageRef: externalStageRef
 }) => {
   const internalStageRef = useRef();
@@ -1002,8 +1003,9 @@ const CanvasArea = ({
     (selectedIds.length > 0) &&
     (!isEditingPatternLine) &&
     (!isPreviewing) &&
-    (!isAdjusting)
-  ), [isAdjusting, isCameraPanning, isDragging, isEditingPatternLine, isPreviewing, selectedIds.length]);
+    (!isAdjusting) &&
+    (!isExporting)
+  ), [isAdjusting, isCameraPanning, isDragging, isEditingPatternLine, isPreviewing, isExporting, selectedIds.length]);
 
   const isHoverTransformerVisible = useMemo(() => (
     (!isCameraPanning) &&
@@ -1405,7 +1407,7 @@ const CanvasArea = ({
             setFloatingMenu={setFloatingMenu} setEditingNodeId={setEditingNodeId} setEditingNodeLayout={setEditingNodeLayout} 
             setEditingNodeProps={setEditingNodeProps} handleUpdateNodeProperties={handleUpdateNodeProperties} 
             onAttachCaption={onAttachCaption} stageRef={stageRef} previewLayoutState={previewLayoutState} resizeDragRef={resizeDragRef} 
-            offsetX={offsetX} offsetY={offsetY} isPreviewing={isPreviewing}
+            offsetX={offsetX} offsetY={offsetY} isPreviewing={isPreviewing} isExporting={isExporting}
           />;
         }
         return null;
@@ -1802,7 +1804,7 @@ const CanvasArea = ({
   }, [activeSlide?.layoutState, activeSlide?.numCols, activeSlide?.numRows, activeSlide?.sceneGraph, activeSlide?.settings?.gap, activeSlide?.height, activeSlide?.width, canvasSections, committedRootLayoutState, getNestedPosterContentLayouts, getPosterBlockBodyBoundsForRender, getPosterCanvasSize, getRenderedPosterBlockBounds, isCanvasSizeEditing, mode, previewLayoutState]);
 
   const renderResizeHandles = () => {
-    if (isPreviewing || isCameraPanning) return null;
+    if (isPreviewing || isCameraPanning || isExporting) return null;
     const sceneGraph = activeSlide?.sceneGraph || latestSceneGraphRef.current;
 
     return (

@@ -17,6 +17,7 @@ interface SectionNodeProps {
   onPlusClick?: (e: any) => void;
   children?: React.ReactNode;
   zoom?: number;
+  isExporting?: boolean;
 }
 
 const SectionNode: React.FC<SectionNodeProps> = ({
@@ -31,7 +32,8 @@ const SectionNode: React.FC<SectionNodeProps> = ({
   onClick,
   onPlusClick,
   children,
-  zoom = 100
+  zoom = 100,
+  isExporting = false
 }) => {
   const invScale = 1 / (zoom / 100);
   const actualHeaderHeight = headerHeight ?? (1 * GAP);
@@ -151,12 +153,12 @@ const SectionNode: React.FC<SectionNodeProps> = ({
         width={width}
         height={bodyHeight}
         fill="transparent"
-        stroke={borderEdges.length === 4 && !hasCustomBorders ? borderColor : undefined}
+        stroke={borderEdges.length === 4 && !hasCustomBorders && !(isExporting && isDefaultBorder) ? borderColor : undefined}
         strokeWidth={borderWidth}
-        dash={isDefaultBorder && borderWidth === 1 ? [5, 5] : undefined}
+        dash={isDefaultBorder && borderWidth === 1 && !isExporting ? [5, 5] : undefined}
         cornerRadius={[0, 0, 4, 4]}
       />
-      {isSelected && (
+      {isSelected && !isExporting && (
         <Rect
           width={width}
           height={height}
@@ -166,7 +168,7 @@ const SectionNode: React.FC<SectionNodeProps> = ({
           listening={false}
         />
       )}
-      {isEmpty && bodyHeight > 90 && (
+      {isEmpty && bodyHeight > 90 && !isExporting && (
         <Group
           listening={true}
           cursor="pointer"
