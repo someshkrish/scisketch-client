@@ -3,6 +3,64 @@ import useImage from "use-image";
 import { shapes as shapeColors } from '@/theme/colors';
 
 // ============================================================================
+// MATHEMATICAL OFFSET HELPER FOR PARALLEL CURVES
+// ============================================================================
+
+export function getParallelPoints(points, offset) {
+  if (!points || points.length < 4) return points;
+  const result = [];
+  const numPoints = points.length / 2;
+  
+  // 1. Compute normal vectors for each segment (pointing left of travel)
+  const segNormals = [];
+  for (let i = 0; i < numPoints - 1; i++) {
+    const x1 = points[2 * i];
+    const y1 = points[2 * i + 1];
+    const x2 = points[2 * (i + 1)];
+    const y2 = points[2 * (i + 1) + 1];
+    
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (len === 0) {
+      segNormals.push({ x: 0, y: 0 });
+    } else {
+      segNormals.push({ x: -dy / len, y: dx / len });
+    }
+  }
+  
+  // 2. Compute vertex normals by averaging adjacent segments
+  for (let i = 0; i < numPoints; i++) {
+    const x = points[2 * i];
+    const y = points[2 * i + 1];
+    
+    let nx = 0;
+    let ny = 0;
+    
+    if (i === 0) {
+      nx = segNormals[0].x;
+      ny = segNormals[0].y;
+    } else if (i === numPoints - 1) {
+      nx = segNormals[segNormals.length - 1].x;
+      ny = segNormals[segNormals.length - 1].y;
+    } else {
+      nx = (segNormals[i - 1].x + segNormals[i].x) / 2;
+      ny = (segNormals[i - 1].y + segNormals[i].y) / 2;
+      const len = Math.sqrt(nx * nx + ny * ny);
+      if (len > 0) {
+        nx /= len;
+        ny /= len;
+      }
+    }
+    
+    result.push(x + nx * offset, y + ny * offset);
+  }
+  
+  return result;
+}
+
+
+// ============================================================================
 // SHARED GRADIENT UTILITIES
 // ============================================================================
 
@@ -188,16 +246,58 @@ export const SVGShapeRenderer = {
           />
         );
       
-      case 'line':
+      case 'line': {
+        const points = shape.points ? pointsWithOffset(shape.points) : [];
+        const lineStyle = shape.lineStyle || 'single';
+        const offsetVal = 10;
+        
+        if (lineStyle === 'double') {
+          return (
+            <g key={shape.id} transform={transform}>
+              <polyline
+                {...commonProps}
+                points={getParallelPoints(points, -offsetVal).join(',')}
+                fill="none"
+              />
+              <polyline
+                {...commonProps}
+                points={getParallelPoints(points, offsetVal).join(',')}
+                fill="none"
+              />
+            </g>
+          );
+        } else if (lineStyle === 'multiple') {
+          return (
+            <g key={shape.id} transform={transform}>
+              <polyline
+                {...commonProps}
+                points={getParallelPoints(points, -offsetVal * 1.2).join(',')}
+                fill="none"
+              />
+              <polyline
+                {...commonProps}
+                points={points.join(',')}
+                fill="none"
+              />
+              <polyline
+                {...commonProps}
+                points={getParallelPoints(points, offsetVal * 1.2).join(',')}
+                fill="none"
+              />
+            </g>
+          );
+        }
+        
         return (
           <polyline
             {...commonProps}
             key={shape.id}
-            points={shape.points ? pointsWithOffset(shape.points).join(',') : ""}
+            points={points.join(',')}
             fill="none"
             transform={transform}
           />
         );
+      }
       
       case 'pattern-line': {
         if (!shape.points || shape.points.length < 4) return null;
@@ -370,40 +470,60 @@ const KonvaPatternLineSVG = ({ shape, commonProps, transform }) => {
   const iconUrl = shape.iconUrl;
   const iconWidth = shape.iconWidth || 30;
   const iconHeight = shape.iconHeight || 30;
+  const lineStyle = shape.lineStyle || 'single';
 
   if (!iconUrl || points.length < 4) return null;
 
-  const icons = [];
   const tension = shape.tension || 0;
+  
+  const renderPath = (pts) => {
+    const icons = [];
+    if (tension > 0) {
+      walkSpline(pts, tension, spacing, (x, y, angle) => {
+        icons.push({ x, y, angle: angle * (180 / Math.PI) });
+      });
+    } else {
+      let currentDistance = 0;
+      for (let i = 0; i < pts.length - 3; i += 2) {
+        const x1 = pts[i], y1 = pts[i + 1];
+        const x2 = pts[i + 2], y2 = pts[i + 3];
+        const dx = x2 - x1, dy = y2 - y1;
+        const segmentLength = Math.sqrt(dx * dx + dy * dy);
+        const angle = Math.atan2(dy, dx) * (180 / Math.PI);
 
-  if (tension > 0) {
-    walkSpline(points, tension, spacing, (x, y, angle) => {
-      icons.push({ x, y, angle: angle * (180 / Math.PI) });
-    });
-  } else {
-    let currentDistance = 0;
-    for (let i = 0; i < points.length - 3; i += 2) {
-      const x1 = points[i], y1 = points[i + 1];
-      const x2 = points[i + 2], y2 = points[i + 3];
-      const dx = x2 - x1, dy = y2 - y1;
-      const segmentLength = Math.sqrt(dx * dx + dy * dy);
-      const angle = Math.atan2(dy, dx) * (180 / Math.PI);
+        if (i === 0) icons.push({ x: x1, y: y1, angle });
 
-      if (i === 0) icons.push({ x: x1, y: y1, angle });
-
-      let distOnSeg = spacing - currentDistance;
-      while (distOnSeg <= segmentLength) {
-        const t = distOnSeg / segmentLength;
-        icons.push({ x: x1 + dx * t, y: y1 + dy * t, angle });
-        distOnSeg += spacing;
+        let distOnSeg = spacing - currentDistance;
+        while (distOnSeg <= segmentLength) {
+          const t = distOnSeg / segmentLength;
+          icons.push({ x: x1 + dx * t, y: y1 + dy * t, angle });
+          distOnSeg += spacing;
+        }
+        currentDistance = segmentLength - (distOnSeg - spacing);
       }
-      currentDistance = segmentLength - (distOnSeg - spacing);
     }
+    return icons;
+  };
+
+  let allIcons = [];
+  const offsetVal = 12;
+
+  if (lineStyle === 'double') {
+    const leftPts = getParallelPoints(points, -offsetVal);
+    const rightPts = getParallelPoints(points, offsetVal);
+    allIcons = [...renderPath(leftPts), ...renderPath(rightPts)];
+  } else if (lineStyle === 'multiple') {
+    const leftPts = getParallelPoints(points, -offsetVal * 1.25);
+    const centerPts = points;
+    const rightPts = getParallelPoints(points, offsetVal * 1.25);
+    allIcons = [...renderPath(leftPts), ...renderPath(centerPts), ...renderPath(rightPts)];
+  } else {
+    allIcons = renderPath(points);
   }
 
   return (
     <g transform={transform}>
-      {icons.map((icon, idx) => (
+      {allIcons.map((icon, idx) => (
         <image
           key={idx}
           href={iconUrl}
@@ -422,40 +542,68 @@ const KonvaPatternLineComponent = ({ shape, commonProps }) => {
   const [img] = useImage(shape.iconUrl, "anonymous");
   const points = shape.points || [];
   const spacing = shape.spacing || 30;
+  const lineStyle = shape.lineStyle || 'single';
 
   if (!img || points.length < 4) return null;
 
-  const icons = [];
   const tension = shape.tension || 0;
 
-  if (tension > 0) {
-    walkSpline(points, tension, spacing, (x, y, angle) => {
-      icons.push({ x, y, angle: angle * (180 / Math.PI) });
-    });
-  } else {
-    let currentDistance = 0;
-    for (let i = 0; i < points.length - 3; i += 2) {
-      const x1 = points[i], y1 = points[i + 1];
-      const x2 = points[i + 2], y2 = points[i + 3];
-      const dx = x2 - x1, dy = y2 - y1;
-      const segmentLength = Math.sqrt(dx * dx + dy * dy);
-      const angle = Math.atan2(dy, dx) * (180 / Math.PI);
+  const renderPath = (pts) => {
+    const icons = [];
+    if (tension > 0) {
+      walkSpline(pts, tension, spacing, (x, y, angle) => {
+        icons.push({ x, y, angle: angle * (180 / Math.PI) });
+      });
+    } else {
+      let currentDistance = 0;
+      for (let i = 0; i < pts.length - 3; i += 2) {
+        const x1 = pts[i], y1 = pts[i + 1];
+        const x2 = pts[i + 2], y2 = pts[i + 3];
+        const dx = x2 - x1, dy = y2 - y1;
+        const segmentLength = Math.sqrt(dx * dx + dy * dy);
+        const angle = Math.atan2(dy, dx) * (180 / Math.PI);
 
-      if (i === 0) icons.push({ x: x1, y: y1, angle });
+        if (i === 0) icons.push({ x: x1, y: y1, angle });
 
-      let distOnSeg = spacing - currentDistance;
-      while (distOnSeg <= segmentLength) {
-        const t = distOnSeg / segmentLength;
-        icons.push({ x: x1 + dx * t, y: y1 + dy * t, angle });
-        distOnSeg += spacing;
+        let distOnSeg = spacing - currentDistance;
+        while (distOnSeg <= segmentLength) {
+          const t = distOnSeg / segmentLength;
+          icons.push({ x: x1 + dx * t, y: y1 + dy * t, angle });
+          distOnSeg += spacing;
+        }
+        currentDistance = segmentLength - (distOnSeg - spacing);
       }
-      currentDistance = segmentLength - (distOnSeg - spacing);
     }
+    return icons;
+  };
+
+  let allIcons = [];
+  const offsetVal = 12;
+
+  if (lineStyle === 'double') {
+    const leftPts = getParallelPoints(points, -offsetVal);
+    const rightPts = getParallelPoints(points, offsetVal);
+    allIcons = [...renderPath(leftPts), ...renderPath(rightPts)];
+  } else if (lineStyle === 'multiple') {
+    const leftPts = getParallelPoints(points, -offsetVal * 1.25);
+    const centerPts = points;
+    const rightPts = getParallelPoints(points, offsetVal * 1.25);
+    allIcons = [...renderPath(leftPts), ...renderPath(centerPts), ...renderPath(rightPts)];
+  } else {
+    allIcons = renderPath(points);
   }
 
   return (
     <Group {...commonProps}>
-      {icons.map((icon, idx) => (
+      {/* Invisible wider line for robust hit detection along the path */}
+      <Line
+        points={points}
+        stroke="transparent"
+        strokeWidth={Math.max(28, shape.iconWidth || 30)}
+        tension={tension}
+        listening={true}
+      />
+      {allIcons.map((icon, idx) => (
         <KonvaImage
           key={idx}
           image={img}
@@ -541,7 +689,52 @@ export const KonvaShapeRenderer = {
         );
       }
 
-      case "line":
+      case "line": {
+        const lineStyle = shape.lineStyle || 'single';
+        const offsetVal = 8;
+        
+        if (lineStyle === 'double') {
+          return (
+            <Group key={shape.id}>
+              <Line
+                {...commonProps}
+                points={getParallelPoints(shape.points, -offsetVal)}
+                stroke={shape.stroke || "black"}
+                strokeWidth={shape.strokeWidth || 2}
+              />
+              <Line
+                {...commonProps}
+                points={getParallelPoints(shape.points, offsetVal)}
+                stroke={shape.stroke || "black"}
+                strokeWidth={shape.strokeWidth || 2}
+              />
+            </Group>
+          );
+        } else if (lineStyle === 'multiple') {
+          return (
+            <Group key={shape.id}>
+              <Line
+                {...commonProps}
+                points={getParallelPoints(shape.points, -offsetVal * 1.2)}
+                stroke={shape.stroke || "black"}
+                strokeWidth={shape.strokeWidth || 2}
+              />
+              <Line
+                {...commonProps}
+                points={shape.points}
+                stroke={shape.stroke || "black"}
+                strokeWidth={shape.strokeWidth || 2}
+              />
+              <Line
+                {...commonProps}
+                points={getParallelPoints(shape.points, offsetVal * 1.2)}
+                stroke={shape.stroke || "black"}
+                strokeWidth={shape.strokeWidth || 2}
+              />
+            </Group>
+          );
+        }
+        
         return (
           <Line
             {...commonProps}
@@ -551,6 +744,7 @@ export const KonvaShapeRenderer = {
             strokeWidth={shape.strokeWidth || 2}
           />
         );
+      }
 
       case "pattern-line":
         return <KonvaPatternLineComponent shape={shape} commonProps={commonProps} />;

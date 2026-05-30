@@ -7,6 +7,7 @@ import { slidesReducer } from "./slides/slidesReducer";
 import { posterReducer } from "./poster/posterReducer";
 import { brand } from '@/theme/colors';
 import { syncSceneGraph, uploadThumbnail } from '@/sketch';
+import { removeNodeFromSceneGraph } from '@/utils';
 
 // ──────────────────────────────────────────────────────────────────────────────
 // LocalStorage helpers — keyed per illustration so multiple illustrations don't
@@ -213,6 +214,34 @@ export function CanvaSlide({
     return state.slides.find(s => s.active);
   }, [mode, state]);
 
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  
+  const selectedBrushNodeId = useMemo(() => {
+    if (selectedIds.length !== 1) return null;
+    const nodeId = selectedIds[0];
+    const node = activeSlide?.sceneGraph?.nodes?.[nodeId];
+    return (node?.type === 'pattern-line' || nodeId.startsWith('brush-')) ? nodeId : null;
+  }, [selectedIds, activeSlide?.sceneGraph]);
+
+  const handleDeleteNode = useCallback((nodeId) => {
+    if (!activeSlide) return;
+    const sg = activeSlide.sceneGraph;
+    const updatedSg = removeNodeFromSceneGraph(sg, nodeId);
+    dispatch({
+      type: "UPDATE_SCENE_GRAPH",
+      slideId: activeSlide.id,
+      sceneGraph: updatedSg,
+      trackHistory: true,
+      historyBeforeSceneGraph: sg,
+      historyLabel: "delete-object"
+    });
+  }, [activeSlide]);
+
+  const [gridSize, setGridSize] = useState(50);
+  const [zoom, setZoom] = useState(mode === 'poster' ? 16 : 100);
+  const [isAdjusting, setIsAdjusting] = useState(false);
+
   // ── Handlers ──────────────────────────────────────────────────────────────
 
   const handleAddShape = (shape) => {
@@ -332,12 +361,6 @@ export function CanvaSlide({
     }
     return new Blob(byteArrays, { type: contentType });
   };
-
-  const [isPreviewing, setIsPreviewing] = useState(false);
-  const [selectedIds, setSelectedIds] = useState([]);
-  const [gridSize, setGridSize] = useState(50);
-  const [zoom, setZoom] = useState(mode === 'poster' ? 16 : 100);
-  const [isAdjusting, setIsAdjusting] = useState(false);
 
   const isSyncingRef = useRef(false);
 
@@ -471,7 +494,18 @@ export function CanvaSlide({
             }
         />
       ) : (
-        <SideBar showRuler={showRuler} onAddShape={handleAddShape} selectedBrush={selectedBrush} onSelectBrush={setSelectedBrush} />
+        <SideBar 
+          showRuler={showRuler} 
+          onAddShape={handleAddShape} 
+          selectedBrush={selectedBrush} 
+          onSelectBrush={setSelectedBrush} 
+          selectedBrushNodeId={selectedBrushNodeId}
+          onDeleteNode={handleDeleteNode}
+          activeSlide={activeSlide}
+          onUpdateNodeProperties={(nodeId, properties) =>
+            dispatch({ type: "UPDATE_NODE_PROPERTIES", slideId: activeSlide.id, nodeId, properties })
+          }
+        />
       )}
     </>
   );

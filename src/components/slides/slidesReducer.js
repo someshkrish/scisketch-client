@@ -280,6 +280,51 @@ export const slidesReducer = (state, action) => {
       };
     }
 
+    case "UPDATE_NODE_PROPERTIES": {
+      const { nodeId, properties } = action;
+      const existingSlide = state.slides.find((slide) => slide.id === action.slideId);
+      if (!existingSlide || !existingSlide.sceneGraph || !existingSlide.sceneGraph.nodes[nodeId]) {
+        return state;
+      }
+
+      const prevNode = existingSlide.sceneGraph.nodes[nodeId];
+      const nextNode = {
+        ...prevNode,
+        properties: {
+          ...(prevNode.properties || {}),
+          ...properties
+        }
+      };
+
+      const nextSceneGraph = {
+        ...existingSlide.sceneGraph,
+        nodes: {
+          ...existingSlide.sceneGraph.nodes,
+          [nodeId]: nextNode
+        }
+      };
+
+      const nextSlides = replaceSlideSceneGraph(state.slides, action.slideId, nextSceneGraph);
+
+      const nextState = {
+        ...state,
+        slides: nextSlides
+      };
+
+      if (action.trackHistory === false) {
+        return nextState;
+      }
+
+      const historyEntry = createHistoryEntry({
+        slideId: action.slideId,
+        beforeSceneGraph: existingSlide.sceneGraph,
+        afterSceneGraph: nextSceneGraph,
+        label: "update-node-properties"
+      });
+
+      return withHistoryEntry(nextState, historyEntry);
+    }
+
     case "UPDATE_SCENE_GRAPH": {
       const existingSlide = state.slides.find((slide) => slide.id === action.slideId);
       if (!existingSlide) return state;

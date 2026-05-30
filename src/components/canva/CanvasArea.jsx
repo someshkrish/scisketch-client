@@ -179,6 +179,16 @@ const CanvasArea = ({
   const [drawingPoints, setDrawingPoints] = useState([]);
   const [previewPoint, setPreviewPoint] = useState(null);
   const [posterInsertionPreview, setPosterInsertionPreview] = useState(null);
+  const [showDimensionEditPanel, setShowDimensionEditPanel] = useState(false);
+  const [dimensionPanelPos, setDimensionPanelPos] = useState(null);
+
+  // Floating repeating brush stroke property panel
+  const [showBrushEditPanel, setShowBrushEditPanel] = useState(false);
+  const [brushEditPanelPos, setBrushEditPanelPos] = useState(null);
+
+  // Brush anchor (control-point) drag state
+  const brushAnchorDragRef = useRef(null); // { nodeId, pointIndex, beforeSceneGraph }
+  const [brushAnchorTick, setBrushAnchorTick] = useState(0); // force re-render on anchor move
   
   const [groupCycleIndex, setGroupCycleIndex] = useState(0);
   const [editingNodeId, setEditingNodeId] = useState(null);
@@ -577,13 +587,10 @@ const CanvasArea = ({
 
   const pointerToWorld = (stage, pointer) => {
     if (!pointer) return null;
-    const scaleX = stage.scaleX() || 1;
-    const scaleY = stage.scaleY() || 1;
-    return {
-      x: (pointer.x - stage.x()) / scaleX,
-      y: (pointer.y - stage.y()) / scaleY,
-    };
+    const transform = stage.getAbsoluteTransform().copy().invert();
+    return transform.point(pointer);
   };
+
 
   
   const handleDblClick = (e) => {
@@ -607,13 +614,20 @@ const CanvasArea = ({
     const world = pointerToWorld(stage, pointer);
     if (!world) return;
     // Handle Biological Brush drawing
-    if (selectedBrush) {
-      if (isDrawingBrush) {
-        setDrawingPoints([...drawingPoints, world.x, world.y]);
-      } else {
+    const activeBrush = selectedBrush;
+    if (activeBrush) {
+      if (activeBrush.drawMode === 'shape') {
         setIsDrawingBrush(true);
-        setDrawingPoints([world.x, world.y]);
+        setDrawingPoints([world.x, world.y, world.x, world.y]);
         setPreviewPoint({ x: world.x, y: world.y });
+      } else {
+        if (isDrawingBrush) {
+          setDrawingPoints([...drawingPoints, world.x, world.y]);
+        } else {
+          setIsDrawingBrush(true);
+          setDrawingPoints([world.x, world.y]);
+          setPreviewPoint({ x: world.x, y: world.y });
+        }
       }
       return;
     }
@@ -646,7 +660,40 @@ const CanvasArea = ({
     if (!world) return;
 
     if (isDrawingBrush) {
-      setPreviewPoint({ x: world.x, y: world.y });
+      const activeBrush = selectedBrush;
+      if (activeBrush && activeBrush.drawMode === 'shape') {
+        const startX = drawingPoints[0];
+        const startY = drawingPoints[1];
+        const currentX = world.x;
+        const currentY = world.y;
+        
+        let shapePoints = [];
+        const shapeType = activeBrush.shapeType || 'circle';
+        
+        if (shapeType === 'circle') {
+          const R = Math.sqrt((currentX - startX) ** 2 + (currentY - startY) ** 2);
+          const segments = 60;
+          for (let i = 0; i <= segments; i++) {
+            const theta = (i * 2 * Math.PI) / segments;
+            shapePoints.push(startX + R * Math.cos(theta), startY + R * Math.sin(theta));
+          }
+        } else if (shapeType === 'rect') {
+          shapePoints = [
+            startX, startY,
+            currentX, startY,
+            currentX, currentY,
+            startX, currentY,
+            startX, startY
+          ];
+        } else if (shapeType === 'line' || shapeType === 'arrow') {
+          shapePoints = [startX, startY, currentX, currentY];
+        }
+        
+        setDrawingPoints(shapePoints);
+        setPreviewPoint({ x: currentX, y: currentY });
+      } else {
+        setPreviewPoint({ x: world.x, y: world.y });
+      }
       return;
     }
     if (!isSelecting) return;
@@ -682,20 +729,101 @@ const CanvasArea = ({
       return;
     }
 
+    let finalPoints = drawingPoints;
+    let finalProperties = {};
+    let startX = 0;
+    let startY = 0;
+    let isRelativeShape = false;
+
+    const activeBrush = selectedBrush;
+
+    if (activeBrush && activeBrush.drawMode === 'shape') {
+      const shapeType = activeBrush.shapeType || 'circle';
+      startX = drawingPoints[0];
+      startY = drawingPoints[1];
+      const currentX = previewPoint?.x ?? startX;
+      const currentY = previewPoint?.y ?? startY;
+      isRelativeShape = true;
+
+      if (shapeType === 'circle') {
+        let R = Math.sqrt((currentX - startX) ** 2 + (currentY - startY) ** 2);
+        if (R < 10) R = 50; // default radius of 50px if clicked
+
+        const shapePoints = [];
+        const segments = 60;
+        for (let i = 0; i <= segments; i++) {
+          const theta = (i * 2 * Math.PI) / segments;
+          shapePoints.push(R * Math.cos(theta), R * Math.sin(theta));
+        }
+        finalPoints = shapePoints;
+        finalProperties = {
+          shapeType: 'circle',
+          centerX: 0,
+          centerY: 0,
+          radius: R
+        };
+      } else if (shapeType === 'rect') {
+        let w = Math.abs(currentX - startX);
+        let h = Math.abs(currentY - startY);
+        if (w < 10 || h < 10) {
+          w = 100;
+          h = 80;
+        }
+        const shapePoints = [
+          0, 0,
+          w, 0,
+          w, h,
+          0, h,
+          0, 0
+        ];
+        finalPoints = shapePoints;
+        finalProperties = {
+          shapeType: 'rect',
+          centerX: 0,
+          centerY: 0,
+          rectWidth: w,
+          rectHeight: h
+        };
+      } else if (shapeType === 'line' || shapeType === 'arrow') {
+        let dx = currentX - startX;
+        let dy = currentY - startY;
+        const len = Math.sqrt(dx * dx + dy * dy);
+        if (len < 10) {
+          dx = 100;
+          dy = 0;
+        }
+        finalPoints = [0, 0, dx, dy];
+        finalProperties = {
+          shapeType: shapeType,
+          centerX: 0,
+          centerY: 0
+        };
+      }
+    }
+
+    if (!activeBrush) {
+      setIsDrawingBrush(false);
+      setDrawingPoints([]);
+      setPreviewPoint(null);
+      return;
+    }
+
     const newShape = {
       id: `brush-${Date.now()}`,
       type: "pattern-line",
-      points: drawingPoints,
-      spacing: selectedBrush.spacing || 30,
-      iconUrl: selectedBrush.iconUrl,
+      points: finalPoints,
+      spacing: activeBrush.spacing || 30,
+      iconUrl: activeBrush.iconUrl,
       iconWidth: 30,
       iconHeight: 30,
-      tension: selectedBrush.tension || 0.5,
-      x: 0,
-      y: 0,
+      tension: activeBrush.drawMode === 'shape' ? 0 : (activeBrush.tension || 0.5),
+      lineStyle: activeBrush.lineStyle || 'single',
+      x: isRelativeShape ? startX : 0,
+      y: isRelativeShape ? startY : 0,
       rotation: 0,
       scaleX: 1,
       scaleY: 1,
+      ...finalProperties
     };
 
     const beforeSceneGraph = activeSlide.sceneGraph;
@@ -705,6 +833,9 @@ const CanvasArea = ({
       historyBeforeSceneGraph: beforeSceneGraph,
       historyLabel: "add-brush",
     });
+
+    // Automatically select the newly created repeating brush stroke
+    updateSelection((s) => s.set(newShape.id));
 
     if (onBrushComplete) {
       onBrushComplete();
@@ -816,6 +947,11 @@ const CanvasArea = ({
   };
 
   const handleStageMouseUp = (e) => {
+    const activeBrush = selectedBrush;
+    if (isDrawingBrush && activeBrush && activeBrush.drawMode === 'shape') {
+      finalizeBrushDrawing();
+      return;
+    }
     if (resizeDragRef.current) {
       releaseResizeDrag();
       return;
@@ -955,6 +1091,37 @@ const CanvasArea = ({
       if (e.key === "Enter" && isDrawingBrush) {
         finalizeBrushDrawing();
         return;
+      }
+
+      if (e.key === "Delete" || e.key === "Backspace") {
+        const currentSelection = selection.getNodeIds();
+        if (currentSelection.length > 0) {
+          e.preventDefault();
+          let updatedSg = activeSlide.sceneGraph;
+          const beforeSceneGraph = activeSlide.sceneGraph;
+          
+          currentSelection.forEach((nodeId) => {
+            const groupId = getTopLevelGroup(updatedSg, nodeId);
+            if (groupId) {
+              updatedSg = removeNodeFromSceneGraph(updatedSg, nodeId);
+              const groupNode = updatedSg.nodes[groupId];
+              if (groupNode && groupNode.children && groupNode.children.length === 0) {
+                updatedSg = removeNodeFromSceneGraph(updatedSg, groupId);
+              }
+            } else {
+              updatedSg = removeNodeFromSceneGraph(updatedSg, nodeId);
+            }
+          });
+          
+          pushSceneGraphUpdate(updatedSg, {
+            trackHistory: true,
+            historyBeforeSceneGraph: beforeSceneGraph,
+            historyLabel: "delete-objects",
+          });
+          updateSelection(s => s.clear());
+          setShowTransformPanel(false);
+          setContextMenu(null);
+        }
       }
 
       const isPrimaryModifierPressed = e.ctrlKey || e.metaKey;
@@ -1206,26 +1373,8 @@ const CanvasArea = ({
       }
     }
 
-    let sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
-    const nodeIdsToUpdate = type === "group" ? [id] : selection.getNodeIds();
-    nodeIdsToUpdate.forEach(nodeId => {
-      const konvaNode = stageRef.current.findOne(`#${nodeId}`);
-      if (!konvaNode) return;
-
-      if(type==="group") {
-        sceneGraph = updateGroupTransform(sceneGraph, nodeId, {
-          x: konvaNode.x(),
-          y: konvaNode.y()
-        });
-      } else {
-        sceneGraph = updateNodeTransform(sceneGraph, nodeId, {
-          x: konvaNode.x(),
-          y: konvaNode.y()
-        });
-      }
-    });
     dragChangedRef.current = true;
-    pushSceneGraphUpdate(sceneGraph, { trackHistory: false });
+    stageRef.current.batchDraw();
   };
 
   const handleDragStart = (e, id) => {
@@ -1269,12 +1418,26 @@ const CanvasArea = ({
       draggingTransformerRef.current.nodes([]);
     }
 
-    if (
-      dragChangedRef.current &&
-      dragHistoryStartRef.current &&
-      latestSceneGraphRef.current
-    ) {
-      pushSceneGraphUpdate(latestSceneGraphRef.current, {
+    let sceneGraph = activeSlide.sceneGraph;
+    const currentSelectedIds = selection.getNodeIds();
+    let changed = false;
+
+    currentSelectedIds.forEach(nodeId => {
+      const konvaNode = stageRef.current.findOne(`#${nodeId}`);
+      if (!konvaNode) return;
+      
+      const prevNode = sceneGraph.nodes[nodeId];
+      if (prevNode && (prevNode.x !== konvaNode.x() || prevNode.y !== konvaNode.y())) {
+        sceneGraph = updateNodeTransform(sceneGraph, nodeId, {
+          x: konvaNode.x(),
+          y: konvaNode.y()
+        });
+        changed = true;
+      }
+    });
+
+    if (changed && dragHistoryStartRef.current) {
+      pushSceneGraphUpdate(sceneGraph, {
         trackHistory: true,
         historyBeforeSceneGraph: dragHistoryStartRef.current,
         historyLabel: "move",
@@ -1296,16 +1459,107 @@ const CanvasArea = ({
     if (!transformActiveRef.current) return;
     transformActiveRef.current = false;
 
-    if (
-      transformChangedRef.current &&
-      transformHistoryStartRef.current &&
-      latestSceneGraphRef.current
-    ) {
-      pushSceneGraphUpdate(latestSceneGraphRef.current, {
+    if (!transformChangedRef.current || !transformHistoryStartRef.current) {
+      transformHistoryStartRef.current = null;
+      transformChangedRef.current = false;
+      return;
+    }
+
+    let sceneGraph = activeSlide.sceneGraph;
+    const currentSelectedIds = selection.getNodeIds();
+    let changed = false;
+
+    currentSelectedIds.forEach(nodeId => {
+      const konvaNode = stageRef.current.findOne(`#${nodeId}`);
+      if (!konvaNode) return;
+
+      const prevNode = sceneGraph.nodes[nodeId];
+      if (!prevNode) return;
+
+      const scaleX = konvaNode.scaleX();
+      const scaleY = konvaNode.scaleY();
+      const posX = konvaNode.x();
+      const posY = konvaNode.y();
+      const rotation = konvaNode.rotation();
+
+      // Check if it is a biological brush shape (pattern-line Circle or Rectangle)
+      if (prevNode.type === 'pattern-line' && (prevNode.shapeType === 'circle' || prevNode.shapeType === 'rect')) {
+        const shapeType = prevNode.shapeType;
+        const shapePoints = [];
+
+        if (shapeType === 'circle') {
+          // Resolve visual radius
+          const baseRadius = prevNode.radius ?? 50;
+          const newRadius = Math.round(baseRadius * scaleX);
+
+          const segments = 60;
+          for (let i = 0; i <= segments; i++) {
+            const theta = (i * 2 * Math.PI) / segments;
+            shapePoints.push(newRadius * Math.cos(theta), newRadius * Math.sin(theta));
+          }
+
+          // Apply resolved coordinates, reset parent scale & translation
+          sceneGraph = updateNodeTransform(sceneGraph, nodeId, {
+            radius: newRadius,
+            centerX: 0,
+            centerY: 0,
+            points: shapePoints,
+            scaleX: 1,
+            scaleY: 1,
+            x: posX,
+            y: posY,
+            rotation: 0 // Reset rotation to keep circular beads aligned perfectly
+          });
+        } else if (shapeType === 'rect') {
+          // Resolve visual dimensions
+          const baseWidth = prevNode.rectWidth ?? 100;
+          const baseHeight = prevNode.rectHeight ?? 80;
+          const newWidth = Math.round(baseWidth * scaleX);
+          const newHeight = Math.round(baseHeight * scaleY);
+
+          const shapePoints = [
+            0, 0,
+            newWidth, 0,
+            newWidth, newHeight,
+            0, newHeight,
+            0, 0
+          ];
+
+          // Apply resolved coordinates, reset parent scale & translation
+          sceneGraph = updateNodeTransform(sceneGraph, nodeId, {
+            rectWidth: newWidth,
+            rectHeight: newHeight,
+            centerX: 0,
+            centerY: 0,
+            points: shapePoints,
+            scaleX: 1,
+            scaleY: 1,
+            x: posX,
+            y: posY,
+            rotation: 0
+          });
+        }
+      } else {
+        // Standard shape: update standard transforms
+        sceneGraph = updateNodeTransform(sceneGraph, nodeId, {
+          x: posX,
+          y: posY,
+          rotation: rotation,
+          scaleX: scaleX,
+          scaleY: scaleY
+        });
+      }
+      changed = true;
+    });
+
+    if (changed) {
+      pushSceneGraphUpdate(sceneGraph, {
         trackHistory: true,
         historyBeforeSceneGraph: transformHistoryStartRef.current,
         historyLabel: "transform",
       });
+      // Force refresh the Transformer panel location
+      setTransformPanelTick((t) => t + 1);
     }
 
     transformHistoryStartRef.current = null;
@@ -1313,32 +1567,8 @@ const CanvasArea = ({
   };
 
   const handleTransform = (e, id, type="node") => {
-    let sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
-
-    const nodeIdsToUpdate = type === "group" ? [id] : selection.getNodeIds();
-    nodeIdsToUpdate.forEach(nodeId => {
-      const konvaNode = stageRef.current.findOne(`#${nodeId}`);
-      if (!konvaNode) return;
-      if(type==="group") {
-        sceneGraph = updateGroupTransform(sceneGraph, nodeId, {
-          x: konvaNode.x(),
-          y: konvaNode.y(),
-          rotation: konvaNode.rotation(),
-          scaleX: konvaNode.scaleX(),
-          scaleY: konvaNode.scaleY()
-        });
-      } else {
-        sceneGraph = updateNodeTransform(sceneGraph, nodeId, {
-          x: konvaNode.x(),
-          y: konvaNode.y(),
-          rotation: konvaNode.rotation(),
-          scaleX: konvaNode.scaleX(),
-          scaleY: konvaNode.scaleY()
-        });
-      }
-    });
     transformChangedRef.current = true;
-    pushSceneGraphUpdate(sceneGraph, { trackHistory: false });
+    transformerRef.current?.getLayer()?.batchDraw();
   };
 
   // Render a single shape
@@ -2185,17 +2415,28 @@ const CanvasArea = ({
     const container = containerRef.current;
 
     if (!stage || !transformer || !container || selection.isEmpty()) {
+      setShowBrushEditPanel(false);
       return;
     }
 
     const box = transformer.getClientRect();
-    if (!box || box.width === 0 || box.height === 0) return;
+    if (!box || box.width === 0 || box.height === 0) {
+      setShowBrushEditPanel(false);
+      return;
+    }
 
-    const scale = scaleRef.current;
-    const centerX = stage.x() + (box.x + box.width / 2) * scale;
-    const aboveY = stage.y() + box.y * scale - 56;
-    const belowY = stage.y() + (box.y + box.height) * scale + 12;
     const containerRect = container.getBoundingClientRect();
+
+    // Calculate absolute screen positions relative to the browser viewport
+    const absoluteLeft = containerRect.left + box.x;
+    const absoluteTop = containerRect.top + box.y;
+    const absoluteWidth = box.width;
+    const absoluteHeight = box.height;
+
+    // For TransformPanel (centered horizontally above or below the selection)
+    const centerX = absoluteLeft + absoluteWidth / 2;
+    const aboveY = absoluteTop - 56;
+    const belowY = absoluteTop + absoluteHeight + 12;
 
     let finalY = aboveY;
     if (aboveY < containerRect.top + 8) {
@@ -2209,7 +2450,32 @@ const CanvasArea = ({
       frozenTransformPosRef.current = clampToViewport(pos);
       setShowTransformPanel(true);
     }
-  }, [selectionTick, zoom, stagePosition, transformPanelTick]);
+
+    // Toggle and position floating Brush Stroke Edit Panel
+    if (selectedShape && (selectedShape.type === 'pattern-line' || selectedShape.id.startsWith('brush-'))) {
+      const panelWidth = 280;
+      const panelHeight = 360;
+      const padding = 12;
+
+      // Position to the right of the bounding box
+      let targetX = absoluteLeft + absoluteWidth + padding;
+
+      // If it exceeds the viewport width, place it on the left side of the selection
+      if (targetX + panelWidth > viewport.w - 16) {
+        const leftX = absoluteLeft - panelWidth - padding;
+        if (leftX > 16) {
+          targetX = leftX;
+        }
+      }
+
+      const targetY = absoluteTop + absoluteHeight / 2 - panelHeight / 2;
+
+      setBrushEditPanelPos(clampToViewport({ x: targetX, y: targetY }, panelWidth, panelHeight));
+      setShowBrushEditPanel(true);
+    } else {
+      setShowBrushEditPanel(false);
+    }
+  }, [selectionTick, zoom, stagePosition, transformPanelTick, brushAnchorTick]);
 
   const handleUpdateShapeNoHistory = (updates) => {
     console.log("BIO_BRUSH_ACTIVE_FIX_v3", updates);
@@ -2307,6 +2573,61 @@ const CanvasArea = ({
     });
   };
 
+  const handleSaveDimensions = ({ radius, width, height }) => {
+    if (!selectedShape) return;
+    
+    // Calculate the current absolute visual center on the canvas taking into account
+    // any manual translation, scaling, or transformations.
+    const scaleX = selectedShape.scaleX ?? 1;
+    const scaleY = selectedShape.scaleY ?? 1;
+    const posX = selectedShape.x ?? 0;
+    const posY = selectedShape.y ?? 0;
+    
+    const startX = (selectedShape.centerX ?? 0) * scaleX + posX;
+    const startY = (selectedShape.centerY ?? 0) * scaleY + posY;
+    
+    const shapePoints = [];
+
+    if (radius !== undefined) {
+      const segments = 60;
+      for (let i = 0; i <= segments; i++) {
+        const theta = (i * 2 * Math.PI) / segments;
+        shapePoints.push(radius * Math.cos(theta), radius * Math.sin(theta));
+      }
+      handleUpdateShape({
+        radius: radius,
+        centerX: 0,
+        centerY: 0,
+        points: shapePoints,
+        scaleX: 1,
+        scaleY: 1,
+        x: startX,
+        y: startY,
+        rotation: 0
+      });
+    } else if (width !== undefined && height !== undefined) {
+      const shapePoints = [
+        0, 0,
+        width, 0,
+        width, height,
+        0, height,
+        0, 0
+      ];
+      handleUpdateShape({
+        rectWidth: width,
+        rectHeight: height,
+        centerX: 0,
+        centerY: 0,
+        points: shapePoints,
+        scaleX: 1,
+        scaleY: 1,
+        x: startX,
+        y: startY,
+        rotation: 0
+      });
+    }
+  };
+
   const handleAction = (action) => {
     if (!selectedShape && action !== "lockAll" && action !== "unlockAll") return;
 
@@ -2375,6 +2696,12 @@ const CanvasArea = ({
         transformerRef.current?.getLayer()?.batchDraw();
         setTransformPanelTick((t) => t + 1);
         break;
+      case "edit-radius":
+      case "edit-rect": {
+        setDimensionPanelPos(contextMenu || { x: window.innerWidth / 2 - 128, y: window.innerHeight / 2 - 100 });
+        setShowDimensionEditPanel(true);
+        break;
+      }
       default:
         console.log(action);
     }
@@ -2739,6 +3066,277 @@ const CanvasArea = ({
     ));
   };
 
+  /* ─────────────────────────────────────────────────────────────────
+     renderBrushAnchors — draggable vertex handles for pattern-line shapes
+     ───────────────────────────────────────────────────────────────── */
+  /* ─────────────────────────────────────────────────────────────────
+     renderBrushAnchors — draggable vertex handles for pattern-line shapes
+     ───────────────────────────────────────────────────────────────── */
+  const renderBrushAnchors = () => {
+    if (!activeSlide?.sceneGraph || selectedIds.length === 0) return null;
+    if (isDrawingBrush || isPreviewing || isAdjusting) return null;
+
+    const sceneGraph = activeSlide.sceneGraph;
+    const invZoom = 1 / (zoom / 100); // anchor radius scale
+
+    // Pure JS Forward Transform: Node-local -> Stage-local
+    const getStageLocalPoint = (node, px, py) => {
+      const nx = node.x ?? 0;
+      const ny = node.y ?? 0;
+      const sx = node.scaleX ?? 1;
+      const sy = node.scaleY ?? 1;
+      const rot = (node.rotation ?? 0) * Math.PI / 180;
+
+      let tx = px * sx;
+      let ty = py * sy;
+
+      if (rot !== 0) {
+        const rx = tx * Math.cos(rot) - ty * Math.sin(rot);
+        const ry = tx * Math.sin(rot) + ty * Math.cos(rot);
+        tx = rx;
+        ty = ry;
+      }
+
+      return { x: nx + tx, y: ny + ty };
+    };
+
+    // Pure JS Inverse Transform: Stage-local -> Node-local
+    const stageLocalToNodeLocal = (node, sx, sy) => {
+      const nx = node.x ?? 0;
+      const ny = node.y ?? 0;
+      const scx = node.scaleX ?? 1;
+      const scy = node.scaleY ?? 1;
+      const rot = (node.rotation ?? 0) * Math.PI / 180;
+
+      let tx = sx - nx;
+      let ty = sy - ny;
+
+      if (rot !== 0) {
+        const rx = tx * Math.cos(-rot) - ty * Math.sin(-rot);
+        const ry = tx * Math.sin(-rot) + ty * Math.cos(-rot);
+        tx = rx;
+        ty = ry;
+      }
+
+      return {
+        x: tx / (scx !== 0 ? scx : 1),
+        y: ty / (scy !== 0 ? scy : 1)
+      };
+    };
+
+    const anchors = [];
+
+    selectedIds.forEach(nodeId => {
+      const node = sceneGraph.nodes[nodeId];
+      if (!node || (node.type !== 'pattern-line' && !nodeId.startsWith('brush-'))) return;
+
+      if (node.shapeType === 'rect') {
+        // ── Rect brush: show 4 corners + 4 edge midpoints (display-only, no reshape drag)
+        const w = node.rectWidth  ?? 100;
+        const h = node.rectHeight ?? 80;
+        const cornerPoints = [
+          [0,     0    ], [w,     0    ], [w,     h    ], [0,     h    ],
+          [w / 2, 0    ], [w,     h / 2], [w / 2, h    ], [0,     h / 2],
+        ];
+        cornerPoints.forEach(([lx, ly], ci) => {
+          const slp = getStageLocalPoint(node, lx, ly);
+          anchors.push(
+            <Circle
+              key={`anchor-${nodeId}-rect-${ci}`}
+              x={slp.x}
+              y={slp.y}
+              radius={6 * invZoom}
+              fill={ANCHOR_GREEN}
+              stroke="#ffffff"
+              strokeWidth={1.5 * invZoom}
+              perfectDrawEnabled={false}
+              listening={false}
+            />
+          );
+        });
+
+      } else if (node.shapeType === 'circle') {
+        // ── Circle brush: show one centre anchor (display-only)
+        const cx = node.centerX ?? 0;
+        const cy = node.centerY ?? 0;
+        const slp = getStageLocalPoint(node, cx, cy);
+        anchors.push(
+          <Circle
+            key={`anchor-${nodeId}-circle-c`}
+            x={slp.x}
+            y={slp.y}
+            radius={6 * invZoom}
+            fill={ANCHOR_GREEN}
+            stroke="#ffffff"
+            strokeWidth={1.5 * invZoom}
+            perfectDrawEnabled={false}
+            listening={false}
+          />
+        );
+
+      } else {
+        // ── Freehand / straight-line brush: draggable vertex at every point
+        if (!Array.isArray(node.points) || node.points.length < 2) return;
+
+        const pts = node.points;
+
+        // Render Tension Anchor Handle to adjust spline curvature (tension)
+        if (pts.length >= 4) {
+          const x1 = pts[0], y1 = pts[1];
+          const x2 = pts[2], y2 = pts[3];
+          const mx = (x1 + x2) / 2;
+          const my = (y1 + y2) / 2;
+          const dx = x2 - x1, dy = y2 - y1;
+          const len = Math.sqrt(dx * dx + dy * dy);
+          if (len > 0) {
+            const px = -dy / len;
+            const py = dx / len;
+            const tension = node.tension ?? 0.5;
+            const thx = mx + px * (tension * 60);
+            const thy = my + py * (tension * 60);
+
+            const midSlp = getStageLocalPoint(node, mx, my);
+            const tenSlp = getStageLocalPoint(node, thx, thy);
+
+            anchors.push(
+              <Line
+                key={`tension-line-${nodeId}`}
+                points={[midSlp.x, midSlp.y, tenSlp.x, tenSlp.y]}
+                stroke="#8b5cf6"
+                strokeWidth={1.5 * invZoom}
+                dash={[4, 4]}
+                perfectDrawEnabled={false}
+                listening={false}
+              />
+            );
+
+            anchors.push(
+              <Circle
+                key={`tension-anchor-${nodeId}`}
+                x={tenSlp.x}
+                y={tenSlp.y}
+                radius={7.5 * invZoom}
+                fill="#8b5cf6"
+                stroke="#ffffff"
+                strokeWidth={2 * invZoom}
+                draggable
+                perfectDrawEnabled={false}
+                listening={true}
+                onMouseEnter={e => { e.target.getStage().container().style.cursor = 'pointer'; }}
+                onMouseLeave={e => { e.target.getStage().container().style.cursor = 'default'; }}
+                onDragStart={e => {
+                  e.cancelBubble = true;
+                  brushAnchorDragRef.current = {
+                    nodeId,
+                    pointIndex: 'tension',
+                    beforeSceneGraph: cloneSceneGraphSnapshot(activeSlide.sceneGraph),
+                  };
+                }}
+                onDragMove={e => {
+                  e.cancelBubble = true;
+                  if (!brushAnchorDragRef.current || brushAnchorDragRef.current.nodeId !== nodeId) return;
+                  const newLocal = stageLocalToNodeLocal(node, e.target.x(), e.target.y());
+                  const vx = newLocal.x - mx;
+                  const vy = newLocal.y - my;
+                  const proj = vx * px + vy * py;
+                  const newTension = Math.max(0, Math.min(1, proj / 60));
+                  const nextSg = updateNodeProperties(activeSlide.sceneGraph, nodeId, { tension: newTension });
+                  pushSceneGraphUpdate(nextSg, { trackHistory: false });
+                  setBrushAnchorTick(t => t + 1);
+                }}
+                onDragEnd={e => {
+                  e.cancelBubble = true;
+                  if (!brushAnchorDragRef.current) return;
+                  const { beforeSceneGraph } = brushAnchorDragRef.current;
+                  const newLocal = stageLocalToNodeLocal(node, e.target.x(), e.target.y());
+                  const vx = newLocal.x - mx;
+                  const vy = newLocal.y - my;
+                  const proj = vx * px + vy * py;
+                  const newTension = Math.max(0, Math.min(1, proj / 60));
+                  let sg = activeSlide.sceneGraph;
+                  sg = updateNodeProperties(sg, nodeId, { tension: newTension });
+                  pushSceneGraphUpdate(sg, {
+                    trackHistory: true,
+                    historyBeforeSceneGraph: beforeSceneGraph,
+                    historyLabel: 'adjust-tension',
+                  });
+                  brushAnchorDragRef.current = null;
+                  setBrushAnchorTick(t => t + 1);
+                }}
+              />
+            );
+          }
+        }
+        for (let i = 0; i < pts.length - 1; i += 2) {
+          const slp        = getStageLocalPoint(node, pts[i], pts[i + 1]);
+          const pointIndex = i;
+
+          anchors.push(
+            <Circle
+              key={`anchor-${nodeId}-${i}`}
+              x={slp.x}
+              y={slp.y}
+              radius={6 * invZoom}
+              fill={ANCHOR_GREEN}
+              stroke="#ffffff"
+              strokeWidth={1.5 * invZoom}
+              draggable
+              perfectDrawEnabled={false}
+              listening={true}
+              onMouseEnter={e => { e.target.getStage().container().style.cursor = 'crosshair'; }}
+              onMouseLeave={e => { e.target.getStage().container().style.cursor = 'default'; }}
+              onDragStart={e => {
+                e.cancelBubble = true;
+                brushAnchorDragRef.current = {
+                  nodeId,
+                  pointIndex,
+                  beforeSceneGraph: cloneSceneGraphSnapshot(activeSlide.sceneGraph),
+                };
+              }}
+              onDragMove={e => {
+                e.cancelBubble = true;
+                if (!brushAnchorDragRef.current || brushAnchorDragRef.current.nodeId !== nodeId) return;
+                const newLocal   = stageLocalToNodeLocal(node, e.target.x(), e.target.y());
+                const updPts     = [...(activeSlide.sceneGraph.nodes[nodeId]?.points || [])];
+                updPts[pointIndex]     = newLocal.x;
+                updPts[pointIndex + 1] = newLocal.y;
+                const nextSg = updateNodeProperties(activeSlide.sceneGraph, nodeId, { points: updPts });
+                pushSceneGraphUpdate(nextSg, { trackHistory: false });
+                setBrushAnchorTick(t => t + 1);
+              }}
+              onDragEnd={e => {
+                e.cancelBubble = true;
+                if (!brushAnchorDragRef.current) return;
+                const { beforeSceneGraph } = brushAnchorDragRef.current;
+                const newLocal = stageLocalToNodeLocal(node, e.target.x(), e.target.y());
+                let sg         = activeSlide.sceneGraph;
+                const updPts   = [...(sg.nodes[nodeId]?.points || [])];
+                updPts[pointIndex]     = newLocal.x;
+                updPts[pointIndex + 1] = newLocal.y;
+                sg = updateNodeProperties(sg, nodeId, { points: updPts });
+                pushSceneGraphUpdate(sg, {
+                  trackHistory: true,
+                  historyBeforeSceneGraph: beforeSceneGraph,
+                  historyLabel: 'move-anchor',
+                });
+                brushAnchorDragRef.current = null;
+                setBrushAnchorTick(t => t + 1);
+              }}
+            />
+          );
+        }
+      }
+    });
+
+    if (anchors.length === 0) return null;
+
+    return (
+      <Group name="export-ignore" listening={true}>
+        {anchors}
+      </Group>
+    );
+  };
+
   return (
     <div
       className="flex-1 flex items-center justify-center h-screen relative"
@@ -2970,7 +3568,7 @@ const CanvasArea = ({
           {renderScene()}
           {isDrawingBrush && (
             <>
-              {drawingPoints.length >= 2 && previewPoint && (
+              {(selectedBrush?.drawMode !== 'shape') && drawingPoints.length >= 2 && previewPoint && (
                 <Line
                   points={[...drawingPoints, previewPoint.x, previewPoint.y]}
                   stroke="#3b82f6"
@@ -2984,12 +3582,15 @@ const CanvasArea = ({
                 <KonvaShapeRenderer.render 
                   shape={{
                     type: "pattern-line",
-                    points: [...drawingPoints, previewPoint?.x, previewPoint?.y].filter(p => p !== undefined),
+                    points: (selectedBrush?.drawMode === 'shape') 
+                      ? drawingPoints 
+                      : [...drawingPoints, previewPoint?.x, previewPoint?.y].filter(p => p !== undefined),
                     spacing: selectedBrush?.spacing || 30,
                     iconUrl: selectedBrush?.iconUrl,
                     iconWidth: 30,
                     iconHeight: 30,
-                    tension: selectedBrush?.tension || 0.5
+                    tension: (selectedBrush?.drawMode === 'shape') ? 0 : (selectedBrush?.tension || 0.5),
+                    lineStyle: selectedBrush?.lineStyle || 'single'
                   }}
                   commonProps={{ opacity: 0.6, listening: false }}
                 />
@@ -3086,50 +3687,8 @@ const CanvasArea = ({
             shouldOverdrawWholeArea={false}
           />
 
-          {selectedShape?.type === "pattern-line" && !isDrawingBrush && (
-            <Group>
-               {(() => {
-                 const offsetX = selectedShape.x || 0;
-                 const offsetY = selectedShape.y || 0;
-                 return selectedShape.points.reduce((acc, p, i) => {
-                   if (i % 2 === 0) acc.push([p]);
-                   else acc[acc.length - 1].push(p);
-                   return acc;
-                 }, []).map((pt, idx) => (
-                  <Circle
-                    key={`anchor-${selectedShape.id}-${idx}`}
-                    x={pt[0] + offsetX}
-                    y={pt[1] + offsetY}
-                    radius={6}
-                    fill="white"
-                    stroke="#10b981"
-                    strokeWidth={2}
-                    draggable
-                    onDragMove={(e) => {
-                       const newPts = [...selectedShape.points];
-                       newPts[idx * 2] = e.target.x() - offsetX;
-                       newPts[idx * 2 + 1] = e.target.y() - offsetY;
-                       handleUpdateShapeNoHistory({ points: newPts });
-                    }}
-                    onDragEnd={(e) => {
-                       const newPts = [...selectedShape.points];
-                       newPts[idx * 2] = e.target.x() - offsetX;
-                       newPts[idx * 2 + 1] = e.target.y() - offsetY;
-                       handleUpdateShape({ points: newPts });
-                    }}
-                    onMouseEnter={(e) => {
-                      const container = e.target.getStage().container();
-                      if (container) container.style.cursor = 'crosshair';
-                    }}
-                    onMouseLeave={(e) => {
-                      const container = e.target.getStage().container();
-                      if (container) container.style.cursor = 'default';
-                    }}
-                  />
-                 ));
-               })()}
-            </Group>
-          )}
+          {/* Brush anchor overlay – rendered ABOVE transformer so dots are always on top */}
+          {renderBrushAnchors()}
 
         </Layer>
 
@@ -3220,7 +3779,291 @@ const CanvasArea = ({
         />
       )}
 
+      {showDimensionEditPanel && selectedShape && dimensionPanelPos && (
+        <DimensionEditPanel
+          shape={selectedShape}
+          position={dimensionPanelPos}
+          onSave={(dims) => {
+            handleSaveDimensions(dims);
+            setShowDimensionEditPanel(false);
+          }}
+          onClose={() => setShowDimensionEditPanel(false)}
+        />
+      )}
+
+      {showBrushEditPanel && selectedShape && brushEditPanelPos && (
+        <BrushStrokeEditPanel
+          shape={selectedShape}
+          position={brushEditPanelPos}
+          onUpdate={handleUpdateShape}
+          onDelete={() => {
+            const updatedSg = removeNodeFromSceneGraph(activeSlide.sceneGraph, selectedShape.id);
+            setSceneGraph(activeSlide.id, updatedSg, {
+              trackHistory: true,
+              historyBeforeSceneGraph: activeSlide.sceneGraph,
+              historyLabel: "delete-object"
+            });
+            setShowBrushEditPanel(false);
+          }}
+        />
+      )}
+
       <MessageBoxPortal />
+    </div>
+  );
+};
+
+/* ═══════════════════════════════════════════════════════════
+   DimensionEditPanel — Small Visual Inline Edit Panel
+   ═══════════════════════════════════════════════════════════ */
+const DimensionEditPanel = ({ shape, position, onSave, onClose }) => {
+  const isCircle = shape.shapeType === 'circle';
+  
+  const [radius, setRadius] = useState(() => {
+    return shape.radius !== undefined ? Math.round(shape.radius) : 50;
+  });
+  const [width, setWidth] = useState(() => {
+    return shape.rectWidth !== undefined ? Math.round(shape.rectWidth) : 100;
+  });
+  const [height, setHeight] = useState(() => {
+    return shape.rectHeight !== undefined ? Math.round(shape.rectHeight) : 80;
+  });
+
+  const handleSaveClick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (isCircle) {
+      onSave({ radius: Number(radius) });
+    } else {
+      onSave({ width: Number(width), height: Number(height) });
+    }
+  };
+
+  if (!position) return null;
+
+  return (
+    <div
+      className="dimension-edit-panel fixed z-50 animate-fade-in"
+      onMouseDown={(e) => e.stopPropagation()}
+      style={{
+        left: position.x,
+        top: position.y,
+        transform: "translate(-50%, -100%)",
+        marginTop: "-10px"
+      }}
+    >
+      <div className="w-[260px] bg-white rounded-xl border border-[#D1D5D0] shadow-xl p-4 space-y-4 font-sans text-[#2D4A3E]">
+        <div className="flex items-center justify-between border-b border-[#EFF1E9] pb-2">
+          <span className="text-sm font-semibold text-[#2D4A3E]">
+            {isCircle ? "Edit Circle Radius" : "Edit Rectangle Dimensions"}
+          </span>
+          <button 
+            onClick={onClose} 
+            className="text-[#555] hover:text-[#2D4A3E] transition"
+            type="button"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <form onSubmit={handleSaveClick} className="space-y-3">
+          {isCircle ? (
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-[#2D4A3E]">
+                Radius (px)
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={radius}
+                onChange={(e) => setRadius(e.target.value)}
+                className="w-full text-sm px-3 py-1.5 rounded-md border border-gray-300 hover:bg-gray-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#2F8F6A] focus:border-[#2F8F6A] transition font-medium text-[#2D4A3E]"
+                autoFocus
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#2D4A3E]">
+                  Width (px)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={width}
+                  onChange={(e) => setWidth(e.target.value)}
+                  className="w-full text-sm px-3 py-1.5 rounded-md border border-gray-300 hover:bg-gray-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#2F8F6A] focus:border-[#2F8F6A] transition font-medium text-[#2D4A3E]"
+                  autoFocus
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#2D4A3E]">
+                  Height (px)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={height}
+                  onChange={(e) => setHeight(e.target.value)}
+                  className="w-full text-sm px-3 py-1.5 rounded-md border border-gray-300 hover:bg-gray-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#2F8F6A] focus:border-[#2F8F6A] transition font-medium text-[#2D4A3E]"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#EFF1E9]">
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-xs px-3 py-1.5 rounded-md border border-[#D1D5D0] hover:bg-[#EFF1E9] text-[#2D4A3E] transition font-medium"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="text-xs px-3 py-1.5 rounded-md bg-[#2D4A3E] hover:bg-[#1f352c] text-white transition font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#2F8F6A]"
+            >
+              Save
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+/* ═══════════════════════════════════════════════════════════
+   BrushStrokeEditPanel — Small Visual Inline Edit Panel for Repeating Brushes
+   ═══════════════════════════════════════════════════════════ */
+const BrushStrokeEditPanel = ({ shape, position, onUpdate, onDelete }) => {
+  const nodeProps = shape.properties || {};
+
+  const handleUpdate = (key, value) => {
+    onUpdate({ [key]: value });
+  };
+
+  if (!position) return null;
+
+  return (
+    <div
+      className="brush-stroke-edit-panel fixed z-50 animate-fade-in"
+      onMouseDown={(e) => e.stopPropagation()}
+      style={{
+        left: position.x,
+        top: position.y,
+      }}
+    >
+      <div className="w-[280px] bg-white rounded-xl border border-gray-200 shadow-xl p-4 space-y-4 font-sans text-gray-700">
+        {/* Title and ID */}
+        <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+          <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block">
+            Edit Selected Stroke
+          </span>
+          <span className="text-[10px] text-gray-400 font-medium font-mono">
+            {shape.id.length > 16 ? `${shape.id.substring(0, 16)}...` : shape.id}
+          </span>
+        </div>
+
+        {/* Spacing / Padding slider */}
+        <div>
+          <div className="flex justify-between items-center mb-1">
+            <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Padding / Spacing</span>
+            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+              {nodeProps.spacing || 30}px
+            </span>
+          </div>
+          <input
+            type="range"
+            min="5"
+            max="200"
+            step="1"
+            value={nodeProps.spacing || 30}
+            onChange={(e) => handleUpdate('spacing', parseInt(e.target.value))}
+            className="w-full h-1.5 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-emerald-600 focus:outline-none"
+          />
+        </div>
+
+        {/* Element Size slider */}
+        <div>
+          <div className="flex justify-between items-center mb-1">
+            <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Element Size</span>
+            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+              {nodeProps.iconWidth || 30}px
+            </span>
+          </div>
+          <input
+            type="range"
+            min="10"
+            max="150"
+            step="1"
+            value={nodeProps.iconWidth || 30}
+            onChange={(e) => {
+              const size = parseInt(e.target.value);
+              onUpdate({ iconWidth: size, iconHeight: size });
+            }}
+            className="w-full h-1.5 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-emerald-600 focus:outline-none"
+          />
+        </div>
+
+        {/* Curve Spline Curvature (Tension) slider - ONLY for freehand spline paths */}
+        {(shape.shapeType !== 'rect' && shape.shapeType !== 'circle') && (
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Line Curve (Tension)</span>
+              <span className="text-xs font-semibold text-violet-700 bg-violet-50 px-1.5 py-0.5 rounded">
+                {Math.round((nodeProps.tension ?? 0.5) * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value={nodeProps.tension ?? 0.5}
+              onChange={(e) => handleUpdate('tension', parseFloat(e.target.value))}
+              className="w-full h-1.5 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-violet-600 focus:outline-none"
+            />
+            <span className="text-[9px] text-gray-400 font-medium mt-0.5 block">
+              Drag the <span className="text-violet-600 font-semibold">purple anchor handle</span> on canvas to adjust curvature directly.
+            </span>
+          </div>
+        )}
+
+        {/* Line Configuration Selector */}
+        <div>
+          <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mb-1.5">Line Configuration</span>
+          <div className="grid grid-cols-3 gap-1 rounded-lg bg-gray-100 p-0.5">
+            {['single', 'double', 'multiple'].map((style) => (
+              <button
+                key={style}
+                onClick={() => handleUpdate('lineStyle', style)}
+                type="button"
+                className={`rounded-md py-1 text-center text-xs font-semibold capitalize transition-all ${
+                  (nodeProps.lineStyle || 'single') === style
+                    ? 'bg-white text-emerald-800 shadow-sm font-bold border border-gray-200/20'
+                    : 'text-gray-500 hover:text-gray-900'
+                }`}
+              >
+                {style}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Context Deletion Button */}
+        <button
+          onClick={onDelete}
+          type="button"
+          className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 hover:border-rose-300 active:scale-[0.98] transition-all"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6" />
+          </svg>
+          Delete Selected Stroke
+        </button>
+      </div>
     </div>
   );
 };

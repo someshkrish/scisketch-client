@@ -9,6 +9,7 @@ import GraphCreatorPanel from "./analyze-graph/GraphCreatorPanel";
 import TableView from "./analyze-graph/TableView";
 import ReportTableView from "./analyze-graph/ReportTableView";
 import GraphView from "./analyze-graph/GraphView";
+import GraphEditPanel from "./analyze-graph/GraphEditPanel";
 import { tw, chart } from "../theme/colors";
 
 const TABLE_DATASETS_STORAGE_KEY = 'scisketch.datasets.v1';
@@ -43,8 +44,156 @@ const withDefaultTableFormat = (datasetsList = []) => {
 
 
 
+// Helper: unified robust payload generator
+const buildGraphPayload = (graphType, data, config, chartTitle, xLabel, yLabel, style) => {
+  const x = config.xAxis;
+  const yAxes = (config.yAxes && config.yAxes.length > 0) ? config.yAxes : (config.yAxis ? [config.yAxis] : []);
+  const y = yAxes[0] || '';
+  const groupCol = config.grouping;
+  const category = config.category;
+  const value = config.value;
+
+  const buildSeriesPayload = (endpoint, ptMapper) => {
+    if (yAxes.length === 0) return null;
+    if (yAxes.length > 1) {
+      const series = yAxes.map(yName => ({ name: yName, points: data.map(d => ptMapper(d, yName)) }));
+      return { endpoint, body: { data: series, title: chartTitle, x_label: xLabel || x, y_label: yLabel || yAxes.join(', '), style } };
+    }
+    if (groupCol && data.length > 0 && groupCol in data[0]) {
+      const groups = [...new Set(data.map(d => d[groupCol]))].filter(v => v != null && v !== '');
+      const series = groups.map(g => ({
+        name: String(g),
+        points: data.filter(d => d[groupCol] === g).map(d => ptMapper(d, y)),
+      }));
+      return { endpoint, body: { data: series, title: chartTitle, x_label: xLabel || x, y_label: yLabel || y, style } };
+    }
+    return { endpoint, body: { data: data.map(d => ptMapper(d, y)), title: chartTitle, x_label: xLabel || x, y_label: yLabel || y, style } };
+  };
+
+  if (['bar', 'column'].includes(graphType)) {
+    return buildSeriesPayload('/api/chart/bar/base64', (d, yCol) => ({ label: String(d[x]), value: Number(d[yCol]) }));
+  } else if (graphType === 'barh') {
+    return buildSeriesPayload('/api/chart/barh/base64', (d, yCol) => ({ label: String(d[x]), value: Number(d[yCol]) }));
+  } else if (['line', 'dose_response', 'mean_line'].includes(graphType)) {
+    return buildSeriesPayload('/api/chart/line/base64', (d, yCol) => ({ x: String(d[x]), y: Number(d[yCol]) }));
+  } else if (['scatter', 'mean_point'].includes(graphType)) {
+    return buildSeriesPayload('/api/chart/scatter/base64', (d, yCol) => ({ x: Number(d[x]), y: Number(d[yCol]) }));
+  } else if (graphType === 'box') {
+    if (yAxes.length > 1) {
+      const boxData = yAxes.map(yName => ({ label: yName, values: data.map(d => Number(d[yName])).filter(v => !isNaN(v)) }));
+      return { endpoint: '/api/chart/box/base64', body: { data: boxData, title: chartTitle, x_label: xLabel || 'Column', y_label: yLabel || yAxes.join(', '), style } };
+    } else {
+      const groups = groupCol ? [...new Set(data.map(d => d[groupCol]))].filter(Boolean) : [y];
+      const boxData = groupCol
+        ? groups.map(g => ({ label: String(g), values: data.filter(d => d[groupCol] === g).map(d => Number(d[y])).filter(v => !isNaN(v)) }))
+        : [{ label: y, values: data.map(d => Number(d[y])).filter(v => !isNaN(v)) }];
+      return { endpoint: '/api/chart/box/base64', body: { data: boxData, title: chartTitle, x_label: xLabel || groupCol || x || 'Group', y_label: yLabel || y, style } };
+    }
+  } else if (graphType === 'violin') {
+    if (yAxes.length > 1) {
+      const violinData = yAxes.map(yName => ({ label: yName, values: data.map(d => Number(d[yName])).filter(v => !isNaN(v)) }));
+      return { endpoint: '/api/chart/violin/base64', body: { data: violinData, title: chartTitle, x_label: xLabel || 'Column', y_label: yLabel || yAxes.join(', '), style } };
+    } else {
+      const groups = groupCol ? [...new Set(data.map(d => d[groupCol]))].filter(Boolean) : ['All Data'];
+      const violinData = groupCol
+        ? groups.map(g => ({ label: String(g), values: data.filter(d => d[groupCol] === g).map(d => Number(d[y])).filter(v => !isNaN(v)) }))
+        : [{ label: y, values: data.map(d => Number(d[y])).filter(v => !isNaN(v)) }];
+      return { endpoint: '/api/chart/violin/base64', body: { data: violinData, title: chartTitle, x_label: xLabel || groupCol || x || 'Group', y_label: yLabel || y, style } };
+    }
+  } else if (['pie', 'donut'].includes(graphType)) {
+    const pieData = data.map(d => ({ label: String(d[category]), value: Number(d[value]) }));
+    return { endpoint: '/api/chart/pie/base64', body: { data: pieData, title: chartTitle, style } };
+  } else if (['heatmap', 'well_plate'].includes(graphType)) {
+    const hx = config.xAxis; const hy = config.yAxis;
+    const xVals = [...new Set(data.map(d => String(d[hx])))].sort();
+    const yVals = [...new Set(data.map(d => String(d[hy])))].sort();
+    const matrix = yVals.map(() => xVals.map(() => 0));
+    data.forEach(d => {
+      const xi = xVals.indexOf(String(d[hx])); const yi = yVals.indexOf(String(d[hy]));
+      if (xi !== -1 && yi !== -1) matrix[yi][xi] = Number(d[config.value]) || 0;
+    });
+    return { endpoint: '/api/chart/heatmap/base64', body: { matrix, x_labels: xVals, y_labels: yVals, title: chartTitle, style } };
+  } else if (graphType === 'histogram') {
+    return { endpoint: '/api/chart/histogram/base64', body: { data, title: chartTitle, x_label: xLabel || config.column || 'Values', column: config.column, style } };
+  } else if (graphType === 'bubble') {
+    const bubbleData = data.map(d => ({ x: Number(d[config.xAxis]), y: Number(d[config.yAxis]), z: Number(d[config.zAxis]) }));
+    return { endpoint: '/api/chart/bubble/base64', body: { data: bubbleData, title: chartTitle, x_label: xLabel || config.xAxis, y_label: yLabel || config.yAxis, style } };
+  } else if (graphType === 'radar') {
+    const labels = data.map(d => String(d[config.xAxis]));
+    const series = yAxes.map(yName => {
+      const s = { name: yName };
+      labels.forEach((l, i) => { s[l] = Number(data[i][yName]); });
+      return s;
+    });
+    return { endpoint: '/api/chart/radar/base64', body: { data: series, labels, title: chartTitle, style } };
+  } else if (graphType === 'volcano') {
+    return { endpoint: '/api/chart/volcano/base64', body: { data, title: chartTitle, fc_col: config.fc_col, p_col: config.p_col, style } };
+  } else if (graphType === 'swarm') {
+    return { endpoint: '/api/chart/swarm/base64', body: { data, title: chartTitle, x_col: config.xAxis, y_col: config.yAxis, x_label: xLabel || config.xAxis, y_label: yLabel || config.yAxis, style } };
+  } else if (graphType === 'survival') {
+    return { endpoint: '/api/chart/survival/base64', body: { data, title: chartTitle, time_col: config.time_col, event_col: config.event_col, group_col: config.group_col, style } };
+  } else if (graphType === 'ternary') {
+    return { endpoint: '/api/chart/ternary/base64', body: { data, title: chartTitle, top_col: config.top_col, left_col: config.left_col, right_col: config.right_col, style } };
+  } else if (graphType === 'doseresponse') {
+    return { endpoint: '/api/chart/doseresponse/base64', body: { data, title: chartTitle, x_col: config.xAxis, y_col: config.yAxis, style } };
+  } else if (graphType === 'enzymekinetics') {
+    return { endpoint: '/api/chart/enzymekinetics/base64', body: { data, title: chartTitle, x_col: config.xAxis, y_col: config.yAxis, show_lineweaver_burk: config.show_lineweaver_burk, style } };
+  } else if (graphType === 'clusteredheatmap') {
+    return { endpoint: '/api/chart/clusteredheatmap/base64', body: { data, title: chartTitle, columns: config.columns, metric: config.metric, style } };
+  } else if (graphType === 'pcabiplot') {
+    return { endpoint: '/api/chart/pcabiplot/base64', body: { data, title: chartTitle, columns: config.columns, group_col: config.group_col, style } };
+  } else if (graphType === 'circos') {
+    return { endpoint: '/api/chart/circos/base64', body: { data, title: chartTitle, source_col: config.source_col, target_col: config.target_col, weight_col: config.weight_col, style } };
+  } else if (graphType === 'sequencelogo') {
+    return { endpoint: '/api/chart/sequencelogo/base64', body: { data, title: chartTitle, sequence_col: config.sequence_col, style } };
+  } else if (graphType === 'violinjitter') {
+    return { endpoint: '/api/chart/violinjitter/base64', body: { data, title: chartTitle, x_col: config.xAxis, y_col: config.yAxis, show_jitter: config.show_jitter, style } };
+  } else if (graphType === 'dendrogram') {
+    return { endpoint: '/api/chart/dendrogram/base64', body: { data, title: chartTitle, columns: config.columns, label_col: config.label_col, style } };
+  } else {
+    // fallback to bar
+    const barData = data.filter(d => d[x] !== undefined && d[y] !== undefined).map(d => ({ label: String(d[x]), value: Number(d[y]) }));
+    return { endpoint: '/api/chart/bar/base64', body: { data: barData, title: chartTitle, x_label: xLabel || x, y_label: yLabel || y, style } };
+  }
+};
+
+const base64ToBlob = (base64, mime) => {
+  const byteString = atob(base64.split(',')[1]);
+  const ab = new ArrayBuffer(byteString.length);
+  const ia = new Uint8Array(ab);
+  for (let i = 0; i < byteString.length; i++) {
+    ia[i] = byteString.charCodeAt(i);
+  }
+  return new Blob([ab], { type: mime });
+};
+
+const uploadProjThumbnail = async (projectId, imageUrl) => {
+  if (!projectId || !imageUrl) return;
+  try {
+    let blob;
+    if (imageUrl.startsWith('data:image/')) {
+        blob = base64ToBlob(imageUrl, 'image/png');
+    } else {
+        const res = await fetch(imageUrl);
+        if (!res.ok) throw new Error(`Failed to fetch thumbnail image: ${res.status}`);
+        blob = await res.blob();
+    }
+    const formData = new FormData();
+    formData.append('file', blob, 'thumbnail.png');
+    await fetch(`/api/sketch/v1/${projectId}/thumbnail`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+    });
+  } catch (err) {
+    console.error('Failed to upload thumbnail:', err);
+  }
+};
+
 const DatasetAndGraphIllustrationPage = () => {
   const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const projectId = params.get('projectId') || params.get('id');
     const [datasets, setDatasets] = useState(() => {
         const routeDatasets = location.state?.datasets;
         if (routeDatasets && routeDatasets.length > 0) {
@@ -116,7 +265,7 @@ const DatasetAndGraphIllustrationPage = () => {
       if (!activeDs?.backendId) return; // dataset not yet synced to backend
       try {
           await fetch(
-              `http://127.0.0.1:5000/api/datasets/${activeDs.backendId}/analyses/`,
+              `/api/datasets/${activeDs.backendId}/analyses/`,
               {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
@@ -128,521 +277,81 @@ const DatasetAndGraphIllustrationPage = () => {
       }
   };
 
-  const handleCreateGraph = () => {
+  const handleCreateGraph = async () => {
     if (!selectedGraphType || !datasets[activeDatasetIndex]?.data) return;
-    
+
     const activeDataset = datasets[activeDatasetIndex];
     const data = activeDataset.data;
+    const x = graphConfig.xAxis || '';
+    const yAxes = (graphConfig.yAxes && graphConfig.yAxes.length > 0)
+      ? graphConfig.yAxes
+      : (graphConfig.yAxis ? [graphConfig.yAxis] : []);
     
-    // 1. Identify filtered Columns
-    let filteredColumns = [];
-    if (graphConfig.dataLayout === 'wide' && ['heatmap', 'well_plate'].includes(selectedGraphType)) {
-        if (graphConfig.rowLabel) filteredColumns.push(graphConfig.rowLabel);
-        if (graphConfig.dataColumns) filteredColumns.push(...graphConfig.dataColumns);
-    } else {
-        if (graphConfig.xAxis) filteredColumns.push(graphConfig.xAxis);
-        if (graphConfig.yAxis) filteredColumns.push(graphConfig.yAxis);
-        if (graphConfig.grouping) filteredColumns.push(graphConfig.grouping);
-        if (graphConfig.sample) filteredColumns.push(graphConfig.sample);
-        if (graphConfig.category) filteredColumns.push(graphConfig.category);
-        if (graphConfig.value) filteredColumns.push(graphConfig.value);
-    }
-    
-    // Deduplicate
-    filteredColumns = [...new Set(filteredColumns)];
+    const filteredColumns = [];
+    if (x) filteredColumns.push(x);
+    if (yAxes && yAxes.length > 0) filteredColumns.push(...yAxes);
+    if (graphConfig.grouping) filteredColumns.push(graphConfig.grouping);
 
-    if (filteredColumns.length === 0) {
-        setNotification("Please select variables for the graph");
-        setTimeout(() => setNotification(null), 3000);
-        return;
-    }
-
-    // 2. Create subdataset data (filtered rows with only selected columns)
-    const subDatasetData = data.map(row => {
+    let subDatasetData = data;
+    if (filteredColumns.length > 0) {
+      subDatasetData = data.map(row => {
         const newRow = {};
-        filteredColumns.forEach(col => newRow[col] = row[col]);
-        return newRow;
-    });
-
-    // 3. Prepare Plotly Data
-    let plotData = [];
-    
-    // Modern Palette (Scientific: Blue, Red, Green, Orange, Purple)
-    const modernColors = chart.modernPalette;
-
-    let layout = { 
-        title: {
-            text: `${selectedGraphType.charAt(0).toUpperCase() + selectedGraphType.slice(1)} Chart`,
-            font: { family: 'Inter, system-ui, sans-serif', size: 20, color: chart.titleText }, // Modern Title
-            xref: 'paper', // Center relative to plot area (0-1)
-            x: 0.5,
-            xanchor: 'center',
-            yanchor: 'bottom'
-        },
-        autosize: true,
-        font: { family: 'Inter, system-ui, sans-serif', size: 12, color: chart.axisText },
-        plot_bgcolor: chart.plotBg,
-        paper_bgcolor: chart.paperBg,
-        margin: { t: 80, l: 80, r: 40, b: 80 },
-        legend: {
-            x: 1.02, // Just outside top-right
-            y: 1,
-            xanchor: 'left',
-            yanchor: 'top',
-            bgcolor: chart.legendBg,
-            bordercolor: chart.legendBorder,
-            borderwidth: 1
-        },
-        colorway: modernColors, // Use modern palette
-        hoverlabel: { bgcolor: chart.hoverLabelBg, bordercolor: chart.hoverLabelBorder, font: { family: 'Inter, system-ui, sans-serif' } },
-        images: [], // Placeholder for user-added graphics/logos
-        shapes: []  // Placeholder for user-added shapes
-    };
-
-    // Scientific Style Axes (Modernized)
-    const scientificAxis = {
-        showline: true,
-        linewidth: 2,
-        linecolor: chart.axisLine, // Slate-700 (Softer than pure black)
-        mirror: false,        // "L" axis style
-        ticks: 'outside',
-        tickwidth: 2,
-        tickcolor: chart.tickColor,
-        showgrid: false,
-        zeroline: false,
-        title: { font: { size: 14, weight: 'bold' } },
-        tickfont: { size: 12 }
-    };
-
-    try {
-        const hasGrouping = !!graphConfig.grouping && data.length > 0 && (graphConfig.grouping in data[0]);
-        // Get unique groups if grouping is enabled, otherwise use a single default group
-        const uniqueGroups = hasGrouping 
-            ? [...new Set(data.map(d => d[graphConfig.grouping]))].filter(g => g !== undefined && g !== null)
-            : ["All Data"];
-        
-        // Define marker symbols for different groups
-        const markerSymbols = ['circle', 'square', 'triangle-up', 'diamond', 'cross', 'x'];
-
-        // Iterate through groups to create traces
-        uniqueGroups.forEach((group, index) => {
-            // Filter data for this group
-            const groupData = hasGrouping 
-                ? data.filter(d => d[graphConfig.grouping] === group)
-                : data;
-
-            // Common textual info from Sample column if selected
-            const hoverText = graphConfig.sample 
-                ? groupData.map(d => `${graphConfig.sample}: ${d[graphConfig.sample]}`)
-                : undefined;
-            
-            const traceName = hasGrouping ? String(group) : undefined;
-            const markerSymbol = markerSymbols[index % markerSymbols.length];
-
-            if (['bar', 'column'].includes(selectedGraphType)) {
-                 const xRaw = groupData.map(d => d[graphConfig.xAxis]);
-                 const yRaw = groupData.map(d => d[graphConfig.yAxis]);
-                 
-                 let x, y, orientation;
-                 
-                 if (selectedGraphType === 'bar') {
-                     // Horizontal Bar: Categories on Y, Values on X
-                     x = yRaw;
-                     y = xRaw;
-                     orientation = 'h';
-                 } else {
-                     // Vertical Column: Categories on X, Values on Y
-                     x = xRaw;
-                     y = yRaw;
-                     orientation = 'v';
-                 }
-
-                 plotData.push({
-                     x, y, 
-                     name: traceName,
-                     type: 'bar',
-                     orientation: orientation,
-                     text: hoverText,
-                 });
-                 
-                 if (hasGrouping) layout.barmode = 'group';
-
-            } else if (['mean_point', 'mean_line'].includes(selectedGraphType)) {
-                 // Scientific "Dot Plot" / "Line Plot" with manually grouped Stacking
-                 const xVals = groupData.map(d => d[graphConfig.xAxis]);
-                 const yVals = groupData.map(d => Number(d[graphConfig.yAxis]));
-                 
-                 // Get all unique X categories across ALL groups to normalize the axis
-                 const allXCategories = [...new Set(data.map(d => d[graphConfig.xAxis]))].sort();
-                 
-                 // Calculate Group Offset (centering the groups around the category tick)
-                 // e.g. 2 groups: offsets [-0.15, +0.15]
-                 const groupWidth = 0.3;
-                 const groupOffset = (index - (uniqueGroups.length - 1) / 2) * groupWidth;
-
-                 // 1. Raw Data Trace (Manual Jitter Scatter)
-                 const jitterAmount = 0.08;
-                 const xNumericRaw = xVals.map(cat => {
-                     const catIdx = allXCategories.indexOf(cat);
-                     // Add Group Offset + Random Jitter
-                     return catIdx + groupOffset + (Math.random() - 0.5) * jitterAmount; 
-                 });
-
-                 plotData.push({
-                     type: 'scatter',
-                     mode: 'markers',
-                     x: xNumericRaw,
-                     y: yVals,
-                     name: traceName + ' (Raw)',
-                     marker: { 
-                         size: 7, 
-                         opacity: 0.5,
-                         symbol: 'circle',
-                         color: modernColors[index % modernColors.length],
-                         line: { width: 1, color: 'white' }
-                     },
-                     hoverinfo: 'y',
-                     showlegend: false
-                 });
-
-                 // 2. Summary Trace (Mean calculation)
-                 // Group by X-Category
-                 const means = [];
-                 const errors = [];
-                 const xNumericSummary = [];
-                 const xNumericLines = []; // For drawing horizontal lines
-                 
-                 allXCategories.forEach((cat, catIdx) => {
-                     // Filter values for this specific Category AND this specific Group
-                     const catVals = groupData
-                        .filter(d => d[graphConfig.xAxis] === cat)
-                        .map(d => Number(d[graphConfig.yAxis]))
-                        .filter(v => !isNaN(v));
-
-                     if(catVals.length > 0) {
-                         const mean = catVals.reduce((a, b) => a + b, 0) / catVals.length;
-                         
-                         // Standard Deviation
-                         const variance = catVals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / catVals.length;
-                         const sd = Math.sqrt(variance);
-                         
-                         means.push(mean);
-                         errors.push(sd);
-                         
-                         // For Dot Plot: Center on calculated group position
-                         xNumericSummary.push(catIdx + groupOffset);
-                         // For Line Plot: Need arrays of [xStart, xEnd, null] to draw disconnected lines
-                         const lineWidth = groupWidth * 0.3; // Shorter line width (match jitter spread)
-                         xNumericLines.push([catIdx + groupOffset - lineWidth/2, catIdx + groupOffset + lineWidth/2]);
-                     }
-                 });
-
-                 if (selectedGraphType === 'mean_line') {
-                     // Draw Horizontal Lines manually using 'scatter' mode='lines'
-                     // Construct flat arrays with null separators: [x1, x2, null, x3, x4, null]
-                     const lineX = [];
-                     const lineY = [];
-                     
-                     xNumericLines.forEach((range, i) => {
-                         lineX.push(range[0], range[1], null);
-                         lineY.push(means[i], means[i], null);
-                     });
-
-                     plotData.push({
-                         type: 'scatter',
-                         mode: 'lines',
-                         x: lineX,
-                         y: lineY,
-                         name: traceName,
-                         line: { 
-                             width: 3, 
-                             color: modernColors[index % modernColors.length] 
-                         },
-                         hoverinfo: 'y+name'
-                     });
-                 } else {
-                     // Mean Point (Dot + Error Bars)
-                     plotData.push({
-                         type: 'scatter',
-                         mode: 'markers',
-                         x: xNumericSummary,
-                         y: means,
-                         name: traceName,
-                         marker: { 
-                             size: 14, 
-                             symbol: 'circle',
-                             color: modernColors[index % modernColors.length],
-                             line: { width: 2, color: 'white' }
-                         },
-                         error_y: {
-                             type: 'data',
-                             array: errors,
-                             visible: true,
-                             color: modernColors[index % modernColors.length],
-                             thickness: 2,
-                             width: 4
-                         }
-                     });
-                 }
-
-                 // Apply Custom Axis Tick Mapping (Override default category mapping)
-                 layout.xaxis = { 
-                    ...scientificAxis, 
-                    title: graphConfig.xAxis,
-                    tickmode: 'array',
-                    tickvals: allXCategories.map((_, i) => i),
-                    ticktext: allXCategories
-                 };
-                 layout.yaxis = { ...scientificAxis, title: graphConfig.yAxis };
-
-            } else if (selectedGraphType === 'line') {
-                 const x = groupData.map(d => d[graphConfig.xAxis]);
-                 const y = groupData.map(d => d[graphConfig.yAxis]);
-                 
-                 plotData.push({ 
-                     x, y, 
-                     name: traceName,
-                     type: 'scatter', 
-                     mode: 'lines+markers',
-                     text: hoverText,
-                     marker: { symbol: markerSymbol, size: 10, line: { width: 1.5, color: chart.markerBorder } },
-                     error_y: { visible: true, width: 4 }, // Add default error bars structure (data needed)
-                     line: { width: 3 }
-                 });
-
-                 // Apply scientific layout
-                 layout.xaxis = { ...scientificAxis, title: graphConfig.xAxis };
-                 layout.yaxis = { ...scientificAxis, title: graphConfig.yAxis };
-
-            } else if (selectedGraphType === 'scatter') {
-                const x = groupData.map(d => d[graphConfig.xAxis]);
-                const y = groupData.map(d => d[graphConfig.yAxis]);
-                
-                plotData.push({
-                    x, y,
-                    name: traceName,
-                    mode: 'markers',
-                    type: 'scatter',
-                    text: hoverText,
-                    marker: { symbol: markerSymbol, size: 10, line: { width: 1.5, color: chart.markerBorder } }
-                });
-                // Apply scientific layout
-                layout.xaxis = { ...scientificAxis, title: graphConfig.xAxis };
-                layout.yaxis = { ...scientificAxis, title: graphConfig.yAxis };
-
-            } else if (selectedGraphType === 'dose_response') {
-                 const x = groupData.map(d => d[graphConfig.xAxis]);
-                 const y = groupData.map(d => d[graphConfig.yAxis]);
-                 plotData.push({ 
-                     x, y, 
-                     name: traceName,
-                     type: 'scatter', 
-                     mode: 'lines+markers',
-                     line: { shape: 'spline' },
-                     text: hoverText
-                 });
-
-            } else if (selectedGraphType === 'violin') {
-                const x = groupData.map(d => d[graphConfig.xAxis]);
-                const y = groupData.map(d => d[graphConfig.yAxis]);
-                
-                plotData.push({
-                    type: 'violin',
-                    x: x,
-                    y: y,
-                    name: traceName,
-                    points: 'all',   
-                    jitter: 0.5,     
-                    pointpos: 0,     // Points inside the violin
-                    box: { 
-                        visible: true, 
-                        width: 0.25, // Wider box for visibility
-                        line: { color: chart.boxLine, width: 2 }, // Dark border for the box (Median line is inside this box)
-                        fillcolor: chart.boxFill // Semi-transparent white fill for the box to pop against the violin
-                    },
-                    meanline: { 
-                        visible: true, 
-                        color: chart.meanLine, // Black line for Mean
-                        width: 2
-                    },
-                    text: hoverText,
-                    marker: { 
-                        size: 3,     
-                        color: chart.outlierPoint, // Dark Slate-800 for high contrast points
-                        opacity: 0.8,
-                        line: { width: 0 }
-                    },
-                    fillcolor: modernColors[index % modernColors.length],
-                    line: { color: modernColors[index % modernColors.length], width: 1 }, 
-                    opacity: 0.6
-                });
-                
-                if (hasGrouping) layout.violinmode = 'group';
-            } else if (['heatmap', 'well_plate'].includes(selectedGraphType)) {
-                 const xVal = graphConfig.xAxis;
-                 const yVal = graphConfig.yAxis;
-                 const zVal = graphConfig.value;
-
-                 let x = [], y = [], z = [], text = [];
-
-                 if (graphConfig.dataLayout === 'wide') {
-                    const rowLabelCol = graphConfig.rowLabel;
-                    const dataCols = graphConfig.dataColumns || [];
-                    if (dataCols.length > 0) {
-                         const distinctY = rowLabelCol ? groupData.map(d => d[rowLabelCol]) : groupData.map((_, i) => `Row ${i + 1}`);
-                         const distinctX = dataCols;
-
-                         // Flatten data if Well Plate (for Scatter rendering)
-                         if (selectedGraphType === 'well_plate') {
-                            groupData.forEach((row, rIdx) => {
-                                 dataCols.forEach((col) => {
-                                     x.push(col);
-                                     y.push(distinctY[rIdx]);
-                                     z.push(row[col]);
-                                     const val = Number(row[col]);
-                                     text.push(isNaN(val) ? row[col] : val.toFixed(1));
-                                 });
-                            });
-                         } else {
-                             // Standard Heatmap (Matrix 2D)
-                             x = distinctX;
-                             y = distinctY;
-                             z = groupData.map(d => dataCols.map(c => d[c]));
-                         }
-                    }
-                 } else if (xVal && yVal && zVal) {
-                    const distinctX = [...new Set(groupData.map(d => d[xVal]))].sort((a,b) => {
-                         const na = Number(a), nb = Number(b);
-                         return (!isNaN(na) && !isNaN(nb)) ? na - nb : String(a).localeCompare(String(b));
-                    });
-                    const distinctY = [...new Set(groupData.map(d => d[yVal]))].sort((a,b) => {
-                         const na = Number(a), nb = Number(b);
-                         return (!isNaN(na) && !isNaN(nb)) ? na - nb : String(a).localeCompare(String(b));
-                    });
-                    
-                    if (selectedGraphType === 'well_plate') {
-                         groupData.forEach(d => {
-                             x.push(d[xVal]);
-                             y.push(d[yVal]);
-                             z.push(d[zVal]);
-                             const val = Number(d[zVal]);
-                             text.push(isNaN(val) ? d[zVal] : val.toFixed(1));
-                         });
-                    } else {
-                        // Matrix Logic
-                        z = distinctY.map(() => distinctX.map(() => null));
-                        groupData.forEach(d => {
-                            const xIdx = distinctX.indexOf(d[xVal]);
-                            const yIdx = distinctY.indexOf(d[yVal]);
-                            if (xIdx !== -1 && yIdx !== -1) z[yIdx][xIdx] = d[zVal];
-                        });
-                        x = distinctX;
-                        y = distinctY;
-                    }
-                 }
-                 
-                 if (selectedGraphType === 'well_plate') {
-                      plotData.push({
-                        type: 'scatter',
-                        mode: 'markers+text',
-                        x: x,
-                        y: y,
-                        text: text,
-                        textfont: { family: 'Inter, sans-serif', size: 10, color: 'white' }, // Contrast text
-                        marker: {
-                             symbol: 'circle',
-                             size: 28,
-                             color: z,
-                             colorscale: 'Blues',
-                             showscale: false,
-                             line: { width: 1.5, color: chart.darkBlueBorder }, // Dark Blue border
-                             cmin: z.some(v => isNaN(Number(v))) ? undefined : Math.min(...z),
-                             cmax: z.some(v => isNaN(Number(v))) ? undefined : Math.max(...z)
-                        },
-                        name: traceName
-                      });
-                      
-                      layout.xaxis = { side: 'top', tickmode: 'linear', showgrid: false, zeroline: false };
-                      layout.yaxis = { autorange: 'reversed', tickmode: 'linear', showgrid: false, zeroline: false };
-                      // Add container shape
-                      layout.shapes = [{
-                          type: 'rect',
-                          xref: 'paper', yref: 'paper',
-                          x0: -0.05, y0: -0.05, x1: 1.05, y1: 1.05,
-                          line: { color: chart.gridLine, width: 4 },
-                          fillcolor: chart.gridFill,
-                          layer: 'below'
-                      }];
-
-                 } else {
-                     // Classic Heatmap
-                     plotData.push({
-                        type: 'heatmap',
-                        x: x, y: y, z: z,
-                        colorscale: 'Viridis',
-                        xgap: 1, ygap: 1,
-                        name: traceName,
-                        showscale: true
-                    });
-                 }
-            }
+        filteredColumns.forEach(col => {
+          if (row[col] !== undefined) newRow[col] = row[col];
         });
-
-        // Pie/Donut are usually not grouped by trace but by category slice
-        if (['pie', 'donut'].includes(selectedGraphType)) {
-            const labels = data.map(d => d[graphConfig.category]);
-            const values = data.map(d => d[graphConfig.value]);
-            
-            plotData.push({
-                labels, values,
-                type: 'pie',
-                hole: selectedGraphType === 'donut' ? 0.4 : 0,
-                // Removed Theme colors to allow colorful default slices
-            });
-        }
-        
-        // Add axis titles (Merging with existing config to preserve styles)
-        if (!['pie', 'donut'].includes(selectedGraphType)) {
-            if (selectedGraphType === 'bar') {
-                // For Horizontal Bar: Visual X-axis displays Values, Visual Y-axis displays Categories
-                layout.xaxis = { ...(layout.xaxis || {}), title: graphConfig.yAxis };
-                layout.yaxis = { ...(layout.yaxis || {}), title: graphConfig.xAxis };
-            } else {
-                // Standard Orientation (Column, Line, Scatter, etc.)
-                layout.xaxis = { ...(layout.xaxis || {}), title: graphConfig.xAxis };
-                layout.yaxis = { ...(layout.yaxis || {}), title: graphConfig.yAxis };
-            }
-            
-            if (hasGrouping) {
-                // Merge with existing legend styles defined in layout initialization
-                layout.legend = { ...(layout.legend || {}), title: { text: graphConfig.grouping } };
-                layout.showlegend = true;
-            }
-        }
-
-    } catch (e) {
-        console.error("Error creating graph data", e);
+        return newRow;
+      });
     }
 
-    // 4. Create New Item (Subdataset) with Graph
-    let count = (activeDataset.items ? activeDataset.items.length : 0) + 1;
-    let newItemName = `SubData ${count}`;
-    while (activeDataset.items && activeDataset.items.some(item => (item.name || item.subdatasetname) === newItemName)) {
+    const chartTitle = `${selectedGraphType.toUpperCase()} Graph`;
+    
+    // Default style with colorless/transparent background
+    const style = {
+      title_fontsize: 14,
+      title_fontweight: 'bold',
+      axis_fontsize: 12,
+      axis_fontweight: 'normal',
+      tick_fontsize: 10,
+      bg_color: 'transparent',
+      grid_color: '#dddddd',
+      show_grid: true,
+      colors: ['#2D4A3E', '#2F8F6A', '#4CAF8E', '#2ACC8B', '#5A6B63'],
+    };
+
+    const payload = buildGraphPayload(selectedGraphType, data, graphConfig, chartTitle, undefined, undefined, style);
+
+    if (!payload) {
+      setNotification("Could not build chart payload. Check column selections.");
+      setTimeout(() => setNotification(null), 3000);
+      return;
+    }
+
+    setNotification("Generating graph...");
+    try {
+      const res = await fetch(payload.endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload.body),
+      });
+      if (!res.ok) throw new Error(`Backend error: ${res.status}`);
+      const json = await res.json();
+
+      let count = (activeDataset.items ? activeDataset.items.length : 0) + 1;
+      let newItemName = `SubData ${count}`;
+      while (activeDataset.items && activeDataset.items.some(item => (item.name || item.subdatasetname) === newItemName)) {
         count++;
         newItemName = `SubData ${count}`;
-    }
+      }
 
-    const graphName = `Graph 1`;
-    
-    const newGraph = {
-        name: graphName,
-        plotData,
-        layout,
+      const newGraph = {
+        name: `Graph ${count}`,
+        image: json.image,
         type: selectedGraphType,
-        config: graphConfig
-    };
+        config: graphConfig,
+        styleOverrides: style,
+      };
 
-    const newItem = {
+      const newItem = {
         subdatasetname: newItemName,
         subdatasetcolumnname: filteredColumns,
         subdatasetdata: subDatasetData,
@@ -650,26 +359,109 @@ const DatasetAndGraphIllustrationPage = () => {
         expanded: true,
         graphs: [newGraph],
         analyses: []
+      };
+
+      const updatedDatasets = [...datasets];
+      if (!updatedDatasets[activeDatasetIndex].items) {
+        updatedDatasets[activeDatasetIndex].items = [];
+      }
+      updatedDatasets[activeDatasetIndex].items.push(newItem);
+      setDatasets(updatedDatasets);
+
+      setActiveItem(newItemName);
+      showGraph(newGraph, newItemName);
+
+      // Upload project thumbnail
+      const params = new URLSearchParams(location.search);
+      const projectId = params.get('projectId') || params.get('id');
+      if (projectId) {
+        uploadProjThumbnail(projectId, json.image);
+      }
+
+      setNotification("Graph created successfully!");
+      setTimeout(() => setNotification(null), 3000);
+    } catch (err) {
+      console.error('Chart generation failed:', err);
+      setNotification("Failed to generate graph.");
+      setTimeout(() => setNotification(null), 4000);
+    }
+  };
+
+  const handleRegenerateGraph = async (styleOverrides) => {
+    if (!currentGraph) return;
+
+    const activeDataset = datasets[activeDatasetIndex];
+    const data = activeDataset?.data;
+    if (!data?.length) return;
+
+    const graphType = currentGraph.type;
+    const cfg = currentGraph.config || {};
+    const chartTitle = styleOverrides.title || currentGraph.name || 'Chart';
+    const xLabel = styleOverrides.xLabel || cfg.xAxis || 'X';
+    const yLabel = styleOverrides.yLabel || cfg.yAxis || 'Y';
+
+    const style = {
+      title_fontsize: styleOverrides.titleFontSize ?? 14,
+      title_fontweight: styleOverrides.titleFontWeight ?? 'bold',
+      axis_fontsize: styleOverrides.axisFontSize ?? 12,
+      axis_fontweight: styleOverrides.axisFontWeight ?? 'normal',
+      tick_fontsize: styleOverrides.tickFontSize ?? 10,
+      bg_color: styleOverrides.bgColor ?? 'transparent',
+      grid_color: styleOverrides.gridColor ?? '#dddddd',
+      show_grid: styleOverrides.showGrid ?? true,
+      colors: styleOverrides.colors ?? [],
     };
 
-    // 5. Update Datasets State
-    const updatedDatasets = [...datasets];
-    // Add to items of active dataset
-    if (!updatedDatasets[activeDatasetIndex].items) {
-        updatedDatasets[activeDatasetIndex].items = [];
+    const configToUse = { ...cfg, ...(styleOverrides.configOverrides || {}) };
+    const payload = buildGraphPayload(graphType, data, configToUse, chartTitle, xLabel, yLabel, style);
+
+    if (!payload) return;
+
+    setNotification('Regenerating graph…');
+    try {
+      const res = await fetch(payload.endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload.body),
+      });
+      if (!res.ok) throw new Error(`Backend error: ${res.status}`);
+      const json = await res.json();
+      
+      const newGraph = {
+        ...currentGraph,
+        name: chartTitle,
+        image: json.image,
+        config: configToUse,
+        styleOverrides: styleOverrides,
+      };
+
+      const updatedDatasets = [...datasets];
+      const items = updatedDatasets[activeDatasetIndex].items || [];
+      const itemIndex = items.findIndex(i => i.subdatasetname === activeItem);
+      if (itemIndex !== -1) {
+        const graphs = items[itemIndex].graphs || [];
+        const graphIndex = graphs.findIndex(g => g.name === currentGraph.name);
+        if (graphIndex !== -1) {
+          graphs[graphIndex] = newGraph;
+        }
+      }
+      setDatasets(updatedDatasets);
+      showGraph(newGraph, activeItem);
+
+      // Upload project thumbnail
+      const params = new URLSearchParams(location.search);
+      const projectId = params.get('projectId') || params.get('id');
+      if (projectId) {
+        uploadProjThumbnail(projectId, json.image);
+      }
+      
+      setNotification("Graph regenerated!");
+      setTimeout(() => setNotification(null), 3000);
+    } catch (err) {
+      console.error('Chart regeneration failed:', err);
+      setNotification("Failed to regenerate graph.");
+      setTimeout(() => setNotification(null), 4000);
     }
-    updatedDatasets[activeDatasetIndex].items.push(newItem);
-    
-    setDatasets(updatedDatasets);
-    
-    // 6. Switch filters/Active Item to new item
-    setActiveItem(newItemName);
-    
-    // 7. Show Graph
-    showGraph(newGraph, newItemName);
-    
-    setNotification("Graph created successfully!");
-    setTimeout(() => setNotification(null), 3000);
   };
   
   // Helper to get active table data (Main or Sub)
@@ -736,12 +528,31 @@ const DatasetAndGraphIllustrationPage = () => {
     // ── Debounced localStorage save (write-behind cache; backend is primary) ─
     const lsDebounceRef = useRef(null);
     useEffect(() => {
-        if (lsDebounceRef.current) clearTimeout(lsDebounceRef.current);
+        if (!datasets.length) return;
+        clearTimeout(lsDebounceRef.current);
         lsDebounceRef.current = setTimeout(() => {
             try {
-                localStorage.setItem(TABLE_DATASETS_STORAGE_KEY, JSON.stringify(datasets));
-            } catch {
-                // ignore persistence failures (quota exceeded, private mode, etc.)
+                localStorage.setItem('scisketch_datasets', JSON.stringify(datasets));
+                // Backend Sync
+                datasets.forEach(ds => {
+                    if (ds.backendId) {
+                        fetch(`/api/datasets/${ds.backendId}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                data: ds.data,
+                                project_metadata: {
+                                    columns: ds.columns,
+                                    columnTypes: ds.columnTypes,
+                                    items: ds.items,
+                                    tableFormat: ds.tableFormat
+                                }
+                            })
+                        }).catch(e => console.error("Auto-sync failed:", e));
+                    }
+                });
+            } catch (err) {
+                // ignore
             }
         }, 1500);
         return () => clearTimeout(lsDebounceRef.current);
@@ -749,7 +560,8 @@ const DatasetAndGraphIllustrationPage = () => {
 
     // ── Load datasets from backend on mount; fall back to localStorage ────────
     useEffect(() => {
-        fetch('http://127.0.0.1:5000/api/datasets/')
+        if (!projectId) return;
+        fetch(`/api/datasets/project/${projectId}`)
             .then(r => r.ok ? r.json() : Promise.reject(r.status))
             .then(serverDatasets => {
                 if (!serverDatasets || serverDatasets.length === 0) return;
@@ -758,14 +570,14 @@ const DatasetAndGraphIllustrationPage = () => {
                     const byName = new Map(prev.map(d => [d.name, d]));
                     return serverDatasets.map(sd => {
                         const local = byName.get(sd.name) || {};
-                        const mergedData = local.data?.length ? local.data : (sd.data || []);
-                        const rawLocalCols = local.columns;
+                        const mergedData = sd.data?.length ? sd.data : (local.data || []);
+                        const rawCols = sd.project_metadata?.columns || local.columns;
                         const mergedCols = (() => {
-                            if (rawLocalCols?.length) {
-                                if (typeof rawLocalCols[0] === 'string') return rawLocalCols;
-                                if (rawLocalCols[0]?.name) return rawLocalCols.map(x => x.name); // legacy {name,type}
+                            if (rawCols?.length) {
+                                if (typeof rawCols[0] === 'string') return rawCols;
+                                if (rawCols[0]?.name) return rawCols.map(x => x.name); // legacy
                             }
-                            return Object.keys((mergedData[0]) || {});
+                            return Object.keys(mergedData[0] || {});
                         })();
                         return {
                             ...local,
@@ -773,15 +585,16 @@ const DatasetAndGraphIllustrationPage = () => {
                             name: sd.name,
                             data: mergedData,
                             columns: mergedCols,
-                            items: local.items || [],
+                            columnTypes: sd.project_metadata?.columnTypes || local.columnTypes,
+                            items: sd.project_metadata?.items || local.items || [],
                             expanded: local.expanded ?? true,
-                            tableFormat: local.tableFormat || 'xy',
+                            tableFormat: sd.project_metadata?.tableFormat || local.tableFormat || 'xy',
                         };
                     });
                 });
             })
             .catch(() => { /* backend offline – keep localStorage state */ });
-    }, []);
+    }, [projectId]);
 
   // Helper state to delay content rendering slightly for smoother effect
   const [showContent, setShowContent] = useState(true);
@@ -816,7 +629,7 @@ const DatasetAndGraphIllustrationPage = () => {
     // 1. Send to Backend — capture backendId for analysis persistence
     let backendId = null;
     try {
-        const response = await fetch('http://127.0.0.1:5000/api/datasets/', {
+        const response = await fetch('/api/datasets/', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: finalName, data: data })
@@ -866,7 +679,7 @@ const DatasetAndGraphIllustrationPage = () => {
     // 1. Send to Backend — capture backendId
     let emptyBackendId = null;
     try {
-        const response = await fetch('http://127.0.0.1:5000/api/datasets/', {
+        const response = await fetch('/api/datasets/', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: finalName, data: [] })
@@ -953,7 +766,7 @@ const DatasetAndGraphIllustrationPage = () => {
     if (location.state?.newDataset) {
         const incoming = location.state.newDataset;
         // Save to backend
-        fetch('http://127.0.0.1:5000/api/datasets/', {
+        fetch('/api/datasets/', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: incoming.name, data: incoming.data })
@@ -1473,7 +1286,7 @@ const DatasetAndGraphIllustrationPage = () => {
       setDatasets(prev => prev.map((d, i) => i === datasetIndex ? { ...d, name: trimmed } : d));
       const bId = datasets[datasetIndex]?.backendId;
       if (bId) {
-        fetch(`http://127.0.0.1:5000/api/datasets/${bId}`, {
+        fetch(`/api/datasets/${bId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: trimmed }),
@@ -1523,7 +1336,7 @@ const DatasetAndGraphIllustrationPage = () => {
     const target = datasets[idx];
     // Fire-and-forget backend delete
     if (target?.backendId) {
-      fetch(`http://127.0.0.1:5000/api/datasets/${target.backendId}`, { method: 'DELETE' })
+      fetch(`/api/datasets/${target.backendId}`, { method: 'DELETE' })
         .catch(err => console.error('Error deleting dataset from backend:', err));
     }
 
@@ -1563,7 +1376,7 @@ const DatasetAndGraphIllustrationPage = () => {
     // Save duplicate to backend
     let backendId = null;
     try {
-      const response = await fetch('http://127.0.0.1:5000/api/datasets/', {
+      const response = await fetch('/api/datasets/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: finalName, data: source.data })
@@ -1746,7 +1559,7 @@ const DatasetAndGraphIllustrationPage = () => {
             </div>
         </div>
 
-           <div className="flex flex-col h-full">
+           <div className="flex flex-col h-full w-[320px] flex-shrink-0 border-l border-y border-gray-200 bg-white rounded-l-2xl overflow-hidden shadow-[-4px_0_15px_rgba(0,0,0,0.03)] my-2">
             {/* Show Create Panel only when not in Graph View, or if user desires always visible. 
                 Preserving original logic: Only in Table View (since Graph View takes full focus usually) */}
             {viewMode !== 'graph' && (
@@ -1765,6 +1578,13 @@ const DatasetAndGraphIllustrationPage = () => {
                     datasets={datasets}
                     setDatasets={setDatasets}
                     onFitSaved={handleFitSaved}
+               />
+            )}
+            {viewMode === 'graph' && (
+               <GraphEditPanel 
+                   currentGraph={currentGraph} 
+                   onRegenerate={handleRegenerateGraph} 
+                   columns={datasets?.[activeDatasetIndex]?.columns || (datasets?.[activeDatasetIndex]?.data?.[0] ? Object.keys(datasets[activeDatasetIndex].data[0]) : [])} 
                />
             )}
            </div>
@@ -1815,12 +1635,7 @@ const DatasetAndGraphIllustrationPage = () => {
           )}
           {contextMenu.type === 'column' && (
             <>
-              <div className="px-3 py-2 hover:bg-green-100 text-green-700 cursor-pointer text-sm">
-                + Add Graph
-              </div>
-              <div className="px-3 py-2 hover:bg-green-100 text-green-700 cursor-pointer text-sm">
-                + Add Analysis
-              </div>
+
               <div
                 className="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 cursor-pointer text-sm"
                 onClick={handleOpenRename}

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 
 //  Constants 
 const ROW_NUM_W      = 42;
@@ -58,7 +58,7 @@ export default function TableView({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [realColsKey]);
 
-  const isPhantom = useCallback((col) => col.startsWith(PHANTOM_PREFIX), []);
+  const isPhantom = useCallback((col) => typeof col === 'string' && col.startsWith(PHANTOM_PREFIX), []);
 
   //  Display rows 
   const realRowCount = Array.isArray(tableData) ? tableData.length : 0;

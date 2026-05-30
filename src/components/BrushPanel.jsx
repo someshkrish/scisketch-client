@@ -8,9 +8,30 @@ svgContext.keys().forEach((key) => {
     allSvgs[key] = svgContext(key);
 });
 
-export const BrushPanel = ({ isOpen, isClosing = false, selectedBrush, onSelectBrush, onClose }) => {
+export const BrushPanel = ({ 
+    isOpen, 
+    isClosing = false, 
+    selectedBrush, 
+    onSelectBrush, 
+    selectedBrushNodeId, 
+    onDeleteNode, 
+    onClose,
+    activeSlide,
+    onUpdateNodeProperties
+}) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [activeTab, setActiveTab] = useState('All');
+
+    // Retrieve active properties for selected repeating-brush stroke on the canvas
+    const selectedNode = activeSlide?.sceneGraph?.nodes?.[selectedBrushNodeId];
+    const isNodeSelected = !!selectedNode;
+    const nodeProps = selectedNode?.properties || {};
+
+    const handleUpdateNodeProp = (key, value) => {
+        if (selectedBrushNodeId && onUpdateNodeProperties) {
+            onUpdateNodeProperties(selectedBrushNodeId, { [key]: value });
+        }
+    };
 
     const getBrushIconSrc = (searchName) => {
         for (const [key, value] of Object.entries(allSvgs)) {
@@ -42,7 +63,7 @@ export const BrushPanel = ({ isOpen, isClosing = false, selectedBrush, onSelectB
 
     return (
         <>
-        <div className={`${isClosing ? 'panel-pop-out pointer-events-none' : 'panel-pop-in'} absolute left-20 top-1/2 z-30 flex h-[500px] w-80 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white/95 shadow-xl backdrop-blur-xl`}>
+        <div className={`${isClosing ? 'panel-pop-out pointer-events-none' : 'panel-pop-in'} absolute left-20 top-1/2 z-30 flex h-[620px] w-80 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white/95 shadow-xl backdrop-blur-xl`}>
             <div className="panel-section panel-delay-1 flex items-center justify-between border-b border-gray-200 p-3">
                 <h2 className="text-sm font-semibold text-gray-900">Biological Brushes</h2>
                 <button
@@ -99,7 +120,23 @@ export const BrushPanel = ({ isOpen, isClosing = false, selectedBrush, onSelectB
                                         ? 'border-emerald-700 shadow-sm ring-1 ring-emerald-500/40'
                                         : 'border-gray-200 hover:border-emerald-400 hover:shadow-md'
                                 }`}
-                                onClick={() => onSelectBrush({ ...brush, iconUrl: iconSrc })}
+                                onClick={() => {
+                                    if (selectedBrushNodeId && onUpdateNodeProperties) {
+                                        onUpdateNodeProperties(selectedBrushNodeId, {
+                                            iconUrl: iconSrc,
+                                            iconWidth: brush.iconWidth || 30,
+                                            iconHeight: brush.iconHeight || 30
+                                        });
+                                    } else {
+                                        onSelectBrush({ 
+                                            ...brush, 
+                                            iconUrl: iconSrc,
+                                            drawMode: selectedBrush?.id === brush.id ? (selectedBrush.drawMode || 'freehand') : 'freehand',
+                                            shapeType: selectedBrush?.id === brush.id ? (selectedBrush.shapeType || 'circle') : 'circle',
+                                            lineStyle: selectedBrush?.id === brush.id ? (selectedBrush.lineStyle || 'single') : 'single'
+                                        });
+                                    }
+                                }}
                             >
                                 {iconSrc ? (
                                     <img src={iconSrc} alt={brush.name} className="h-full w-full object-contain" />
@@ -119,9 +156,100 @@ export const BrushPanel = ({ isOpen, isClosing = false, selectedBrush, onSelectB
                 )}
             </div>
 
-            <div className="panel-section panel-delay-5 border-t border-gray-200 bg-white px-3 py-2 text-xs text-gray-600">
+            {/* Premium Brush Options Section */}
+            {selectedBrush && (
+                <div key={selectedBrush.id} className="options-slide-up border-t border-gray-200 bg-white p-3.5 flex flex-col gap-3.5 shadow-[0_-4px_16px_rgba(0,0,0,0.02)]">
+                    {/* Line Configuration Selector */}
+                    <div>
+                        <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1.5">Line Configuration</span>
+                        <div className="grid grid-cols-3 gap-1 rounded-lg bg-gray-100 p-0.5">
+                            {['single', 'double', 'multiple'].map((style) => (
+                                <button
+                                    key={style}
+                                    onClick={() => onSelectBrush({ ...selectedBrush, lineStyle: style })}
+                                    className={`rounded-md py-1.5 text-center text-xs font-semibold capitalize transition-all ${
+                                        (selectedBrush.lineStyle || 'single') === style
+                                            ? 'bg-white text-gray-800 shadow-sm font-bold border border-gray-200/20'
+                                            : 'text-gray-500 hover:text-gray-900'
+                                    }`}
+                                >
+                                    {style}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Mode Selector */}
+                    <div>
+                        <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1.5">Drawing Mode</span>
+                        <div className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-0.5">
+                            {[
+                                { id: 'freehand', label: 'Freehand' },
+                                { id: 'shape', label: 'Draw Shape' }
+                            ].map((modeOpt) => (
+                                <button
+                                    key={modeOpt.id}
+                                    onClick={() => onSelectBrush({ ...selectedBrush, drawMode: modeOpt.id })}
+                                    className={`rounded-md py-1.5 text-center text-xs font-semibold transition-all ${
+                                        (selectedBrush.drawMode || 'freehand') === modeOpt.id
+                                            ? 'bg-white text-gray-800 shadow-sm font-bold border border-gray-200/20'
+                                            : 'text-gray-500 hover:text-gray-900'
+                                    }`}
+                                >
+                                    {modeOpt.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Shape Picker (shown only in shape mode) */}
+                    {(selectedBrush.drawMode === 'shape') && (
+                        <div className="animate-in fade-in slide-in-from-top-1 duration-150">
+                            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1.5">Shape Outline</span>
+                            <div className="grid grid-cols-4 gap-1.5">
+                                {[
+                                    { id: 'circle', label: 'Circle', svg: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="8" /></svg> },
+                                    { id: 'rect', label: 'Rectangle', svg: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="4" y="4" width="16" height="16" rx="2" /></svg> },
+                                    { id: 'line', label: 'Line', svg: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="4" y1="20" x2="20" y2="4" /></svg> },
+                                    { id: 'arrow', label: 'Arrow', svg: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="4" y1="20" x2="18" y2="6" /><polyline points="12 6 18 6 18 12" /></svg> }
+                                ].map((shapeOpt) => (
+                                    <button
+                                        key={shapeOpt.id}
+                                        title={shapeOpt.label}
+                                        onClick={() => onSelectBrush({ ...selectedBrush, shapeType: shapeOpt.id })}
+                                        className={`flex flex-col items-center justify-center rounded-xl border py-2 px-1 transition-all duration-150 ${
+                                            (selectedBrush.shapeType || 'circle') === shapeOpt.id
+                                                ? 'border-emerald-500 bg-emerald-50/60 text-emerald-700 font-bold shadow-sm scale-102'
+                                                : 'border-gray-200 bg-white text-gray-400 hover:border-gray-300 hover:text-gray-600'
+                                        }`}
+                                    >
+                                        {shapeOpt.svg}
+                                        <span className="text-[10px] mt-1 font-medium">{shapeOpt.label}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Context Deletion Button */}
+                    {selectedBrushNodeId && (
+                        <button
+                            onClick={() => onDeleteNode(selectedBrushNodeId)}
+                            className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 hover:border-rose-300 active:scale-[0.98] transition-all"
+                        >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6" />
+                            </svg>
+                            Delete Selected Stroke
+                        </button>
+                    )}
+                </div>
+            )}
+
+            <div className="border-t border-gray-100 bg-white py-2.5 px-3.5 text-xs font-semibold text-gray-700 italic">
                 {selectedBrush ? `${selectedBrush.name} active. Click on canvas to start drawing.` : 'Select a brush and click on canvas to start drawing.'}
             </div>
+
 
             <style>{`
                 .panel-pop-in {
@@ -197,6 +325,19 @@ export const BrushPanel = ({ isOpen, isClosing = false, selectedBrush, onSelectB
                     scrollbar-width: thin;
                     scrollbar-color: #98a2b3 #eceff3;
                 }
+                @keyframes optionsSlideUp {
+                    from {
+                        opacity: 0;
+                        transform: translateY(12px);
+                    }
+                    to {
+                        opacity: 1;
+                        transform: translateY(0);
+                    }
+                }
+                .options-slide-up {
+                    animation: optionsSlideUp 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+                }
             `}</style>
         </div>
         </>
@@ -204,3 +345,4 @@ export const BrushPanel = ({ isOpen, isClosing = false, selectedBrush, onSelectB
 };
 
 export default BrushPanel;
+

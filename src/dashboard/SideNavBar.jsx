@@ -132,10 +132,30 @@ export default function SideNavBar() {
                             <button
                                 key={item.id}
                                 id={`create-menu-${item.id}`}
-                                onClick={() => {
+                                onClick={async () => {
                                     if (item.comingSoon) return;
                                     setCreateOpen(false);
-                                    if (item.path) navigate(item.path);
+                                    
+                                    if (item.id === 'graph') {
+                                        try {
+                                            const response = await fetch('/api/sketch/v1/create', {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ name: 'Untitled Graph', type: 4 })
+                                            });
+                                            if (response.ok) {
+                                                const project = await response.json();
+                                                navigate(`/graph?id=${project.id}`);
+                                            } else {
+                                                navigate(item.path);
+                                            }
+                                        } catch (err) {
+                                            console.error("Failed to create graph project:", err);
+                                            navigate(item.path);
+                                        }
+                                    } else if (item.path) {
+                                        navigate(item.path);
+                                    }
                                 }}
                                 style={{
                                     ...createMenuItemStyle,
