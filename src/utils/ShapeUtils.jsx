@@ -9,6 +9,23 @@ import { overrideSVGColorsToDataUrl } from './svgColors';
 // MATHEMATICAL OFFSET HELPER FOR PARALLEL CURVES
 // ============================================================================
 
+/**
+ * Translates a flat [x0, y0, x1, y1, ...] points array by the shape's (x, y) offset,
+ * converting from shape-local coordinates to absolute canvas coordinates.
+ */
+export function pointsWithOffset(points, shape = {}) {
+  if (!points || points.length < 2) return points;
+  const ox = shape.x || 0;
+  const oy = shape.y || 0;
+  if (ox === 0 && oy === 0) return points;
+  const result = [];
+  for (let i = 0; i < points.length; i += 2) {
+    result.push(points[i] + ox, points[i + 1] + oy);
+  }
+  return result;
+}
+
+
 export function getParallelPoints(points, offset) {
   if (!points || points.length < 4) return points;
   const result = [];
@@ -319,7 +336,7 @@ export const SVGShapeRenderer = {
         );
       
       case 'line': {
-        const points = shape.points ? pointsWithOffset(shape.points) : [];
+        const points = shape.points ? pointsWithOffset(shape.points, shape) : [];
         const lineStyle = shape.lineStyle || 'single';
         const offsetVal = 10;
         
@@ -376,7 +393,7 @@ export const SVGShapeRenderer = {
         return (
           <KonvaPatternLineSVG 
             key={shape.id}
-            shape={{ ...shape, points: pointsWithOffset(shape.points) }}
+            shape={{ ...shape, points: pointsWithOffset(shape.points, shape) }}
             commonProps={commonProps}
             transform={transform}
           />
@@ -860,6 +877,52 @@ const KonvaTextWithBg = ({ commonProps, shape, textValue, fontSize, fill, explic
       />
     </Group>
   );
+};
+
+const walkSpline = (points, tension, spacing, fn) => {
+  const getPoint = (pts, i, t, tension) => {
+    const p0x = pts[i - 2] ?? pts[i], p0y = pts[i - 1] ?? pts[i + 1];
+    const p1x = pts[i], p1y = pts[i + 1];
+    const p2x = pts[i + 2], p2y = pts[i + 3];
+    const p3x = pts[i + 4] ?? p2x, p3y = pts[i + 5] ?? p2y;
+
+    const t2 = t * t, t3 = t2 * t;
+    const c1 = -tension * t3 + 2 * tension * t2 - tension * t;
+    const c2 = (2 - tension) * t3 + (tension - 3) * t2 + 1;
+    const c3 = (tension - 2) * t3 + (3 - 2 * tension) * t2 + tension * t;
+    const c4 = tension * t3 - tension * t2;
+
+    return {
+      x: c1 * p0x + c2 * p1x + c3 * p2x + c4 * p3x,
+      y: c1 * p0y + c2 * p1y + c3 * p2y + c4 * p3y
+    };
+  };
+
+  let currentDistance = 0;
+  for (let i = 0; i < points.length - 3; i += 2) {
+    const steps = 20;
+    let lastP = { x: points[i], y: points[i+1] };
+    
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      const currP = getPoint(points, i, t, tension);
+      const dx = currP.x - lastP.x, dy = currP.y - lastP.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      
+      if (i === 0 && s === 1) {
+         fn(lastP.x, lastP.y, Math.atan2(dy, dx));
+      }
+
+      let distOnSeg = spacing - currentDistance;
+      while (distOnSeg <= d) {
+         const frac = distOnSeg / d;
+         fn(lastP.x + dx * frac, lastP.y + dy * frac, Math.atan2(dy, dx));
+         distOnSeg += spacing;
+      }
+      currentDistance = d - (distOnSeg - spacing);
+      lastP = currP;
+    }
+  }
 };
 
 const KonvaPatternLineSVG = ({ shape, commonProps, transform }) => {

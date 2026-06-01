@@ -199,16 +199,10 @@ const GraphPage = () => {
                 if (uploadedFile) {
                         const fileExtension = uploadedFile.name.split('.').pop().toLowerCase();
                         
-                        const processData = async (data, meta = {}) => {
+                        const processData = async (data, meta = {}, parsedItems = []) => {
                                 // Extract headers to create items (columns) for the sidebar
                                 
-                                const items =[ {
-                                        subdatasetcolumnname: [],
-                                        subdatasetdata: [],
-                                        expanded: false,
-                                        graphs: [],
-                                        analyses: []
-                                }];
+                                const items = parsedItems.length > 0 ? parsedItems : [];
 
                                 // Determine column types based on data
                                 const columns = meta.fields || (data.length > 0 ? Object.keys(data[0]) : []);
@@ -315,21 +309,39 @@ const GraphPage = () => {
                                 reader.onload = (e) => {
                                         const data = new Uint8Array(e.target.result);
                                         const workbook = XLSX.read(data, { type: 'array' });
-                                        const firstSheet = workbook.SheetNames[0];
-                                        const worksheet = workbook.Sheets[firstSheet];
-                                        const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 }); // get as array of arrays first to check headers
                                         
-                                        if (jsonData.length > 0) {
-                                            const headers = jsonData[0];
-                                            // Build row objects manually so key insertion order matches header order.
-                                            // Using { header: 0 } lets the JS engine reorder integer-like keys;
-                                            // manual construction guarantees Object.keys(row) === headers order.
-                                            const rows = jsonData.slice(1).map(rowArr => {
-                                                const obj = {};
-                                                headers.forEach((h, i) => { obj[h] = rowArr[i] ?? ''; });
-                                                return obj;
+                                        const parseSheet = (worksheet) => {
+                                            const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                                            if (rawRows.length === 0) return { data: [], headers: [] };
+                                            const headers = rawRows[0].map(String);
+                                            const jsonData = rawRows.slice(1).map(rowArr => {
+                                              const obj = {};
+                                              headers.forEach((h, i) => { obj[h] = rowArr[i] ?? ''; });
+                                              return obj;
                                             });
-                                            processData(rows, { fields: headers });
+                                            return { data: jsonData, headers };
+                                        };
+
+                                        const sheetNames = workbook.SheetNames;
+                                        const mainSheet = parseSheet(workbook.Sheets[sheetNames[0]]);
+                                        
+                                        const parsedItems = [];
+                                        for (let i = 1; i < sheetNames.length; i++) {
+                                            const sheetData = parseSheet(workbook.Sheets[sheetNames[i]]);
+                                            parsedItems.push({
+                                                subdatasetname: sheetNames[i],
+                                                name: sheetNames[i],
+                                                subdatasetdata: sheetData.data,
+                                                subdatasetcolumnname: sheetData.headers,
+                                                data: sheetData.data,
+                                                columns: sheetData.headers,
+                                                graphs: [],
+                                                analyses: []
+                                            });
+                                        }
+                                        
+                                        if (mainSheet.data.length > 0 || parsedItems.length > 0) {
+                                            processData(mainSheet.data, { fields: mainSheet.headers }, parsedItems);
                                         }
                                 };
                                 reader.readAsArrayBuffer(uploadedFile);
