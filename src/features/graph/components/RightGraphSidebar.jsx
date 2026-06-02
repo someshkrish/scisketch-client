@@ -7,6 +7,7 @@ import GraphEditPanel from '@/features/graph/components/GraphEditPanel';
 const RightGraphSidebar = ({
   datasets,
   activeDatasetIndex,
+  activeItem,
   setActiveItem,
   selectedGraphType,
   setSelectedGraphType,
@@ -29,17 +30,41 @@ const RightGraphSidebar = ({
 
   const activeDataset = datasets?.[activeDatasetIndex];
   
-  // Flatten all graphs from all items in the active dataset
+  // Flatten graphs associated with the currently open sheet/subsheet (activeItem)
   const allGraphs = [];
   if (activeDataset && activeDataset.items) {
     activeDataset.items.forEach(item => {
-      if (item.graphs) {
-        item.graphs.forEach(g => {
-          allGraphs.push({
-            ...g,
-            parentItemName: item.name || item.subdatasetname,
-          });
-        });
+      const isInternal = item.isInternal === true || (item.subdatasetname || item.name || '').toLowerCase().includes('subdata');
+      const itemName = item.name || item.subdatasetname;
+      
+      if (!isInternal) {
+        // For standard subsheets, show graphs attached directly to it if active
+        if (activeItem !== null && itemName === activeItem) {
+          if (item.graphs) {
+            item.graphs.forEach(g => {
+              allGraphs.push({
+                ...g,
+                parentItemName: itemName,
+              });
+            });
+          }
+        }
+      } else {
+        // For internal SubData sheets, map them to their parent source sheet
+        const sourceSheet = item.sourceSheetName || 'main';
+        const isActiveMain = activeItem === null && (sourceSheet === 'main' || sourceSheet === 'main-sheet');
+        const isActiveSub = activeItem !== null && sourceSheet === activeItem;
+
+        if (isActiveMain || isActiveSub) {
+          if (item.graphs) {
+            item.graphs.forEach(g => {
+              allGraphs.push({
+                ...g,
+                parentItemName: itemName, // needs to be the SubData sheet name so delete/selection logic resolves it
+              });
+            });
+          }
+        }
       }
     });
   }
@@ -136,7 +161,7 @@ const RightGraphSidebar = ({
               <line x1="3" y1="9" x2="21" y2="9"></line>
               <line x1="9" y1="21" x2="9" y2="9"></line>
             </svg>
-            <p className="text-sm">No graphs found for this dataset.</p>
+            <p className="text-sm">No graphs found for this sheet.</p>
           </div>
         ) : (
           allGraphs.map((g, idx) => (

@@ -6,6 +6,8 @@ const VariablesSidebar = ({
   columns = [],
   onRedetect,
   onAddVariable,
+  showVariables = true,
+  onHide,
 }) => {
   // Simple deterministic color map for variables
   const colors = [
@@ -18,11 +20,15 @@ const VariablesSidebar = ({
   ];
 
   return (
-    <div className="absolute top-20 left-3 bottom-3 w-[240px] bg-white rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100 flex flex-col overflow-hidden z-10">
+    <div className={`absolute top-0 bottom-0 w-[240px] bg-white rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100 flex flex-col overflow-hidden z-10 transition-all duration-300 ease-in-out ${showVariables ? 'left-0 opacity-100' : '-left-[260px] opacity-0 pointer-events-none'}`}>
       {/* Header */}
       <div className="flex items-center justify-between px-4 pt-5 pb-3">
         <h2 className="text-base font-bold text-gray-800">Variables</h2>
-        <button className="text-gray-400 hover:text-gray-600 transition-colors">
+        <button 
+          onClick={onHide}
+          className="text-gray-400 hover:text-gray-600 transition-colors"
+          title="Hide Variables"
+        >
           <MdOutlineRemoveRedEye size={18} />
         </button>
       </div>

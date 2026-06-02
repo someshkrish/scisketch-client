@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import TopNav from '@/features/sketch/components/TopBar';
-import { MdContentCopy, MdEdit, MdDelete, MdAdd, MdMenu, MdKeyboardArrowDown, MdSettings, MdHistory, MdTableChart, MdArrowBack, MdArrowForward } from "react-icons/md";
+import { MdContentCopy, MdEdit, MdDelete, MdAdd, MdMenu, MdKeyboardArrowDown, MdSettings, MdHistory, MdTableChart, MdArrowBack, MdArrowForward, MdOutlineRemoveRedEye } from "react-icons/md";
 import { useLocation, useNavigate } from "react-router-dom";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
@@ -14,6 +14,7 @@ import GraphView from '@/features/graph/components/GraphView';
 import GraphEditPanel from '@/features/graph/components/GraphEditPanel';
 import { tw, chart } from '@/theme/colors';
 import CustomDropdown from '@/components/ui/CustomDropdown';
+import MessageBox from '@/components/ui/MessageBox';
 
 const TABLE_DATASETS_STORAGE_KEY = 'scisketch.datasets.v1';
 
@@ -481,6 +482,109 @@ const GRAPH_CATEGORIES = [
   }
 ];
 
+const DisplayedDataPanel = ({ currentGraph, datasets, activeDatasetIndex, graphConfig = null, activeSheetData = null }) => {
+  const [isExpanded, setIsExpanded] = useState(true);
+
+  const activeDataset = datasets[activeDatasetIndex];
+  const matchingItem = activeDataset?.items?.find(
+    item => (item.name || item.subdatasetname) === (currentGraph?.parentItemName || currentGraph?.subsheetName)
+  );
+
+  let finalColumns = [];
+  const subData = matchingItem?.subdatasetdata || [];
+
+  if (subData.length > 0) {
+    // If we have the saved subdataset, just use its columns
+    finalColumns = Object.keys(subData[0] || {});
+  } else {
+    // Fallback: derive used columns from graph config
+    const cfg = graphConfig || currentGraph?.config || {};
+    const columnsSet = new Set();
+    
+    if (cfg.xAxis) columnsSet.add(cfg.xAxis);
+    if (cfg.yAxis) columnsSet.add(cfg.yAxis);
+    if (cfg.yAxes && cfg.yAxes.length > 0) {
+      cfg.yAxes.forEach(col => { if (col) columnsSet.add(col); });
+    }
+    if (cfg.grouping) columnsSet.add(cfg.grouping);
+    if (cfg.sample) columnsSet.add(cfg.sample);
+    if (cfg.category) columnsSet.add(cfg.category);
+    if (cfg.value) columnsSet.add(cfg.value);
+    if (cfg.zAxis) columnsSet.add(cfg.zAxis);
+    if (cfg.dataColumns && cfg.dataColumns.length > 0) {
+      cfg.dataColumns.forEach(col => { if (col) columnsSet.add(col); });
+    }
+
+    finalColumns = Array.from(columnsSet).filter(Boolean);
+  }
+
+  const displayData = subData.length > 0 ? subData : (activeSheetData?.data || []);
+
+  if (finalColumns.length === 0 || displayData.length === 0) return null;
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-200 shadow-[0_2px_8px_rgba(0,0,0,0.02)] overflow-hidden flex flex-col shrink-0 transition-all duration-300">
+      {/* Header */}
+      <button 
+        onClick={() => setIsExpanded(!isExpanded)}
+        className="w-full flex items-center justify-between px-5 py-4 hover:bg-gray-50/50 transition-colors"
+      >
+        <span className="text-sm font-bold text-gray-800 tracking-wide">Displayed data</span>
+        <span className="text-gray-500 hover:text-gray-700 transition-colors">
+          {isExpanded ? (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="18 15 12 9 6 15"></polyline>
+            </svg>
+          ) : (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          )}
+        </span>
+      </button>
+
+      {/* Expanded Table content */}
+      {isExpanded && (
+        <div className="border-t border-gray-100 overflow-x-auto max-h-[250px] overflow-y-auto no-scrollbar">
+          <table className="w-full text-left border-collapse font-sans text-xs">
+            <thead>
+              <tr className="bg-[#F8FAFC]">
+                {/* Row Index header */}
+                <th className="py-2.5 px-4 text-[#64748B] font-semibold border-b border-r border-gray-100 w-12 text-center select-none bg-[#F8FAFC]"></th>
+                {finalColumns.map((col, idx) => (
+                  <th key={idx} className="py-2.5 px-4 text-[#475569] font-bold border-b border-r border-gray-100 last:border-r-0 text-center select-none bg-[#F8FAFC]">
+                    {col}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {displayData.map((row, rIdx) => (
+                <tr key={rIdx} className="hover:bg-slate-50/40 transition-colors border-b border-gray-100 last:border-b-0">
+                  {/* Row index cell */}
+                  <td className="py-2 px-4 text-[#94A3B8] border-r border-gray-100 text-center bg-[#F8FAFC] font-medium select-none w-12">
+                    {rIdx + 1}
+                  </td>
+                  {finalColumns.map((col, cIdx) => (
+                    <td key={cIdx} className="py-2 px-4 text-[#334155] border-r border-gray-100 last:border-r-0 font-medium">
+                      {row[col] !== undefined ? String(row[col]) : ''}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const isItemInternal = (item) => {
+  if (!item) return false;
+  return item.isInternal === true || (item.subdatasetname || item.name || '').toLowerCase().includes('subdata');
+};
+
 const DatasetAndGraphIllustrationPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -502,6 +606,12 @@ const DatasetAndGraphIllustrationPage = () => {
   
   const projectId = cleanProjectId;
   const isGraphCreationView = queryView === 'graphcreation' || location.search.includes('view=graphcreation');
+
+  // States for dashboard search, filtering, and sorting
+  const [dashboardSearch, setDashboardSearch] = useState('');
+  const [dashboardSubsheetFilter, setDashboardSubsheetFilter] = useState('all');
+  const [dashboardSortBy, setDashboardSortBy] = useState('createdAt');
+  const [dashboardSortOrder, setDashboardSortOrder] = useState('desc');
 
   const [datasets, setDatasets] = useState(() => {
       const routeDatasets = location.state?.datasets;
@@ -542,10 +652,151 @@ const DatasetAndGraphIllustrationPage = () => {
   });
 
   const [selectedSubsheetIndex, setSelectedSubsheetIndex] = useState('main'); // 'main' or a number representing index in items
+  const [showVariables, setShowVariables] = useState(true);
 
   useEffect(() => {
     setSelectedSubsheetIndex('main');
   }, [activeDatasetIndex]);
+
+  const activeDataset = datasets?.[activeDatasetIndex];
+
+  // Flatten all graphs from all items in the active dataset
+  const allGraphsInDataset = useMemo(() => {
+    const graphs = [];
+    if (activeDataset && activeDataset.items) {
+      activeDataset.items.forEach(item => {
+        if (item.graphs) {
+          item.graphs.forEach(g => {
+            graphs.push({
+              ...g,
+              parentItemName: item.name || item.subdatasetname,
+              sourceSheetName: item.sourceSheetName || 'main'
+            });
+          });
+        }
+      });
+    }
+    return graphs;
+  }, [datasets, activeDatasetIndex]);
+
+  const filteredAndSortedGraphs = useMemo(() => {
+    let list = [...allGraphsInDataset];
+
+    // Filter by search query
+    if (dashboardSearch.trim()) {
+      const q = dashboardSearch.toLowerCase().trim();
+      list = list.filter(g => {
+        const nameMatch = g.name?.toLowerCase().includes(q);
+        const typeMatch = g.type?.toLowerCase().includes(q);
+        const subsheetMatch = g.subsheetName?.toLowerCase().includes(q);
+        const sourceMatch = g.sourceSheetName?.toLowerCase().includes(q);
+        const xMatch = g.config?.xAxis?.toLowerCase().includes(q);
+        const yMatch = g.config?.yAxis?.toLowerCase().includes(q);
+        const yAxesMatch = g.config?.yAxes?.some(y => y.toLowerCase().includes(q));
+        return nameMatch || typeMatch || subsheetMatch || sourceMatch || xMatch || yMatch || yAxesMatch;
+      });
+    }
+
+    // Filter by subsheet
+    if (dashboardSubsheetFilter !== 'all') {
+      list = list.filter(g => g.sourceSheetName === dashboardSubsheetFilter);
+    }
+
+    // Sort
+    list.sort((a, b) => {
+      let valA, valB;
+      if (dashboardSortBy === 'name') {
+        valA = a.name || '';
+        valB = b.name || '';
+        return dashboardSortOrder === 'asc' 
+          ? valA.localeCompare(valB) 
+          : valB.localeCompare(valA);
+      } else {
+        // Default: createdAt
+        valA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        valB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return dashboardSortOrder === 'asc' 
+          ? valA - valB 
+          : valB - valA;
+      }
+    });
+
+    return list;
+  }, [allGraphsInDataset, dashboardSearch, dashboardSubsheetFilter, dashboardSortBy, dashboardSortOrder]);
+
+  // Auto-redirect from overview to creator if all graphs are deleted
+  useEffect(() => {
+    if (queryView === 'graph' && allGraphsInDataset.length === 0) {
+      navigate(`/analysis?projectId=${projectId}&view=graphcreation`, { replace: true });
+    }
+  }, [allGraphsInDataset.length, queryView, projectId, navigate]);
+
+  const handleCreateNewGraphClick = () => {
+    setCurrentGraph(null);
+    setSelectedGraphType('column');
+    setGraphConfig({
+      xAxis: '',
+      yAxis: '',
+      grouping: '',
+      sample: '',
+      category: '',
+      value: '',
+      dataLayout: 'long',
+      rowLabel: '',
+      dataColumns: [],
+      yAxes: []
+    });
+    // Reset selected subsheet to main or active item
+    if (activeItem) {
+      const idx = datasets[activeDatasetIndex].items?.findIndex(
+        item => (item.name || item.subdatasetname) === activeItem
+      );
+      if (idx !== -1 && idx !== undefined) {
+        setSelectedSubsheetIndex(idx);
+      } else {
+        setSelectedSubsheetIndex('main');
+      }
+    } else {
+      setSelectedSubsheetIndex('main');
+    }
+    setViewMode('graph');
+    navigate(`/analysis?projectId=${projectId}&view=graphcreation`);
+  };
+
+  const handleEditGraphClick = (graph) => {
+    setCurrentGraph(graph);
+    setSelectedGraphType(graph.type || 'column');
+    setGraphConfig({
+      xAxis: graph.config?.xAxis || '',
+      yAxis: graph.config?.yAxis || '',
+      grouping: graph.config?.grouping || '',
+      sample: graph.config?.sample || '',
+      category: graph.config?.category || '',
+      value: graph.config?.value || '',
+      dataLayout: graph.config?.dataLayout || 'long',
+      rowLabel: graph.config?.rowLabel || '',
+      dataColumns: graph.config?.dataColumns || [],
+      yAxes: graph.config?.yAxes || (graph.config?.yAxis ? [graph.config?.yAxis] : [])
+    });
+
+    // Set active item in main layout to match the graph's parent item name
+    if (graph.parentItemName) {
+      setActiveItem(graph.parentItemName);
+      const idx = datasets[activeDatasetIndex].items?.findIndex(
+        item => (item.name || item.subdatasetname) === graph.parentItemName
+      );
+      if (idx !== -1 && idx !== undefined) {
+        setSelectedSubsheetIndex(idx);
+      } else {
+        setSelectedSubsheetIndex('main');
+      }
+    } else {
+      setSelectedSubsheetIndex('main');
+    }
+
+    setViewMode('graph');
+    navigate(`/analysis?projectId=${projectId}&view=graphcreation`);
+  };
 
   const activeSheetData = useMemo(() => {
     const activeDs = datasets[activeDatasetIndex];
@@ -627,11 +878,33 @@ const DatasetAndGraphIllustrationPage = () => {
     const options = [{ label: activeDs.name, value: 'main' }];
     if (activeDs.items) {
       activeDs.items.forEach((item, index) => {
-        options.push({ label: item.subdatasetname || item.name, value: index });
+        if (!isItemInternal(item)) {
+          options.push({ label: item.subdatasetname || item.name, value: index });
+        }
       });
     }
     return options;
   }, [datasets, activeDatasetIndex]);
+
+  const filterOptions = useMemo(() => {
+    const activeDs = datasets[activeDatasetIndex];
+    if (!activeDs) return [{ label: 'All subsheets', value: 'all' }];
+    const options = [{ label: 'All subsheets', value: 'all' }];
+    if (activeDs.items) {
+      activeDs.items.forEach(item => {
+        if (!isItemInternal(item)) {
+          const name = item.subdatasetname || item.name;
+          options.push({ label: name, value: name });
+        }
+      });
+    }
+    return options;
+  }, [datasets, activeDatasetIndex]);
+
+  const sortOptions = useMemo(() => [
+    { label: 'Created date', value: 'createdAt' },
+    { label: 'Name', value: 'name' }
+  ], []);
 
   const selectedGraphObj = useMemo(() => {
     for (const cat of GRAPH_CATEGORIES) {
@@ -751,50 +1024,82 @@ const DatasetAndGraphIllustrationPage = () => {
       let newGraphName = `Graph 1`;
       
       const newGraph = {
+        id: `graph_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        createdAt: new Date().toISOString(),
         name: newGraphName,
         image: json.image,
         type: selectedGraphType,
-        config: graphConfig,
+        config: { ...graphConfig },
         styleOverrides: style,
       };
 
       const updatedDatasets = [...datasets];
+      const targetDataset = { ...activeDataset };
+      
       if (selectedSubsheetIndex === 'main') {
-        let count = (activeDataset.items ? activeDataset.items.length : 0) + 1;
+        let count = (targetDataset.items ? targetDataset.items.length : 0) + 1;
         let newItemName = `SubData ${count}`;
-        while (activeDataset.items && activeDataset.items.some(item => (item.name || item.subdatasetname) === newItemName)) {
+        while (targetDataset.items && targetDataset.items.some(item => (item.name || item.subdatasetname) === newItemName)) {
           count++;
           newItemName = `SubData ${count}`;
         }
         
         newGraph.name = `Graph ${count}`;
+        newGraph.subsheetName = newItemName;
+        newGraph.sourceSheetName = 'main';
 
         const newItem = {
           subdatasetname: newItemName,
           subdatasetcolumnname: filteredColumns,
           subdatasetdata: subDatasetData,
-          tableFormat: activeDataset.tableFormat || 'xy',
+          tableFormat: targetDataset.tableFormat || 'xy',
           expanded: true,
+          isInternal: true,
           graphs: [newGraph],
-          analyses: []
+          analyses: [],
+          sourceSheetName: 'main'
         };
 
-        if (!updatedDatasets[activeDatasetIndex].items) {
-          updatedDatasets[activeDatasetIndex].items = [];
-        }
-        updatedDatasets[activeDatasetIndex].items.push(newItem);
+        targetDataset.items = [...(targetDataset.items || []), newItem];
         setActiveItem(newItemName);
       } else {
-        const item = updatedDatasets[activeDatasetIndex].items[selectedSubsheetIndex];
-        if (!item.graphs) item.graphs = [];
-        newGraph.name = `Graph ${item.graphs.length + 1}`;
-        item.graphs.push(newGraph);
-        setActiveItem(item.subdatasetname || item.name);
+        const items = [...(targetDataset.items || [])];
+        const itemIdx = Number(selectedSubsheetIndex);
+        const sourceItem = items[itemIdx];
+        const sourceName = sourceItem.subdatasetname || sourceItem.name;
+
+        let count = (targetDataset.items ? targetDataset.items.length : 0) + 1;
+        let newItemName = `SubData ${count}`;
+        while (targetDataset.items && targetDataset.items.some(item => (item.name || item.subdatasetname) === newItemName)) {
+          count++;
+          newItemName = `SubData ${count}`;
+        }
+
+        newGraph.name = `Graph ${count}`;
+        newGraph.subsheetName = newItemName;
+        newGraph.sourceSheetName = sourceName;
+
+        const newItem = {
+          subdatasetname: newItemName,
+          subdatasetcolumnname: filteredColumns,
+          subdatasetdata: subDatasetData,
+          tableFormat: sourceItem.tableFormat || 'xy',
+          expanded: true,
+          isInternal: true,
+          graphs: [newGraph],
+          analyses: [],
+          sourceSheetName: sourceName
+        };
+
+        targetDataset.items = [...(targetDataset.items || []), newItem];
+        setActiveItem(newItemName);
       }
 
+      updatedDatasets[activeDatasetIndex] = targetDataset;
       setDatasets(updatedDatasets);
       setCurrentGraph(newGraph);
       setViewMode('graph');
+      navigate(`/analysis?projectId=${projectId}&view=graph`);
 
       // Upload project thumbnail
       if (projectId) {
@@ -1755,6 +2060,13 @@ const DatasetAndGraphIllustrationPage = () => {
           body: JSON.stringify({ name: trimmed }),
         }).catch(err => console.error('Error renaming dataset on backend:', err));
       }
+      if (projectId) {
+        fetch(`/api/sketch/v1/${projectId}/rename`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: trimmed }),
+        }).catch(err => console.error('Error renaming project on backend:', err));
+      }
     } else if (target === 'column') {
       const item = datasets[datasetIndex]?.items?.[itemIndex];
       if (!item) return;
@@ -1984,7 +2296,10 @@ const DatasetAndGraphIllustrationPage = () => {
       tabs.push({ type: 'dataset', dsIndex, name: ds.name, data: ds.data });
       if (ds.items) {
         ds.items.forEach((item, itemIndex) => {
-          tabs.push({ type: 'item', dsIndex, itemIndex, name: item.subdatasetname || item.name, data: item.data });
+          const tabName = item.subdatasetname || item.name || '';
+          if (!isItemInternal(item)) {
+            tabs.push({ type: 'item', dsIndex, itemIndex, name: tabName, data: item.data });
+          }
         });
       }
     });
@@ -1993,34 +2308,51 @@ const DatasetAndGraphIllustrationPage = () => {
   
   console.log('Rendering with datasets:', datasets, 'Generated allTabs:', allTabs);
 
+  const handleRenameActiveDataset = async (newName) => {
+    await performRename('dataset', activeDatasetIndex, null, null, newName);
+  };
+
   return (
     <div className={`relative w-screen h-screen bg-[#F3F4F6] overflow-hidden font-sans ${tw.textPrimary}`} style={{ width: '100vw', height: '100vh' }}>
       <TopNav
-        fileName="Graph Workspace"
+        fileName={activeDataset?.name || "Graph Workspace"}
+        onFileNameChange={handleRenameActiveDataset}
         showRuler={false}
         canUndo={false}
         canRedo={false}
         centerElement={
-          <div className="flex bg-gray-100 rounded-lg p-1 shadow-inner gap-1">
-            {['Data', 'Graph', 'Analysis'].map((tab) => {
+          <div className="flex bg-gray-100/80 border border-gray-200/60 rounded-lg p-[3px] gap-[3px]">
+            {['Data', 'Graph'].map((tab) => {
               const tabLower = tab.toLowerCase();
-              const isActive = isGraphCreationView ? tabLower === 'graph' : middleTab === tabLower;
+              const isActive = tabLower === 'graph'
+                ? (queryView === 'graph' || queryView === 'graphcreation')
+                : (queryView !== 'graph' && queryView !== 'graphcreation');
               return (
                 <button
                   key={tab}
                   onClick={() => {
                     setMiddleTab(tabLower);
                     if (tabLower === 'graph') {
-                      navigate(`/analysis?projectId=${projectId}&view=graphcreation`);
+                      if (allGraphsInDataset.length === 0) {
+                        navigate(`/analysis?projectId=${projectId}&view=graphcreation`);
+                      } else {
+                        navigate(`/analysis?projectId=${projectId}&view=graph`);
+                      }
                     } else {
                       navigate(`/analysis?projectId=${projectId}`);
                       setViewMode('table');
+                      const activeItemObj = datasets[activeDatasetIndex]?.items?.find(
+                        item => (item.name || item.subdatasetname) === activeItem
+                      );
+                      if (activeItemObj && isItemInternal(activeItemObj)) {
+                        setActiveItem(activeItemObj.sourceSheetName && activeItemObj.sourceSheetName !== 'main' ? activeItemObj.sourceSheetName : null);
+                      }
                     }
                   }}
-                  className={`px-6 py-1.5 text-sm font-semibold rounded-md transition-colors ${
+                  className={`px-5 py-1 text-xs font-semibold rounded-[5px] transition-all duration-150 ${
                     isActive
                       ? 'bg-white text-gray-900 shadow-sm'
-                      : 'text-gray-500 hover:text-gray-700 hover:bg-gray-200/50'
+                      : 'text-gray-500 hover:text-gray-700 hover:bg-gray-200/40'
                   }`}
                 >
                   {tab}
@@ -2031,9 +2363,16 @@ const DatasetAndGraphIllustrationPage = () => {
         }
       />
 
-      {isGraphCreationView ? (
-        /* Render new three-panel Graph Creation layout! */
-        <div className="absolute top-20 left-3 right-3 bottom-3 flex flex-row gap-3 overflow-hidden" style={{ height: 'calc(100vh - 92px)' }}>
+      {/* Container for Graph Creation View */}
+      <div 
+        className={`absolute top-20 left-3 right-3 bottom-3 transition-all duration-300 ease-in-out ${
+          queryView === 'graphcreation' 
+            ? 'opacity-100 scale-100 pointer-events-auto z-10' 
+            : 'opacity-0 scale-[0.985] pointer-events-none z-0'
+        }`}
+        style={{ height: 'calc(100vh - 92px)' }}
+      >
+        <div className="w-full h-full flex flex-row gap-3 overflow-hidden">
           {/* Left Panel: Graph Details */}
           <div className="w-[320px] h-full flex-shrink-0 bg-white rounded-2xl border border-gray-100 shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 flex flex-col overflow-y-auto no-scrollbar" style={{ height: '100%' }}>
             <h2 className="text-base font-bold text-gray-800 tracking-wide mb-4">Graph details</h2>
@@ -2136,19 +2475,50 @@ const DatasetAndGraphIllustrationPage = () => {
           {/* Center Panel: Graph Preview */}
           <div className="flex-1 h-full bg-white rounded-2xl border border-gray-100 shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 flex flex-col overflow-hidden relative" style={{ height: '100%' }}>
             <h2 className="text-base font-bold text-gray-800 tracking-wide mb-4 flex-shrink-0">Graph preview</h2>
-            <div className="border border-gray-100 rounded-2xl bg-[#FAFAFB] overflow-hidden relative flex flex-col items-center justify-center" style={{ height: 'calc(100% - 72px)', width: '100%' }}>
-              {viewMode === 'graph' && currentGraph ? (
-                <GraphView currentGraph={currentGraph} />
-              ) : (
-                <div className="flex flex-col items-center text-center p-6 max-w-sm">
-                  <div className="w-12 h-12 rounded-xl bg-[#E8F2EC] text-[#2D4A3E] flex items-center justify-center mb-4">
-                    {ColumnIcon}
+            <div 
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                flex: '1 1 0%',
+                minHeight: 0,
+                height: 'calc(100% - 40px)',
+                overflow: 'hidden',
+                width: '100%',
+                gap: '16px'
+              }}
+            >
+              <div 
+                style={{
+                  border: '1px solid #F1F5F9',
+                  borderRadius: '16px',
+                  backgroundColor: '#FAFAFB',
+                  overflow: 'hidden',
+                  position: 'relative',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flex: '1 1 0%',
+                  minHeight: 0,
+                  width: '100%'
+                }}
+              >
+                {viewMode === 'graph' && currentGraph ? (
+                  <GraphView currentGraph={currentGraph} />
+                ) : (
+                  <div className="flex flex-col items-center text-center p-6 max-w-sm">
+                    <div className="w-12 h-12 rounded-xl bg-[#E8F2EC] text-[#2D4A3E] flex items-center justify-center mb-4">
+                      {ColumnIcon}
+                    </div>
+                    <h3 className="text-sm font-bold text-gray-800 mb-1">No graph preview yet</h3>
+                    <p className="text-xs text-gray-500 leading-relaxed">
+                      Customize your data to see a graph preview here.
+                    </p>
                   </div>
-                  <h3 className="text-sm font-bold text-gray-800 mb-1">No graph preview yet</h3>
-                  <p className="text-xs text-gray-500 leading-relaxed">
-                    Customize your data to see a graph preview here.
-                  </p>
-                </div>
+                )}
+              </div>
+              {viewMode === 'graph' && currentGraph && (
+                <DisplayedDataPanel currentGraph={currentGraph} datasets={datasets} activeDatasetIndex={activeDatasetIndex} graphConfig={graphConfig} activeSheetData={activeSheetData} />
               )}
             </div>
           </div>
@@ -2180,23 +2550,21 @@ const DatasetAndGraphIllustrationPage = () => {
             )}
           </div>
         </div>
-      ) : (
-        <>
-          <VariablesSidebar
-            columns={tableColumns}
-            onRedetect={() => {
-              setNotification("Variables redetected!");
-              setTimeout(() => setNotification(null), 3000);
-            }}
-            onAddVariable={() => {
-              setNotification("Add variable clicked");
-              setTimeout(() => setNotification(null), 3000);
-            }}
-          />
+      </div>
 
-          <div className={`absolute top-20 right-3 bottom-3 transition-all duration-300 left-[264px] flex flex-row gap-3 overflow-hidden`}>
-            <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-                <div className="flex-1 flex flex-col overflow-hidden relative bg-white rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100 min-w-0 isolate z-0">
+      {/* Container for Spreadsheet Table View */}
+      <div 
+        className={`absolute top-20 left-3 right-3 bottom-3 transition-all duration-300 ease-in-out ${
+          (queryView !== 'graph' && queryView !== 'graphcreation')
+            ? 'opacity-100 scale-100 pointer-events-auto z-10' 
+            : 'opacity-0 scale-[0.985] pointer-events-none z-0'
+        }`}
+        style={{ height: 'calc(100vh - 92px)' }}
+      >
+        <div className="w-full h-full flex flex-row gap-3 overflow-hidden relative">
+          <div className="absolute top-0 right-0 bottom-0 left-0 flex flex-row gap-3 overflow-hidden">
+            <div className="flex-1 flex flex-col overflow-hidden min-w-0 min-h-0">
+                <div className="flex-1 flex flex-col overflow-hidden relative bg-white rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100 min-w-0 min-h-0 isolate z-0">
                   {/* Header - Tabs */}
                   <div className="flex items-center justify-between gap-3 px-4 py-2 border-b border-gray-100 bg-white shrink-0 z-10 w-full">
                     <div className="flex items-center gap-1 shrink-0">
@@ -2321,7 +2689,17 @@ const DatasetAndGraphIllustrationPage = () => {
                             handleInsertCells={handleInsertCells}
                          />
                      ) : (
-                         <GraphView currentGraph={currentGraph} />
+                          <div className="flex-1 flex flex-col min-h-0 bg-[#F8FAFC] p-4 gap-4 overflow-y-auto no-scrollbar">
+                            {/* Graph Card */}
+                            <div className="flex-1 min-h-[380px] bg-white rounded-2xl border border-gray-200 shadow-[0_2px_8px_rgba(0,0,0,0.02)] overflow-hidden relative flex flex-col shrink-0">
+                              <div className="flex-1 relative min-h-0">
+                                <GraphView currentGraph={currentGraph} />
+                              </div>
+                            </div>
+
+                            {/* Displayed Data collapsible bar */}
+                            <DisplayedDataPanel currentGraph={currentGraph} datasets={datasets} activeDatasetIndex={activeDatasetIndex} activeSheetData={activeSheetData} />
+                          </div>
                      )}
                   </div>
                 </div>
@@ -2330,6 +2708,7 @@ const DatasetAndGraphIllustrationPage = () => {
             <RightGraphSidebar
               datasets={datasets}
               activeDatasetIndex={activeDatasetIndex}
+              activeItem={activeItem}
               setActiveItem={setActiveItem}
               selectedGraphType={selectedGraphType}
               setSelectedGraphType={setSelectedGraphType}
@@ -2346,6 +2725,18 @@ const DatasetAndGraphIllustrationPage = () => {
               showGraph={showGraph}
               handleRegenerateGraph={handleRegenerateGraph}
               onCreateGraphClick={() => {
+                if (activeItem) {
+                  const idx = datasets[activeDatasetIndex]?.items?.findIndex(
+                    item => (item.name || item.subdatasetname) === activeItem
+                  );
+                  if (idx !== -1 && idx !== undefined) {
+                    setSelectedSubsheetIndex(idx);
+                  } else {
+                    setSelectedSubsheetIndex('main');
+                  }
+                } else {
+                  setSelectedSubsheetIndex('main');
+                }
                 navigate(`/analysis?projectId=${projectId}&view=graphcreation`);
               }}
               onDeleteGraph={(graph) => {
@@ -2381,8 +2772,214 @@ const DatasetAndGraphIllustrationPage = () => {
               }}
             />
           </div>
-        </>
-      )}
+        </div>
+      </div>
+
+      {/* Container for Graphs Overview View */}
+      <div 
+        className={`absolute top-20 left-3 right-3 bottom-3 transition-all duration-300 ease-in-out ${
+          queryView === 'graph' 
+            ? 'opacity-100 scale-100 pointer-events-auto z-10' 
+            : 'opacity-0 scale-[0.985] pointer-events-none z-0'
+        }`}
+        style={{ height: 'calc(100vh - 92px)' }}
+      >
+        <div className="w-full h-full bg-white rounded-2xl border border-gray-100 shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 flex flex-col overflow-hidden">
+          {/* Header */}
+          <div className="flex items-center justify-between shrink-0 pb-4 border-b border-gray-100">
+            <div>
+              <h2 className="text-xl font-bold text-gray-800">Graphs ({filteredAndSortedGraphs.length})</h2>
+              <p className="text-xs text-gray-500 mt-1">Visualize and manage your generated plots for this dataset</p>
+            </div>
+            <button
+              onClick={handleCreateNewGraphClick}
+              className="flex items-center gap-2 px-4 py-2.5 bg-[#2D4A3E] hover:bg-[#1f352c] text-white rounded-xl text-xs font-bold shadow-[0_4px_14px_rgba(45,74,62,0.25)] hover:translate-y-[-1px] active:translate-y-[0px] transition-all duration-150"
+            >
+              <MdAdd size={18} />
+              <span>Create new graph</span>
+            </button>
+          </div>
+
+          {/* Controls / Filters */}
+          <div className="flex flex-wrap items-center justify-between gap-4 py-4 shrink-0 bg-white border-b border-gray-100/50">
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Search graphs */}
+              <div className="relative w-64">
+                <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                </span>
+                <input
+                  type="text"
+                  placeholder="Search graphs..."
+                  value={dashboardSearch}
+                  onChange={(e) => setDashboardSearch(e.target.value)}
+                  className="w-full pl-9 pr-4 py-1.5 text-xs rounded-xl border border-gray-200 focus:outline-none focus:border-[#2F8F6A] focus:ring-1 focus:ring-[#2F8F6A] transition-all"
+                />
+              </div>
+
+              {/* Subsheet filter */}
+              <div className="w-[200px]">
+                <CustomDropdown
+                  label="Filter"
+                  horizontal={true}
+                  options={filterOptions}
+                  value={dashboardSubsheetFilter}
+                  onChange={setDashboardSubsheetFilter}
+                  menuWidth={180}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              {/* Sort by */}
+              <div className="w-[180px]">
+                <CustomDropdown
+                  label="Sort by"
+                  horizontal={true}
+                  options={sortOptions}
+                  value={dashboardSortBy}
+                  onChange={setDashboardSortBy}
+                  menuWidth={140}
+                />
+              </div>
+
+              {/* Sort order toggle */}
+              <button
+                onClick={() => setDashboardSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
+                className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600 hover:text-gray-900 transition-all"
+                title={dashboardSortOrder === 'asc' ? "Sort Ascending" : "Sort Descending"}
+              >
+                {dashboardSortOrder === 'asc' ? (
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
+                  </svg>
+                ) : (
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4h13M3 8h9m-9 4h9m5-4v12m0 0l-4-4m4 4l4-4" />
+                  </svg>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Cards Grid */}
+          <div className="flex-1 overflow-y-auto pt-6 pb-2 no-scrollbar min-h-0">
+            {filteredAndSortedGraphs.length === 0 ? (
+              <div className="flex flex-col items-center justify-center text-center p-12 h-64 border border-dashed border-gray-200 rounded-2xl">
+                <div className="w-12 h-12 rounded-xl bg-gray-50 text-gray-400 flex items-center justify-center mb-4 border border-gray-100">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2z" />
+                  </svg>
+                </div>
+                <h3 className="text-sm font-bold text-gray-800 mb-1">No graphs found</h3>
+                <p className="text-xs text-gray-500 max-w-xs">
+                  {dashboardSearch || dashboardSubsheetFilter !== 'all' 
+                    ? "Try adjusting your filters or search terms." 
+                    : "Get started by generating your first graph plot."}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                {filteredAndSortedGraphs.map((g) => (
+                  <div
+                    key={g.id}
+                    onClick={() => handleEditGraphClick(g)}
+                    className="flex flex-col bg-white rounded-2xl border border-gray-200/85 hover:border-[#2F8F6A]/50 shadow-sm hover:shadow-md cursor-pointer transition-all duration-200 overflow-hidden group hover:translate-y-[-2px] relative"
+                  >
+                    {/* SVG Chart Preview Container */}
+                    <div className="aspect-[4/3] w-full bg-gray-50/50 flex items-center justify-center p-4 border-b border-gray-100 overflow-hidden relative">
+                      {g.image ? (
+                        <img
+                          src={g.image}
+                          alt={g.name}
+                          className="max-w-full max-h-full object-contain mix-blend-multiply"
+                        />
+                      ) : (
+                        <span className="text-xs text-gray-400">Preview not available</span>
+                      )}
+                      
+                      {/* Delete button (hover overlay) */}
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const itemIndex = datasets[activeDatasetIndex].items?.findIndex(
+                            i => (i.name || i.subdatasetname) === g.parentItemName
+                          );
+                          if (itemIndex !== -1 && itemIndex !== undefined) {
+                            const graphIndex = datasets[activeDatasetIndex].items[itemIndex].graphs?.findIndex(
+                              x => x.id === g.id || x.name === g.name
+                            );
+                            if (graphIndex !== -1 && graphIndex !== undefined) {
+                              setDatasets(prev => prev.map((d, di) => {
+                                if (di !== activeDatasetIndex) return d;
+                                const newItems = [...d.items];
+                                newItems[itemIndex] = {
+                                  ...newItems[itemIndex],
+                                  graphs: newItems[itemIndex].graphs.filter((_, gi) => gi !== graphIndex)
+                                };
+                                return { ...d, items: newItems };
+                              }));
+                              setNotification("Graph deleted");
+                              setTimeout(() => setNotification(null), 3000);
+                            }
+                          }
+                        }}
+                        className="absolute top-3 right-3 p-1.5 bg-white/95 hover:bg-red-50 text-gray-400 hover:text-red-600 rounded-lg shadow-sm border border-gray-100 opacity-0 group-hover:opacity-100 transition-all duration-150 z-10"
+                        title="Delete graph"
+                      >
+                        <MdDelete size={14} />
+                      </button>
+                    </div>
+
+                    {/* Metadata Details */}
+                    <div className="p-4 flex flex-col justify-between flex-grow min-w-0">
+                      <div className="min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-sm font-bold text-gray-800 truncate" title={g.name}>
+                            {g.name}
+                          </h3>
+                          <span className="shrink-0 text-[10px] font-semibold text-[#2F8F6A] bg-[#E8F5EF] px-2 py-0.5 rounded-full uppercase tracking-wider">
+                            {g.type}
+                          </span>
+                        </div>
+                        
+                        <p className="text-[11px] text-gray-500 mt-1 truncate">
+                          {g.config?.xAxis && (g.config?.yAxis || g.config?.yAxes?.[0]) 
+                            ? `${g.config.xAxis} vs. ${g.config.yAxis || g.config.yAxes[0]}` 
+                            : g.config?.xAxis 
+                              ? `X: ${g.config.xAxis}` 
+                              : "Custom plot variables"}
+                        </p>
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between border-t border-gray-50 pt-3 shrink-0">
+                        {/* Parent Subsheet Tag */}
+                        <div className="flex items-center gap-1 text-[10px] font-medium text-gray-400 bg-gray-50 border border-gray-100 rounded-lg px-2 py-1 max-w-[150px]">
+                          <svg className="w-3 h-3 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                          </svg>
+                          <span className="truncate">
+                            {g.sourceSheetName === 'main' ? (activeDataset?.name || 'Main Sheet') : g.sourceSheetName}
+                          </span>
+                        </div>
+
+                        {/* Date Created */}
+                        <span className="text-[10px] text-gray-400">
+                          {g.createdAt 
+                            ? new Date(g.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+                            : "Recently"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
 
       {/* PORTAL GRAPH TYPE DROPDOWN */}
       {isGraphDropdownOpen && createPortal(
@@ -2692,14 +3289,15 @@ const DatasetAndGraphIllustrationPage = () => {
       })()}
 
       {/* Notification Toast */}
-      {notification && (
-        <div className={`fixed bottom-8 right-8 ${tw.bgSecondary} border ${tw.borderPrimary} ${tw.textPrimary} px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 z-50 animate-fade-in-up`}>
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-            </svg>
-            <span className="font-medium">{notification}</span>
-        </div>
-      )}
+      <MessageBox
+        visible={!!notification}
+        type="success"
+        mode="toast"
+        position="top-center"
+        message={notification}
+        duration={3000}
+        onClose={() => setNotification(null)}
+      />
     </div>
   );
 };

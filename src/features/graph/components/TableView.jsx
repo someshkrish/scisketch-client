@@ -782,7 +782,7 @@ export default function TableView({
         setCtxMenu({ x: e.clientX, y: e.clientY, ax: e.clientX, ay: e.clientY, ready: false });
       }}
       className="w-full flex-1 min-h-0 flex flex-col bg-white overflow-hidden relative outline-none rounded-b-2xl"
-      style={{ fontFamily: 'Inter, system-ui, sans-serif', fontSize: 13, minWidth: 0 }}
+      style={{ fontFamily: 'Inter, system-ui, sans-serif', fontSize: 13, minWidth: 0, minHeight: 0 }}
     >
       {/*  Toolbar  */}
       <div style={{
@@ -881,7 +881,7 @@ export default function TableView({
         className="w-full overflow-auto"
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        style={{ flex: 1, position: 'relative', minHeight: 0, overscrollBehavior: 'contain' }}
+        style={{ flex: 1, minHeight: 0, overflow: 'auto', position: 'relative', overscrollBehavior: 'contain' }}
       >
         {/* Inner div: sets total scroll dimensions */}
         <div style={{ width: totalContentW, minWidth: '100%', position: 'relative' }}>
