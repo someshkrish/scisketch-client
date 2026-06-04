@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 
 //  Constants 
 const ROW_NUM_W      = 42;
@@ -58,7 +58,7 @@ export default function TableView({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [realColsKey]);
 
-  const isPhantom = useCallback((col) => col.startsWith(PHANTOM_PREFIX), []);
+  const isPhantom = useCallback((col) => typeof col === 'string' && col.startsWith(PHANTOM_PREFIX), []);
 
   //  Display rows 
   const realRowCount = Array.isArray(tableData) ? tableData.length : 0;
@@ -781,8 +781,8 @@ export default function TableView({
         containerRef.current?.focus();
         setCtxMenu({ x: e.clientX, y: e.clientY, ax: e.clientX, ay: e.clientY, ready: false });
       }}
-      className="w-full h-full flex flex-col bg-white overflow-hidden relative outline-none"
-      style={{ fontFamily: 'Inter, system-ui, sans-serif', fontSize: 13, minWidth: 0 }}
+      className="w-full flex-1 min-h-0 flex flex-col bg-white overflow-hidden relative outline-none rounded-b-2xl"
+      style={{ fontFamily: 'Inter, system-ui, sans-serif', fontSize: 13, minWidth: 0, minHeight: 0 }}
     >
       {/*  Toolbar  */}
       <div style={{
@@ -878,10 +878,10 @@ export default function TableView({
         )}
       </div>
       <div
-        className="w-full h-full overflow-auto"
+        className="w-full overflow-auto"
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        style={{ flex: 1, position: 'relative', minHeight: 0, overscrollBehavior: 'contain' }}
+        style={{ flex: 1, minHeight: 0, overflow: 'auto', position: 'relative', overscrollBehavior: 'contain' }}
       >
         {/* Inner div: sets total scroll dimensions */}
         <div style={{ width: totalContentW, minWidth: '100%', position: 'relative' }}>

@@ -14,7 +14,16 @@ import { PdbPanel } from "@/features/pdb";
 import BrushPanel from "./BrushPanel";
 import { tw } from '@/theme/colors';
 
-const Sidebar = ({showRuler, onAddShape, selectedBrush, onSelectBrush}) => {
+const Sidebar = ({
+    showRuler,
+    onAddShape,
+    selectedBrush,
+    onSelectBrush,
+    selectedBrushNodeId,
+    onDeleteNode,
+    activeSlide,
+    onUpdateNodeProperties
+}) => {
     const [activePanel, setActivePanel] = useState(null);
     const [closingPanel, setClosingPanel] = useState(null);
     const closeTimerRef = useRef(null);
@@ -131,6 +140,10 @@ const Sidebar = ({showRuler, onAddShape, selectedBrush, onSelectBrush}) => {
                     isClosing={closingPanel === "brush"}
                     selectedBrush={selectedBrush}
                     onSelectBrush={onSelectBrush}
+                    selectedBrushNodeId={selectedBrushNodeId}
+                    onDeleteNode={onDeleteNode}
+                    activeSlide={activeSlide}
+                    onUpdateNodeProperties={onUpdateNodeProperties}
                     onClose={() => closePanelWithAnimation("brush")}
                 />
             )}

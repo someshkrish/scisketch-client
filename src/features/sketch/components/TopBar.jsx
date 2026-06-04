@@ -25,6 +25,7 @@ export default function TopNav({
     syncStatus = 'idle',
     onSyncClick,
     onExportClick,
+    centerElement,
 }) {
     const [isEditing, setIsEditing] = useState(false);
     const [draftFileName, setDraftFileName] = useState(fileName || DEFAULT_FILE_NAME);
@@ -194,6 +195,13 @@ export default function TopNav({
                     screenRightOffset={showRuler ? 24 : 12}
                 />
             </div>
+
+            {/* Center Pill / Element */}
+            {centerElement && (
+                <div className={`absolute ${showRuler ? "top-6" : "top-3"} left-1/2 -translate-x-1/2 z-40 flex items-center`}>
+                    {centerElement}
+                </div>
+            )}
         </>
     );
 }

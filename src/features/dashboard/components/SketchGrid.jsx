@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, Layers } from 'lucide-react';
+import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, Layers, Table } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useNavigate } from 'react-router-dom';
 import { deleteSketch } from '@/services';
@@ -25,6 +25,8 @@ function SketchCard({ item, onDelete }) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [hovered, setHovered] = useState(false);
     const menuRef = useRef(null);
+    const [isEditingName, setIsEditingName] = useState(false);
+    const [editName, setEditName] = useState(item.name);
 
     useEffect(() => {
         function handleClickOutside(e) {
@@ -35,6 +37,35 @@ function SketchCard({ item, onDelete }) {
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
+
+    const handleRenameSubmit = async () => {
+        if (!editName.trim() || editName.trim() === item.name) {
+            setIsEditingName(false);
+            setEditName(item.name);
+            return;
+        }
+        try {
+            const res = await fetch(`/api/sketch/v1/${item.id}/rename`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: editName.trim() })
+            });
+            if (res.ok) {
+                const data = await res.json();
+                item.name = data.name; // Optimistically update local item state
+                setIsEditingName(false);
+            } else {
+                console.error("Rename failed");
+                setEditName(item.name);
+                setIsEditingName(false);
+            }
+        } catch (err) {
+            console.error(err);
+            setEditName(item.name);
+            setIsEditingName(false);
+        }
+    };
+
 
     return (
         <article
@@ -51,14 +82,18 @@ function SketchCard({ item, onDelete }) {
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
             onClick={() => {
-                const path = item.type === 3 ? '/poster' : '/illustration';
-                navigate(`${path}?id=${item.id}`);
+                if (item.type === 4) {
+                    navigate(`/analysis?projectId=${item.id}`);
+                } else {
+                    const path = item.type === 3 ? '/poster' : '/illustration';
+                    navigate(`${path}?id=${item.id}`);
+                }
             }}
         >
             {/* Preview area */}
             <div style={{
                 height: '140px',
-                background: item.thumbnailUrl ? 'transparent' : dashboard.cardPreviewBg,
+                background: item.type === 4 ? '#FFFFFF' : ((item.thumbnailUrl) ? 'transparent' : dashboard.cardPreviewBg),
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -66,8 +101,102 @@ function SketchCard({ item, onDelete }) {
                 borderTopLeftRadius: dashboard.cardRadius,
                 borderTopRightRadius: dashboard.cardRadius,
                 flexShrink: 0,
+                padding: item.type === 4 ? '12px 12px 0px 12px' : '0',
+                boxSizing: 'border-box',
             }}>
-                {item.thumbnailUrl ? (
+                {item.type === 4 ? (
+                    <svg width="100%" height="100%" viewBox="0 0 240 140" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ display: 'block', width: '100%', height: '100%', borderRadius: '8px', overflow: 'hidden' }}>
+                        <defs>
+                            <linearGradient id={`bgGrad-${item.id}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stopColor="#0B1D14" />
+                                <stop offset="60%" stopColor="#1B3D2F" />
+                                <stop offset="100%" stopColor="#2E694E" />
+                            </linearGradient>
+                            <linearGradient id={`curveGrad-${item.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stopColor="#3b82f6" />
+                                <stop offset="50%" stopColor="#10b981" />
+                                <stop offset="100%" stopColor="#34d399" />
+                            </linearGradient>
+                            <linearGradient id={`glassGrad-${item.id}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" stopColor="rgba(255, 255, 255, 0.16)" />
+                                <stop offset="100%" stopColor="rgba(255, 255, 255, 0.02)" />
+                            </linearGradient>
+                            <filter id={`glow-${item.id}`} x="-20%" y="-20%" width="140%" height="140%">
+                                <feGaussianBlur stdDeviation="3.5" result="blur" />
+                                <feMerge>
+                                    <feMergeNode in="blur" />
+                                    <feMergeNode in="SourceGraphic" />
+                                </feMerge>
+                            </filter>
+                        </defs>
+
+                        {/* Overall rounded white background for the SVG */}
+                        <rect width="240" height="140" fill="#FFFFFF" rx="8" ry="8" />
+
+                        {/* Left Variables Sidebar Mock */}
+                        <rect x="8" y="12" width="36" height="116" rx="5" fill="#F3F4F6" stroke="#E5E7EB" strokeWidth="0.5" />
+                        <circle cx="26" cy="24" r="5" fill="#3b82f6" />
+                        <circle cx="26" cy="40" r="4.5" fill="#10b981" />
+                        <circle cx="26" cy="56" r="4.5" fill="#f59e0b" />
+                        <line x1="14" y1="74" x2="38" y2="74" stroke="#D1D5DB" strokeWidth="1" strokeLinecap="round" />
+                        <line x1="14" y1="86" x2="32" y2="86" stroke="#E5E7EB" strokeWidth="1" strokeLinecap="round" />
+                        <line x1="14" y1="98" x2="36" y2="98" stroke="#E5E7EB" strokeWidth="1" strokeLinecap="round" />
+
+                        {/* Bottom Subsheets Mock */}
+                        <rect x="52" y="104" width="180" height="24" rx="5" fill="#F3F4F6" stroke="#E5E7EB" strokeWidth="0.5" />
+                        <rect x="58" y="109" width="36" height="14" rx="3" fill="#2D4A3E" />
+                        <line x1="64" y1="116" x2="88" y2="116" stroke="#FFFFFF" strokeWidth="1" strokeLinecap="round" />
+                        <rect x="100" y="109" width="30" height="14" rx="3" fill="#E5E7EB" />
+                        <rect x="136" y="109" width="32" height="14" rx="3" fill="#E5E7EB" />
+
+                        {/* Main Graph Card/Canvas (Vibrant Emerald Gradient!) */}
+                        <rect x="52" y="12" width="180" height="84" rx="6" fill={`url(#bgGrad-${item.id})`} stroke="#1B3D2F" strokeWidth="0.5" />
+
+                        {/* Abstract Grid Lines inside the graph card */}
+                        <g stroke="rgba(255, 255, 255, 0.04)" strokeWidth="0.75">
+                            <line x1="72" y1="12" x2="72" y2="96" />
+                            <line x1="92" y1="12" x2="92" y2="96" />
+                            <line x1="112" y1="12" x2="112" y2="96" />
+                            <line x1="132" y1="12" x2="132" y2="96" />
+                            <line x1="152" y1="12" x2="152" y2="96" />
+                            <line x1="172" y1="12" x2="172" y2="96" />
+                            <line x1="192" y1="12" x2="192" y2="96" />
+                            <line x1="212" y1="12" x2="212" y2="96" />
+
+                            <line x1="52" y1="30" x2="232" y2="30" />
+                            <line x1="52" y1="48" x2="232" y2="48" />
+                            <line x1="52" y1="66" x2="232" y2="66" />
+                            <line x1="52" y1="84" x2="232" y2="84" />
+                        </g>
+
+                        {/* Columns / Bars backdrop inside graph card */}
+                        <g fill="rgba(255, 255, 255, 0.08)">
+                            <rect x="68" y="58" width="10" height="26" rx="2" />
+                            <rect x="84" y="44" width="10" height="40" rx="2" />
+                            <rect x="100" y="52" width="10" height="32" rx="2" fill="#34d399" fillOpacity="0.25" />
+                            <rect x="116" y="32" width="10" height="52" rx="2" fill="#3b82f6" fillOpacity="0.25" />
+                            <rect x="132" y="40" width="10" height="44" rx="2" />
+                            <rect x="148" y="62" width="10" height="22" rx="2" />
+                            <rect x="164" y="48" width="10" height="36" rx="2" />
+                            <rect x="180" y="36" width="10" height="48" rx="2" />
+                        </g>
+
+                        {/* Glowing Curve */}
+                        <path d="M 68 76 Q 84 54 100 46 T 132 34 T 164 54 T 196 30" stroke={`url(#curveGrad-${item.id})`} strokeWidth="3" fill="none" strokeLinecap="round" filter={`url(#glow-${item.id})`} />
+
+                        {/* Markers */}
+                        <circle cx="100" cy="46" r="3.5" fill="#ffffff" stroke="#10b981" strokeWidth="1.5" />
+                        <circle cx="132" cy="34" r="3.5" fill="#ffffff" stroke="#3b82f6" strokeWidth="1.5" />
+                        <circle cx="164" cy="54" r="3.5" fill="#ffffff" stroke="#3b82f6" strokeWidth="1.5" />
+
+                        {/* Top right floating options mock inside graph card */}
+                        <rect x="194" y="18" width="14" height="14" rx="3.5" fill="rgba(255, 255, 255, 0.12)" />
+                        <path d="M198 22 H204 M198 25 H204 M198 28 H202" stroke="white" strokeWidth="1" strokeLinecap="round" />
+
+                        <rect x="212" y="18" width="14" height="14" rx="3.5" fill="rgba(255, 255, 255, 0.12)" />
+                        <circle cx="219" cy="25" r="2.5" stroke="white" strokeWidth="1" />
+                    </svg>
+                ) : item.thumbnailUrl ? (
                     <img
                         src={item.thumbnailUrl}
                         alt={item.name}
@@ -105,19 +234,50 @@ function SketchCard({ item, onDelete }) {
             }}
                 onClick={e => e.stopPropagation()}
             >
-                <div style={{ overflow: 'hidden' }}>
-                    <p style={{
-                        margin: 0,
-                        fontFamily: 'Manrope, sans-serif',
-                        fontWeight: 600,
-                        fontSize: '13px',
-                        color: dashboard.sectionTitle,
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                    }}>
-                        {item.name}
-                    </p>
+                <div style={{ overflow: 'hidden', flex: 1 }}>
+                    <div style={{ minHeight: '26px', display: 'flex', alignItems: 'center' }}>
+                        {isEditingName ? (
+                            <input
+                                autoFocus
+                                value={editName}
+                                onChange={e => setEditName(e.target.value)}
+                                onBlur={handleRenameSubmit}
+                                onKeyDown={e => {
+                                    if (e.key === 'Enter') handleRenameSubmit();
+                                    if (e.key === 'Escape') { setIsEditingName(false); setEditName(item.name); }
+                                }}
+                                style={{
+                                    margin: 0,
+                                    fontFamily: 'Manrope, sans-serif',
+                                    fontWeight: 600,
+                                    fontSize: '13px',
+                                    color: dashboard.sectionTitle,
+                                    border: `1px solid ${brand.primary}`,
+                                    outline: 'none',
+                                    backgroundColor: 'transparent',
+                                    borderRadius: '4px',
+                                    padding: '2px 4px',
+                                    width: '100%',
+                                    boxSizing: 'border-box'
+                                }}
+                                onClick={e => e.stopPropagation()}
+                            />
+                        ) : (
+                            <p style={{
+                                margin: 0,
+                                fontFamily: 'Manrope, sans-serif',
+                                fontWeight: 600,
+                                fontSize: '13px',
+                                color: dashboard.sectionTitle,
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                width: '100%'
+                            }}>
+                                {item.name}
+                            </p>
+                        )}
+                    </div>
                     <p style={{
                         margin: '2px 0 0',
                         fontFamily: 'Inter, sans-serif',
@@ -168,7 +328,7 @@ function SketchCard({ item, onDelete }) {
                                     navigate(`${path}?id=${item.id}`); 
                                     setMenuOpen(false); 
                                 } },
-                                { icon: Edit2, label: 'Rename', action: () => setMenuOpen(false) },
+                                { icon: Edit2, label: 'Rename', action: () => { setMenuOpen(false); setIsEditingName(true); } },
                                 { icon: FileText, label: 'Duplicate', action: () => setMenuOpen(false) },
                             ].map(m => (
                                 <button key={m.label} onClick={m.action} style={contextMenuItemStyle(false)}
@@ -307,10 +467,29 @@ function EmptyState() {
                             <button
                                 key={item.id}
                                 id={`empty-create-${item.id}`}
-                                onClick={() => {
+                                onClick={async () => {
                                     if (item.comingSoon) return;
                                     setMenuOpen(false);
-                                    navigate(item.path);
+                                    if (item.id === 'graph') {
+                                        try {
+                                            const response = await fetch('/api/sketch/v1/create', {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ name: 'Untitled Graph', type: 4 })
+                                            });
+                                            if (response.ok) {
+                                                const project = await response.json();
+                                                navigate(`/graph?id=${project.id}`);
+                                            } else {
+                                                navigate(item.path);
+                                            }
+                                        } catch (err) {
+                                            console.error("Failed to create graph project:", err);
+                                            navigate(item.path);
+                                        }
+                                    } else {
+                                        navigate(item.path);
+                                    }
                                 }}
                                 style={{
                                     display: 'flex',
