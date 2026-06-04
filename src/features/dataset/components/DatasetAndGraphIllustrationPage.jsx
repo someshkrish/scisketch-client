@@ -15,6 +15,8 @@ import GraphEditPanel from '@/features/graph/components/GraphEditPanel';
 import { tw, chart } from '@/theme/colors';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import MessageBox from '@/components/ui/MessageBox';
+import { AnalysisExportModal } from '@/features/export';
+
 
 const TABLE_DATASETS_STORAGE_KEY = 'scisketch.datasets.v1';
 
@@ -633,8 +635,10 @@ const DatasetAndGraphIllustrationPage = () => {
   const [middleTab, setMiddleTab] = useState('data'); // 'data', 'graph', 'analysis'
   const [activeDatasetIndex, setActiveDatasetIndex] = useState(0);
   const [activeItem, setActiveItem] = useState(null);
+  const [showExportModal, setShowExportModal] = useState(false);
   const [headerDropdown, setHeaderDropdown] = useState(false);
   const headerDropdownRef = useRef(null);
+
   const [currentGraph, setCurrentGraph] = useState(null);
   const [isGraphDropdownOpen, setIsGraphDropdownOpen] = useState(false);
   const [selectedGraphType, setSelectedGraphType] = useState("column");
@@ -2320,6 +2324,8 @@ const DatasetAndGraphIllustrationPage = () => {
         showRuler={false}
         canUndo={false}
         canRedo={false}
+        onExportClick={() => setShowExportModal(true)}
+
         centerElement={
           <div className="flex bg-gray-100/80 border border-gray-200/60 rounded-lg p-[3px] gap-[3px]">
             {['Data', 'Graph'].map((tab) => {
@@ -3298,8 +3304,17 @@ const DatasetAndGraphIllustrationPage = () => {
         duration={3000}
         onClose={() => setNotification(null)}
       />
+
+      {/* Export Modal */}
+      <AnalysisExportModal
+        isOpen={showExportModal}
+        onClose={() => setShowExportModal(false)}
+        datasets={datasets}
+        sketchId={projectId}
+      />
     </div>
   );
 };
+
 
 export default DatasetAndGraphIllustrationPage;
