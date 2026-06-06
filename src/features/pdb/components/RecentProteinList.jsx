@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, RefreshCw, Clock, CheckCircle2, XCircle, MoreVertical, Edit, Trash2, AlertTriangle } from 'lucide-react';
 import { feedback, pdb as pdbColors } from '@/theme/colors';
+import { listProteins, deleteRecentProtein } from '@/services';
 
 const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
     const [recents, setRecents] = useState([]);
@@ -39,27 +40,21 @@ const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
             if (pageNum === 0) setIsLoading(true);
             else setIsFetchingMore(true);
 
-            let url = `/api/protein/v1/list?page=${pageNum}&size=10`;
-            if (sourceType) url += `&sourceType=${sourceType}`;
+            const data = await listProteins({ page: pageNum, size: 10, sourceType });
+            const newItems = data.content || [];
             
-            const response = await fetch(url);
-            if (response.ok) {
-                const data = await response.json();
-                const newItems = data.content || [];
-                
-                if (pageNum === 0) {
-                    setRecents(newItems);
-                } else {
-                    setRecents(prev => {
-                        const existingIds = new Set(prev.map(i => i.id));
-                        const uniqueNewItems = newItems.filter(i => !existingIds.has(i.id));
-                        return [...prev, ...uniqueNewItems];
-                    });
-                }
-                
-                setHasMore(!data.last);
-                setPage(pageNum);
+            if (pageNum === 0) {
+                setRecents(newItems);
+            } else {
+                setRecents(prev => {
+                    const existingIds = new Set(prev.map(i => i.id));
+                    const uniqueNewItems = newItems.filter(i => !existingIds.has(i.id));
+                    return [...prev, ...uniqueNewItems];
+                });
             }
+            
+            setHasMore(!data.last);
+            setPage(pageNum);
         } catch (err) {
             console.error("Failed to fetch structures:", err);
             setError("Failed to load structures");
@@ -109,12 +104,7 @@ const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
             setRecents(currentRecents => {
                 const hasProcessing = currentRecents.some(r => r.status === 'PROCESSING' || r.status === 'PENDING');
                 if (hasProcessing) {
-                    // Fetch enough items to cover the current visible pages (page + 1 pages of 10 items each)
-                    let pollUrl = `/api/protein/v1/list?page=0&size=${10 * (page + 1)}`;
-                    if (sourceType) pollUrl += `&sourceType=${sourceType}`;
-
-                    fetch(pollUrl)
-                        .then(res => res.ok ? res.json() : null)
+                    listProteins({ page: 0, size: 10 * (page + 1), sourceType })
                         .then(data => {
                             if (data && data.content) {
                                 setRecents(prev => {
@@ -159,18 +149,12 @@ const RecentProteinList = ({ onSelect, onHover, onEdit, sourceType }) => {
     const handleDelete = async (id) => {
         setIsDeleting(true);
         try {
-            const response = await fetch(`/api/protein/v1/recent/${id}`, {
-                method: 'DELETE'
-            });
-            if (response.ok) {
-                setRecents(prev => prev.filter(item => item.id !== id));
-                setConfirmDeleteId(null);
-            } else {
-                alert("Failed to delete structure.");
-            }
+            await deleteRecentProtein(id);
+            setRecents(prev => prev.filter(item => item.id !== id));
+            setConfirmDeleteId(null);
         } catch (err) {
             console.error("Delete failed:", err);
-            alert("An error occurred during deletion.");
+            alert(err.message || "An error occurred during deletion.");
         } finally {
             setIsDeleting(false);
         }

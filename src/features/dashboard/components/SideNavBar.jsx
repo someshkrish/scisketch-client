@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { createSketch } from '@/services';
 
 const NAV_ITEMS = [
     { id: 'my-files',     icon: FolderOpen, label: 'My files',      path: '/dashboard' },
@@ -138,17 +139,8 @@ export default function SideNavBar() {
                                     
                                     if (item.id === 'graph') {
                                         try {
-                                            const response = await fetch('/api/sketch/v1/create', {
-                                                method: 'POST',
-                                                headers: { 'Content-Type': 'application/json' },
-                                                body: JSON.stringify({ name: 'Untitled Graph', type: 4 })
-                                            });
-                                            if (response.ok) {
-                                                const project = await response.json();
-                                                navigate(`/graph?id=${project.id}`);
-                                            } else {
-                                                navigate(item.path);
-                                            }
+                                            const project = await createSketch('Untitled Graph', 4);
+                                            navigate(`/analysis?projectId=${project.id}`);
                                         } catch (err) {
                                             console.error("Failed to create graph project:", err);
                                             navigate(item.path);

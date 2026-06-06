@@ -9,6 +9,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import MessageBox from "@/components/ui/MessageBox";
+import { triggerExport, pollExportStatus } from "@/services";
 
 import {
   X, Download, Shield, ChevronDown,
@@ -344,29 +345,16 @@ const ExportModal = ({
     try {
       setProgress({ current: 0, total: 1, label: `Requesting ${mode.toUpperCase()} export...` });
 
-      const res = await fetch(`/api/sketch/v1/${sketchId}/exports`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          format: mode,
-          slideIds: orderedIds,
-          options: {
-            dpi,
-            colorSpace,
-            imgFormat,
-            ...(mode === "pdf" && { pdfQuality: PDF_QUALITY_MAP[pdfQuality] }),
-          }
-        })
+      const data = await triggerExport(sketchId, {
+        format: mode,
+        slideIds: orderedIds,
+        options: {
+          dpi,
+          colorSpace,
+          imgFormat,
+          ...(mode === "pdf" && { pdfQuality: PDF_QUALITY_MAP[pdfQuality] }),
+        }
       });
-
-      if (!res.ok) {
-        throw new Error("Download initiation failed. Try again later");
-      }
-      const data = await res.json();
-      
-      if (data.status === 'FAILED') {
-        throw new Error("Download initiation failed. Try again later");
-      }
 
       const jobId = data.jobId;
 
@@ -384,9 +372,7 @@ const ExportModal = ({
         }
 
         await new Promise(r => setTimeout(r, 2000));
-        const pollRes = await fetch(`/api/sketch/v1/exports/${jobId}`);
-        if (!pollRes.ok) throw new Error("Failed to poll job status");
-        const pollData = await pollRes.json();
+        const pollData = await pollExportStatus(jobId);
         status = pollData.status;
 
         setProgress({ current: 0, total: 1, label: `Status: ${status}...` });

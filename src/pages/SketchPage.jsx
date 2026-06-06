@@ -3,7 +3,7 @@ import '../App.css';
 import { TopBar as TopNav, CanvaSlide, SketchActions, slidesReducer, createDefaultIllustrationState } from '@/features/sketch';
 import { ExportModal } from '@/features/export';
 import { ShortcutsHelp, MessageBox, ConfirmDialog } from '@/components/ui';
-import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail } from '@/services';
+import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail, syncSceneGraphKeepalive } from '@/services';
 import { posterReducer, createDefaultPosterState } from '@/features/poster';
 
 
@@ -202,17 +202,6 @@ function SketchPage({ mode = 'illustration' }) {
             const payload = buildSyncPayload(currentState);
             const uploadPromises = [syncSceneGraph(id, payload, currentState.name)];
 
-            if (captureRef.current) {
-                try {
-                    const dataUrl = await captureRef.current();
-                    if (dataUrl) {
-                        uploadPromises.push(uploadThumbnail(id, b64toBlob(dataUrl, 'image/png')));
-                    }
-                } catch (e) {
-                    console.warn('[SketchPage] Thumbnail capture failed:', e);
-                }
-            }
-
             await Promise.all([
                 Promise.all(uploadPromises),
                 new Promise(r => setTimeout(r, 1000)),
@@ -324,15 +313,7 @@ function SketchPage({ mode = 'illustration' }) {
                 const s  = stateRef.current;
                 if (id && s) {
                     const payload = buildSyncPayload(s);
-                    const url = new URL(`/api/sketch/v1/${id}/scenegraph`, window.location.origin);
-                    if (s.name) url.searchParams.set('name', encodeURIComponent(s.name));
-                    fetch(url.toString(), {
-                        method: 'PUT',
-                        credentials: 'include',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload),
-                        keepalive: true,
-                    }).catch(() => {});
+                    syncSceneGraphKeepalive(id, payload, s.name);
                 }
             }
             return e.returnValue;

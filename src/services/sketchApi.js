@@ -28,6 +28,36 @@ export async function createSketch(name = 'Untitled Sketch', type = 1) {
 }
 
 /**
+ * Fetch all sketch records for the current user.
+ * @returns {Promise<Array>} list of sketches
+ */
+export async function listSketches() {
+    const res = await fetch(`${BASE}/list`, { credentials: 'include' });
+    if (!res.ok) {
+        throw new Error(`Failed to load sketches (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
+ * Rename a sketch.
+ * @param {string} id
+ * @param {string} name
+ * @returns {Promise<{id, name, ...}>}
+ */
+export async function renameSketch(id, name) {
+    const res = await fetch(`${BASE}/${id}/rename`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+    });
+    if (!res.ok) {
+        throw new Error(`Rename failed (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
  * Push the current scene-graph state to S3.
  * @param {string} id
  * @param {object} stateJson - the full state object (slides or poster)
@@ -49,6 +79,25 @@ export async function syncSceneGraph(id, stateJson, name) {
         throw new Error(err.error || `Sync failed (${res.status})`);
     }
     return res.json();
+}
+
+/**
+ * Push the current scene-graph state to S3 with keepalive option (used in beforeunload).
+ * @param {string} id
+ * @param {object} stateJson
+ * @param {string} [name]
+ */
+export async function syncSceneGraphKeepalive(id, stateJson, name) {
+    const url = new URL(`${BASE}/${id}/scenegraph`, window.location.origin);
+    if (name) url.searchParams.set('name', name);
+
+    return fetch(url.toString(), {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(stateJson),
+        keepalive: true,
+    }).catch(() => {});
 }
 
 /**

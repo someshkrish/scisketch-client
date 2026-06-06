@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { X, Camera, RefreshCw, Search, Maximize2, Minimize2, ChevronDown, HelpCircle, Mouse, Move, ZoomIn } from "lucide-react";
+import { saveRecentProtein } from "@/services";
 
 import { brand, pdb as pdbColors } from "@/theme/colors";
 import { createPluginUI } from 'molstar/lib/mol-plugin-ui';
@@ -1075,14 +1076,7 @@ const ProteinViewerModal = ({ isOpen, onClose, onInsert, initialPdbId = "", init
             }
 
             // Await processing to get the cropped version
-            const response = await fetch('/api/protein/v1/recent', {
-                method: 'POST',
-                body: formData
-            });
-
-            if (!response.ok) throw new Error("Failed to process snapshot");
-            
-            const savedItem = await response.json();
+            const savedItem = await saveRecentProtein(formData);
             const finalImageUrl = `/api/s3/download/${savedItem.originalImageKey}`;
 
             // --- Canvas Insertion using Processed (Cropped) Image ---

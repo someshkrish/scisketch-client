@@ -7,6 +7,7 @@
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import MessageBox from "@/components/ui/MessageBox";
+import { triggerExport, pollExportStatus } from "@/services";
 import {
   X, Download, Shield, ChevronDown, Check,
   FileSpreadsheet, FileImage, Layers
@@ -253,9 +254,7 @@ const AnalysisExportModal = ({
         }
 
         await new Promise((r) => setTimeout(r, 2000));
-        const pollRes = await fetch(`/api/sketch/v1/exports/${jobId}`);
-        if (!pollRes.ok) throw new Error("Failed to poll job status");
-        const pollData = await pollRes.json();
+        const pollData = await pollExportStatus(jobId);
         status = pollData.status;
 
         setProgressLabel(`Status: ${status}...`);
@@ -287,27 +286,14 @@ const AnalysisExportModal = ({
     setIsExporting(true);
     setProgressLabel("Initiating dataset export...");
     try {
-      const res = await fetch(`/api/sketch/v1/${sketchId}/exports`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          format: "csv",
-          options: {
-            name: item.name,
-            columns: item.columns,
-            data: item.data,
-          },
-        }),
+      const data = await triggerExport(sketchId, {
+        format: "csv",
+        options: {
+          name: item.name,
+          columns: item.columns,
+          data: item.data,
+        },
       });
-
-      if (!res.ok) {
-        throw new Error("Failed to export dataset CSV from backend");
-      }
-
-      const data = await res.json();
-      if (data.status === "FAILED") {
-        throw new Error("Export job failed on backend init");
-      }
 
       const jobId = data.jobId;
       await pollJobStatus(jobId, `${safeName(item.name)}.csv`);
@@ -326,29 +312,16 @@ const AnalysisExportModal = ({
     setIsExporting(true);
     setProgressLabel("Initiating graph export...");
     try {
-      const res = await fetch(`/api/sketch/v1/${sketchId}/exports`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          format: imgFormat.toLowerCase(),
-          options: {
-            key: item.image,
-            format: imgFormat,
-            colorSpace,
-            dpi,
-            filename: item.name,
-          },
-        }),
+      const data = await triggerExport(sketchId, {
+        format: imgFormat.toLowerCase(),
+        options: {
+          key: item.image,
+          format: imgFormat,
+          colorSpace,
+          dpi,
+          filename: item.name,
+        },
       });
-
-      if (!res.ok) {
-        throw new Error("Failed to process and export graph image from backend");
-      }
-
-      const data = await res.json();
-      if (data.status === "FAILED") {
-        throw new Error("Export job failed on backend init");
-      }
 
       const jobId = data.jobId;
       const ext = imgFormat.toLowerCase() === "png" ? "png" : "jpg";

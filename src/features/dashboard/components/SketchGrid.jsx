@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, Layers, Table } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useNavigate } from 'react-router-dom';
-import { deleteSketch } from '@/services';
+import { deleteSketch, renameSketch, createSketch, listSketches } from '@/services';
 
 /** Relative time formatter */
 function relativeDate(dateStr) {
@@ -45,20 +45,9 @@ function SketchCard({ item, onDelete }) {
             return;
         }
         try {
-            const res = await fetch(`/api/sketch/v1/${item.id}/rename`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: editName.trim() })
-            });
-            if (res.ok) {
-                const data = await res.json();
-                item.name = data.name; // Optimistically update local item state
-                setIsEditingName(false);
-            } else {
-                console.error("Rename failed");
-                setEditName(item.name);
-                setIsEditingName(false);
-            }
+            const data = await renameSketch(item.id, editName.trim());
+            item.name = data.name; // Optimistically update local item state
+            setIsEditingName(false);
         } catch (err) {
             console.error(err);
             setEditName(item.name);
@@ -471,23 +460,14 @@ function EmptyState() {
                                     if (item.comingSoon) return;
                                     setMenuOpen(false);
                                     if (item.id === 'graph') {
-                                        try {
-                                            const response = await fetch('/api/sketch/v1/create', {
-                                                method: 'POST',
-                                                headers: { 'Content-Type': 'application/json' },
-                                                body: JSON.stringify({ name: 'Untitled Graph', type: 4 })
-                                            });
-                                            if (response.ok) {
-                                                const project = await response.json();
-                                                navigate(`/graph?id=${project.id}`);
-                                            } else {
-                                                navigate(item.path);
-                                            }
-                                        } catch (err) {
-                                            console.error("Failed to create graph project:", err);
-                                            navigate(item.path);
-                                        }
-                                    } else {
+                                         try {
+                                             const project = await createSketch('Untitled Graph', 4);
+                                             navigate(`/analysis?projectId=${project.id}`);
+                                         } catch (err) {
+                                             console.error("Failed to create graph project:", err);
+                                             navigate(item.path);
+                                         }
+                                     } else {
                                         navigate(item.path);
                                     }
                                 }}
@@ -564,9 +544,7 @@ export default function SketchGrid() {
         setLoading(true);
         setError(null);
         try {
-            const res = await fetch('/api/sketch/v1/list', { credentials: 'include' });
-            if (!res.ok) throw new Error(`Server error ${res.status}`);
-            const data = await res.json();
+            const data = await listSketches();
             setItems(data);
         } catch (err) {
             setError(err.message);

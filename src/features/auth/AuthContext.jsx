@@ -9,15 +9,7 @@ const PROVIDER_DEFAULTS = {
     zoho: { enabled: false },
 };
 
-async function parseJson(response) {
-    const text = await response.text();
-    if (!text) return null;
-    try {
-        return JSON.parse(text);
-    } catch {
-        return null;
-    }
-}
+import { getProviders, getMe, login as apiLogin, register as apiRegister, logout as apiLogout } from '@/services';
 
 export function AuthProvider({ children }) {
     const [status, setStatus] = useState('loading');
@@ -26,9 +18,7 @@ export function AuthProvider({ children }) {
 
     const loadProviders = async () => {
         try {
-            const response = await fetch('/api/auth/v1/providers', { credentials: 'include' });
-            if (!response.ok) return;
-            const payload = await parseJson(response);
+            const payload = await getProviders();
             if (payload?.providers) {
                 setProviders({ ...PROVIDER_DEFAULTS, ...payload.providers });
             }
@@ -40,13 +30,7 @@ export function AuthProvider({ children }) {
     const refreshSession = async () => {
         setStatus('loading');
         try {
-            const response = await fetch('/api/auth/v1/me', { credentials: 'include' });
-            if (!response.ok) {
-                setProfile(null);
-                setStatus('anonymous');
-                return;
-            }
-            const payload = await parseJson(response);
+            const payload = await getMe();
             setProfile(payload);
             setStatus('authenticated');
         } catch {
@@ -65,36 +49,14 @@ export function AuthProvider({ children }) {
     }, []);
 
     const login = async ({ email, password }) => {
-        const response = await fetch('/api/auth/v1/login', {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ emailId: email, password }),
-        });
-
-        const payload = await parseJson(response);
-        if (!response.ok) {
-            throw new Error(payload?.error || 'Unable to sign in.');
-        }
-
+        const payload = await apiLogin({ email, password });
         setProfile(payload?.profile ?? null);
         setStatus('authenticated');
         return payload;
     };
 
     const register = async ({ displayName, email, password }) => {
-        const response = await fetch('/api/accounts/v1/create', {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userName: displayName, emailId: email, password }),
-        });
-
-        const payload = await parseJson(response);
-        if (!response.ok) {
-            throw new Error(payload?.error || 'Unable to create account.');
-        }
-
+        const payload = await apiRegister({ displayName, email, password });
         setProfile(payload?.profile ?? null);
         setStatus('authenticated');
         return payload;
@@ -102,10 +64,7 @@ export function AuthProvider({ children }) {
 
     const logout = async () => {
         try {
-            await fetch('/api/auth/v1/logout', {
-                method: 'POST',
-                credentials: 'include',
-            });
+            await apiLogout();
         } finally {
             setProfile(null);
             setStatus('anonymous');

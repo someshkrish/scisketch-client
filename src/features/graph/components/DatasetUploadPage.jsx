@@ -5,6 +5,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
 import { brand, tw } from '@/theme/colors';
+import { uploadDatasetFile, createDataset, renameSketch } from '@/services';
 
 const DataProcessingBackground = ({ isUploading }) => {
     const canvasRef = useRef(null);
@@ -233,14 +234,8 @@ const GraphPage = () => {
                                 try {
                                     const formData = new FormData();
                                     formData.append("file", uploadedFile);
-                                    const uploadRes = await fetch('/api/datasets/upload', {
-                                        method: 'POST',
-                                        body: formData
-                                    });
-                                    if (uploadRes.ok) {
-                                        const uploadData = await uploadRes.json();
-                                        file_s3_key = uploadData.s3_key;
-                                    }
+                                    const uploadData = await uploadDatasetFile(uploadedFile);
+                                    file_s3_key = uploadData.s3_key;
                                 } catch (err) {
                                     console.warn("Failed to upload file to MinIO:", err);
                                 }
@@ -256,40 +251,27 @@ const GraphPage = () => {
                                 };
 
                                 try {
-                                    const response = await fetch('/api/datasets/', {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({
-                                            name: uploadedFile.name,
-                                            data: data,
-                                            project_id: projectId,
-                                            project_metadata: {
-                                                columns,
-                                                columnTypes,
-                                                items,
-                                                file_s3_key
-                                            }
-                                        })
-                                    });
-                                    if (response.ok) {
-                                        const saved = await response.json();
-                                        
-                                        // Auto-rename the project to match the dataset name
-                                        try {
-                                            const baseName = uploadedFile.name.replace(/\.[^/.]+$/, "");
-                                            await fetch(`/api/sketch/v1/${projectId}/rename`, {
-                                                method: 'PUT',
-                                                headers: { 'Content-Type': 'application/json' },
-                                                body: JSON.stringify({ name: baseName })
-                                            });
-                                        } catch (e) {
-                                            console.warn("Could not auto-rename project:", e);
+                                    const saved = await createDataset({
+                                        name: uploadedFile.name,
+                                        data: data,
+                                        project_id: projectId,
+                                        project_metadata: {
+                                            columns,
+                                            columnTypes,
+                                            items,
+                                            file_s3_key
                                         }
+                                    });
 
-                                        navigate(`/analysis?id=${saved.id}&projectId=${projectId}`);
-                                    } else {
-                                        navigate('/analysis', { state: { newDataset } });
+                                    // Auto-rename the project to match the dataset name
+                                    try {
+                                        const baseName = uploadedFile.name.replace(/\.[^/.]+$/, "");
+                                        await renameSketch(projectId, baseName);
+                                    } catch (e) {
+                                        console.warn("Could not auto-rename project:", e);
                                     }
+
+                                    navigate(`/analysis?id=${saved.id}&projectId=${projectId}`);
                                 } catch (err) {
                                     console.error("Failed to save dataset:", err);
                                     navigate('/analysis', { state: { newDataset } });

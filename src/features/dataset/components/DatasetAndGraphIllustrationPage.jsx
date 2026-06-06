@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useLayoutEffect } from "react";
+import { useState, useEffect, useRef, useMemo, useLayoutEffect, useReducer, useCallback } from "react";
 import { createPortal } from "react-dom";
 import TopNav from '@/features/sketch/components/TopBar';
 import { MdContentCopy, MdEdit, MdDelete, MdAdd, MdMenu, MdKeyboardArrowDown, MdSettings, MdHistory, MdTableChart, MdArrowBack, MdArrowForward, MdOutlineRemoveRedEye } from "react-icons/md";
@@ -16,6 +16,8 @@ import { tw, chart } from '@/theme/colors';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import MessageBox from '@/components/ui/MessageBox';
 import { AnalysisExportModal } from '@/features/export';
+import { fetchProjectDatasets, createDataset, updateDataset, deleteDataset, saveAnalysis, generateChart, renameSketch } from '@/services';
+import { graphSheetsReducer, initialGraphSheetsState } from '@/features/graph';
 
 
 const TABLE_DATASETS_STORAGE_KEY = 'scisketch.datasets.v1';
@@ -171,29 +173,6 @@ const base64ToBlob = (base64, mime) => {
     ia[i] = byteString.charCodeAt(i);
   }
   return new Blob([ab], { type: mime });
-};
-
-const uploadProjThumbnail = async (projectId, imageUrl) => {
-  if (!projectId || !imageUrl) return;
-  try {
-    let blob;
-    if (imageUrl.startsWith('data:image/')) {
-        blob = base64ToBlob(imageUrl, 'image/png');
-    } else {
-        const res = await fetch(imageUrl);
-        if (!res.ok) throw new Error(`Failed to fetch thumbnail image: ${res.status}`);
-        blob = await res.blob();
-    }
-    const formData = new FormData();
-    formData.append('file', blob, 'thumbnail.png');
-    await fetch(`/api/sketch/v1/${projectId}/thumbnail`, {
-      method: 'POST',
-      credentials: 'include',
-      body: formData,
-    });
-  } catch (err) {
-    console.error('Failed to upload thumbnail:', err);
-  }
 };
 
 // Premium classified SVGs for Graph Type catalog
@@ -614,22 +593,50 @@ const DatasetAndGraphIllustrationPage = () => {
   const [dashboardSubsheetFilter, setDashboardSubsheetFilter] = useState('all');
   const [dashboardSortBy, setDashboardSortBy] = useState('createdAt');
   const [dashboardSortOrder, setDashboardSortOrder] = useState('desc');
+  const [sketchName, setSketchName] = useState("Graph Workspace");
 
-  const [datasets, setDatasets] = useState(() => {
-      const routeDatasets = location.state?.datasets;
-      if (routeDatasets && routeDatasets.length > 0) {
-          return withDefaultTableFormat(routeDatasets);
-      }
-      try {
-          const saved = localStorage.getItem(TABLE_DATASETS_STORAGE_KEY);
-          if (saved) {
-              const parsed = JSON.parse(saved);
-              if (parsed && parsed.length > 0) return withDefaultTableFormat(parsed);
+  const [datasetsState, dispatch] = useReducer(graphSheetsReducer, initialGraphSheetsState);
+  const datasets = datasetsState.sheets;
+  const datasetsRef = useRef([]);
+  useEffect(() => {
+      datasetsRef.current = datasetsState.sheets;
+  }, [datasetsState.sheets]);
+
+  const setDatasets = (actionOrValue) => {
+      const getNextSheets = () => {
+          if (typeof actionOrValue === 'function') {
+              return actionOrValue(datasetsRef.current);
           }
-      } catch { /* ignore */ }
-      // Default: one empty editable sheet
-      return [{ name: 'Sheet 1', data: [], columns: [], items: [], expanded: true, tableFormat: 'xy' }];
-  });
+          return actionOrValue;
+      };
+      
+      const nextSheets = getNextSheets();
+      if (!Array.isArray(nextSheets)) {
+          dispatch({ type: 'SET_SHEETS_DIRECT', payload: nextSheets });
+          return;
+      }
+      
+      const current = datasetsRef.current || [];
+      const processedSheets = nextSheets.map((sheet) => {
+          const oldSheet = current.find(s => s.id === sheet.id);
+          if (sheet.dirty) {
+              return sheet;
+          }
+          if (oldSheet && (
+              sheet.name !== oldSheet.name ||
+              sheet.data !== oldSheet.data ||
+              sheet.columns !== oldSheet.columns ||
+              sheet.columnTypes !== oldSheet.columnTypes ||
+              sheet.tableFormat !== oldSheet.tableFormat ||
+              sheet.items !== oldSheet.items
+          )) {
+              return { ...sheet, dirty: true };
+          }
+          return sheet;
+      });
+      
+      dispatch({ type: 'SET_SHEETS_DIRECT', payload: processedSheets });
+  };
 
   const [viewMode, setViewMode] = useState('table'); // 'table' or 'graph'
   const [middleTab, setMiddleTab] = useState('data'); // 'data', 'graph', 'analysis'
@@ -838,7 +845,7 @@ const DatasetAndGraphIllustrationPage = () => {
       dataColumns: [],
       yAxes: []
     });
-  }, [selectedSubsheetIndex]);
+  }, [activeDatasetIndex, selectedSubsheetIndex]);
 
   const [graphDropdownPos, setGraphDropdownPos] = useState({ top: 0, left: 0, width: 0 });
   const graphTypeBtnRef = useRef(null);
@@ -876,19 +883,7 @@ const DatasetAndGraphIllustrationPage = () => {
     }
   }, [isGraphDropdownOpen]);
 
-  const datasetOptions = useMemo(() => {
-    const activeDs = datasets[activeDatasetIndex];
-    if (!activeDs) return [];
-    const options = [{ label: activeDs.name, value: 'main' }];
-    if (activeDs.items) {
-      activeDs.items.forEach((item, index) => {
-        if (!isItemInternal(item)) {
-          options.push({ label: item.subdatasetname || item.name, value: index });
-        }
-      });
-    }
-    return options;
-  }, [datasets, activeDatasetIndex]);
+
 
   const filterOptions = useMemo(() => {
     const activeDs = datasets[activeDatasetIndex];
@@ -953,14 +948,7 @@ const DatasetAndGraphIllustrationPage = () => {
       const activeDs = datasets[activeDatasetIndex];
       if (!activeDs?.backendId) return; // dataset not yet synced to backend
       try {
-          await fetch(
-              `/api/datasets/${activeDs.backendId}/analyses/`,
-              {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(fitData),
-              }
-          );
+          await saveAnalysis(activeDs.backendId, fitData);
       } catch (e) {
           console.error('Failed to persist analysis:', e);
       }
@@ -1016,13 +1004,7 @@ const DatasetAndGraphIllustrationPage = () => {
 
     setNotification("Generating graph...");
     try {
-      const res = await fetch(payload.endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload.body),
-      });
-      if (!res.ok) throw new Error(`Backend error: ${res.status}`);
-      const json = await res.json();
+      const json = await generateChart(`${payload.endpoint}?projectId=${projectId}`, payload.body);
 
       const activeDataset = datasets[activeDatasetIndex];
       let newGraphName = `Graph 1`;
@@ -1099,16 +1081,12 @@ const DatasetAndGraphIllustrationPage = () => {
         setActiveItem(newItemName);
       }
 
+      targetDataset.dirty = true;
       updatedDatasets[activeDatasetIndex] = targetDataset;
       setDatasets(updatedDatasets);
       setCurrentGraph(newGraph);
       setViewMode('graph');
       navigate(`/analysis?projectId=${projectId}&view=graph`);
-
-      // Upload project thumbnail
-      if (projectId) {
-        uploadProjThumbnail(projectId, json.image);
-      }
 
       setNotification("Graph created successfully!");
       setTimeout(() => setNotification(null), 3000);
@@ -1150,13 +1128,7 @@ const DatasetAndGraphIllustrationPage = () => {
 
     setNotification('Regenerating graph…');
     try {
-      const res = await fetch(payload.endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload.body),
-      });
-      if (!res.ok) throw new Error(`Backend error: ${res.status}`);
-      const json = await res.json();
+      const json = await generateChart(`${payload.endpoint}?projectId=${projectId}`, payload.body);
       
       const newGraph = {
         ...currentGraph,
@@ -1167,22 +1139,20 @@ const DatasetAndGraphIllustrationPage = () => {
       };
 
       const updatedDatasets = [...datasets];
-      const items = updatedDatasets[activeDatasetIndex].items || [];
+      const activeDs = updatedDatasets[activeDatasetIndex];
+      const items = [...(activeDs.items || [])];
       const itemIndex = items.findIndex(i => i.subdatasetname === activeItem);
       if (itemIndex !== -1) {
-        const graphs = items[itemIndex].graphs || [];
+        const graphs = [...(items[itemIndex].graphs || [])];
         const graphIndex = graphs.findIndex(g => g.name === currentGraph.name);
         if (graphIndex !== -1) {
           graphs[graphIndex] = newGraph;
+          items[itemIndex] = { ...items[itemIndex], graphs };
+          updatedDatasets[activeDatasetIndex] = { ...activeDs, items, dirty: true };
         }
       }
       setDatasets(updatedDatasets);
       showGraph(newGraph, activeItem);
-
-      // Upload project thumbnail
-      if (projectId) {
-        uploadProjThumbnail(projectId, json.image);
-      }
       
       setNotification("Graph regenerated!");
       setTimeout(() => setNotification(null), 3000);
@@ -1227,10 +1197,10 @@ const DatasetAndGraphIllustrationPage = () => {
                if (typeof c[0] === 'string') return c;          // plain string array (new format)
                if (c[0]?.name)             return c.map(x => x.name); // legacy {name,type} array
            }
-           return Object.keys(activeDataset.data[0] || {});           // last-resort fallback
+           return Object.keys((activeDataset.data || [])[0] || {});           // last-resort fallback
        })();
        return { 
-           data: activeDataset.data, 
+           data: activeDataset.data || [], 
            columns: normalisedCols,
            tableFormat: activeDataset.tableFormat || 'xy',
            isReport: false
@@ -1256,76 +1226,128 @@ const DatasetAndGraphIllustrationPage = () => {
   const [editingTab, setEditingTab] = useState(null); // { type: 'dataset'|'item', dsIndex, itemIndex }
   const [editingValue, setEditingValue] = useState("");
 
-    // ── Debounced localStorage save (write-behind cache; backend is primary) ─
-    const lsDebounceRef = useRef(null);
-    useEffect(() => {
-        if (!datasets.length) return;
-        clearTimeout(lsDebounceRef.current);
-        lsDebounceRef.current = setTimeout(() => {
-            try {
-                localStorage.setItem('scisketch_datasets', JSON.stringify(datasets));
-                // Backend Sync
-                datasets.forEach(ds => {
-                    if (ds.backendId) {
-                        fetch(`/api/datasets/${ds.backendId}`, {
-                            method: 'PATCH',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                data: ds.data,
-                                project_metadata: {
-                                    columns: ds.columns,
-                                    columnTypes: ds.columnTypes,
-                                    items: ds.items,
-                                    tableFormat: ds.tableFormat
-                                }
-                            })
-                        }).catch(e => console.error("Auto-sync failed:", e));
-                    }
-                });
-            } catch (err) {
-                // ignore
-            }
-        }, 1500);
-        return () => clearTimeout(lsDebounceRef.current);
-    }, [datasets]);
 
-    // ── Load datasets from backend on mount; fall back to localStorage ────────
+    const [dismissedOverlays, setDismissedOverlays] = useState({});
+    const [syncStatus, setSyncStatus] = useState('idle');
+
+    const isSheetEmpty = datasets.length === 0 || !activeSheetData || !activeSheetData.data || activeSheetData.data.length === 0;
+    const isSheetLoading = datasets.length > 0 && datasets[activeDatasetIndex]?.data === null;
+    const shouldShowOverlay = isSheetEmpty && !isSheetLoading && !dismissedOverlays[activeDatasetIndex];
+
+    const handleBlankSpreadsheetClick = () => {
+        if (datasets.length === 0) {
+            handleCreateEmptySheet();
+            setDismissedOverlays(prev => ({ ...prev, [0]: true }));
+        } else {
+            setDismissedOverlays(prev => ({ ...prev, [activeDatasetIndex]: true }));
+        }
+    };
+
+    const loadSheetDataFromS3 = async (sheetIndex, fileId) => {
+        if (!fileId) return;
+        try {
+            const res = await fetch(`/api/s3/download/${fileId}`);
+            if (!res.ok) throw new Error(`Download failed: ${res.status}`);
+            const sheetContent = await res.json();
+            dispatch({
+                type: 'SET_SHEET_DATA',
+                payload: {
+                    sheetIndex,
+                    data: sheetContent.data || sheetContent.subdatasetdata || [],
+                    columns: sheetContent.columns || sheetContent.subdatasetcolumnname || [],
+                    columnTypes: sheetContent.columnTypes || [],
+                    tableFormat: sheetContent.tableFormat || 'xy'
+                }
+            });
+        } catch (err) {
+            console.error("Failed to load sheet data from S3:", err);
+            // Reset data from null to [] so isSheetLoading becomes false
+            // and the "Import Your Data" overlay can render.
+            dispatch({
+                type: 'SET_SHEET_DATA',
+                payload: {
+                    sheetIndex,
+                    data: [],
+                    columns: [],
+                    columnTypes: [],
+                    tableFormat: 'xy'
+                }
+            });
+        }
+    };
+
+    const reloadWorkspaceDatasets = useCallback(() => {
+        if (!projectId) return;
+        fetchProjectDatasets(projectId)
+            .then(data => {
+                if (data?.workspaceName) {
+                    setSketchName(data.workspaceName);
+                }
+                if (!data || !data.sheets || data.sheets.length === 0) {
+                    return;
+                }
+                dispatch({ type: 'INIT_SHEETS', payload: data.sheets });
+                loadSheetDataFromS3(0, data.sheets[0].fileId);
+            })
+            .catch(err => console.error("Failed to reload project datasets:", err));
+    }, [projectId]);
+
+    // ── Load datasets from backend on mount; clear state on exit ────────
     useEffect(() => {
         if (!projectId) return;
-        fetch(`/api/datasets/project/${projectId}`)
-            .then(r => r.ok ? r.json() : Promise.reject(r.status))
-            .then(serverDatasets => {
-                if (!serverDatasets || serverDatasets.length === 0) return;
-                setDatasets(prev => {
-                    // Merge: keep any local-only items data but attach backendId
-                    const byName = new Map(prev.map(d => [d.name, d]));
-                    return serverDatasets.map(sd => {
-                        const local = byName.get(sd.name) || {};
-                        const mergedData = sd.data?.length ? sd.data : (local.data || []);
-                        const rawCols = sd.project_metadata?.columns || local.columns;
-                        const mergedCols = (() => {
-                            if (rawCols?.length) {
-                                if (typeof rawCols[0] === 'string') return rawCols;
-                                if (rawCols[0]?.name) return rawCols.map(x => x.name); // legacy
-                            }
-                            return Object.keys(mergedData[0] || {});
-                        })();
-                        return {
-                            ...local,
-                            backendId: sd.id,
-                            name: sd.name,
-                            data: mergedData,
-                            columns: mergedCols,
-                            columnTypes: sd.project_metadata?.columnTypes || local.columnTypes,
-                            items: sd.project_metadata?.items || local.items || [],
-                            expanded: local.expanded ?? true,
-                            tableFormat: sd.project_metadata?.tableFormat || local.tableFormat || 'xy',
-                        };
-                    });
+        reloadWorkspaceDatasets();
+
+        return () => {
+            localStorage.removeItem(TABLE_DATASETS_STORAGE_KEY);
+            localStorage.removeItem('scisketch.groupnames.v1');
+            dispatch({ type: 'RESET' });
+        };
+    }, [projectId, reloadWorkspaceDatasets]);
+
+    // ── Load sheets data on demand when active sheet index changes ────────
+    useEffect(() => {
+        if (datasets.length > 0 && activeDatasetIndex < datasets.length) {
+            const ds = datasets[activeDatasetIndex];
+            if (ds && ds.data === null && ds.fileId) {
+                loadSheetDataFromS3(activeDatasetIndex, ds.fileId);
+            }
+        }
+    }, [activeDatasetIndex, datasets]);
+
+    // ── Periodic auto-sync every 60 s ────────
+    const runSync = useCallback(async () => {
+        const dirtySheets = datasetsRef.current.filter(s => s.dirty && s.id);
+        if (dirtySheets.length === 0) return true;
+
+        setSyncStatus('syncing');
+        try {
+            await Promise.all(dirtySheets.map(sheet => {
+                return updateDataset(sheet.id, {
+                    name: sheet.name,
+                    project_metadata: {
+                        columns: sheet.columns,
+                        columnTypes: sheet.columnTypes || [],
+                        tableFormat: sheet.tableFormat || 'xy',
+                        items: sheet.items || []
+                    },
+                    data: sheet.data
                 });
-            })
-            .catch(() => { /* backend offline – keep localStorage state */ });
-    }, [projectId]);
+            }));
+            dispatch({ type: 'CLEAR_DIRTY' });
+            setSyncStatus('idle');
+            return true;
+        } catch (err) {
+            console.error("Auto-sync failed:", err);
+            setSyncStatus('error');
+            setTimeout(() => setSyncStatus('idle'), 5000);
+            return false;
+        }
+    }, []);
+
+    useEffect(() => {
+        const timerId = setInterval(runSync, 60_000);
+        return () => clearInterval(timerId);
+    }, [runSync]);
 
   // Helper state to delay content rendering slightly for smoother effect
   const [showContent, setShowContent] = useState(true);
@@ -1360,36 +1382,31 @@ const DatasetAndGraphIllustrationPage = () => {
     // 1. Send to Backend — capture backendId for analysis persistence
     let backendId = null;
     try {
-        const response = await fetch('/api/datasets/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                name: finalName, 
-                data: data, 
-                project_id: projectId,
-                project_metadata: {
-                    items: items,
-                    columns: colOrder && colOrder.length > 0 ? colOrder : Object.keys(data[0] || {}),
-                    tableFormat: 'xy'
-                }
-            })
+        const json = await createDataset({ 
+            name: finalName, 
+            data: data, 
+            project_id: projectId,
+            project_metadata: {
+                items: items,
+                columns: colOrder && colOrder.length > 0 ? colOrder : Object.keys(data[0] || {}),
+                tableFormat: 'xy'
+            }
         });
-        
-        if (!response.ok) throw new Error('Failed to save to backend');
-        const json = await response.json();
         backendId = json.id ?? json.dataset?.id ?? null;
     } catch (error) {
         console.error("Error saving dataset to backend:", error);
     }
 
+    const tempId = backendId || `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const newDataset = {
+        id: tempId,
+        backendId: backendId,
         name: finalName,
         data: data,
         columns: colOrder && colOrder.length > 0 ? colOrder : Object.keys(data[0] || {}),
         items: items,
         expanded: true,
-        tableFormat: 'xy',
-        ...(backendId != null && { backendId }),
+        tableFormat: 'xy'
     };
 
     setDatasets(prev => {
@@ -1416,144 +1433,107 @@ const DatasetAndGraphIllustrationPage = () => {
         finalName = `${name} ${counter}`;
     }
 
-    // 1. Send to Backend — capture backendId
-    let emptyBackendId = null;
     try {
-        const response = await fetch('/api/datasets/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                name: finalName, 
-                data: [],
-                project_id: projectId,
-                project_metadata: {
-                    items: [],
-                    columns: [],
-                    tableFormat: 'xy'
-                }
-            })
+        const json = await createDataset({ 
+            name: finalName, 
+            data: [],
+            project_id: projectId,
+            project_metadata: {
+                items: [],
+                columns: [],
+                tableFormat: 'xy'
+            }
         });
-        if (!response.ok) throw new Error('Failed to save to backend');
-        const json = await response.json();
-        emptyBackendId = json.id ?? json.dataset?.id ?? null;
+        const backendId = json.id ?? json.dataset?.id ?? null;
+        const fileId = json.data;
+        const tempId = backendId || `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        
+        dispatch({
+            type: 'ADD_SHEET',
+            payload: {
+                id: tempId,
+                name: finalName,
+                fileId: fileId,
+                data: [],
+                columns: [],
+                columnTypes: [],
+                tableFormat: 'xy'
+            }
+        });
+        
+        const nextIndex = datasets.length;
+        setActiveDatasetIndex(nextIndex);
+        setActiveItem(null);
+        setViewMode('table');
+        if (!isSidebarOpen) setIsSidebarOpen(true);
     } catch (error) {
         console.error("Error saving empty sheet to backend:", error);
     }
-
-    setDatasets(prev => {
-        const nextIndex = prev.length;
-        setTimeout(() => {
-            setActiveDatasetIndex(nextIndex);
-            setActiveItem(null);
-            setViewMode('table');
-        }, 0);
-        return [...prev, {
-            name: finalName, data: [], columns: [], items: [],
-            expanded: true, tableFormat: 'xy',
-            ...(emptyBackendId != null && { backendId: emptyBackendId }),
-        }];
-    });
-    if (!isSidebarOpen) setIsSidebarOpen(true);
   };
 
-  const handleFileUpload = (event) => {
+  const handleFileUpload = async (event) => {
     const file = event.target.files[0];
     if (!file) return;
 
-    const fileName = file.name.split('.')[0];
-    const fileExtension = file.name.split('.').pop().toLowerCase();
+    const formData = new FormData();
+    formData.append('file', file);
 
-    if (fileExtension === 'csv') {
-      Papa.parse(file, {
-        header: true,
-        skipEmptyLines: true,
-        dynamicTyping: true,
-        complete: (results) => {
-           addDataset(fileName, results.data, results.meta.fields);
-        },
-        error: (error) => {
-          setNotification("Error parsing CSV: " + error.message);
-          setTimeout(() => setNotification(null), 3000);
+    setSyncStatus('syncing');
+    try {
+        const res = await fetch(`/api/datasets/upload?project_id=${projectId}`, {
+            method: 'POST',
+            body: formData,
+        });
+        if (!res.ok) {
+            throw new Error(`Upload failed (${res.status})`);
         }
-      });
-    } else if (['xlsx', 'xls'].includes(fileExtension)) {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        try {
-          const data = new Uint8Array(e.target.result);
-          const workbook = XLSX.read(data, { type: 'array' });
-          const sheetNames = workbook.SheetNames;
-          console.log('Extracted sheet names:', sheetNames);
-          
-          const parseSheet = (worksheet) => {
-              const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-              if (rawRows.length === 0) return { data: [], headers: [] };
-              const headers = rawRows[0].map(String);
-              const jsonData = rawRows.slice(1).map(rowArr => {
-                const obj = {};
-                headers.forEach((h, i) => { obj[h] = rowArr[i] ?? ''; });
-                return obj;
-              });
-              return { data: jsonData, headers };
-          };
-
-          const mainSheet = parseSheet(workbook.Sheets[sheetNames[0]]);
-          console.log('Main sheet parsed:', sheetNames[0], 'Rows:', mainSheet.data.length);
-          
-          const items = [];
-          for (let i = 1; i < sheetNames.length; i++) {
-              const sheetData = parseSheet(workbook.Sheets[sheetNames[i]]);
-              console.log('Subsheet parsed:', sheetNames[i], 'Rows:', sheetData.data.length);
-              items.push({
-                  subdatasetname: sheetNames[i],
-                  name: sheetNames[i],
-                  subdatasetdata: sheetData.data,
-                  subdatasetcolumnname: sheetData.headers,
-                  data: sheetData.data,
-                  columns: sheetData.headers,
-                  graphs: []
-              });
-          }
-          console.log('Total items pushed:', items.length);
-
-          if (mainSheet.data.length === 0 && items.length === 0) {
-              addDataset(fileName, [], []);
-          } else {
-              addDataset(fileName, mainSheet.data, mainSheet.headers, items);
-          }
-        } catch {
-           setNotification("Error parsing Excel file");
-           setTimeout(() => setNotification(null), 3000);
-        }
-      };
-      reader.readAsArrayBuffer(file);
-    } else {
-        setNotification("Unsupported file type");
+        setNotification("File uploaded and processed successfully");
         setTimeout(() => setNotification(null), 3000);
+        setActiveDatasetIndex(0);
+        reloadWorkspaceDatasets();
+    } catch (err) {
+        console.error("File upload failed:", err);
+        setNotification("Upload failed: " + err.message);
+        setTimeout(() => setNotification(null), 3000);
+    } finally {
+        setSyncStatus('idle');
+        event.target.value = null;
     }
-    
-    // Reset input
-    event.target.value = null;
   };
 
   // Handle incoming dataset from upload
   useEffect(() => {
     if (location.state?.newDataset) {
         const incoming = location.state.newDataset;
-        // Save to backend
-        fetch('/api/datasets/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: incoming.name, data: incoming.data })
-        }).catch(err => console.error('Error saving uploaded dataset to backend:', err));
-
-        setDatasets(prev => {
-            if (prev.some(d => d.name === incoming.name)) return prev;
-            setTimeout(() => setActiveDatasetIndex(prev.length), 0);
-            return [...prev, incoming];
-        });
+        
+        (async () => {
+            let backendId = null;
+            try {
+                const json = await createDataset({ 
+                    name: incoming.name, 
+                    data: incoming.data, 
+                    project_id: projectId 
+                });
+                backendId = json.id ?? json.dataset?.id ?? null;
+            } catch (err) {
+                console.error('Error saving uploaded dataset to backend:', err);
+            }
+            
+            const tempId = backendId || `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+            const sheetWithId = {
+                ...incoming,
+                id: tempId,
+                backendId: backendId
+            };
+            
+            setDatasets(prev => {
+                if (prev.some(d => d.name === incoming.name)) return prev;
+                setTimeout(() => setActiveDatasetIndex(prev.length), 0);
+                return [...prev, sheetWithId];
+            });
+        })();
     }
-  }, [location.state]);
+  }, [location.state, projectId]);
   const selectDataset = (datasetIndex) => {
       // Set active dataset for table view
       if (!isSidebarOpen) return;
@@ -1621,42 +1601,37 @@ const DatasetAndGraphIllustrationPage = () => {
         }
 
         const nextValue = String(directValue ?? editValue ?? "");
-        const subItemIndex = dataset.items?.findIndex(
-            item => (item.name || item.subdatasetname) === activeItem
-        ) ?? -1;
 
-        const renameColumnInRows = (rows, oldKey, newKey) => {
-            return (rows || []).map((row) => {
-                const baseRow = row || {};
-                if (oldKey === newKey) return baseRow;
-                if (!(oldKey in baseRow)) return baseRow;
-                const { [oldKey]: oldValue, ...rest } = baseRow;
-                return { ...rest, [newKey]: oldValue };
-            });
-        };
-
-        const setValueInRows = (rows, targetRowIndex, key, value) => {
-            const nextRows = [...(rows || [])];
-            while (nextRows.length <= targetRowIndex) {
-                nextRows.push({});
+        if (saveType === 'sub') {
+            const renamedKey = nextValue.trim();
+            if (!renamedKey || renamedKey === colKey) {
+                setEditingCell(null);
+                setEditValue("");
+                return;
             }
-            const existingRow = nextRows[targetRowIndex] || {};
-            nextRows[targetRowIndex] = { ...existingRow, [key]: value };
-            return nextRows;
-        };
 
-        setDatasets(prev => prev.map((d, i) => {
-            if (i !== activeDatasetIndex) return d;
+            const subItemIndex = dataset.items?.findIndex(
+                item => (item.name || item.subdatasetname) === activeItem
+            ) ?? -1;
 
-            if (subItemIndex !== -1) {
-                const newItems = [...(d.items || [])];
-                const currentItem = newItems[subItemIndex];
-                const currentRows = currentItem?.subdatasetdata || [];
-                const currentColumns = currentItem?.subdatasetcolumnname || Object.keys(currentRows[0] || {});
+            const renameColumnInRows = (rows, oldKey, newKey) => {
+                return (rows || []).map((row) => {
+                    const baseRow = row || {};
+                    if (oldKey === newKey) return baseRow;
+                    if (!(oldKey in baseRow)) return baseRow;
+                    const { [oldKey]: oldValue, ...rest } = baseRow;
+                    return { ...rest, [newKey]: oldValue };
+                });
+            };
 
-                if (saveType === 'sub') {
-                    const renamedKey = nextValue.trim();
-                    if (!renamedKey || renamedKey === colKey) return d;
+            setDatasets(prev => prev.map((d, i) => {
+                if (i !== activeDatasetIndex) return d;
+
+                if (subItemIndex !== -1) {
+                    const newItems = [...(d.items || [])];
+                    const currentItem = newItems[subItemIndex];
+                    const currentRows = currentItem?.subdatasetdata || [];
+                    const currentColumns = currentItem?.subdatasetcolumnname || Object.keys(currentRows[0] || {});
                     const nextColumns = currentColumns.includes(colKey)
                         ? currentColumns.map((column) => column === colKey ? renamedKey : column)
                         : [...currentColumns, renamedKey];
@@ -1669,26 +1644,8 @@ const DatasetAndGraphIllustrationPage = () => {
                     return { ...d, items: newItems };
                 }
 
-                const currentValue = String((currentRows[rowIndex] || {})[colKey] ?? "");
-                if (currentValue === nextValue) return d;
-                const nextRows = setValueInRows(currentRows, rowIndex, colKey, nextValue);
-                const nextColumns = currentColumns.includes(colKey)
-                    ? currentColumns
-                    : [...currentColumns, colKey];
-                newItems[subItemIndex] = {
-                    ...currentItem,
-                    subdatasetcolumnname: nextColumns,
-                    subdatasetdata: nextRows,
-                };
-                return { ...d, items: newItems };
-            }
-
-            const currentRows = d.data || [];
-            const currentColumns = normCols(d.columns, currentRows[0]);
-
-            if (saveType === 'sub') {
-                const renamedKey = nextValue.trim();
-                if (!renamedKey || renamedKey === colKey) return d;
+                const currentRows = d.data || [];
+                const currentColumns = normCols(d.columns, currentRows[0]);
                 const nextColumns = currentColumns.includes(colKey)
                     ? currentColumns.map((column) => column === colKey ? renamedKey : column)
                     : [...currentColumns, renamedKey];
@@ -1698,69 +1655,32 @@ const DatasetAndGraphIllustrationPage = () => {
                     columns: nextColumns,
                     data: nextRows,
                 };
-            }
-
-            const currentValue = String((currentRows[rowIndex] || {})[colKey] ?? "");
-            if (currentValue === nextValue) return d;
-            const nextRows = setValueInRows(currentRows, rowIndex, colKey, nextValue);
-            const nextColumns = currentColumns.includes(colKey)
-                ? currentColumns
-                : [...currentColumns, colKey];
-            return {
-                ...d,
-                columns: nextColumns,
-                data: nextRows,
-            };
-        }));
+            }));
+        } else {
+            dispatch({
+                type: 'UPDATE_CELL',
+                payload: {
+                    sheetIndex: activeDatasetIndex,
+                    rowIndex,
+                    colKey,
+                    value: nextValue
+                }
+            });
+        }
 
         setEditingCell(null);
         setEditValue("");
     };
 
-    // Batch version of handleSaveCell — applies many {rowIndex, colKey, value} changes
-    // in a single setDatasets call, avoiding O(N²) functional-update chaining.
     const handleBatchSaveCells = (cells) => {
         if (!cells || cells.length === 0) return;
-        const dataset = datasets[activeDatasetIndex];
-        if (!dataset) return;
-
-        const subItemIndex = dataset.items?.findIndex(
-            item => (item.name || item.subdatasetname) === activeItem
-        ) ?? -1;
-
-        const setValueInRows = (rows, targetRowIndex, key, value) => {
-            const nextRows = [...(rows || [])];
-            while (nextRows.length <= targetRowIndex) nextRows.push({});
-            const existingRow = nextRows[targetRowIndex] || {};
-            nextRows[targetRowIndex] = { ...existingRow, [key]: value };
-            return nextRows;
-        };
-
-        setDatasets(prev => prev.map((d, i) => {
-            if (i !== activeDatasetIndex) return d;
-
-            if (subItemIndex !== -1) {
-                const newItems = [...(d.items || [])];
-                const currentItem = newItems[subItemIndex];
-                let currentRows = [...(currentItem?.subdatasetdata || [])];
-                let currentColumns = [...(currentItem?.subdatasetcolumnname || Object.keys(currentRows[0] || {}))];
-                for (const { rowIndex, colKey, value } of cells) {
-                    currentRows = setValueInRows(currentRows, rowIndex, colKey, value);
-                    if (!currentColumns.includes(colKey)) currentColumns.push(colKey);
-                }
-                newItems[subItemIndex] = { ...currentItem, subdatasetcolumnname: currentColumns, subdatasetdata: currentRows };
-                return { ...d, items: newItems };
+        dispatch({
+            type: 'UPDATE_CELL_BATCH',
+            payload: {
+                sheetIndex: activeDatasetIndex,
+                changes: cells
             }
-
-            let currentRows = [...(d.data || [])];
-            let currentColumns = [...normCols(d.columns, currentRows[0])];
-            for (const { rowIndex, colKey, value } of cells) {
-                currentRows = setValueInRows(currentRows, rowIndex, colKey, value);
-                if (!currentColumns.includes(colKey)) currentColumns.push(colKey);
-            }
-            return { ...d, columns: currentColumns, data: currentRows };
-        }));
-
+        });
     };
 
     const handleDeleteRows = (rowIndices) => {
@@ -2058,18 +1978,8 @@ const DatasetAndGraphIllustrationPage = () => {
       setDatasets(prev => prev.map((d, i) => i === datasetIndex ? { ...d, name: trimmed } : d));
       const bId = datasets[datasetIndex]?.backendId;
       if (bId) {
-        fetch(`/api/datasets/${bId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: trimmed }),
-        }).catch(err => console.error('Error renaming dataset on backend:', err));
-      }
-      if (projectId) {
-        fetch(`/api/sketch/v1/${projectId}/rename`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: trimmed }),
-        }).catch(err => console.error('Error renaming project on backend:', err));
+        updateDataset(bId, { name: trimmed })
+          .catch(err => console.error('Error renaming dataset on backend:', err));
       }
     } else if (target === 'column') {
       const item = datasets[datasetIndex]?.items?.[itemIndex];
@@ -2122,7 +2032,7 @@ const DatasetAndGraphIllustrationPage = () => {
     const target = datasets[idx];
     // Fire-and-forget backend delete
     if (target?.backendId) {
-      fetch(`/api/datasets/${target.backendId}`, { method: 'DELETE' })
+      deleteDataset(target.backendId)
         .catch(err => console.error('Error deleting dataset from backend:', err));
     }
 
@@ -2162,27 +2072,21 @@ const DatasetAndGraphIllustrationPage = () => {
     // Save duplicate to backend
     let backendId = null;
     try {
-      const response = await fetch('/api/datasets/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: finalName, data: source.data })
-      });
-      if (response.ok) {
-        const json = await response.json();
-        backendId = json.dataset?.id ?? null;
-      }
+      const json = await createDataset({ name: finalName, data: source.data, project_id: projectId });
+      backendId = json.id ?? json.dataset?.id ?? null;
     } catch (err) {
       console.error('Error duplicating dataset to backend:', err);
     }
 
+    const tempId = backendId || `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     // Deep-clone so items/graphs are truly independent
     const duplicate = {
       ...JSON.parse(JSON.stringify(source)),
+      id: tempId,
+      backendId: backendId,
       name: finalName,
       expanded: true,
     };
-    if (backendId != null) duplicate.backendId = backendId;
-    else delete duplicate.backendId;
 
     setDatasets(prev => {
       const next = [...prev];
@@ -2240,7 +2144,7 @@ const DatasetAndGraphIllustrationPage = () => {
       if (di !== datasetIndex) return d;
       const newItems = [...d.items];
       newItems[itemIndex] = { ...newItems[itemIndex], graphs: newItems[itemIndex].graphs.filter((_, gi) => gi !== graphIndex) };
-      return { ...d, items: newItems };
+      return { ...d, items: newItems, dirty: true };
     }));
     setNotification('Graph deleted');
     setTimeout(() => setNotification(null), 3000);
@@ -2309,21 +2213,69 @@ const DatasetAndGraphIllustrationPage = () => {
     });
     return tabs;
   }, [datasets]);
+
+  const datasetOptions = useMemo(() => {
+    return allTabs.map((tab, idx) => ({
+      label: tab.name,
+      value: idx
+    }));
+  }, [allTabs]);
+
+  const activeTabIdx = useMemo(() => {
+    return allTabs.findIndex(tab => 
+      tab.dsIndex === activeDatasetIndex &&
+      ((tab.type === 'dataset' && activeItem === null) ||
+       (tab.type === 'item' && activeItem === tab.name))
+    );
+  }, [allTabs, activeDatasetIndex, activeItem]);
+
+  const handleSelectDatasetOption = (idx) => {
+      const tab = allTabs[idx];
+      if (!tab) return;
+      
+      setActiveDatasetIndex(tab.dsIndex);
+      if (tab.type === 'item') {
+          setSelectedSubsheetIndex(tab.itemIndex);
+          setActiveItem(tab.name);
+      } else {
+          setSelectedSubsheetIndex('main');
+          setActiveItem(null);
+      }
+  };
   
   console.log('Rendering with datasets:', datasets, 'Generated allTabs:', allTabs);
 
-  const handleRenameActiveDataset = async (newName) => {
-    await performRename('dataset', activeDatasetIndex, null, null, newName);
+  const handleRenameSketch = async (newName) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    if (trimmed === sketchName) return;
+
+    try {
+      if (projectId) {
+        await renameSketch(projectId, trimmed);
+      }
+      setSketchName(trimmed);
+      setNotification(`Renamed to "${trimmed}"`);
+      setTimeout(() => setNotification(null), 3000);
+    } catch (err) {
+      console.error('Error renaming sketch:', err);
+      setNotification('Failed to rename sketch');
+      setTimeout(() => setNotification(null), 3000);
+    }
   };
 
   return (
     <div className={`relative w-screen h-screen bg-[#F3F4F6] overflow-hidden font-sans ${tw.textPrimary}`} style={{ width: '100vw', height: '100vh' }}>
       <TopNav
-        fileName={activeDataset?.name || "Graph Workspace"}
-        onFileNameChange={handleRenameActiveDataset}
+        fileName={sketchName}
+        onFileNameChange={handleRenameSketch}
         showRuler={false}
-        canUndo={false}
-        canRedo={false}
+        canUndo={datasetsState.undoStack.length > 0}
+        canRedo={datasetsState.redoStack.length > 0}
+        onUndo={() => dispatch({ type: 'UNDO' })}
+        onRedo={() => dispatch({ type: 'REDO' })}
+        syncStatus={syncStatus}
+        onSyncClick={runSync}
         onExportClick={() => setShowExportModal(true)}
 
         centerElement={
@@ -2389,8 +2341,8 @@ const DatasetAndGraphIllustrationPage = () => {
                 <CustomDropdown
                   label="SELECT DATA SET"
                   options={datasetOptions}
-                  value={selectedSubsheetIndex}
-                  onChange={setSelectedSubsheetIndex}
+                  value={activeTabIdx !== -1 ? activeTabIdx : 0}
+                  onChange={handleSelectDatasetOption}
                   placeholder="Select dataset"
                 />
                 <div className="flex items-center gap-1.5 text-[#2F8F6A] text-xs font-semibold cursor-pointer mt-1.5 hover:text-[#1f352c] transition-colors w-fit select-none">
@@ -2570,7 +2522,7 @@ const DatasetAndGraphIllustrationPage = () => {
         <div className="w-full h-full flex flex-row gap-3 overflow-hidden relative">
           <div className="absolute top-0 right-0 bottom-0 left-0 flex flex-row gap-3 overflow-hidden">
             <div className="flex-1 flex flex-col overflow-hidden min-w-0 min-h-0">
-                <div className="flex-1 flex flex-col overflow-hidden relative bg-white rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100 min-w-0 min-h-0 isolate z-0">
+                <div className="flex-1 h-full max-h-full flex flex-col overflow-hidden relative bg-white rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100 min-w-0 min-h-0 isolate z-0">
                   {/* Header - Tabs */}
                   <div className="flex items-center justify-between gap-3 px-4 py-2 border-b border-gray-100 bg-white shrink-0 z-10 w-full">
                     <div className="flex items-center gap-1 shrink-0">
@@ -2663,37 +2615,72 @@ const DatasetAndGraphIllustrationPage = () => {
                   </div>
     
                   {/* Main Content Area */}
-                  <div className="flex-1 overflow-hidden relative min-h-0 flex flex-col bg-white rounded-b-2xl">
+                  <div className="flex-1 h-full max-h-full overflow-hidden relative min-h-0 flex flex-col bg-white rounded-b-2xl">
                      {viewMode === 'table' && isReport ? (
                          <ReportTableView data={tableData} />
                      ) : viewMode === 'table' ? (
-                         <TableView 
-                            datasets={datasets}
-                            activeDatasetIndex={activeDatasetIndex}
-                            tableData={tableData}
-                            tableColumns={tableColumns}
-                                 tableFormat={tableFormat}
-                                 onTableFormatChange={handleTableFormatChange}
-                            currentPage={currentPage}
-                            setCurrentPage={setCurrentPage}
-                            pageInput={pageInput}
-                            handlePageInputChange={(e) => setPageInput(e.target.value)}
-                            handlePageInputCommit={handlePageInputCommit}
-                            handlePageInputKeyDown={handlePageInputKeyDown}
-                            rowsPerPage={rowsPerPage}
-                            editingCell={editingCell}
-                            setEditingCell={setEditingCell}
-                            editValue={editValue}
-                            setEditValue={setEditValue}
-                            handleSaveCell={handleSaveCell}
-                            handleBatchSaveCells={handleBatchSaveCells}
-                            handleDeleteRows={handleDeleteRows}
-                            handleDeleteCols={handleDeleteCols}
-                            handleDeleteCells={handleDeleteCells}
-                            handleInsertRows={handleInsertRows}
-                            handleInsertCols={handleInsertCols}
-                            handleInsertCells={handleInsertCells}
-                         />
+                          <>
+                            <TableView 
+                               datasets={datasets}
+                               activeDatasetIndex={activeDatasetIndex}
+                               tableData={tableData}
+                               tableColumns={tableColumns}
+                               tableFormat={tableFormat}
+                               onTableFormatChange={handleTableFormatChange}
+                               currentPage={currentPage}
+                               setCurrentPage={setCurrentPage}
+                               pageInput={pageInput}
+                               handlePageInputChange={(e) => setPageInput(e.target.value)}
+                               handlePageInputCommit={handlePageInputCommit}
+                               handlePageInputKeyDown={handlePageInputKeyDown}
+                               rowsPerPage={rowsPerPage}
+                               editingCell={editingCell}
+                               setEditingCell={setEditingCell}
+                               editValue={editValue}
+                               setEditValue={setEditValue}
+                               handleSaveCell={handleSaveCell}
+                               handleBatchSaveCells={handleBatchSaveCells}
+                               handleDeleteRows={handleDeleteRows}
+                               handleDeleteCols={handleDeleteCols}
+                               handleDeleteCells={handleDeleteCells}
+                               handleInsertRows={handleInsertRows}
+                               handleInsertCols={handleInsertCols}
+                               handleInsertCells={handleInsertCells}
+                            />
+                            {shouldShowOverlay && (
+                              <div className="absolute inset-0 flex flex-col items-center justify-center z-10 p-6 pointer-events-none">
+                                <div className="pointer-events-auto flex flex-col items-center text-center max-w-md">
+                                  <div className="w-12 h-12 bg-[#E8F2EC] text-[#2D4A3E] rounded-full flex items-center justify-center mb-5 shadow-[0_2px_8px_rgba(45,74,62,0.08)]">
+                                    <MdTableChart size={24} />
+                                  </div>
+                                  <h3 className="text-[17px] font-bold text-slate-800 mb-2">Add a dataset</h3>
+                                  <p className="text-[13px] text-slate-500 mb-6 leading-relaxed">
+                                    Upload a file or start with a blank spreadsheet.
+                                    <span className="block text-[11px] text-slate-400 mt-1.5 font-medium">Supported formats: .csv, .xlsx, .xls, .prism, .pzfx up to 50MB</span>
+                                  </p>
+                                  <div className="flex items-center gap-3">
+                                    <button
+                                      onClick={handleBlankSpreadsheetClick}
+                                      className="px-5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-all duration-150"
+                                    >
+                                      Blank spreadsheet
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        document.getElementById('file-upload-input').click();
+                                      }}
+                                      className="px-5 py-2 text-xs font-semibold text-white bg-[#2D4A3E] hover:bg-[#1f352c] rounded-lg shadow-[0_1px_2px_rgba(0,0,0,0.05)] flex items-center gap-2 transition-all duration-150"
+                                    >
+                                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                                      </svg>
+                                      Upload dataset
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </>
                      ) : (
                           <div className="flex-1 flex flex-col min-h-0 bg-[#F8FAFC] p-4 gap-4 overflow-y-auto no-scrollbar">
                             {/* Graph Card */}
