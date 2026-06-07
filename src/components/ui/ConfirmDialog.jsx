@@ -16,6 +16,9 @@
  * onBackdropClick : () => void  — optional, fires when the dark backdrop is clicked.
  */
 
+import { createPortal } from 'react-dom';
+
+
 const VARIANTS = {
     default: {
         headerBg:     '#EFF1E9',
@@ -106,7 +109,7 @@ export default function ConfirmDialog({
     const theme = VARIANTS[variant] || VARIANTS.default;
     const resolvedIcon = icon !== undefined ? icon : DEFAULT_ICONS[variant] ?? DEFAULT_ICONS.default;
 
-    return (
+    return createPortal(
         <div
             onClick={onBackdropClick}
             style={{
@@ -187,6 +190,7 @@ export default function ConfirmDialog({
                     </div>
                 )}
             </div>
-        </div>
+        </div>,
+        document.body
     );
 }

@@ -1,8 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, Layers, Table, Search } from 'lucide-react';
+import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, Layers, Table, Search, Folder, FolderPlus, Move, Users } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
-import { useNavigate } from 'react-router-dom';
-import { deleteSketch, renameSketch, createSketch, listSketches } from '@/services';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { deleteSketch, renameSketch, createSketch, listSketches, listFolders, moveSketch } from '@/services';
+import { ConfirmDialog } from '@/components/ui';
+import { createPortal } from 'react-dom';
+
+
 
 /** Relative time formatter */
 function relativeDate(dateStr) {
@@ -20,7 +24,7 @@ function relativeDate(dateStr) {
 }
 
 /** Single sketch card — split-height per Stitch design spec */
-function SketchCard({ item, onDelete }) {
+function SketchCard({ item, onDelete, onMoveToFolder }) {
     const navigate = useNavigate();
     const [menuOpen, setMenuOpen] = useState(false);
     const [hovered, setHovered] = useState(false);
@@ -345,6 +349,7 @@ function SketchCard({ item, onDelete }) {
                                     setMenuOpen(false); 
                                 } },
                                 { icon: Edit2, label: 'Rename', action: () => { setMenuOpen(false); setIsEditingName(true); } },
+                                { icon: Move, label: 'Move to folder...', action: () => { setMenuOpen(false); onMoveToFolder(item); } },
                                 { icon: FileText, label: 'Duplicate', action: () => setMenuOpen(false) },
                             ].map(m => (
                                 <button key={m.label} onClick={m.action} style={contextMenuItemStyle(false)}
@@ -563,9 +568,16 @@ function EmptyState() {
 
 /** Main grid component — fetches and renders sketch cards */
 export default function SketchGrid() {
+    const [searchParams, setSearchParams] = useSearchParams();
     const [items, setItems] = useState([]);
+    const [folders, setFolders] = useState([]);
+    const [movingSketch, setMovingSketch] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+
+    const activeFolderId = searchParams.get('folderId');
+    const activeView = searchParams.get('view');
+    const activeFolder = folders.find(f => f.id === activeFolderId);
 
     // Search, sort, and category filter states
     const [searchQuery, setSearchQuery] = useState('');
@@ -574,6 +586,25 @@ export default function SketchGrid() {
     const [sortDirection, setSortDirection] = useState('desc'); // 'asc', 'desc'
     const [sortMenuOpen, setSortMenuOpen] = useState(false);
     const sortMenuRef = useRef(null);
+
+    const fetchFolders = async () => {
+        try {
+            const data = await listFolders();
+            setFolders(data);
+        } catch (err) {
+            console.error('Failed to fetch folders:', err);
+        }
+    };
+
+    const handleMoveSubmit = async (sketchId, folderIdVal) => {
+        try {
+            await moveSketch(sketchId, folderIdVal);
+            setMovingSketch(null);
+            fetchSketches();
+        } catch (err) {
+            alert(err.message || "Failed to move sketch");
+        }
+    };
 
     const fetchSketches = useCallback(async () => {
         setLoading(true);
@@ -590,6 +621,16 @@ export default function SketchGrid() {
 
     useEffect(() => {
         fetchSketches();
+        fetchFolders();
+    }, [fetchSketches]);
+
+    useEffect(() => {
+        const handleUpdate = () => {
+            fetchFolders();
+            fetchSketches();
+        };
+        window.addEventListener('folders-updated', handleUpdate);
+        return () => window.removeEventListener('folders-updated', handleUpdate);
     }, [fetchSketches]);
 
     // Handle clicking outside sort menu
@@ -657,11 +698,60 @@ export default function SketchGrid() {
         );
     }
 
-    if (items.length === 0) {
+    if (activeView === 'shared') {
+        return (
+            <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '100px 32px',
+                gap: '20px',
+                background: '#FFFFFF',
+                borderRadius: '16px',
+                boxShadow: '0 4px 20px rgba(45, 74, 62, 0.02)',
+                border: '1px solid #E2E8F0',
+                textAlign: 'center',
+            }}>
+                <div style={{
+                    width: '72px',
+                    height: '72px',
+                    borderRadius: '20px',
+                    background: '#E8F5EF',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                }}>
+                    <Users size={32} color="#2F8F6A" strokeWidth={1.5} />
+                </div>
+                <div>
+                    <h3 style={{
+                        margin: 0,
+                        fontFamily: 'Manrope, sans-serif',
+                        fontWeight: 700,
+                        fontSize: '18px',
+                        color: brand.primary,
+                    }}>No shared files yet</h3>
+                    <p style={{
+                        margin: '8px 0 0',
+                        fontFamily: 'Inter, sans-serif',
+                        fontSize: '13px',
+                        color: '#64748B',
+                        maxWidth: '320px',
+                        lineHeight: '1.5',
+                    }}>
+                        When others share graphs, illustrations, or posters with you, they will appear here.
+                    </p>
+                </div>
+            </div>
+        );
+    }
+
+    if (items.length === 0 && !activeFolderId) {
         return <EmptyState />;
     }
 
-    // Filter items based on search query and category
+    // Filter items based on search query, category, and folder
     const filteredItems = items.filter(item => {
         const matchesSearch = (item.name || '').toLowerCase().includes(searchQuery.toLowerCase());
         
@@ -674,7 +764,12 @@ export default function SketchGrid() {
             matchesCategory = item.type === 4;
         }
         
-        return matchesSearch && matchesCategory;
+        let matchesFolder = true;
+        if (activeFolderId) {
+            matchesFolder = item.folderId === activeFolderId;
+        }
+        
+        return matchesSearch && matchesCategory && matchesFolder;
     });
 
     // Sort items based on sortBy and sortDirection
@@ -701,6 +796,20 @@ export default function SketchGrid() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            {/* Folder Title Heading */}
+            {activeFolder && (
+                <h2 style={{
+                    margin: '0',
+                    fontFamily: 'Manrope, sans-serif',
+                    fontWeight: 700,
+                    fontSize: '18px',
+                    color: dashboard.sectionTitle,
+                    letterSpacing: '-0.01em',
+                }}>
+                    {activeFolder.name}
+                </h2>
+            )}
+
             {/* Search, Sort and Filter Toolbar */}
             <div style={{
                 display: 'flex',
@@ -823,7 +932,7 @@ export default function SketchGrid() {
                                                 fontSize: '13px',
                                                 fontWeight: isSelected ? 600 : 400,
                                                 color: isSelected ? '#2D4A3E' : '#334155',
-                                                transition: 'background-color 0.1s',
+                                                transition: 'background-color 0.10s',
                                                 boxSizing: 'border-box',
                                             }}
                                             onMouseEnter={e => { if (!isSelected) e.currentTarget.style.background = '#F1F5F9'; }}
@@ -922,21 +1031,63 @@ export default function SketchGrid() {
 
             {/* Grid Container */}
             {sortedItems.length === 0 ? (
-                <div style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '48px 16px',
-                    border: '1.5px dashed #E2E8F0',
-                    borderRadius: '12px',
-                    background: '#F8FAFC',
-                    color: '#64748B',
-                    textAlign: 'center',
-                }}>
-                    <p style={{ margin: 0, fontWeight: 600, fontSize: '14px', color: '#334155' }}>No files found</p>
-                    <p style={{ margin: '4px 0 0', fontSize: '12px' }}>Try adjusting your search query or category filters.</p>
-                </div>
+                activeFolderId ? (
+                    <div style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '80px 32px',
+                        gap: '16px',
+                        background: '#F8FAFC',
+                        border: '1.5px dashed #E2E8F0',
+                        borderRadius: '12px',
+                        textAlign: 'center',
+                    }}>
+                        <div style={{
+                            width: '64px',
+                            height: '64px',
+                            borderRadius: '16px',
+                            background: '#E2E8F0',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                        }}>
+                            <Folder size={28} color="#94A3B8" strokeWidth={1.5} />
+                        </div>
+                        <div>
+                            <p style={{
+                                margin: 0,
+                                fontFamily: 'Manrope, sans-serif',
+                                fontWeight: 600,
+                                fontSize: '16px',
+                                color: '#334155',
+                            }}>Folder is empty</p>
+                            <p style={{
+                                margin: '6px 0 0',
+                                fontFamily: 'Inter, sans-serif',
+                                fontSize: '13px',
+                                color: '#64748B',
+                            }}>Move existing items here or create a new design inside this folder.</p>
+                        </div>
+                    </div>
+                ) : (
+                    <div style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '48px 16px',
+                        border: '1.5px dashed #E2E8F0',
+                        borderRadius: '12px',
+                        background: '#F8FAFC',
+                        color: '#64748B',
+                        textAlign: 'center',
+                    }}>
+                        <p style={{ margin: 0, fontWeight: 600, fontSize: '14px', color: '#334155' }}>No files found</p>
+                        <p style={{ margin: '4px 0 0', fontSize: '12px' }}>Try adjusting your search query or category filters.</p>
+                    </div>
+                )
             ) : (
                 <div style={{
                     display: 'grid',
@@ -944,10 +1095,118 @@ export default function SketchGrid() {
                     gap: '16px',
                 }}>
                     {sortedItems.map(item => (
-                        <SketchCard key={item.id} item={item} onDelete={handleDelete} />
+                        <SketchCard key={item.id} item={item} onDelete={handleDelete} onMoveToFolder={setMovingSketch} />
                     ))}
                 </div>
             )}
+
+            {/* Move to folder Modal */}
+            {movingSketch && createPortal(
+                <div style={{
+                    position: 'fixed',
+                    inset: 0,
+                    background: 'rgba(0, 0, 0, 0.4)',
+                    backdropFilter: 'blur(4px)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 1000,
+                }} onClick={() => setMovingSketch(null)}>
+                    <div style={{
+                        background: '#FFFFFF',
+                        borderRadius: '16px',
+                        width: '380px',
+                        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
+                        padding: '24px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '16px',
+                    }} onClick={e => e.stopPropagation()}>
+                        <div>
+                            <h3 style={{
+                                margin: 0,
+                                fontFamily: 'Manrope, sans-serif',
+                                fontWeight: 700,
+                                fontSize: '16px',
+                                color: brand.primary,
+                            }}>Move to folder</h3>
+                            <p style={{
+                                margin: '4px 0 0',
+                                fontFamily: 'Inter, sans-serif',
+                                fontSize: '12px',
+                                color: '#64748B',
+                            }}>
+                                Choose a folder to move "{movingSketch.name}" into:
+                            </p>
+                        </div>
+
+                        {/* Folder selection list */}
+                        <div style={{
+                            maxHeight: '220px',
+                            overflowY: 'auto',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '6px',
+                            border: '1px solid #E2E8F0',
+                            borderRadius: '10px',
+                            padding: '6px',
+                        }}>
+                            {/* Root Option */}
+                            <button
+                                id="move-folder-root"
+                                onClick={() => handleMoveSubmit(movingSketch.id, null)}
+                                style={moveModalItemStyle(movingSketch.folderId === null)}
+                            >
+                                <Folder size={14} color="#64748B" />
+                                <span style={{ flex: 1 }}>(None / Root)</span>
+                                {movingSketch.folderId === null && <span style={{ color: '#2F8F6A', fontWeight: 'bold' }}>✓</span>}
+                            </button>
+
+                            {folders.map(f => {
+                                const isCurrent = movingSketch.folderId === f.id;
+                                return (
+                                    <button
+                                        key={f.id}
+                                        id={`move-folder-item-${f.id}`}
+                                        onClick={() => handleMoveSubmit(movingSketch.id, f.id)}
+                                        style={moveModalItemStyle(isCurrent)}
+                                    >
+                                        <Folder size={14} color="#2F8F6A" />
+                                        <span style={{
+                                            flex: 1,
+                                            textOverflow: 'ellipsis',
+                                            overflow: 'hidden',
+                                            whiteSpace: 'nowrap',
+                                            textAlign: 'left',
+                                        }}>{f.name}</span>
+                                        {isCurrent && <span style={{ color: '#2F8F6A', fontWeight: 'bold' }}>✓</span>}
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                            <button
+                                onClick={() => setMovingSketch(null)}
+                                style={{
+                                    padding: '8px 16px',
+                                    border: '1px solid #E2E8F0',
+                                    borderRadius: '8px',
+                                    background: '#FFFFFF',
+                                    cursor: 'pointer',
+                                    fontSize: '13px',
+                                    fontFamily: 'Inter, sans-serif',
+                                    color: brand.primary,
+                                }}
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
+
         </div>
     );
 }
@@ -965,3 +1224,23 @@ const contextMenuItemStyle = (danger) => ({
     textAlign: 'left',
     transition: 'background 0.12s',
 });
+
+const moveModalItemStyle = (isCurrent) => ({
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    width: '100%',
+    background: isCurrent ? '#E8F5EF' : 'none',
+    border: 'none',
+    cursor: 'pointer',
+    padding: '10px 12px',
+    borderRadius: '8px',
+    textAlign: 'left',
+    fontFamily: 'Inter, sans-serif',
+    fontSize: '13px',
+    fontWeight: isCurrent ? 600 : 400,
+    color: isCurrent ? '#2D4A3E' : '#334155',
+    transition: 'background-color 0.1s',
+    boxSizing: 'border-box',
+});
+

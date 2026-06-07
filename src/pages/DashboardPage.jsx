@@ -1,11 +1,23 @@
 import { dashboard } from '@/theme/colors';
 import { TopNavBar, SideNavBar, SketchGrid } from '@/features/dashboard';
+import { useSearchParams } from 'react-router-dom';
 
 const SIDEBAR_WIDTH = '232px';
 const SIDEBAR_LEFT = '16px';
 const TOPBAR_HEIGHT = '64px';
 
 export default function DashboardPage() {
+    const [searchParams] = useSearchParams();
+    const activeView = searchParams.get('view');
+    const activeFolderId = searchParams.get('folderId');
+
+    let titleText = 'My files';
+    if (activeView === 'shared') {
+        titleText = 'Shared files';
+    } else if (activeFolderId) {
+        titleText = ''; // Let SketchGrid's folder header speak for itself
+    }
+
     return (
         <div style={{
             minHeight: '100vh',
@@ -33,16 +45,18 @@ export default function DashboardPage() {
                 {/* My Files */}
                 <section style={{ marginBottom: '48px' }}>
                     <div>
-                        <h2 style={{
-                            margin: '0 0 20px',
-                            fontFamily: 'Manrope, sans-serif',
-                            fontWeight: 700,
-                            fontSize: '18px',
-                            color: dashboard.sectionTitle,
-                            letterSpacing: '-0.01em',
-                        }}>
-                            My files
-                        </h2>
+                        {titleText && (
+                            <h2 style={{
+                                margin: '0 0 20px',
+                                fontFamily: 'Manrope, sans-serif',
+                                fontWeight: 700,
+                                fontSize: '18px',
+                                color: dashboard.sectionTitle,
+                                letterSpacing: '-0.01em',
+                            }}>
+                                {titleText}
+                            </h2>
+                        )}
                         <SketchGrid />
                     </div>
                 </section>

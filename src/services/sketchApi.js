@@ -154,3 +154,92 @@ export async function deleteSketch(id) {
     }
     return res.json();
 }
+
+/**
+ * Fetch all folders for the current user.
+ * @returns {Promise<Array>} list of folders
+ */
+export async function listFolders() {
+    const res = await fetch(`${BASE}/folders`, { credentials: 'include' });
+    if (!res.ok) {
+        throw new Error(`Failed to load folders (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
+ * Create a new folder.
+ * @param {string} name
+ * @returns {Promise<object>} created folder
+ */
+export async function createFolder(name) {
+    const res = await fetch(`${BASE}/folders`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Create folder failed (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
+ * Rename a folder.
+ * @param {string} id
+ * @param {string} name
+ * @returns {Promise<object>} updated folder
+ */
+export async function renameFolder(id, name) {
+    const res = await fetch(`${BASE}/folders/${id}`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Rename folder failed (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
+ * Delete a folder.
+ * @param {string} id
+ * @returns {Promise<object>} status message
+ */
+export async function deleteFolder(id) {
+    const res = await fetch(`${BASE}/folders/${id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Delete folder failed (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
+ * Move a sketch to a folder (or out of a folder if folderId is null/empty).
+ * @param {string} sketchId
+ * @param {string|null} folderId
+ * @returns {Promise<object>} updated sketch
+ */
+export async function moveSketch(sketchId, folderId) {
+    const res = await fetch(`${BASE}/${sketchId}/move`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folderId }),
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Move failed (${res.status})`);
+    }
+    return res.json();
+}
+
