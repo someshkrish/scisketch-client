@@ -22,7 +22,7 @@ input[type="number"] {
 }
 
 /* The 'Window' needs to hide the overflow */
-.flex-1.overflow-hidden {
+.revolving-window {
   position: relative;
   display: block;
 }
@@ -35,7 +35,7 @@ input[type="number"] {
 }
 
 /* When you hover over the header area, start the animation */
-.flex-1.overflow-hidden:hover .revolving-text {
+.revolving-window:hover .revolving-text {
   animation: scroll-left 5s linear infinite;
 }
 

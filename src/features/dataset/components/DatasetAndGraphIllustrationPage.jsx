@@ -2551,7 +2551,7 @@ const DatasetAndGraphIllustrationPage = () => {
         <div className="w-full h-full flex flex-row gap-3 overflow-hidden relative">
           <div className="absolute top-0 right-0 bottom-0 left-0 flex flex-row gap-3 overflow-hidden">
             <div className="flex-1 flex flex-col overflow-hidden min-w-0 min-h-0">
-                <div className="flex-1 h-full max-h-full flex flex-col overflow-hidden relative bg-white rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100 min-w-0 min-h-0 isolate z-0">
+                <div className="flex-1 flex flex-col overflow-hidden relative bg-white rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100 min-w-0 min-h-0 isolate z-0">
                   {/* Header - Tabs */}
                   <div className="flex items-center justify-between gap-3 px-4 py-2 border-b border-gray-100 bg-white shrink-0 z-10 w-full">
                     <div className="flex items-center gap-1 shrink-0">
@@ -2644,7 +2644,7 @@ const DatasetAndGraphIllustrationPage = () => {
                   </div>
     
                   {/* Main Content Area */}
-                  <div className="flex-1 h-full max-h-full overflow-hidden relative min-h-0 flex flex-col bg-white rounded-b-2xl">
+                  <div className="flex-1 overflow-hidden relative min-h-0 flex flex-col bg-white rounded-b-2xl">
                      {viewMode === 'table' && isReport ? (
                          <ReportTableView data={tableData} />
                      ) : viewMode === 'table' ? (
