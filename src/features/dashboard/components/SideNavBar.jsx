@@ -10,8 +10,6 @@ import { createSketch } from '@/services';
 const NAV_ITEMS = [
     { id: 'my-files',     icon: FolderOpen, label: 'My files',      path: '/dashboard' },
     { id: 'shared',       icon: Users,      label: 'Shared with me', path: '/dashboard/shared' },
-    { id: 'recent',       icon: Clock,      label: 'Recent',         path: '/dashboard/recent' },
-    { id: 'archived',     icon: Archive,    label: 'Archived',       path: '/dashboard/archived' },
 ];
 
 const FOOTER_ITEMS = [

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, Layers, Table } from 'lucide-react';
+import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, Layers, Table, Search } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useNavigate } from 'react-router-dom';
 import { deleteSketch, renameSketch, createSketch, listSketches } from '@/services';
@@ -67,6 +67,7 @@ function SketchCard({ item, onDelete }) {
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
+                position: 'relative',
             }}
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
@@ -79,6 +80,32 @@ function SketchCard({ item, onDelete }) {
                 }
             }}
         >
+            {/* Category badge */}
+            <div style={{
+                position: 'absolute',
+                top: '10px',
+                left: '10px',
+                width: '24px',
+                height: '24px',
+                borderRadius: '6px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 10,
+                boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
+                background: item.type === 4 ? '#0D9488' : (item.type === 3 ? '#7C3AED' : '#2563EB'),
+            }}
+                title={item.type === 4 ? 'Graph' : (item.type === 3 ? 'Poster' : 'Illustration')}
+            >
+                {item.type === 4 ? (
+                    <BarChart2 size={12} color="white" />
+                ) : item.type === 3 ? (
+                    <Image size={12} color="white" />
+                ) : (
+                    <PenTool size={12} color="white" />
+                )}
+            </div>
+
             {/* Preview area */}
             <div style={{
                 height: '140px',
@@ -540,6 +567,14 @@ export default function SketchGrid() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
+    // Search, sort, and category filter states
+    const [searchQuery, setSearchQuery] = useState('');
+    const [activeCategory, setActiveCategory] = useState('all'); // 'all', 'illustration', 'poster', 'graph'
+    const [sortBy, setSortBy] = useState('lastOpened'); // 'lastOpened', 'lastModified', 'name', 'created'
+    const [sortDirection, setSortDirection] = useState('desc'); // 'asc', 'desc'
+    const [sortMenuOpen, setSortMenuOpen] = useState(false);
+    const sortMenuRef = useRef(null);
+
     const fetchSketches = useCallback(async () => {
         setLoading(true);
         setError(null);
@@ -557,6 +592,17 @@ export default function SketchGrid() {
         fetchSketches();
     }, [fetchSketches]);
 
+    // Handle clicking outside sort menu
+    useEffect(() => {
+        function handleClickOutside(e) {
+            if (sortMenuRef.current && !sortMenuRef.current.contains(e.target)) {
+                setSortMenuOpen(false);
+            }
+        }
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
     const handleDelete = useCallback(async (id) => {
         // Optimistic remove
         setItems(prev => prev.filter(i => i.id !== id));
@@ -568,6 +614,16 @@ export default function SketchGrid() {
             fetchSketches();
         }
     }, [fetchSketches]);
+
+    // Helper for sorting labels
+    function getSortLabel(sortVal) {
+        switch (sortVal) {
+            case 'lastModified': return 'Last modified';
+            case 'name': return 'Name (A-Z)';
+            case 'created': return 'Created date';
+            default: return 'Last opened';
+        }
+    }
 
     if (loading) {
         return (
@@ -605,15 +661,293 @@ export default function SketchGrid() {
         return <EmptyState />;
     }
 
+    // Filter items based on search query and category
+    const filteredItems = items.filter(item => {
+        const matchesSearch = (item.name || '').toLowerCase().includes(searchQuery.toLowerCase());
+        
+        let matchesCategory = true;
+        if (activeCategory === 'illustration') {
+            matchesCategory = item.type === 1 || (item.type !== 3 && item.type !== 4);
+        } else if (activeCategory === 'poster') {
+            matchesCategory = item.type === 3;
+        } else if (activeCategory === 'graph') {
+            matchesCategory = item.type === 4;
+        }
+        
+        return matchesSearch && matchesCategory;
+    });
+
+    // Sort items based on sortBy and sortDirection
+    const sortedItems = [...filteredItems].sort((a, b) => {
+        let fieldA, fieldB;
+        if (sortBy === 'name') {
+            fieldA = a.name || '';
+            fieldB = b.name || '';
+            return sortDirection === 'asc' ? fieldA.localeCompare(fieldB) : fieldB.localeCompare(fieldA);
+        } else if (sortBy === 'lastModified') {
+            fieldA = new Date(a.updatedAt || 0).getTime();
+            fieldB = new Date(b.updatedAt || 0).getTime();
+        } else if (sortBy === 'created') {
+            fieldA = new Date(a.createdAt || 0).getTime();
+            fieldB = new Date(b.createdAt || 0).getTime();
+        } else {
+            // default: lastOpened
+            fieldA = new Date(a.updatedAt || 0).getTime();
+            fieldB = new Date(b.updatedAt || 0).getTime();
+        }
+        
+        return sortDirection === 'asc' ? fieldA - fieldB : fieldB - fieldA;
+    });
+
     return (
-        <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-            gap: '16px',
-        }}>
-            {items.map(item => (
-                <SketchCard key={item.id} item={item} onDelete={handleDelete} />
-            ))}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            {/* Search, Sort and Filter Toolbar */}
+            <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+                background: 'transparent',
+            }}>
+                {/* Search Bar and Sort Bar Row */}
+                <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                    width: '100%',
+                }}>
+                    {/* Search Input Box */}
+                    <div style={{
+                        position: 'relative',
+                        flex: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                    }}>
+                        <Search size={16} color="#94A3B8" style={{ position: 'absolute', left: '14px' }} />
+                        <input
+                            type="text"
+                            placeholder="Search All Files"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            style={{
+                                width: '100%',
+                                padding: '10px 14px 10px 40px',
+                                fontSize: '13px',
+                                fontFamily: 'Inter, sans-serif',
+                                color: '#1E293B',
+                                border: '1px solid #E2E8F0',
+                                borderRadius: '10px',
+                                outline: 'none',
+                                background: '#FFFFFF',
+                                transition: 'border-color 0.15s, box-shadow 0.15s',
+                                boxSizing: 'border-box',
+                            }}
+                            onFocus={e => {
+                                e.target.style.borderColor = brand.accent;
+                                e.target.style.boxShadow = '0 0 0 3px rgba(47, 143, 106, 0.08)';
+                            }}
+                            onBlur={e => {
+                                e.target.style.borderColor = '#E2E8F0';
+                                e.target.style.boxShadow = 'none';
+                            }}
+                        />
+                    </div>
+
+                    {/* Sort Menu Dropdown */}
+                    <div ref={sortMenuRef} style={{ position: 'relative' }}>
+                        <button
+                            onClick={() => setSortMenuOpen(v => !v)}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                padding: '10px 14px',
+                                fontSize: '13px',
+                                fontFamily: 'Inter, sans-serif',
+                                fontWeight: 500,
+                                color: '#475569',
+                                background: '#FFFFFF',
+                                border: '1px solid #E2E8F0',
+                                borderRadius: '10px',
+                                cursor: 'pointer',
+                                transition: 'background-color 0.15s',
+                                whiteSpace: 'nowrap',
+                                boxSizing: 'border-box',
+                            }}
+                            onMouseEnter={e => e.currentTarget.style.background = '#F8FAFC'}
+                            onMouseLeave={e => e.currentTarget.style.background = '#FFFFFF'}
+                        >
+                            <span>{getSortLabel(sortBy)}</span>
+                            <ChevronDown size={14} color="#64748B" style={{ transform: sortMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
+                        </button>
+
+                        {sortMenuOpen && (
+                            <div style={{
+                                position: 'absolute',
+                                top: 'calc(100% + 6px)',
+                                right: 0,
+                                background: '#FFFFFF',
+                                borderRadius: '10px',
+                                boxShadow: '0 4px 20px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04)',
+                                border: '1px solid #E2E8F0',
+                                minWidth: '160px',
+                                overflow: 'hidden',
+                                zIndex: 100,
+                                padding: '6px',
+                            }}>
+                                {[
+                                    { value: 'lastOpened', label: 'Last opened' },
+                                    { value: 'lastModified', label: 'Last modified' },
+                                    { value: 'name', label: 'Name (A-Z)' },
+                                    { value: 'created', label: 'Created date' },
+                                ].map(option => {
+                                    const isSelected = sortBy === option.value;
+                                    return (
+                                        <button
+                                            key={option.value}
+                                            onClick={() => {
+                                                setSortBy(option.value);
+                                                setSortMenuOpen(false);
+                                            }}
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                width: '100%',
+                                                background: isSelected ? '#E8F5EF' : 'none',
+                                                border: 'none',
+                                                cursor: 'pointer',
+                                                padding: '8px 12px',
+                                                borderRadius: '8px',
+                                                textAlign: 'left',
+                                                fontFamily: 'Inter, sans-serif',
+                                                fontSize: '13px',
+                                                fontWeight: isSelected ? 600 : 400,
+                                                color: isSelected ? '#2D4A3E' : '#334155',
+                                                transition: 'background-color 0.1s',
+                                                boxSizing: 'border-box',
+                                            }}
+                                            onMouseEnter={e => { if (!isSelected) e.currentTarget.style.background = '#F1F5F9'; }}
+                                            onMouseLeave={e => { if (!isSelected) e.currentTarget.style.background = 'none'; }}
+                                        >
+                                            <span>{option.label}</span>
+                                            {isSelected && <span style={{ color: '#2F8F6A', fontWeight: 'bold', fontSize: '12px' }}>✓</span>}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Sort Direction Toggle Button */}
+                    <button
+                        onClick={() => setSortDirection(v => v === 'asc' ? 'desc' : 'asc')}
+                        style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: '10px',
+                            background: '#FFFFFF',
+                            border: '1px solid #E2E8F0',
+                            borderRadius: '10px',
+                            cursor: 'pointer',
+                            transition: 'background-color 0.15s',
+                            boxSizing: 'border-box',
+                        }}
+                        onMouseEnter={e => e.currentTarget.style.background = '#F8FAFC'}
+                        onMouseLeave={e => e.currentTarget.style.background = '#FFFFFF'}
+                        title={sortDirection === 'asc' ? 'Sort Ascending' : 'Sort Descending'}
+                    >
+                        {sortDirection === 'asc' ? (
+                            <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" style={{ width: '16px', height: '16px' }}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
+                            </svg>
+                        ) : (
+                            <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" style={{ width: '16px', height: '16px' }}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+                            </svg>
+                        )}
+                    </button>
+                </div>
+
+                {/* Categories Tab Row */}
+                <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                }}>
+                    {[
+                        { id: 'all', label: 'All' },
+                        { id: 'illustration', label: 'Illustrations' },
+                        { id: 'poster', label: 'Posters' },
+                        { id: 'graph', label: 'Graphs' },
+                    ].map(cat => {
+                        const isActive = activeCategory === cat.id;
+                        return (
+                            <button
+                                key={cat.id}
+                                onClick={() => setActiveCategory(cat.id)}
+                                style={{
+                                    padding: '6px 14px',
+                                    fontSize: '12px',
+                                    fontFamily: 'Inter, sans-serif',
+                                    fontWeight: 500,
+                                    borderRadius: '100px',
+                                    border: isActive ? `1.5px solid ${brand.accent}` : '1.5px solid #E2E8F0',
+                                    background: isActive ? '#E8F5EF' : '#FFFFFF',
+                                    color: isActive ? '#2D4A3E' : '#64748B',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.15s',
+                                    boxSizing: 'border-box',
+                                }}
+                                onMouseEnter={e => {
+                                    if (!isActive) {
+                                        e.currentTarget.style.borderColor = '#CBD5E1';
+                                        e.currentTarget.style.color = '#475569';
+                                    }
+                                }}
+                                onMouseLeave={e => {
+                                    if (!isActive) {
+                                        e.currentTarget.style.borderColor = '#E2E8F0';
+                                        e.currentTarget.style.color = '#64748B';
+                                    }
+                                }}
+                            >
+                                {cat.label}
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {/* Grid Container */}
+            {sortedItems.length === 0 ? (
+                <div style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '48px 16px',
+                    border: '1.5px dashed #E2E8F0',
+                    borderRadius: '12px',
+                    background: '#F8FAFC',
+                    color: '#64748B',
+                    textAlign: 'center',
+                }}>
+                    <p style={{ margin: 0, fontWeight: 600, fontSize: '14px', color: '#334155' }}>No files found</p>
+                    <p style={{ margin: '4px 0 0', fontSize: '12px' }}>Try adjusting your search query or category filters.</p>
+                </div>
+            ) : (
+                <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                    gap: '16px',
+                }}>
+                    {sortedItems.map(item => (
+                        <SketchCard key={item.id} item={item} onDelete={handleDelete} />
+                    ))}
+                </div>
+            )}
         </div>
     );
 }
