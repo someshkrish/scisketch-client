@@ -590,10 +590,11 @@ const DatasetAndGraphIllustrationPage = () => {
 
   // States for dashboard search, filtering, and sorting
   const [dashboardSearch, setDashboardSearch] = useState('');
-  const [dashboardSubsheetFilter, setDashboardSubsheetFilter] = useState('all');
+  const [dashboardSheetFilter, setDashboardSheetFilter] = useState('all');
   const [dashboardSortBy, setDashboardSortBy] = useState('createdAt');
   const [dashboardSortOrder, setDashboardSortOrder] = useState('desc');
   const [sketchName, setSketchName] = useState("Graph Workspace");
+  const [isWorkspaceLoaded, setIsWorkspaceLoaded] = useState(false);
 
   const [datasetsState, dispatch] = useReducer(graphSheetsReducer, initialGraphSheetsState);
   const datasets = datasetsState.sheets;
@@ -671,27 +672,44 @@ const DatasetAndGraphIllustrationPage = () => {
 
   const activeDataset = datasets?.[activeDatasetIndex];
 
-  // Flatten all graphs from all items in the active dataset
-  const allGraphsInDataset = useMemo(() => {
+  // Flatten all graphs from all items across all datasets in the workspace
+  const allGraphsInWorkspace = useMemo(() => {
     const graphs = [];
-    if (activeDataset && activeDataset.items) {
-      activeDataset.items.forEach(item => {
-        if (item.graphs) {
-          item.graphs.forEach(g => {
-            graphs.push({
-              ...g,
-              parentItemName: item.name || item.subdatasetname,
-              sourceSheetName: item.sourceSheetName || 'main'
-            });
+    if (datasets) {
+      datasets.forEach((ds, dsIdx) => {
+        if (ds.items) {
+          ds.items.forEach(item => {
+            if (item.graphs) {
+              item.graphs.forEach(g => {
+                graphs.push({
+                  ...g,
+                  datasetId: ds.id,
+                  datasetName: ds.name,
+                  datasetIndex: dsIdx,
+                  parentItemName: item.name || item.subdatasetname,
+                  sourceSheetName: item.sourceSheetName || 'main'
+                });
+              });
+            }
           });
         }
       });
     }
     return graphs;
-  }, [datasets, activeDatasetIndex]);
+  }, [datasets]);
+
+  const sheetFilterOptions = useMemo(() => {
+    const options = [{ label: 'All sheets', value: 'all' }];
+    if (datasets) {
+      datasets.forEach(ds => {
+        options.push({ label: ds.name || 'Untitled Sheet', value: ds.id });
+      });
+    }
+    return options;
+  }, [datasets]);
 
   const filteredAndSortedGraphs = useMemo(() => {
-    let list = [...allGraphsInDataset];
+    let list = [...allGraphsInWorkspace];
 
     // Filter by search query
     if (dashboardSearch.trim()) {
@@ -704,13 +722,14 @@ const DatasetAndGraphIllustrationPage = () => {
         const xMatch = g.config?.xAxis?.toLowerCase().includes(q);
         const yMatch = g.config?.yAxis?.toLowerCase().includes(q);
         const yAxesMatch = g.config?.yAxes?.some(y => y.toLowerCase().includes(q));
-        return nameMatch || typeMatch || subsheetMatch || sourceMatch || xMatch || yMatch || yAxesMatch;
+        const datasetNameMatch = g.datasetName?.toLowerCase().includes(q);
+        return nameMatch || typeMatch || subsheetMatch || sourceMatch || xMatch || yMatch || yAxesMatch || datasetNameMatch;
       });
     }
 
-    // Filter by subsheet
-    if (dashboardSubsheetFilter !== 'all') {
-      list = list.filter(g => g.sourceSheetName === dashboardSubsheetFilter);
+    // Filter by sheet (dataset)
+    if (dashboardSheetFilter !== 'all') {
+      list = list.filter(g => g.datasetId === dashboardSheetFilter);
     }
 
     // Sort
@@ -733,14 +752,14 @@ const DatasetAndGraphIllustrationPage = () => {
     });
 
     return list;
-  }, [allGraphsInDataset, dashboardSearch, dashboardSubsheetFilter, dashboardSortBy, dashboardSortOrder]);
+  }, [allGraphsInWorkspace, dashboardSearch, dashboardSheetFilter, dashboardSortBy, dashboardSortOrder]);
 
   // Auto-redirect from overview to creator if all graphs are deleted
   useEffect(() => {
-    if (queryView === 'graph' && allGraphsInDataset.length === 0) {
+    if (isWorkspaceLoaded && queryView === 'graph' && allGraphsInWorkspace.length === 0) {
       navigate(`/analysis?projectId=${projectId}&view=graphcreation`, { replace: true });
     }
-  }, [allGraphsInDataset.length, queryView, projectId, navigate]);
+  }, [isWorkspaceLoaded, allGraphsInWorkspace.length, queryView, projectId, navigate]);
 
   const handleCreateNewGraphClick = () => {
     setCurrentGraph(null);
@@ -790,10 +809,15 @@ const DatasetAndGraphIllustrationPage = () => {
       yAxes: graph.config?.yAxes || (graph.config?.yAxis ? [graph.config?.yAxis] : [])
     });
 
+    // Locate the correct dataset index by matching datasetId
+    const dsIdx = datasets.findIndex(ds => ds.id === graph.datasetId);
+    const targetDsIdx = dsIdx !== -1 ? dsIdx : activeDatasetIndex;
+    setActiveDatasetIndex(targetDsIdx);
+
     // Set active item in main layout to match the graph's parent item name
     if (graph.parentItemName) {
       setActiveItem(graph.parentItemName);
-      const idx = datasets[activeDatasetIndex].items?.findIndex(
+      const idx = datasets[targetDsIdx]?.items?.findIndex(
         item => (item.name || item.subdatasetname) === graph.parentItemName
       );
       if (idx !== -1 && idx !== undefined) {
@@ -1284,12 +1308,17 @@ const DatasetAndGraphIllustrationPage = () => {
                     setSketchName(data.workspaceName);
                 }
                 if (!data || !data.sheets || data.sheets.length === 0) {
+                    setIsWorkspaceLoaded(true);
                     return;
                 }
                 dispatch({ type: 'INIT_SHEETS', payload: data.sheets });
                 loadSheetDataFromS3(0, data.sheets[0].fileId);
+                setIsWorkspaceLoaded(true);
             })
-            .catch(err => console.error("Failed to reload project datasets:", err));
+            .catch(err => {
+                console.error("Failed to reload project datasets:", err);
+                setIsWorkspaceLoaded(true);
+            });
     }, [projectId]);
 
     // ── Load datasets from backend on mount; clear state on exit ────────
@@ -2291,7 +2320,7 @@ const DatasetAndGraphIllustrationPage = () => {
                   onClick={() => {
                     setMiddleTab(tabLower);
                     if (tabLower === 'graph') {
-                      if (allGraphsInDataset.length === 0) {
+                      if (allGraphsInWorkspace.length === 0) {
                         navigate(`/analysis?projectId=${projectId}&view=graphcreation`);
                       } else {
                         navigate(`/analysis?projectId=${projectId}&view=graph`);
@@ -2812,14 +2841,14 @@ const DatasetAndGraphIllustrationPage = () => {
                 />
               </div>
 
-              {/* Subsheet filter */}
+              {/* Sheet filter */}
               <div className="w-[200px]">
                 <CustomDropdown
                   label="Filter"
                   horizontal={true}
-                  options={filterOptions}
-                  value={dashboardSubsheetFilter}
-                  onChange={setDashboardSubsheetFilter}
+                  options={sheetFilterOptions}
+                  value={dashboardSheetFilter}
+                  onChange={setDashboardSheetFilter}
                   menuWidth={180}
                 />
               </div>
@@ -2868,7 +2897,7 @@ const DatasetAndGraphIllustrationPage = () => {
                 </div>
                 <h3 className="text-sm font-bold text-gray-800 mb-1">No graphs found</h3>
                 <p className="text-xs text-gray-500 max-w-xs">
-                  {dashboardSearch || dashboardSubsheetFilter !== 'all' 
+                  {dashboardSearch || dashboardSheetFilter !== 'all' 
                     ? "Try adjusting your filters or search terms." 
                     : "Get started by generating your first graph plot."}
                 </p>
@@ -2897,22 +2926,29 @@ const DatasetAndGraphIllustrationPage = () => {
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          const itemIndex = datasets[activeDatasetIndex].items?.findIndex(
+                          const dsIdx = datasets.findIndex(ds => ds.id === g.datasetId);
+                          if (dsIdx === -1) return;
+
+                          const itemIndex = datasets[dsIdx].items?.findIndex(
                             i => (i.name || i.subdatasetname) === g.parentItemName
                           );
                           if (itemIndex !== -1 && itemIndex !== undefined) {
-                            const graphIndex = datasets[activeDatasetIndex].items[itemIndex].graphs?.findIndex(
+                            const graphIndex = datasets[dsIdx].items[itemIndex].graphs?.findIndex(
                               x => x.id === g.id || x.name === g.name
                             );
                             if (graphIndex !== -1 && graphIndex !== undefined) {
+                              if (currentGraph?.id === g.id || currentGraph?.name === g.name) {
+                                setCurrentGraph(null);
+                                setViewMode('table');
+                              }
                               setDatasets(prev => prev.map((d, di) => {
-                                if (di !== activeDatasetIndex) return d;
+                                if (di !== dsIdx) return d;
                                 const newItems = [...d.items];
                                 newItems[itemIndex] = {
                                   ...newItems[itemIndex],
                                   graphs: newItems[itemIndex].graphs.filter((_, gi) => gi !== graphIndex)
                                 };
-                                return { ...d, items: newItems };
+                                return { ...d, items: newItems, dirty: true };
                               }));
                               setNotification("Graph deleted");
                               setTimeout(() => setNotification(null), 3000);
@@ -2954,7 +2990,7 @@ const DatasetAndGraphIllustrationPage = () => {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                           </svg>
                           <span className="truncate">
-                            {g.sourceSheetName === 'main' ? (activeDataset?.name || 'Main Sheet') : g.sourceSheetName}
+                            {g.sourceSheetName === 'main' ? (g.datasetName || 'Main Sheet') : g.sourceSheetName}
                           </span>
                         </div>
 
