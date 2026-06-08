@@ -37,29 +37,9 @@ const T = {
 // grouping: whether a "Group By" column is available
 const CHART_TYPES = [
   {
-    id: 'bar', label: 'Column / Bar', multiY: true, grouping: true,
+    id: 'column', label: 'Column Chart', multiY: true, grouping: true,
     description: 'Compare values across categories',
     icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><rect x="2" y="14" width="6" height="16" rx="1.5"/><rect x="13" y="6" width="6" height="24" rx="1.5"/><rect x="24" y="10" width="6" height="20" rx="1.5"/></svg>,
-  },
-  {
-    id: 'barh', label: 'Horizontal Bar', multiY: true, grouping: false,
-    description: 'Horizontal comparison of values',
-    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><rect x="2" y="2" width="18" height="6" rx="1.5"/><rect x="2" y="13" width="27" height="6" rx="1.5"/><rect x="2" y="24" width="22" height="6" rx="1.5"/></svg>,
-  },
-  {
-    id: 'line', label: 'Line', multiY: true, grouping: true,
-    description: 'Show trends over a continuous variable',
-    icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" width="22" height="22"><polyline points="2,26 10,14 18,18 26,6 30,10"/><circle cx="10" cy="14" r="2.5" fill="currentColor" stroke="none"/><circle cx="18" cy="18" r="2.5" fill="currentColor" stroke="none"/><circle cx="26" cy="6" r="2.5" fill="currentColor" stroke="none"/></svg>,
-  },
-  {
-    id: 'scatter', label: 'Scatter', multiY: true, grouping: true,
-    description: 'Correlate two numeric variables',
-    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><circle cx="6" cy="24" r="3"/><circle cx="12" cy="14" r="3"/><circle cx="18" cy="20" r="3"/><circle cx="24" cy="8" r="3"/><circle cx="28" cy="18" r="3"/></svg>,
-  },
-  {
-    id: 'pie', label: 'Pie Chart', multiY: false, grouping: false,
-    description: 'Show proportional distribution',
-    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><path d="M16 2 A14 14 0 0 1 28 22 L16 16 Z" fill="#2F8F6A"/><path d="M28 22 A14 14 0 0 1 4 22 L16 16 Z" fill="#4CAF8E"/><path d="M4 22 A14 14 0 0 1 16 2 L16 16 Z" fill="#2D4A3E"/></svg>,
   },
   {
     id: 'box', label: 'Box Plot', multiY: true, grouping: true,
@@ -67,89 +47,49 @@ const CHART_TYPES = [
     icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" width="22" height="22"><rect x="7" y="8" width="8" height="16" rx="1" fill="currentColor" fillOpacity="0.15"/><line x1="11" y1="8" x2="11" y2="4"/><line x1="11" y1="24" x2="11" y2="28"/><line x1="8" y1="15" x2="16" y2="15" strokeWidth="2.5"/><rect x="19" y="10" width="8" height="14" rx="1" fill="currentColor" fillOpacity="0.15"/><line x1="23" y1="10" x2="23" y2="5"/><line x1="23" y1="24" x2="23" y2="28"/><line x1="20" y1="18" x2="28" y2="18" strokeWidth="2.5"/></svg>,
   },
   {
-    id: 'violin', label: 'Violin', multiY: true, grouping: true,
+    id: 'violin', label: 'Violin Plot', multiY: true, grouping: true,
     description: 'Distribution shape with density',
     icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><ellipse cx="10" cy="16" rx="6" ry="13" opacity="0.9"/><ellipse cx="22" cy="16" rx="5" ry="11" opacity="0.6"/></svg>,
+  },
+  {
+    id: 'mean_point', label: 'Mean/Median Point Plot', multiY: true, grouping: true,
+    description: 'Plot mean or median points for comparison',
+    icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" width="22" height="22"><circle cx="8" cy="22" r="3" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="3" fill="currentColor" stroke="none"/><circle cx="24" cy="18" r="3" fill="currentColor" stroke="none"/><line x1="8" y1="14" x2="8" y2="30"/><line x1="16" y1="4" x2="16" y2="20"/><line x1="24" y1="10" x2="24" y2="26"/></svg>,
+  },
+  {
+    id: 'mean_line', label: 'Mean/Median Line Plot', multiY: true, grouping: true,
+    description: 'Plot mean or median values connected by lines',
+    icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" width="22" height="22"><polyline points="4,22 16,12 28,18"/><circle cx="4" cy="22" r="2.5" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2.5" fill="currentColor" stroke="none"/><circle cx="28" cy="18" r="2.5" fill="currentColor" stroke="none"/><line x1="4" y1="14" x2="4" y2="30"/><line x1="16" y1="4" x2="16" y2="20"/><line x1="28" y1="10" x2="28" y2="26"/></svg>,
+  },
+  {
+    id: 'scatter', label: 'Scatter Plot', multiY: true, grouping: true,
+    description: 'Correlate two numeric variables',
+    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><circle cx="6" cy="24" r="3"/><circle cx="12" cy="14" r="3"/><circle cx="18" cy="20" r="3"/><circle cx="24" cy="8" r="3"/><circle cx="28" cy="18" r="3"/></svg>,
+  },
+  {
+    id: 'doseresponse', label: 'Dose Response Curve', multiY: false, grouping: false,
+    description: 'Fit 4PL curve to concentration-response data',
+    icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" width="22" height="22"><path d="M2,28 Q10,28 16,16 T30,4"/></svg>,
+  },
+  {
+    id: 'line', label: 'Line Plot', multiY: true, grouping: true,
+    description: 'Show trends over a continuous variable',
+    icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" width="22" height="22"><polyline points="2,26 10,14 18,18 26,6 30,10"/><circle cx="10" cy="14" r="2.5" fill="currentColor" stroke="none"/><circle cx="18" cy="18" r="2.5" fill="currentColor" stroke="none"/><circle cx="26" cy="6" r="2.5" fill="currentColor" stroke="none"/></svg>,
+  },
+  {
+    id: 'pie', label: 'Pie Chart', multiY: false, grouping: false,
+    description: 'Show proportional distribution',
+    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><path d="M16 2 A14 14 0 0 1 28 22 L16 16 Z" fill="#2F8F6A"/><path d="M28 22 A14 14 0 0 1 4 22 L16 16 Z" fill="#4CAF8E"/><path d="M4 22 A14 14 0 0 1 16 2 L16 16 Z" fill="#2D4A3E"/></svg>,
+  },
+  {
+    id: 'donut', label: 'Donut Chart', multiY: false, grouping: false,
+    description: 'Show proportional distribution with a hollow center',
+    icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="4.5" width="22" height="22"><circle cx="16" cy="16" r="10" stroke="#2F8F6A" strokeDasharray="30 15 18 10" /></svg>,
   },
   {
     id: 'heatmap', label: 'Heatmap', multiY: false, grouping: false,
     description: 'Two-dimensional data intensity',
     icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><rect x="2" y="2" width="6" height="6" rx="1" opacity="0.2"/><rect x="10" y="2" width="6" height="6" rx="1" opacity="0.6"/><rect x="18" y="2" width="6" height="6" rx="1" opacity="1"/><rect x="2" y="10" width="6" height="6" rx="1" opacity="0.8"/><rect x="10" y="10" width="6" height="6" rx="1" opacity="0.4"/><rect x="18" y="10" width="6" height="6" rx="1" opacity="0.7"/><rect x="2" y="18" width="6" height="6" rx="1" opacity="0.5"/><rect x="10" y="18" width="6" height="6" rx="1" opacity="1"/><rect x="18" y="18" width="6" height="6" rx="1" opacity="0.3"/></svg>,
-  },
-  {
-    id: 'histogram', label: 'Histogram', multiY: false, grouping: false,
-    description: 'Frequency distribution of a single variable',
-    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><rect x="4" y="16" width="4" height="12" rx="1"/><rect x="10" y="8" width="4" height="20" rx="1"/><rect x="16" y="12" width="4" height="16" rx="1"/><rect x="22" y="20" width="4" height="8" rx="1"/></svg>,
-  },
-  {
-    id: 'bubble', label: 'Bubble Chart', multiY: false, grouping: false,
-    description: '3D scatter plot where size represents value',
-    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><circle cx="10" cy="22" r="4"/><circle cx="22" cy="12" r="8"/><circle cx="16" cy="18" r="2"/></svg>,
-  },
-  {
-    id: 'radar', label: 'Radar Chart', multiY: true, grouping: false,
-    description: 'Compare multiple quantitative variables',
-    icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" width="22" height="22"><polygon points="16,2 30,12 24,28 8,28 2,12" fill="currentColor" fillOpacity="0.2"/><circle cx="16" cy="16" r="1.5" fill="currentColor"/></svg>,
-  },
-  {
-    id: 'volcano', label: 'Volcano Plot', multiY: false, grouping: false,
-    description: 'Significance vs Fold-Change for genomics',
-    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><circle cx="8" cy="8" r="3" fill="#E07272"/><circle cx="24" cy="8" r="3" fill="#378ADD"/><circle cx="16" cy="24" r="3" fill="#D1D5D0"/><circle cx="12" cy="20" r="2" fill="#D1D5D0"/><circle cx="20" cy="20" r="2" fill="#D1D5D0"/></svg>,
-  },
-  {
-    id: 'swarm', label: 'Swarm Plot', multiY: false, grouping: false,
-    description: 'Individual data points adjusted for overlap',
-    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><circle cx="16" cy="6" r="2"/><circle cx="12" cy="10" r="2"/><circle cx="20" cy="10" r="2"/><circle cx="16" cy="14" r="2"/><circle cx="8" cy="14" r="2"/><circle cx="24" cy="14" r="2"/></svg>,
-  },
-  {
-    id: 'survival', label: 'Survival Curve', multiY: false, grouping: false,
-    description: 'Kaplan-Meier survival probability over time',
-    icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" width="22" height="22"><polyline points="2,4 12,4 12,14 22,14 22,24 30,24"/></svg>,
-  },
-  {
-    id: 'ternary', label: 'Ternary Plot', multiY: false, grouping: false,
-    description: 'Composition of three elements summing to 100%',
-    icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" width="22" height="22"><polygon points="16,4 28,26 4,26"/><circle cx="16" cy="18" r="1.5" fill="currentColor"/></svg>,
-  },
-  {
-    id: 'doseresponse', label: 'Dose-Response', multiY: false, grouping: false,
-    description: 'Fit 4PL curve to concentration-response data',
-    icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" width="22" height="22"><path d="M2,28 Q10,28 16,16 T30,4"/></svg>,
-  },
-  {
-    id: 'enzymekinetics', label: 'Enzyme Kinetics', multiY: false, grouping: false,
-    description: 'Michaelis-Menten & Lineweaver-Burk fit',
-    icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" width="22" height="22"><path d="M2,28 Q12,12 30,8"/><line x1="2" y1="28" x2="30" y2="28" strokeWidth="1.5"/></svg>,
-  },
-  {
-    id: 'clusteredheatmap', label: 'Clustered Heatmap', multiY: false, grouping: false,
-    description: 'Hierarchical matrix clustering with dendrograms',
-    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><rect x="6" y="6" width="24" height="24" rx="1" fill="#4CAF8E"/><line x1="2" y1="12" x2="6" y2="12" stroke="currentColor" strokeWidth="2"/><line x1="2" y1="20" x2="6" y2="20" stroke="currentColor" strokeWidth="2"/><polyline points="2,12 4,12 4,20 2,20" stroke="currentColor" strokeWidth="2" fill="none"/></svg>,
-  },
-  {
-    id: 'pcabiplot', label: 'PCA Biplot', multiY: false, grouping: false,
-    description: 'Principal Component Analysis biplot with variance load',
-    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><circle cx="10" cy="18" r="2.5"/><circle cx="22" cy="12" r="2.5"/><circle cx="16" cy="24" r="2.5"/><line x1="16" y1="16" x2="26" y2="8" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/><polygon points="26,8 22,9 25,12" fill="currentColor"/></svg>,
-  },
-  {
-    id: 'circos', label: 'Circos Plot', multiY: false, grouping: false,
-    description: 'Circular layout representing regional translocations',
-    icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" width="22" height="22"><circle cx="16" cy="16" r="13" strokeDasharray="4 2"/><path d="M6,10 Q16,16 26,10" strokeWidth="2"/><path d="M6,22 Q16,16 26,22" strokeWidth="2"/></svg>,
-  },
-  {
-    id: 'sequencelogo', label: 'Sequence Logo', multiY: false, grouping: false,
-    description: 'Nucleotide or amino acid information stack motif',
-    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><text x="4" y="28" fontFamily="sans-serif" fontWeight="bold" fontSize="28" fill="#31A354">A</text></svg>,
-  },
-  {
-    id: 'violinjitter', label: 'Violin Jitter', multiY: false, grouping: false,
-    description: 'Kernel density violins with overlaid experimental points',
-    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><ellipse cx="16" cy="16" rx="5" ry="12" opacity="0.6"/><circle cx="16" cy="10" r="1.5" fill="black"/><circle cx="15" cy="18" r="1.5" fill="black"/><circle cx="17" cy="24" r="1.5" fill="black"/></svg>,
-  },
-  {
-    id: 'dendrogram', label: 'Dendrogram', multiY: false, grouping: false,
-    description: 'Phylogenetic tree showing biological linkages',
-    icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" width="22" height="22"><polyline points="4,8 16,8 16,24 4,24"/><line x1="16" y1="16" x2="28" y2="16"/></svg>,
   }
 ];
 
@@ -358,8 +298,8 @@ const GraphCreatorPanel = ({
               Configure Axes
             </p>
 
-            {/* Pie — category + value */}
-            {selectedChart.id === 'pie' && (
+            {/* Pie & Donut — category + value */}
+            {['pie', 'donut'].includes(selectedChart.id) && (
               <>
                 <ColSelect label="Label Column" value={graphConfig.category || ''} onChange={v => updateConfig('category', v)} columns={columns} />
                 <ColSelect label="Value Column" value={graphConfig.value || ''} onChange={v => updateConfig('value', v)} columns={columns} />
@@ -375,56 +315,6 @@ const GraphCreatorPanel = ({
               </>
             )}
 
-            {/* Histogram */}
-            {selectedChart.id === 'histogram' && (
-              <>
-                <ColSelect label="Target Column" value={graphConfig.column || ''} onChange={v => updateConfig('column', v)} columns={columns} />
-              </>
-            )}
-
-            {/* Bubble */}
-            {selectedChart.id === 'bubble' && (
-              <>
-                <ColSelect label="X Axis" value={graphConfig.xAxis || ''} onChange={v => updateConfig('xAxis', v)} columns={columns} />
-                <ColSelect label="Y Axis" value={graphConfig.yAxis || ''} onChange={v => updateConfig('yAxis', v)} columns={columns} />
-                <ColSelect label="Z Axis (Size)" value={graphConfig.zAxis || ''} onChange={v => updateConfig('zAxis', v)} columns={columns} />
-              </>
-            )}
-
-            {/* Volcano Plot */}
-            {selectedChart.id === 'volcano' && (
-              <>
-                <ColSelect label="Fold-Change Column" value={graphConfig.fc_col || ''} onChange={v => updateConfig('fc_col', v)} columns={columns} />
-                <ColSelect label="P-Value Column" value={graphConfig.p_col || ''} onChange={v => updateConfig('p_col', v)} columns={columns} />
-              </>
-            )}
-
-            {/* Swarm Plot */}
-            {selectedChart.id === 'swarm' && (
-              <>
-                <ColSelect label="X Axis (Group)" value={graphConfig.xAxis || ''} onChange={v => updateConfig('xAxis', v)} columns={columns} />
-                <ColSelect label="Y Axis (Value)" value={graphConfig.yAxis || ''} onChange={v => updateConfig('yAxis', v)} columns={columns} />
-              </>
-            )}
-
-            {/* Survival Curve */}
-            {selectedChart.id === 'survival' && (
-              <>
-                <ColSelect label="Time Column" value={graphConfig.time_col || ''} onChange={v => updateConfig('time_col', v)} columns={columns} />
-                <ColSelect label="Event Column" value={graphConfig.event_col || ''} onChange={v => updateConfig('event_col', v)} columns={columns} />
-                <ColSelect label="Group Column" value={graphConfig.group_col || ''} onChange={v => updateConfig('group_col', v)} columns={columns} optional />
-              </>
-            )}
-
-            {/* Ternary Plot */}
-            {selectedChart.id === 'ternary' && (
-              <>
-                <ColSelect label="Top Column" value={graphConfig.top_col || ''} onChange={v => updateConfig('top_col', v)} columns={columns} />
-                <ColSelect label="Left Column" value={graphConfig.left_col || ''} onChange={v => updateConfig('left_col', v)} columns={columns} />
-                <ColSelect label="Right Column" value={graphConfig.right_col || ''} onChange={v => updateConfig('right_col', v)} columns={columns} />
-              </>
-            )}
-
             {/* Dose-Response */}
             {selectedChart.id === 'doseresponse' && (
               <>
@@ -433,104 +323,7 @@ const GraphCreatorPanel = ({
               </>
             )}
 
-            {/* Enzyme Kinetics */}
-            {selectedChart.id === 'enzymekinetics' && (
-              <>
-                <ColSelect label="Substrate Column [S]" value={graphConfig.xAxis || ''} onChange={v => updateConfig('xAxis', v)} columns={columns} />
-                <ColSelect label="Velocity Column [v]" value={graphConfig.yAxis || ''} onChange={v => updateConfig('yAxis', v)} columns={columns} />
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, marginBottom: 15 }}>
-                  <input
-                    type="checkbox"
-                    id="show_lineweaver_burk"
-                    checked={graphConfig.show_lineweaver_burk || false}
-                    onChange={e => updateConfig('show_lineweaver_burk', e.target.checked)}
-                    style={{ cursor: 'pointer', width: 16, height: 16, accentColor: T.accent }}
-                  />
-                  <label htmlFor="show_lineweaver_burk" style={{ fontSize: 14, color: T.textMuted, cursor: 'pointer', fontFamily: T.font }}>
-                    Show Lineweaver-Burk Reciprocal Plot
-                  </label>
-                </div>
-              </>
-            )}
-
-            {/* Clustered Heatmap */}
-            {selectedChart.id === 'clusteredheatmap' && (
-              <>
-                <MultiYSelect label="Heatmap Columns" selected={graphConfig.columns || []} onChange={vals => updateConfig('columns', vals)} columns={columns} />
-                <div style={{ marginBottom: 10 }}>
-                  <label style={{ display: 'block', fontSize: 14, fontWeight: 600, color: T.textMuted, textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4, fontFamily: T.font }}>
-                    Distance Metric
-                  </label>
-                  <select
-                    value={graphConfig.metric || 'euclidean'}
-                    onChange={e => updateConfig('metric', e.target.value)}
-                    style={{
-                      width: '100%', background: T.bg, color: T.textMain, border: `1.5px solid ${T.border}`,
-                      borderRadius: 7, padding: '9px 12px', fontSize: 14, fontFamily: T.font, outline: 'none', cursor: 'pointer'
-                    }}
-                  >
-                    <option value="euclidean">Euclidean</option>
-                    <option value="correlation">Correlation</option>
-                    <option value="cosine">Cosine</option>
-                  </select>
-                </div>
-              </>
-            )}
-
-            {/* PCA Biplot */}
-            {selectedChart.id === 'pcabiplot' && (
-              <>
-                <MultiYSelect label="Feature Columns" selected={graphConfig.columns || []} onChange={vals => updateConfig('columns', vals)} columns={columns} />
-                <ColSelect label="Group Column" value={graphConfig.group_col || ''} onChange={v => updateConfig('group_col', v)} columns={columns} optional />
-              </>
-            )}
-
-            {/* Circos Plot */}
-            {selectedChart.id === 'circos' && (
-              <>
-                <ColSelect label="Source Region" value={graphConfig.source_col || ''} onChange={v => updateConfig('source_col', v)} columns={columns} />
-                <ColSelect label="Target Region" value={graphConfig.target_col || ''} onChange={v => updateConfig('target_col', v)} columns={columns} />
-                <ColSelect label="Link Weight Column" value={graphConfig.weight_col || ''} onChange={v => updateConfig('weight_col', v)} columns={columns} optional />
-              </>
-            )}
-
-            {/* Sequence Logo */}
-            {selectedChart.id === 'sequencelogo' && (
-              <>
-                <ColSelect label="Sequence Column" value={graphConfig.sequence_col || ''} onChange={v => updateConfig('sequence_col', v)} columns={columns} />
-              </>
-            )}
-
-            {/* Violin Jitter */}
-            {selectedChart.id === 'violinjitter' && (
-              <>
-                <ColSelect label="X Axis (Group)" value={graphConfig.xAxis || ''} onChange={v => updateConfig('xAxis', v)} columns={columns} />
-                <ColSelect label="Y Axis (Value)" value={graphConfig.yAxis || ''} onChange={v => updateConfig('yAxis', v)} columns={columns} />
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, marginBottom: 15 }}>
-                  <input
-                    type="checkbox"
-                    id="show_jitter"
-                    checked={graphConfig.show_jitter !== false}
-                    onChange={e => updateConfig('show_jitter', e.target.checked)}
-                    style={{ cursor: 'pointer', width: 16, height: 16, accentColor: T.accent }}
-                  />
-                  <label htmlFor="show_jitter" style={{ fontSize: 14, color: T.textMuted, cursor: 'pointer', fontFamily: T.font }}>
-                    Overlay Data Jitter Points
-                  </label>
-                </div>
-              </>
-            )}
-
-            {/* Dendrogram */}
-            {selectedChart.id === 'dendrogram' && (
-              <>
-                <MultiYSelect label="Clustering Features" selected={graphConfig.columns || []} onChange={vals => updateConfig('columns', vals)} columns={columns} />
-                <ColSelect label="Label Column" value={graphConfig.label_col || ''} onChange={v => updateConfig('label_col', v)} columns={columns} optional />
-              </>
-            )}
-
-
-            {/* Multi-Y charts (bar, barh, line, scatter, box, violin) */}
+            {/* Multi-Y charts (bar, box, violin, mean_point, mean_line, scatter, line) */}
             {selectedChart.multiY && (
               <>
                 <ColSelect

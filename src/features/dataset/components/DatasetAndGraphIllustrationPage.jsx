@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useLayoutEffect, useReducer, useCallback } from "react";
 import { createPortal } from "react-dom";
 import TopNav from '@/features/sketch/components/TopBar';
-import { MdContentCopy, MdEdit, MdDelete, MdAdd, MdMenu, MdKeyboardArrowDown, MdSettings, MdHistory, MdTableChart, MdArrowBack, MdArrowForward, MdOutlineRemoveRedEye } from "react-icons/md";
+import { MdContentCopy, MdEdit, MdDelete, MdAdd, MdMenu, MdKeyboardArrowDown, MdSettings, MdHistory, MdTableChart, MdArrowBack, MdArrowForward, MdOutlineRemoveRedEye, MdBarChart } from "react-icons/md";
 import { useLocation, useNavigate } from "react-router-dom";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
@@ -52,6 +52,68 @@ const withDefaultTableFormat = (datasetsList = []) => {
 
 
 
+// Helper: calculate mean/median group statistics and standard deviations
+const aggregateMeanMedian = (data, xCol, yCols, groupCol) => {
+  if (!data || data.length === 0) return [];
+  if (!xCol) return data;
+  if (!yCols || yCols.length === 0) return data;
+
+  const groups = {};
+  data.forEach(row => {
+    const xVal = row[xCol] !== undefined && row[xCol] !== null ? String(row[xCol]) : 'Unknown';
+    const groupVal = groupCol && row[groupCol] !== undefined && row[groupCol] !== null ? String(row[groupCol]) : '';
+    const key = groupCol ? `${xVal}||${groupVal}` : xVal;
+
+    if (!groups[key]) {
+      groups[key] = {
+        xVal,
+        groupVal,
+        yVals: {}
+      };
+      yCols.forEach(col => {
+        groups[key].yVals[col] = [];
+      });
+    }
+
+    yCols.forEach(col => {
+      if (row[col] !== undefined && row[col] !== null && row[col] !== '') {
+        const val = Number(row[col]);
+        if (!isNaN(val)) {
+          groups[key].yVals[col].push(val);
+        }
+      }
+    });
+  });
+
+  return Object.values(groups).map(g => {
+    const row = {
+      [xCol]: g.xVal
+    };
+    if (groupCol) {
+      row[groupCol] = g.groupVal;
+    }
+    yCols.forEach(col => {
+      const vals = g.yVals[col];
+      if (vals.length === 0) {
+        row[col] = 0;
+        row[`${col}_sd`] = 0;
+      } else {
+        const sum = vals.reduce((sumVal, val) => sumVal + val, 0);
+        const mean = sum / vals.length;
+        row[col] = mean;
+
+        let sd = 0;
+        if (vals.length > 1) {
+          const sumOfSquares = vals.reduce((acc, val) => acc + Math.pow(val - mean, 2), 0);
+          sd = Math.sqrt(sumOfSquares / (vals.length - 1));
+        }
+        row[`${col}_sd`] = sd;
+      }
+    });
+    return row;
+  });
+};
+
 // Helper: unified robust payload generator
 const buildGraphPayload = (graphType, data, config, chartTitle, xLabel, yLabel, style) => {
   const x = config.xAxis;
@@ -61,21 +123,26 @@ const buildGraphPayload = (graphType, data, config, chartTitle, xLabel, yLabel, 
   const category = config.category;
   const value = config.value;
 
+  let processedData = data;
+  if (graphType === 'mean_point') {
+    processedData = aggregateMeanMedian(data, x, yAxes, groupCol);
+  }
+
   const buildSeriesPayload = (endpoint, ptMapper) => {
     if (yAxes.length === 0) return null;
     if (yAxes.length > 1) {
-      const series = yAxes.map(yName => ({ name: yName, points: data.map(d => ptMapper(d, yName)) }));
-      return { endpoint, body: { data: series, title: chartTitle, x_label: xLabel || x, y_label: yLabel || yAxes.join(', '), style } };
+      const series = yAxes.map(yName => ({ name: yName, points: processedData.map(d => ptMapper(d, yName)) }));
+      return { endpoint, body: { data: series, title: chartTitle, x_label: xLabel || x, y_label: yLabel || yAxes.join(', '), style, graphType } };
     }
-    if (groupCol && data.length > 0 && groupCol in data[0]) {
-      const groups = [...new Set(data.map(d => d[groupCol]))].filter(v => v != null && v !== '');
+    if (groupCol && processedData.length > 0 && groupCol in processedData[0]) {
+      const groups = [...new Set(processedData.map(d => d[groupCol]))].filter(v => v != null && v !== '');
       const series = groups.map(g => ({
         name: String(g),
-        points: data.filter(d => d[groupCol] === g).map(d => ptMapper(d, y)),
+        points: processedData.filter(d => d[groupCol] === g).map(d => ptMapper(d, y)),
       }));
-      return { endpoint, body: { data: series, title: chartTitle, x_label: xLabel || x, y_label: yLabel || y, style } };
+      return { endpoint, body: { data: series, title: chartTitle, x_label: xLabel || x, y_label: yLabel || y, style, graphType } };
     }
-    return { endpoint, body: { data: data.map(d => ptMapper(d, y)), title: chartTitle, x_label: xLabel || x, y_label: yLabel || y, style } };
+    return { endpoint, body: { data: processedData.map(d => ptMapper(d, y)), title: chartTitle, x_label: xLabel || x, y_label: yLabel || y, style, graphType } };
   };
 
   if (['bar', 'column'].includes(graphType)) {
@@ -83,42 +150,49 @@ const buildGraphPayload = (graphType, data, config, chartTitle, xLabel, yLabel, 
   } else if (graphType === 'barh') {
     return buildSeriesPayload('/api/chart/barh/base64', (d, yCol) => ({ label: String(d[x]), value: Number(d[yCol]) }));
   } else if (['line', 'dose_response', 'mean_line'].includes(graphType)) {
-    return buildSeriesPayload('/api/chart/line/base64', (d, yCol) => ({ x: String(d[x]), y: Number(d[yCol]) }));
-  } else if (['scatter', 'mean_point'].includes(graphType)) {
+    return buildSeriesPayload('/api/chart/line/base64', (d, yCol) => ({ x: String(d[x]), y: Number(d[yCol]), yerr: d[`${yCol}_sd`] }));
+  } else if (graphType === 'scatter') {
     return buildSeriesPayload('/api/chart/scatter/base64', (d, yCol) => ({ x: Number(d[x]), y: Number(d[yCol]) }));
+  } else if (graphType === 'mean_point') {
+    return buildSeriesPayload('/api/chart/scatter/base64', (d, yCol) => ({ x: String(d[x]), y: Number(d[yCol]), yerr: d[`${yCol}_sd`] }));
   } else if (graphType === 'box') {
     if (yAxes.length > 1) {
       const boxData = yAxes.map(yName => ({ label: yName, values: data.map(d => Number(d[yName])).filter(v => !isNaN(v)) }));
       return { endpoint: '/api/chart/box/base64', body: { data: boxData, title: chartTitle, x_label: xLabel || 'Column', y_label: yLabel || yAxes.join(', '), style } };
     } else {
-      const groups = groupCol ? [...new Set(data.map(d => d[groupCol]))].filter(Boolean) : [y];
-      const boxData = groupCol
-        ? groups.map(g => ({ label: String(g), values: data.filter(d => d[groupCol] === g).map(d => Number(d[y])).filter(v => !isNaN(v)) }))
+      const activeGroupCol = groupCol || x;
+      const groups = activeGroupCol ? [...new Set(data.map(d => d[activeGroupCol]))].filter(Boolean) : [y];
+      const boxData = activeGroupCol
+        ? groups.map(g => ({ label: String(g), values: data.filter(d => d[activeGroupCol] === g).map(d => Number(d[y])).filter(v => !isNaN(v)) }))
         : [{ label: y, values: data.map(d => Number(d[y])).filter(v => !isNaN(v)) }];
-      return { endpoint: '/api/chart/box/base64', body: { data: boxData, title: chartTitle, x_label: xLabel || groupCol || x || 'Group', y_label: yLabel || y, style } };
+      return { endpoint: '/api/chart/box/base64', body: { data: boxData, title: chartTitle, x_label: xLabel || activeGroupCol || 'Group', y_label: yLabel || y, style } };
     }
   } else if (graphType === 'violin') {
     if (yAxes.length > 1) {
       const violinData = yAxes.map(yName => ({ label: yName, values: data.map(d => Number(d[yName])).filter(v => !isNaN(v)) }));
       return { endpoint: '/api/chart/violin/base64', body: { data: violinData, title: chartTitle, x_label: xLabel || 'Column', y_label: yLabel || yAxes.join(', '), style } };
     } else {
-      const groups = groupCol ? [...new Set(data.map(d => d[groupCol]))].filter(Boolean) : ['All Data'];
-      const violinData = groupCol
-        ? groups.map(g => ({ label: String(g), values: data.filter(d => d[groupCol] === g).map(d => Number(d[y])).filter(v => !isNaN(v)) }))
+      const activeGroupCol = groupCol || x;
+      const groups = activeGroupCol ? [...new Set(data.map(d => d[activeGroupCol]))].filter(Boolean) : ['All Data'];
+      const violinData = activeGroupCol
+        ? groups.map(g => ({ label: String(g), values: data.filter(d => d[activeGroupCol] === g).map(d => Number(d[y])).filter(v => !isNaN(v)) }))
         : [{ label: y, values: data.map(d => Number(d[y])).filter(v => !isNaN(v)) }];
-      return { endpoint: '/api/chart/violin/base64', body: { data: violinData, title: chartTitle, x_label: xLabel || groupCol || x || 'Group', y_label: yLabel || y, style } };
+      return { endpoint: '/api/chart/violin/base64', body: { data: violinData, title: chartTitle, x_label: xLabel || activeGroupCol || 'Group', y_label: yLabel || y, style } };
     }
   } else if (['pie', 'donut'].includes(graphType)) {
-    const pieData = data.map(d => ({ label: String(d[category]), value: Number(d[value]) }));
-    return { endpoint: '/api/chart/pie/base64', body: { data: pieData, title: chartTitle, style } };
+    const finalCategory = category || x;
+    const finalValue = value || y;
+    const pieData = data.map(d => ({ label: String(d[finalCategory]), value: Number(d[finalValue]) }));
+    return { endpoint: '/api/chart/pie/base64', body: { data: pieData, title: chartTitle, style, graphType } };
   } else if (['heatmap', 'well_plate'].includes(graphType)) {
     const hx = config.xAxis; const hy = config.yAxis;
+    const valCol = config.value || (data.length > 0 ? Object.keys(data[0]).find(k => k !== hx && k !== hy && !isNaN(Number(data[0][k]))) : null);
     const xVals = [...new Set(data.map(d => String(d[hx])))].sort();
     const yVals = [...new Set(data.map(d => String(d[hy])))].sort();
     const matrix = yVals.map(() => xVals.map(() => 0));
     data.forEach(d => {
       const xi = xVals.indexOf(String(d[hx])); const yi = yVals.indexOf(String(d[hy]));
-      if (xi !== -1 && yi !== -1) matrix[yi][xi] = Number(d[config.value]) || 0;
+      if (xi !== -1 && yi !== -1) matrix[yi][xi] = Number(d[valCol]) || 0;
     });
     return { endpoint: '/api/chart/heatmap/base64', body: { matrix, x_labels: xVals, y_labels: yVals, title: chartTitle, style } };
   } else if (graphType === 'histogram') {
@@ -424,11 +498,8 @@ const GRAPH_CATEGORIES = [
     title: 'Categorical',
     types: [
       { id: 'column', label: 'Column chart', icon: ColumnIcon },
-      { id: 'barh', label: 'Horizontal bar', icon: HorizontalBarIcon },
       { id: 'box', label: 'Box plot', icon: BoxPlotIcon },
-      { id: 'violin', label: 'Violin', icon: ViolinIcon },
-      { id: 'swarm', label: 'Swarm plot', icon: SwarmIcon },
-      { id: 'violinjitter', label: 'Violin jitter', icon: ViolinJitterIcon },
+      { id: 'violin', label: 'Violin plot', icon: ViolinIcon },
       { id: 'mean_point', label: 'Mean/median point plot', icon: MeanPointIcon },
       { id: 'mean_line', label: 'Mean/median line', icon: MeanLineIcon },
     ]
@@ -439,8 +510,6 @@ const GRAPH_CATEGORIES = [
       { id: 'scatter', label: 'Scatter plot', icon: ScatterIcon },
       { id: 'doseresponse', label: 'Dose response curve', icon: DoseResponseIcon },
       { id: 'line', label: 'Line plot', icon: LinePlotIcon },
-      { id: 'survival', label: 'Survival curve', icon: SurvivalIcon },
-      { id: 'enzymekinetics', label: 'Enzyme kinetics', icon: EnzymeIcon },
     ]
   },
   {
@@ -449,16 +518,6 @@ const GRAPH_CATEGORIES = [
       { id: 'pie', label: 'Pie chart', icon: PieIcon },
       { id: 'donut', label: 'Donut chart', icon: DonutIcon },
       { id: 'heatmap', label: 'Heatmap', icon: HeatmapIcon },
-      { id: 'histogram', label: 'Histogram', icon: HistogramIcon },
-      { id: 'bubble', label: 'Bubble chart', icon: BubbleIcon },
-      { id: 'radar', label: 'Radar chart', icon: RadarIcon },
-      { id: 'volcano', label: 'Volcano plot', icon: VolcanoIcon },
-      { id: 'ternary', label: 'Ternary plot', icon: TernaryIcon },
-      { id: 'clusteredheatmap', label: 'Clustered heatmap', icon: ClusteredHeatmapIcon },
-      { id: 'pcabiplot', label: 'PCA biplot', icon: PCABiplotIcon },
-      { id: 'circos', label: 'Circos plot', icon: CircosIcon },
-      { id: 'sequencelogo', label: 'Sequence logo', icon: SequenceLogoIcon },
-      { id: 'dendrogram', label: 'Dendrogram', icon: DendrogramIcon },
     ]
   }
 ];
@@ -991,6 +1050,7 @@ const DatasetAndGraphIllustrationPage = () => {
     if (x) filteredColumns.push(x);
     if (yAxes && yAxes.length > 0) filteredColumns.push(...yAxes);
     if (graphConfig.grouping) filteredColumns.push(graphConfig.grouping);
+    if (graphConfig.value) filteredColumns.push(graphConfig.value);
 
     let subDatasetData = data;
     if (filteredColumns.length > 0) {
@@ -1239,6 +1299,7 @@ const DatasetAndGraphIllustrationPage = () => {
   const [editValue, setEditValue] = useState("");
   const [notification, setNotification] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [showRightSidebar, setShowRightSidebar] = useState(false);
 
   // Sync pageInput when currentPage changes (e.g. via Next/Prev buttons)
   useEffect(() => {
@@ -1609,6 +1670,7 @@ const DatasetAndGraphIllustrationPage = () => {
   const showGraph = (graph, parentItemName = null, datasetIndex = null) => {
       setViewMode('graph');
       setCurrentGraph(graph);
+      setShowRightSidebar(true);
       
       if (datasetIndex !== null) {
           setActiveDatasetIndex(datasetIndex);
@@ -2428,28 +2490,48 @@ const DatasetAndGraphIllustrationPage = () => {
                 />
               </div>
 
+              {/* VALUE VARIABLE (only for heatmap) */}
+              {selectedGraphType === 'heatmap' && (
+                <div>
+                  <CustomDropdown
+                    label="VALUE VARIABLE"
+                    options={activeSheetData.columns.map(c => ({ label: c, value: c }))}
+                    value={graphConfig.value}
+                    onChange={(v) => setGraphConfig(p => ({ ...p, value: v }))}
+                    placeholder="Select variable"
+                  />
+                </div>
+              )}
+
               {/* GROUPING VARIABLE (OPTIONAL) */}
-              <div>
-                <CustomDropdown
-                  label="GROUPING VARIABLE (OPTIONAL)"
-                  options={[
-                    { label: 'Select group', value: '' },
-                    ...activeSheetData.columns.map(c => ({ label: c, value: c }))
-                  ]}
-                  value={graphConfig.grouping}
-                  onChange={(v) => setGraphConfig(p => ({ ...p, grouping: v }))}
-                  placeholder="Select group"
-                />
-              </div>
+              {selectedGraphType !== 'heatmap' && (
+                <div>
+                  <CustomDropdown
+                    label="GROUPING VARIABLE (OPTIONAL)"
+                    options={[
+                      { label: 'Select group', value: '' },
+                      ...activeSheetData.columns.map(c => ({ label: c, value: c }))
+                    ]}
+                    value={graphConfig.grouping}
+                    onChange={(v) => setGraphConfig(p => ({ ...p, grouping: v }))}
+                    placeholder="Select group"
+                  />
+                </div>
+              )}
             </div>
 
             {/* CONTINUE BUTTON */}
             <div className="mt-auto pt-6">
               <button
                 onClick={handleCreateGraph}
-                disabled={!selectedGraphType || !graphConfig.xAxis || !(graphConfig.yAxis || graphConfig.yAxes?.[0])}
+                disabled={
+                  !selectedGraphType || 
+                  !graphConfig.xAxis || 
+                  !(graphConfig.yAxis || graphConfig.yAxes?.[0]) ||
+                  (selectedGraphType === 'heatmap' && !graphConfig.value)
+                }
                 className={`w-full py-3 rounded-xl font-bold transition-all text-sm tracking-wide ${
-                  (!selectedGraphType || !graphConfig.xAxis || !(graphConfig.yAxis || graphConfig.yAxes?.[0]))
+                  (!selectedGraphType || !graphConfig.xAxis || !(graphConfig.yAxis || graphConfig.yAxes?.[0]) || (selectedGraphType === 'heatmap' && !graphConfig.value))
                     ? 'bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200'
                     : 'bg-[#2D4A3E] text-white hover:bg-[#1f352c] shadow-[0_4px_14px_rgba(45,74,62,0.25)] hover:translate-y-[-1px]'
                 }`}
@@ -2641,6 +2723,20 @@ const DatasetAndGraphIllustrationPage = () => {
     
                     {/* Hidden File Upload Input */}
                     <input type="file" id="file-upload-input" className="hidden" accept=".csv,.xlsx,.xls" onChange={handleFileUpload} />
+
+                    {/* Toggle right sidebar button */}
+                    <button
+                      onClick={() => setShowRightSidebar(prev => !prev)}
+                      className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg border transition-all duration-200 ${
+                        showRightSidebar
+                          ? 'text-[#2D4A3E] bg-[#E8F2EC] border-[#B2D8C3] shadow-[0_1px_3px_rgba(45,74,62,0.05)] hover:bg-[#d8e8dc]'
+                          : 'text-gray-500 border-transparent hover:text-gray-800 hover:bg-gray-50'
+                      }`}
+                      title={showRightSidebar ? "Hide Graphs Sidebar" : "Show Graphs Sidebar"}
+                    >
+                      <MdBarChart size={16} />
+                      <span className="tracking-wide uppercase text-[10px] select-none">{showRightSidebar ? "Hide Graphs" : "Show Graphs"}</span>
+                    </button>
                   </div>
     
                   {/* Main Content Area */}
@@ -2727,72 +2823,74 @@ const DatasetAndGraphIllustrationPage = () => {
                 </div>
             </div>
     
-            <RightGraphSidebar
-              datasets={datasets}
-              activeDatasetIndex={activeDatasetIndex}
-              activeItem={activeItem}
-              setActiveItem={setActiveItem}
-              selectedGraphType={selectedGraphType}
-              setSelectedGraphType={setSelectedGraphType}
-              graphConfig={graphConfig}
-              setGraphConfig={setGraphConfig}
-              handleCreateGraph={handleCreateGraph}
-              getColumnsByType={getColumnsByType}
-              setDatasets={setDatasets}
-              onFitSaved={handleFitSaved}
-              currentGraph={currentGraph}
-              setCurrentGraph={setCurrentGraph}
-              viewMode={viewMode}
-              setViewMode={setViewMode}
-              showGraph={showGraph}
-              handleRegenerateGraph={handleRegenerateGraph}
-              onCreateGraphClick={() => {
-                if (activeItem) {
-                  const idx = datasets[activeDatasetIndex]?.items?.findIndex(
-                    item => (item.name || item.subdatasetname) === activeItem
-                  );
-                  if (idx !== -1 && idx !== undefined) {
-                    setSelectedSubsheetIndex(idx);
+            {showRightSidebar && (
+              <RightGraphSidebar
+                datasets={datasets}
+                activeDatasetIndex={activeDatasetIndex}
+                activeItem={activeItem}
+                setActiveItem={setActiveItem}
+                selectedGraphType={selectedGraphType}
+                setSelectedGraphType={setSelectedGraphType}
+                graphConfig={graphConfig}
+                setGraphConfig={setGraphConfig}
+                handleCreateGraph={handleCreateGraph}
+                getColumnsByType={getColumnsByType}
+                setDatasets={setDatasets}
+                onFitSaved={handleFitSaved}
+                currentGraph={currentGraph}
+                setCurrentGraph={setCurrentGraph}
+                viewMode={viewMode}
+                setViewMode={setViewMode}
+                showGraph={showGraph}
+                handleRegenerateGraph={handleRegenerateGraph}
+                onCreateGraphClick={() => {
+                  if (activeItem) {
+                    const idx = datasets[activeDatasetIndex]?.items?.findIndex(
+                      item => (item.name || item.subdatasetname) === activeItem
+                    );
+                    if (idx !== -1 && idx !== undefined) {
+                      setSelectedSubsheetIndex(idx);
+                    } else {
+                      setSelectedSubsheetIndex('main');
+                    }
                   } else {
                     setSelectedSubsheetIndex('main');
                   }
-                } else {
-                  setSelectedSubsheetIndex('main');
-                }
-                navigate(`/analysis?projectId=${projectId}&view=graphcreation`);
-              }}
-              onDeleteGraph={(graph) => {
-                const itemIndex = datasets[activeDatasetIndex].items.findIndex(i => (i.name || i.subdatasetname) === graph.parentItemName);
-                if (itemIndex === -1) return;
-                const graphIndex = datasets[activeDatasetIndex].items[itemIndex].graphs.findIndex(g => g.name === graph.name);
-                if (graphIndex === -1) return;
-                
-                // Set contextMenu state and call handleDeleteGraph
-                setContextMenu({
-                  show: false,
-                  x: 0, y: 0,
-                  type: 'graph',
-                  datasetIndex: activeDatasetIndex,
-                  itemIndex,
-                  graphIndex
-                });
-                
-                // We need to wait for state to update, or better yet, just extract the delete logic:
-                if (currentGraph?.name === graph.name) {
-                  setCurrentGraph(null);
-                  setViewMode('table');
-                }
-                setDatasets(prev => prev.map((d, di) => {
-                  if (di !== activeDatasetIndex) return d;
-                  const newItems = [...d.items];
-                  newItems[itemIndex] = { ...newItems[itemIndex], graphs: newItems[itemIndex].graphs.filter((_, gi) => gi !== graphIndex) };
-                  return { ...d, items: newItems };
-                }));
-                
-                setNotification("Graph deleted");
-                setTimeout(() => setNotification(null), 3000);
-              }}
-            />
+                  navigate(`/analysis?projectId=${projectId}&view=graphcreation`);
+                }}
+                onDeleteGraph={(graph) => {
+                  const itemIndex = datasets[activeDatasetIndex].items.findIndex(i => (i.name || i.subdatasetname) === graph.parentItemName);
+                  if (itemIndex === -1) return;
+                  const graphIndex = datasets[activeDatasetIndex].items[itemIndex].graphs.findIndex(g => g.name === graph.name);
+                  if (graphIndex === -1) return;
+                  
+                  // Set contextMenu state and call handleDeleteGraph
+                  setContextMenu({
+                    show: false,
+                    x: 0, y: 0,
+                    type: 'graph',
+                    datasetIndex: activeDatasetIndex,
+                    itemIndex,
+                    graphIndex
+                  });
+                  
+                  // We need to wait for state to update, or better yet, just extract the delete logic:
+                  if (currentGraph?.name === graph.name) {
+                    setCurrentGraph(null);
+                    setViewMode('table');
+                  }
+                  setDatasets(prev => prev.map((d, di) => {
+                    if (di !== activeDatasetIndex) return d;
+                    const newItems = [...d.items];
+                    newItems[itemIndex] = { ...newItems[itemIndex], graphs: newItems[itemIndex].graphs.filter((_, gi) => gi !== graphIndex) };
+                    return { ...d, items: newItems };
+                  }));
+                  
+                  setNotification("Graph deleted");
+                  setTimeout(() => setNotification(null), 3000);
+                }}
+              />
+            )}
           </div>
         </div>
       </div>
