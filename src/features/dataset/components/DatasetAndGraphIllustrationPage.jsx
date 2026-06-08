@@ -124,7 +124,7 @@ const buildGraphPayload = (graphType, data, config, chartTitle, xLabel, yLabel, 
   const value = config.value;
 
   let processedData = data;
-  if (graphType === 'mean_point') {
+  if (['mean_point', 'line'].includes(graphType)) {
     processedData = aggregateMeanMedian(data, x, yAxes, groupCol);
   }
 
@@ -150,7 +150,11 @@ const buildGraphPayload = (graphType, data, config, chartTitle, xLabel, yLabel, 
   } else if (graphType === 'barh') {
     return buildSeriesPayload('/api/chart/barh/base64', (d, yCol) => ({ label: String(d[x]), value: Number(d[yCol]) }));
   } else if (['line', 'dose_response', 'mean_line'].includes(graphType)) {
-    return buildSeriesPayload('/api/chart/line/base64', (d, yCol) => ({ x: String(d[x]), y: Number(d[yCol]), yerr: d[`${yCol}_sd`] }));
+    return buildSeriesPayload('/api/chart/line/base64', (d, yCol) => ({
+      x: isNaN(Number(d[x])) ? String(d[x]) : Number(d[x]),
+      y: Number(d[yCol]),
+      yerr: d[`${yCol}_sd`]
+    }));
   } else if (graphType === 'scatter') {
     return buildSeriesPayload('/api/chart/scatter/base64', (d, yCol) => ({ x: Number(d[x]), y: Number(d[yCol]) }));
   } else if (graphType === 'mean_point') {
