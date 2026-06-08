@@ -23,25 +23,62 @@ const T = {
 const PALETTES = [
   {
     id: 'scisketch',
-    label: 'SciSketch',
+    label: 'SciSketch Forest',
     colors: ['#2D4A3E', '#2F8F6A', '#4CAF8E', '#2ACC8B', '#5A6B63'],
   },
   {
+    id: 'scisketch_ocean',
+    label: 'SciSketch Ocean',
+    colors: ['#1E3A8A', '#3B82F6', '#60A5FA', '#93C5FD', '#1D4ED8'],
+  },
+  {
+    id: 'scisketch_coral',
+    label: 'SciSketch Coral',
+    colors: ['#9C2A2A', '#E05A47', '#F0806E', '#F7B2A9', '#7C1F1F'],
+  },
+  {
+    id: 'scisketch_amber',
+    label: 'SciSketch Amber',
+    colors: ['#744210', '#D69E2E', '#ECC94B', '#F6E05E', '#975A16'],
+  },
+  {
+    id: 'pastel_candy',
+    label: 'Pastel Candy',
+    colors: ['#FFB7B2', '#FFDAC1', '#E2F0CB', '#B5EAD7', '#C7CEEA'],
+  },
+  {
+    id: 'pastel_spring',
+    label: 'Pastel Spring',
+    colors: ['#FBC4AB', '#FFD8BE', '#ECE4B7', '#A9DEF9', '#E4C1F9'],
+  },
+  {
+    id: 'pastel_forest',
+    label: 'Pastel Forest',
+    colors: ['#D8E2DC', '#FFE5D9', '#FFCAD4', '#F4ACB7', '#9D8189'],
+  },
+  {
     id: 'ocean',
-    label: 'Ocean',
+    label: 'Classic Ocean',
     colors: ['#2563EB', '#0891B2', '#0284C7', '#6366F1', '#7C3AED'],
   },
   {
     id: 'warm',
-    label: 'Warm',
+    label: 'Classic Warm',
     colors: ['#DC2626', '#D97706', '#B45309', '#9333EA', '#E07272'],
   },
   {
     id: 'muted',
-    label: 'Muted',
+    label: 'Classic Muted',
     colors: ['#378ADD', '#E07272', '#3BAD7A', '#D47AC8', '#E09020'],
   },
 ];
+
+const getStyleProp = (styleOverrides, camelKey, snakeKey, fallback) => {
+  if (!styleOverrides) return fallback;
+  if (styleOverrides[camelKey] !== undefined) return styleOverrides[camelKey];
+  if (styleOverrides[snakeKey] !== undefined) return styleOverrides[snakeKey];
+  return fallback;
+};
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -258,23 +295,24 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
   // Initialize from currentGraph config
   useEffect(() => {
     if (!currentGraph) return;
+    const styleOverrides = currentGraph.styleOverrides || {};
     setStyle(prev => ({
       ...prev,
-      title: currentGraph.styleOverrides?.title ?? (currentGraph.name || ''),
-      xLabel: currentGraph.styleOverrides?.xLabel ?? (currentGraph.config?.xAxis || ''),
-      yLabel: currentGraph.styleOverrides?.yLabel ?? (currentGraph.config?.yAxis || ''),
-      titleFontSize: currentGraph.styleOverrides?.titleFontSize ?? 14,
-      axisFontSize: currentGraph.styleOverrides?.axisFontSize ?? 12,
-      tickFontSize: currentGraph.styleOverrides?.tickFontSize ?? 10,
-      titleFontWeight: currentGraph.styleOverrides?.titleFontWeight ?? 'bold',
-      axisFontWeight: currentGraph.styleOverrides?.axisFontWeight ?? 'normal',
-      selectedPalette: currentGraph.styleOverrides?.selectedPalette ?? 'scisketch',
-      bgColor: currentGraph.styleOverrides?.bgColor ?? 'transparent',
-      gridColor: currentGraph.styleOverrides?.gridColor ?? '#dddddd',
-      showGrid: currentGraph.styleOverrides?.showGrid ?? true,
+      title: getStyleProp(styleOverrides, 'title', 'title', currentGraph.name || ''),
+      xLabel: getStyleProp(styleOverrides, 'xLabel', 'x_label', currentGraph.config?.xAxis || ''),
+      yLabel: getStyleProp(styleOverrides, 'yLabel', 'y_label', currentGraph.config?.yAxis || ''),
+      titleFontSize: getStyleProp(styleOverrides, 'titleFontSize', 'title_fontsize', 14),
+      axisFontSize: getStyleProp(styleOverrides, 'axisFontSize', 'axis_fontsize', 12),
+      tickFontSize: getStyleProp(styleOverrides, 'tickFontSize', 'tick_fontsize', 10),
+      titleFontWeight: getStyleProp(styleOverrides, 'titleFontWeight', 'title_fontweight', 'bold'),
+      axisFontWeight: getStyleProp(styleOverrides, 'axisFontWeight', 'axis_fontweight', 'normal'),
+      selectedPalette: getStyleProp(styleOverrides, 'selectedPalette', 'selected_palette', 'scisketch'),
+      bgColor: getStyleProp(styleOverrides, 'bgColor', 'bg_color', 'transparent'),
+      gridColor: getStyleProp(styleOverrides, 'gridColor', 'grid_color', '#dddddd'),
+      showGrid: getStyleProp(styleOverrides, 'showGrid', 'show_grid', true),
     }));
     setSaved(false);
-  }, [currentGraph?.name, currentGraph?.type]);
+  }, [currentGraph]);
 
   const update = (key, val) => {
     setStyle(prev => ({ ...prev, [key]: val }));
@@ -302,18 +340,19 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
     if (!currentGraph) return;
     
     // Check if the current state differs from the prop values
-    const propTitle = currentGraph.styleOverrides?.title ?? (currentGraph.name || '');
-    const propXLabel = currentGraph.styleOverrides?.xLabel ?? (currentGraph.config?.xAxis || '');
-    const propYLabel = currentGraph.styleOverrides?.yLabel ?? (currentGraph.config?.yAxis || '');
-    const propTitleFontSize = currentGraph.styleOverrides?.titleFontSize ?? 14;
-    const propAxisFontSize = currentGraph.styleOverrides?.axisFontSize ?? 12;
-    const propTickFontSize = currentGraph.styleOverrides?.tickFontSize ?? 10;
-    const propTitleFontWeight = currentGraph.styleOverrides?.titleFontWeight ?? 'bold';
-    const propAxisFontWeight = currentGraph.styleOverrides?.axisFontWeight ?? 'normal';
-    const propSelectedPalette = currentGraph.styleOverrides?.selectedPalette ?? 'scisketch';
-    const propBgColor = currentGraph.styleOverrides?.bgColor ?? 'transparent';
-    const propGridColor = currentGraph.styleOverrides?.gridColor ?? '#dddddd';
-    const propShowGrid = currentGraph.styleOverrides?.showGrid ?? true;
+    const styleOverrides = currentGraph.styleOverrides || {};
+    const propTitle = getStyleProp(styleOverrides, 'title', 'title', currentGraph.name || '');
+    const propXLabel = getStyleProp(styleOverrides, 'xLabel', 'x_label', currentGraph.config?.xAxis || '');
+    const propYLabel = getStyleProp(styleOverrides, 'yLabel', 'y_label', currentGraph.config?.yAxis || '');
+    const propTitleFontSize = getStyleProp(styleOverrides, 'titleFontSize', 'title_fontsize', 14);
+    const propAxisFontSize = getStyleProp(styleOverrides, 'axisFontSize', 'axis_fontsize', 12);
+    const propTickFontSize = getStyleProp(styleOverrides, 'tickFontSize', 'tick_fontsize', 10);
+    const propTitleFontWeight = getStyleProp(styleOverrides, 'titleFontWeight', 'title_fontweight', 'bold');
+    const propAxisFontWeight = getStyleProp(styleOverrides, 'axisFontWeight', 'axis_fontweight', 'normal');
+    const propSelectedPalette = getStyleProp(styleOverrides, 'selectedPalette', 'selected_palette', 'scisketch');
+    const propBgColor = getStyleProp(styleOverrides, 'bgColor', 'bg_color', 'transparent');
+    const propGridColor = getStyleProp(styleOverrides, 'gridColor', 'grid_color', '#dddddd');
+    const propShowGrid = getStyleProp(styleOverrides, 'showGrid', 'show_grid', true);
     
     const propXAxis = currentGraph.config?.xAxis || '';
     const propYAxes = (currentGraph.config?.yAxes && currentGraph.config.yAxes.length > 0) ? currentGraph.config.yAxes : (currentGraph.config?.yAxis ? [currentGraph.config.yAxis] : []);

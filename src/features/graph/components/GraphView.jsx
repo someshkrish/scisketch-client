@@ -29,7 +29,9 @@ const GraphView = ({ currentGraph }) => {
   };
   const onMouseMove = (e) => {
     if (!isPanning || !panStart.current) return;
-    setTransform(prev => ({ ...prev, x: e.clientX - panStart.current.x, y: e.clientY - panStart.current.y }));
+    const startX = panStart.current.x;
+    const startY = panStart.current.y;
+    setTransform(prev => ({ ...prev, x: e.clientX - startX, y: e.clientY - startY }));
   };
   const onMouseUp = () => { setIsPanning(false); panStart.current = null; };
 

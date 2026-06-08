@@ -2598,7 +2598,7 @@ const DatasetAndGraphIllustrationPage = () => {
 
           {/* Right Panel: Customize Graph */}
           <div className="w-[320px] h-full flex-shrink-0 bg-white rounded-2xl border border-gray-100 shadow-[0_4px_20px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col" style={{ height: '100%' }}>
-            {viewMode === 'graph' && currentGraph ? (
+            {queryView === 'graphcreation' && viewMode === 'graph' && currentGraph ? (
               <GraphEditPanel
                 currentGraph={currentGraph}
                 onRegenerate={handleRegenerateGraph}
