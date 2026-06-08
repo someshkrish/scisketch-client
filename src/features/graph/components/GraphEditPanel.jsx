@@ -336,69 +336,6 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
     setTimeout(() => setSaved(false), 2500);
   };
 
-  useEffect(() => {
-    if (!currentGraph) return;
-    
-    // Check if the current state differs from the prop values
-    const styleOverrides = currentGraph.styleOverrides || {};
-    const propTitle = getStyleProp(styleOverrides, 'title', 'title', currentGraph.name || '');
-    const propXLabel = getStyleProp(styleOverrides, 'xLabel', 'x_label', currentGraph.config?.xAxis || '');
-    const propYLabel = getStyleProp(styleOverrides, 'yLabel', 'y_label', currentGraph.config?.yAxis || '');
-    const propTitleFontSize = getStyleProp(styleOverrides, 'titleFontSize', 'title_fontsize', 14);
-    const propAxisFontSize = getStyleProp(styleOverrides, 'axisFontSize', 'axis_fontsize', 12);
-    const propTickFontSize = getStyleProp(styleOverrides, 'tickFontSize', 'tick_fontsize', 10);
-    const propTitleFontWeight = getStyleProp(styleOverrides, 'titleFontWeight', 'title_fontweight', 'bold');
-    const propAxisFontWeight = getStyleProp(styleOverrides, 'axisFontWeight', 'axis_fontweight', 'normal');
-    const propSelectedPalette = getStyleProp(styleOverrides, 'selectedPalette', 'selected_palette', 'scisketch');
-    const propBgColor = getStyleProp(styleOverrides, 'bgColor', 'bg_color', 'transparent');
-    const propGridColor = getStyleProp(styleOverrides, 'gridColor', 'grid_color', '#dddddd');
-    const propShowGrid = getStyleProp(styleOverrides, 'showGrid', 'show_grid', true);
-    
-    const propXAxis = currentGraph.config?.xAxis || '';
-    const propYAxes = (currentGraph.config?.yAxes && currentGraph.config.yAxes.length > 0) ? currentGraph.config.yAxes : (currentGraph.config?.yAxis ? [currentGraph.config.yAxis] : []);
-    const propGrouping = currentGraph.config?.grouping || '';
-    const propCategory = currentGraph.config?.category || '';
-    const propValue = currentGraph.config?.value || '';
-
-    const styleChanged = 
-      style.title !== propTitle ||
-      style.xLabel !== propXLabel ||
-      style.yLabel !== propYLabel ||
-      style.titleFontSize !== propTitleFontSize ||
-      style.axisFontSize !== propAxisFontSize ||
-      style.tickFontSize !== propTickFontSize ||
-      style.titleFontWeight !== propTitleFontWeight ||
-      style.axisFontWeight !== propAxisFontWeight ||
-      style.selectedPalette !== propSelectedPalette ||
-      style.bgColor !== propBgColor ||
-      style.gridColor !== propGridColor ||
-      style.showGrid !== propShowGrid;
-
-    const dataChanged =
-      dataConfig.xAxis !== propXAxis ||
-      JSON.stringify(dataConfig.yAxes) !== JSON.stringify(propYAxes) ||
-      dataConfig.grouping !== propGrouping ||
-      dataConfig.category !== propCategory ||
-      dataConfig.value !== propValue;
-
-    if (!styleChanged && !dataChanged) return;
-
-    const timer = setTimeout(() => {
-      setIsSaving(true);
-      const selectedPaletteColors =
-        PALETTES.find(p => p.id === style.selectedPalette)?.colors || PALETTES[0].colors;
-      const styleOverrides = {
-        ...style,
-        colors: selectedPaletteColors,
-        configOverrides: dataConfig
-      };
-      onRegenerate?.(styleOverrides).finally(() => {
-        setIsSaving(false);
-      });
-    }, 400); // 400ms debounce
-    return () => clearTimeout(timer);
-  }, [style, dataConfig, currentGraph, onRegenerate]);
-
   if (!currentGraph) return null;
 
   return (
@@ -674,19 +611,15 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
           ) : saved ? (
             <>
               <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"/></svg>
-              Saved!
+              Regenerated!
             </>
           ) : (
             <>
               <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14"><path fillRule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clipRule="evenodd"/></svg>
-              Save &amp; Regenerate
+              Regenerate Graph
             </>
           )}
         </button>
-
-        <p style={{ fontSize: 12, color: T.textHint, textAlign: 'center', marginTop: 8, fontFamily: T.font, margin: '8px 0 0' }}>
-          Changes will regenerate the Matplotlib chart
-        </p>
       </div>
     </div>
   );

@@ -919,6 +919,73 @@ const DatasetAndGraphIllustrationPage = () => {
     }
   }, [datasets, activeDatasetIndex, selectedSubsheetIndex]);
 
+  const parentSheetColumns = useMemo(() => {
+    const activeDs = datasets[activeDatasetIndex];
+    if (!activeDs) return [];
+    
+    const getMainColumns = () => {
+      const c = activeDs.columns;
+      if (c && c.length > 0) {
+        if (typeof c[0] === 'string') return c;
+        if (c[0]?.name) return c.map(x => x.name);
+      }
+      return Object.keys(activeDs.data?.[0] || {});
+    };
+
+    if (selectedSubsheetIndex === 'main') {
+      return getMainColumns();
+    }
+
+    const item = activeDs.items?.[selectedSubsheetIndex];
+    if (!item) return getMainColumns();
+
+    const isInternal = item.isInternal === true || (item.subdatasetname || item.name || '').toLowerCase().includes('subdata');
+    if (!isInternal) {
+      return item.subdatasetcolumnname || item.columns || Object.keys((item.subdatasetdata || item.data || [])[0] || {});
+    }
+
+    const sourceName = item.sourceSheetName || 'main';
+    if (sourceName === 'main' || sourceName === 'main-sheet') {
+      return getMainColumns();
+    }
+
+    const parentItem = activeDs.items?.find(it => (it.subdatasetname || it.name) === sourceName);
+    if (parentItem) {
+      return parentItem.subdatasetcolumnname || parentItem.columns || Object.keys((parentItem.subdatasetdata || parentItem.data || [])[0] || {});
+    }
+
+    return getMainColumns();
+  }, [datasets, activeDatasetIndex, selectedSubsheetIndex]);
+
+  const parentSheetData = useMemo(() => {
+    const activeDs = datasets[activeDatasetIndex];
+    if (!activeDs) return [];
+
+    if (selectedSubsheetIndex === 'main') {
+      return activeDs.data || [];
+    }
+
+    const item = activeDs.items?.[selectedSubsheetIndex];
+    if (!item) return activeDs.data || [];
+
+    const isInternal = item.isInternal === true || (item.subdatasetname || item.name || '').toLowerCase().includes('subdata');
+    if (!isInternal) {
+      return item.subdatasetdata || item.data || [];
+    }
+
+    const sourceName = item.sourceSheetName || 'main';
+    if (sourceName === 'main' || sourceName === 'main-sheet') {
+      return activeDs.data || [];
+    }
+
+    const parentItem = activeDs.items?.find(it => (it.subdatasetname || it.name) === sourceName);
+    if (parentItem) {
+      return parentItem.subdatasetdata || parentItem.data || [];
+    }
+
+    return activeDs.data || [];
+  }, [datasets, activeDatasetIndex, selectedSubsheetIndex]);
+
   useEffect(() => {
     setGraphConfig({
       xAxis: "",
@@ -1042,9 +1109,9 @@ const DatasetAndGraphIllustrationPage = () => {
   };
 
   const handleCreateGraph = async () => {
-    if (!selectedGraphType || !activeSheetData.data?.length) return;
+    if (!selectedGraphType || !parentSheetData?.length) return;
 
-    const data = activeSheetData.data;
+    const data = parentSheetData;
     const x = graphConfig.xAxis || '';
     const yAxes = (graphConfig.yAxes && graphConfig.yAxes.length > 0)
       ? graphConfig.yAxes
@@ -2476,7 +2543,7 @@ const DatasetAndGraphIllustrationPage = () => {
               <div>
                 <CustomDropdown
                   label="X-AXIS VARIABLE"
-                  options={activeSheetData.columns.map(c => ({ label: c, value: c }))}
+                  options={parentSheetColumns.map(c => ({ label: c, value: c }))}
                   value={graphConfig.xAxis}
                   onChange={(v) => setGraphConfig(p => ({ ...p, xAxis: v }))}
                   placeholder="Select variable"
@@ -2487,7 +2554,7 @@ const DatasetAndGraphIllustrationPage = () => {
               <div>
                 <CustomDropdown
                   label="Y-AXIS VARIABLE"
-                  options={activeSheetData.columns.map(c => ({ label: c, value: c }))}
+                  options={parentSheetColumns.map(c => ({ label: c, value: c }))}
                   value={graphConfig.yAxis || graphConfig.yAxes?.[0]}
                   onChange={(v) => setGraphConfig(p => ({ ...p, yAxis: v, yAxes: [v] }))}
                   placeholder="Select variable"
@@ -2499,7 +2566,7 @@ const DatasetAndGraphIllustrationPage = () => {
                 <div>
                   <CustomDropdown
                     label="VALUE VARIABLE"
-                    options={activeSheetData.columns.map(c => ({ label: c, value: c }))}
+                    options={parentSheetColumns.map(c => ({ label: c, value: c }))}
                     value={graphConfig.value}
                     onChange={(v) => setGraphConfig(p => ({ ...p, value: v }))}
                     placeholder="Select variable"
@@ -2514,7 +2581,7 @@ const DatasetAndGraphIllustrationPage = () => {
                     label="GROUPING VARIABLE (OPTIONAL)"
                     options={[
                       { label: 'Select group', value: '' },
-                      ...activeSheetData.columns.map(c => ({ label: c, value: c }))
+                      ...parentSheetColumns.map(c => ({ label: c, value: c }))
                     ]}
                     value={graphConfig.grouping}
                     onChange={(v) => setGraphConfig(p => ({ ...p, grouping: v }))}
