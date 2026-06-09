@@ -267,6 +267,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
     bgColor: 'transparent',
     gridColor: '#dddddd',
     showGrid: true,
+    legendPosition: 'best',
   });
 
   
@@ -296,6 +297,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
   useEffect(() => {
     if (!currentGraph) return;
     const styleOverrides = currentGraph.styleOverrides || {};
+    const defaultLegendPos = (currentGraph.type === 'pie' || currentGraph.type === 'donut') ? 'none' : 'best';
     setStyle(prev => ({
       ...prev,
       title: getStyleProp(styleOverrides, 'title', 'title', currentGraph.name || ''),
@@ -310,6 +312,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
       bgColor: getStyleProp(styleOverrides, 'bgColor', 'bg_color', 'transparent'),
       gridColor: getStyleProp(styleOverrides, 'gridColor', 'grid_color', '#dddddd'),
       showGrid: getStyleProp(styleOverrides, 'showGrid', 'show_grid', true),
+      legendPosition: getStyleProp(styleOverrides, 'legendPosition', 'legend_position', defaultLegendPos),
     }));
     setSaved(false);
   }, [currentGraph]);
@@ -540,6 +543,28 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
               }}/>
             ))}
           </div>
+        </AccordionSection>
+
+        <AccordionSection title="Legend" id="legend" activeId={activeSection} setActiveId={setActiveSection}>
+          <SelectInput
+            label="Legend Position"
+            value={style.legendPosition}
+            onChange={v => update('legendPosition', v)}
+            options={[
+              { value: 'none', label: 'Hide Legend' },
+              { value: 'best', label: 'Inside - Auto / Best' },
+              { value: 'inside_top', label: 'Inside - Top Center' },
+              { value: 'inside_bottom', label: 'Inside - Bottom Center' },
+              { value: 'inside_left', label: 'Inside - Center Left' },
+              { value: 'inside_right', label: 'Inside - Center Right' },
+              { value: 'inside_top_right', label: 'Inside - Top Right' },
+              { value: 'inside_top_left', label: 'Inside - Top Left' },
+              { value: 'outside_right', label: 'Outside - Right' },
+              { value: 'outside_left', label: 'Outside - Left' },
+              { value: 'outside_bottom', label: 'Outside - Bottom' },
+              { value: 'outside_top', label: 'Outside - Top' },
+            ]}
+          />
         </AccordionSection>
 
         <AccordionSection title="Background & Grid" id="grid" activeId={activeSection} setActiveId={setActiveSection}>

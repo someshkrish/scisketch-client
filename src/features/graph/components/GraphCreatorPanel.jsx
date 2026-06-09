@@ -67,7 +67,7 @@ const CHART_TYPES = [
     icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><circle cx="6" cy="24" r="3"/><circle cx="12" cy="14" r="3"/><circle cx="18" cy="20" r="3"/><circle cx="24" cy="8" r="3"/><circle cx="28" cy="18" r="3"/></svg>,
   },
   {
-    id: 'doseresponse', label: 'Dose Response Curve', multiY: false, grouping: false,
+    id: 'doseresponse', label: 'Dose Response Curve', multiY: false, grouping: true,
     description: 'Fit 4PL curve to concentration-response data',
     icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" width="22" height="22"><path d="M2,28 Q10,28 16,16 T30,4"/></svg>,
   },

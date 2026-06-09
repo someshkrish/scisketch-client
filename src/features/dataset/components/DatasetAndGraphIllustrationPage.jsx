@@ -115,8 +115,52 @@ const aggregateMeanMedian = (data, xCol, yCols, groupCol) => {
   });
 };
 
+// Helper: sanitize input data by removing rows with undefined/null/empty/none values in selected columns
+const sanitizeGraphData = (data, config) => {
+  if (!data || data.length === 0) return [];
+  
+  const datasetColumns = Object.keys(data[0] || {});
+  const configColumns = [];
+  Object.keys(config || {}).forEach(key => {
+    const val = config[key];
+    if (typeof val === 'string' && val.trim() !== '') {
+      if (datasetColumns.includes(val)) {
+        configColumns.push(val);
+      }
+    } else if (Array.isArray(val)) {
+      val.forEach(v => {
+        if (typeof v === 'string' && v.trim() !== '' && datasetColumns.includes(v)) {
+          configColumns.push(v);
+        }
+      });
+    }
+  });
+
+  const activeCols = [...new Set(configColumns)];
+
+  return data.filter(row => {
+    if (!row || Object.keys(row).length === 0) return false;
+    
+    let isValid = true;
+    for (const col of activeCols) {
+      if (col in row) {
+        const val = row[col];
+        if (val === undefined || val === null || String(val).trim() === '' || String(val).toLowerCase() === 'undefined' || String(val).toLowerCase() === 'none' || String(val).toLowerCase() === 'unknown') {
+          isValid = false;
+          break;
+        }
+      } else {
+        isValid = false;
+        break;
+      }
+    }
+    return isValid;
+  });
+};
+
 // Helper: unified robust payload generator
 const buildGraphPayload = (graphType, data, config, chartTitle, xLabel, yLabel, style) => {
+  const sanitizedData = sanitizeGraphData(data, config);
   const x = config.xAxis;
   const yAxes = (config.yAxes && config.yAxes.length > 0) ? config.yAxes : (config.yAxis ? [config.yAxis] : []);
   const y = yAxes[0] || '';
@@ -124,9 +168,9 @@ const buildGraphPayload = (graphType, data, config, chartTitle, xLabel, yLabel, 
   const category = config.category;
   const value = config.value;
 
-  let processedData = data;
+  let processedData = sanitizedData;
   if (['mean_point', 'line'].includes(graphType)) {
-    processedData = aggregateMeanMedian(data, x, yAxes, groupCol);
+    processedData = aggregateMeanMedian(sanitizedData, x, yAxes, groupCol);
   }
 
   const buildSeriesPayload = (endpoint, ptMapper) => {
@@ -162,84 +206,116 @@ const buildGraphPayload = (graphType, data, config, chartTitle, xLabel, yLabel, 
     return buildSeriesPayload('/api/chart/scatter/base64', (d, yCol) => ({ x: String(d[x]), y: Number(d[yCol]), yerr: d[`${yCol}_sd`] }));
   } else if (graphType === 'box') {
     if (yAxes.length > 1) {
-      const boxData = yAxes.map(yName => ({ label: yName, values: data.map(d => Number(d[yName])).filter(v => !isNaN(v)) }));
+      const boxData = yAxes.map(yName => ({ label: yName, values: sanitizedData.map(d => Number(d[yName])).filter(v => !isNaN(v)) }));
       return { endpoint: '/api/chart/box/base64', body: { data: boxData, title: chartTitle, x_label: xLabel || 'Column', y_label: yLabel || yAxes.join(', '), style } };
     } else {
-      const activeGroupCol = groupCol || x;
-      const groups = activeGroupCol ? [...new Set(data.map(d => d[activeGroupCol]))].filter(Boolean) : [y];
-      const boxData = activeGroupCol
-        ? groups.map(g => ({ label: String(g), values: data.filter(d => d[activeGroupCol] === g).map(d => Number(d[y])).filter(v => !isNaN(v)) }))
-        : [{ label: y, values: data.map(d => Number(d[y])).filter(v => !isNaN(v)) }];
-      return { endpoint: '/api/chart/box/base64', body: { data: boxData, title: chartTitle, x_label: xLabel || activeGroupCol || 'Group', y_label: yLabel || y, style } };
+      if (x) {
+        return {
+          endpoint: '/api/chart/box/base64',
+          body: {
+            data: sanitizedData,
+            x_col: x,
+            y_col: y,
+            group_col: groupCol || null,
+            title: chartTitle,
+            x_label: xLabel || x,
+            y_label: yLabel || y,
+            style
+          }
+        };
+      } else {
+        const activeGroupCol = groupCol;
+        const groups = activeGroupCol ? [...new Set(sanitizedData.map(d => d[activeGroupCol]))].filter(Boolean) : [y];
+        const boxData = activeGroupCol
+          ? groups.map(g => ({ label: String(g), values: sanitizedData.filter(d => d[activeGroupCol] === g).map(d => Number(d[y])).filter(v => !isNaN(v)) }))
+          : [{ label: y, values: sanitizedData.map(d => Number(d[y])).filter(v => !isNaN(v)) }];
+        return { endpoint: '/api/chart/box/base64', body: { data: boxData, title: chartTitle, x_label: xLabel || activeGroupCol || 'Group', y_label: yLabel || y, style } };
+      }
     }
   } else if (graphType === 'violin') {
     if (yAxes.length > 1) {
-      const violinData = yAxes.map(yName => ({ label: yName, values: data.map(d => Number(d[yName])).filter(v => !isNaN(v)) }));
+      const violinData = yAxes.map(yName => ({ label: yName, values: sanitizedData.map(d => Number(d[yName])).filter(v => !isNaN(v)) }));
       return { endpoint: '/api/chart/violin/base64', body: { data: violinData, title: chartTitle, x_label: xLabel || 'Column', y_label: yLabel || yAxes.join(', '), style } };
     } else {
-      const activeGroupCol = groupCol || x;
-      const groups = activeGroupCol ? [...new Set(data.map(d => d[activeGroupCol]))].filter(Boolean) : ['All Data'];
-      const violinData = activeGroupCol
-        ? groups.map(g => ({ label: String(g), values: data.filter(d => d[activeGroupCol] === g).map(d => Number(d[y])).filter(v => !isNaN(v)) }))
-        : [{ label: y, values: data.map(d => Number(d[y])).filter(v => !isNaN(v)) }];
-      return { endpoint: '/api/chart/violin/base64', body: { data: violinData, title: chartTitle, x_label: xLabel || activeGroupCol || 'Group', y_label: yLabel || y, style } };
+      if (x) {
+        return {
+          endpoint: '/api/chart/violin/base64',
+          body: {
+            data: sanitizedData,
+            x_col: x,
+            y_col: y,
+            group_col: groupCol || null,
+            title: chartTitle,
+            x_label: xLabel || x,
+            y_label: yLabel || y,
+            style
+          }
+        };
+      } else {
+        const activeGroupCol = groupCol;
+        const groups = activeGroupCol ? [...new Set(sanitizedData.map(d => d[activeGroupCol]))].filter(Boolean) : ['All Data'];
+        const violinData = activeGroupCol
+          ? groups.map(g => ({ label: String(g), values: sanitizedData.filter(d => d[activeGroupCol] === g).map(d => Number(d[y])).filter(v => !isNaN(v)) }))
+          : [{ label: y, values: sanitizedData.map(d => Number(d[y])).filter(v => !isNaN(v)) }];
+        return { endpoint: '/api/chart/violin/base64', body: { data: violinData, title: chartTitle, x_label: xLabel || activeGroupCol || 'Group', y_label: yLabel || y, style } };
+      }
     }
   } else if (['pie', 'donut'].includes(graphType)) {
     const finalCategory = category || x;
     const finalValue = value || y;
-    const pieData = data.map(d => ({ label: String(d[finalCategory]), value: Number(d[finalValue]) }));
+    const pieData = sanitizedData.map(d => ({ label: String(d[finalCategory]), value: Number(d[finalValue]) }));
     return { endpoint: '/api/chart/pie/base64', body: { data: pieData, title: chartTitle, style, graphType } };
   } else if (['heatmap', 'well_plate'].includes(graphType)) {
     const hx = config.xAxis; const hy = config.yAxis;
-    const valCol = config.value || (data.length > 0 ? Object.keys(data[0]).find(k => k !== hx && k !== hy && !isNaN(Number(data[0][k]))) : null);
-    const xVals = [...new Set(data.map(d => String(d[hx])))].sort();
-    const yVals = [...new Set(data.map(d => String(d[hy])))].sort();
+    const valCol = config.value || (sanitizedData.length > 0 ? Object.keys(sanitizedData[0]).find(k => k !== hx && k !== hy && !isNaN(Number(sanitizedData[0][k]))) : null);
+    const xVals = [...new Set(sanitizedData.map(d => String(d[hx])))].sort();
+    const yVals = [...new Set(sanitizedData.map(d => String(d[hy])))].sort();
     const matrix = yVals.map(() => xVals.map(() => 0));
-    data.forEach(d => {
+    sanitizedData.forEach(d => {
       const xi = xVals.indexOf(String(d[hx])); const yi = yVals.indexOf(String(d[hy]));
       if (xi !== -1 && yi !== -1) matrix[yi][xi] = Number(d[valCol]) || 0;
     });
     return { endpoint: '/api/chart/heatmap/base64', body: { matrix, x_labels: xVals, y_labels: yVals, title: chartTitle, style } };
   } else if (graphType === 'histogram') {
-    return { endpoint: '/api/chart/histogram/base64', body: { data, title: chartTitle, x_label: xLabel || config.column || 'Values', column: config.column, style } };
+    return { endpoint: '/api/chart/histogram/base64', body: { data: sanitizedData, title: chartTitle, x_label: xLabel || config.column || 'Values', column: config.column, style } };
   } else if (graphType === 'bubble') {
-    const bubbleData = data.map(d => ({ x: Number(d[config.xAxis]), y: Number(d[config.yAxis]), z: Number(d[config.zAxis]) }));
+    const bubbleData = sanitizedData.map(d => ({ x: Number(d[config.xAxis]), y: Number(d[config.yAxis]), z: Number(d[config.zAxis]) }));
     return { endpoint: '/api/chart/bubble/base64', body: { data: bubbleData, title: chartTitle, x_label: xLabel || config.xAxis, y_label: yLabel || config.yAxis, style } };
   } else if (graphType === 'radar') {
-    const labels = data.map(d => String(d[config.xAxis]));
+    const labels = sanitizedData.map(d => String(d[config.xAxis]));
     const series = yAxes.map(yName => {
       const s = { name: yName };
-      labels.forEach((l, i) => { s[l] = Number(data[i][yName]); });
+      labels.forEach((l, i) => { s[l] = Number(sanitizedData[i][yName]); });
       return s;
     });
     return { endpoint: '/api/chart/radar/base64', body: { data: series, labels, title: chartTitle, style } };
   } else if (graphType === 'volcano') {
-    return { endpoint: '/api/chart/volcano/base64', body: { data, title: chartTitle, fc_col: config.fc_col, p_col: config.p_col, style } };
+    return { endpoint: '/api/chart/volcano/base64', body: { data: sanitizedData, title: chartTitle, fc_col: config.fc_col, p_col: config.p_col, style } };
   } else if (graphType === 'swarm') {
-    return { endpoint: '/api/chart/swarm/base64', body: { data, title: chartTitle, x_col: config.xAxis, y_col: config.yAxis, x_label: xLabel || config.xAxis, y_label: yLabel || config.yAxis, style } };
+    return { endpoint: '/api/chart/swarm/base64', body: { data: sanitizedData, title: chartTitle, x_col: config.xAxis, y_col: config.yAxis, x_label: xLabel || config.xAxis, y_label: yLabel || config.yAxis, style } };
   } else if (graphType === 'survival') {
-    return { endpoint: '/api/chart/survival/base64', body: { data, title: chartTitle, time_col: config.time_col, event_col: config.event_col, group_col: config.group_col, style } };
+    return { endpoint: '/api/chart/survival/base64', body: { data: sanitizedData, title: chartTitle, time_col: config.time_col, event_col: config.event_col, group_col: config.group_col, style } };
   } else if (graphType === 'ternary') {
-    return { endpoint: '/api/chart/ternary/base64', body: { data, title: chartTitle, top_col: config.top_col, left_col: config.left_col, right_col: config.right_col, style } };
+    return { endpoint: '/api/chart/ternary/base64', body: { data: sanitizedData, title: chartTitle, top_col: config.top_col, left_col: config.left_col, right_col: config.right_col, style } };
   } else if (graphType === 'doseresponse') {
-    return { endpoint: '/api/chart/doseresponse/base64', body: { data, title: chartTitle, x_col: config.xAxis, y_col: config.yAxis, style } };
+    return { endpoint: '/api/chart/doseresponse/base64', body: { data: sanitizedData, title: chartTitle, x_col: config.xAxis, y_col: config.yAxis, group_col: config.grouping, style } };
   } else if (graphType === 'enzymekinetics') {
-    return { endpoint: '/api/chart/enzymekinetics/base64', body: { data, title: chartTitle, x_col: config.xAxis, y_col: config.yAxis, show_lineweaver_burk: config.show_lineweaver_burk, style } };
+    return { endpoint: '/api/chart/enzymekinetics/base64', body: { data: sanitizedData, title: chartTitle, x_col: config.xAxis, y_col: config.yAxis, show_lineweaver_burk: config.show_lineweaver_burk, style } };
   } else if (graphType === 'clusteredheatmap') {
-    return { endpoint: '/api/chart/clusteredheatmap/base64', body: { data, title: chartTitle, columns: config.columns, metric: config.metric, style } };
+    return { endpoint: '/api/chart/clusteredheatmap/base64', body: { data: sanitizedData, title: chartTitle, columns: config.columns, metric: config.metric, style } };
   } else if (graphType === 'pcabiplot') {
-    return { endpoint: '/api/chart/pcabiplot/base64', body: { data, title: chartTitle, columns: config.columns, group_col: config.group_col, style } };
+    return { endpoint: '/api/chart/pcabiplot/base64', body: { data: sanitizedData, title: chartTitle, columns: config.columns, group_col: config.group_col, style } };
   } else if (graphType === 'circos') {
-    return { endpoint: '/api/chart/circos/base64', body: { data, title: chartTitle, source_col: config.source_col, target_col: config.target_col, weight_col: config.weight_col, style } };
+    return { endpoint: '/api/chart/circos/base64', body: { data: sanitizedData, title: chartTitle, source_col: config.source_col, target_col: config.target_col, weight_col: config.weight_col, style } };
   } else if (graphType === 'sequencelogo') {
-    return { endpoint: '/api/chart/sequencelogo/base64', body: { data, title: chartTitle, sequence_col: config.sequence_col, style } };
+    return { endpoint: '/api/chart/sequencelogo/base64', body: { data: sanitizedData, title: chartTitle, sequence_col: config.sequence_col, style } };
   } else if (graphType === 'violinjitter') {
-    return { endpoint: '/api/chart/violinjitter/base64', body: { data, title: chartTitle, x_col: config.xAxis, y_col: config.yAxis, show_jitter: config.show_jitter, style } };
+    return { endpoint: '/api/chart/violinjitter/base64', body: { data: sanitizedData, title: chartTitle, x_col: config.xAxis, y_col: config.yAxis, show_jitter: config.show_jitter, style } };
   } else if (graphType === 'dendrogram') {
-    return { endpoint: '/api/chart/dendrogram/base64', body: { data, title: chartTitle, columns: config.columns, label_col: config.label_col, style } };
+    return { endpoint: '/api/chart/dendrogram/base64', body: { data: sanitizedData, title: chartTitle, columns: config.columns, label_col: config.label_col, style } };
   } else {
     // fallback to bar
-    const barData = data.filter(d => d[x] !== undefined && d[y] !== undefined).map(d => ({ label: String(d[x]), value: Number(d[y]) }));
+    const barData = sanitizedData.filter(d => d[x] !== undefined && d[y] !== undefined).map(d => ({ label: String(d[x]), value: Number(d[y]) }));
     return { endpoint: '/api/chart/bar/base64', body: { data: barData, title: chartTitle, x_label: xLabel || x, y_label: yLabel || y, style } };
   }
 };
@@ -1210,6 +1286,7 @@ const DatasetAndGraphIllustrationPage = () => {
       grid_color: '#dddddd',
       show_grid: true,
       colors: ['#2D4A3E', '#2F8F6A', '#4CAF8E', '#2ACC8B', '#5A6B63'],
+      legendPosition: (selectedGraphType === 'pie' || selectedGraphType === 'donut') ? 'none' : 'best',
     };
 
     const payload = buildGraphPayload(selectedGraphType, data, graphConfig, chartTitle, undefined, undefined, style);
@@ -1344,6 +1421,7 @@ const DatasetAndGraphIllustrationPage = () => {
       grid_color: styleOverrides.gridColor ?? '#dddddd',
       show_grid: styleOverrides.showGrid ?? true,
       colors: styleOverrides.colors ?? [],
+      legendPosition: styleOverrides.legendPosition ?? ((graphType === 'pie' || graphType === 'donut') ? 'none' : 'best'),
     };
 
     const configToUse = { ...cfg, ...(styleOverrides.configOverrides || {}) };
