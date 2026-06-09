@@ -84,16 +84,22 @@ const POSITION_CLASSES = {
   "bottom-center": "bottom-4 left-1/2 -translate-x-1/2",
 };
 
-/* ────── action button style map ────── */
 const btnBase =
-  "px-3 py-1.5 text-xs font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1";
+  "px-3.5 py-2 text-xs font-semibold rounded-xl transition-all active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-offset-1 shadow-sm";
 const BTN_VARIANTS = {
-  primary: (accent) =>
-    `${btnBase} text-white hover:opacity-90 focus:ring-[${accent}]`,
+  primary: () =>
+    `${btnBase} text-white hover:opacity-95`,
   secondary: () =>
-    `${btnBase} bg-white border border-[${brand.border}] text-[${brand.primary}] hover:bg-[${brand.secondary}] focus:ring-[${brand.primary}]`,
+    `${btnBase} bg-white hover:bg-gray-50`,
   danger: () =>
-    `${btnBase} bg-[${feedback.danger.bg}] text-white hover:bg-[${feedback.danger.hover}] focus:ring-[${feedback.danger.bg}]`,
+    `${btnBase} bg-red-600 text-white hover:bg-red-700`,
+};
+
+const getTranslucentColor = (hex, opacityHex = "e6") => {
+  if (typeof hex === "string" && hex.startsWith("#") && hex.length === 7) {
+    return `${hex}${opacityHex}`;
+  }
+  return hex;
 };
 
 export default function MessageBox({
@@ -154,37 +160,55 @@ export default function MessageBox({
   if (!visible) return null;
 
   /* ── resolve icon ── */
-  const resolvedIcon = icon === false ? null : icon ?? theme.icon;
+  const resolvedIcon = icon === false ? null : (
+    <div
+      className="p-1.5 rounded-full flex items-center justify-center shrink-0"
+      style={{ backgroundColor: `${theme.accent}12` }}
+    >
+      {icon ?? theme.icon}
+    </div>
+  );
+
+  const isToast = mode === "toast";
+  const isDialog = mode === "dialog";
+  const hasActions = actions.length > 0;
 
   /* ── card content (shared across modes) ── */
   const card = (
     <div
       ref={boxRef}
       role={type === "error" ? "alert" : "status"}
-      style={{ backgroundColor: theme.bg, borderColor: theme.border }}
+      style={{
+        backgroundColor: (isToast || isDialog) ? getTranslucentColor(theme.bg, "f2") : theme.bg,
+        borderColor: (isToast || isDialog) ? getTranslucentColor(theme.border, "40") : theme.border,
+      }}
       className={`
-        border rounded-xl
-        shadow-[0_0_12px_0_rgba(0,0,0,0.10)]
+        border rounded-2xl
+        shadow-[0_12px_30px_rgba(45,74,62,0.12)]
         backdrop-blur-xl
-        transition-all duration-200 ease-out
-        ${show ? "opacity-100 translate-y-0 scale-100" : "opacity-0 -translate-y-2 scale-95"}
+        transition-all duration-300 ease-out
+        ${show ? "opacity-100 translate-y-0 scale-100" : "opacity-0 -translate-y-3 scale-95"}
         ${mode === "inline" ? "w-full" : "w-80 max-w-[90vw]"}
         ${className}
       `}
     >
       {/* ── header row ── */}
-      <div className="flex items-start gap-2.5 px-3.5 pt-3 pb-1">
-        {resolvedIcon && <div className="mt-0.5">{resolvedIcon}</div>}
+      <div
+        className={`flex ${title ? "items-start" : "items-center"} gap-3.5 px-4 pt-4 ${
+          hasActions ? "pb-1.5" : "pb-4"
+        }`}
+      >
+        {resolvedIcon}
 
         <div className="flex-1 min-w-0">
           {title && (
-            <p style={{ color: theme.text }} className="text-sm font-semibold leading-snug">
+            <p style={{ color: theme.text }} className="text-sm font-semibold leading-snug tracking-tight">
               {title}
             </p>
           )}
           <p
             style={{ color: title ? undefined : theme.text }}
-            className={`text-xs ${title ? "text-gray-600 mt-0.5" : "font-medium"} leading-relaxed`}
+            className={`text-xs ${title ? "text-gray-600 mt-1" : "font-medium"} leading-relaxed`}
           >
             {message}
           </p>
@@ -193,36 +217,21 @@ export default function MessageBox({
         {closable && (
           <button
             onClick={handleClose}
-            className="p-0.5 rounded hover:bg-black/5 transition-colors shrink-0 mt-0.5"
+            className="p-1 rounded-full text-gray-400 hover:text-gray-600 hover:bg-black/5 active:bg-black/10 transition-all shrink-0 -mr-1"
             aria-label="Close"
           >
-            <X size={14} className="text-gray-400" />
+            <X size={14} strokeWidth={2.5} />
           </button>
         )}
       </div>
 
-      {/* ── progress bar (toast auto-dismiss) ── */}
-      {mode === "toast" && duration > 0 && (
-        <div className="px-3.5 pt-1">
-          <div className="h-[2px] rounded-full bg-black/5 overflow-hidden">
-            <div
-              className="h-full rounded-full"
-              style={{
-                backgroundColor: theme.accent,
-                animation: `msgbox-shrink ${duration}ms linear forwards`,
-              }}
-            />
-          </div>
-        </div>
-      )}
-
       {/* ── action buttons ── */}
-      {actions.length > 0 && (
-        <div className="flex items-center justify-end gap-2 px-3.5 pt-2 pb-3">
+      {hasActions && (
+        <div className="flex items-center justify-end gap-2 px-4 pb-4 pt-1.5">
           {actions.map((action, i) => {
             const variant = action.variant || (i === actions.length - 1 ? "primary" : "secondary");
             const classes = BTN_VARIANTS[variant]
-              ? BTN_VARIANTS[variant](theme.accent)
+              ? BTN_VARIANTS[variant]()
               : BTN_VARIANTS.secondary();
             return (
               <button
@@ -232,11 +241,10 @@ export default function MessageBox({
                   if (action.closeOnClick !== false) handleClose();
                 }}
                 className={classes}
-                style={
-                  variant === "primary"
-                    ? { backgroundColor: theme.accent }
-                    : undefined
-                }
+                style={{
+                  ...(variant === "primary" && { backgroundColor: theme.accent }),
+                  ...(variant === "secondary" && { borderColor: brand.border, color: brand.primary }),
+                }}
               >
                 {action.label}
               </button>
@@ -244,17 +252,6 @@ export default function MessageBox({
           })}
         </div>
       )}
-
-      {/* ── bottom padding when no actions ── */}
-      {actions.length === 0 && <div className="h-2.5" />}
-
-      {/* ── keyframe injection (once) ── */}
-      <style>{`
-        @keyframes msgbox-shrink {
-          from { width: 100%; }
-          to   { width: 0%; }
-        }
-      `}</style>
     </div>
   );
 
@@ -312,34 +309,41 @@ export function useMessageBox() {
   const dismissAll = useCallback(() => setQueue([]), []);
 
   const MessageBoxPortal = useCallback(
-    () => (
-      <>
-        {queue.map((msg, index) => (
-          <div
-            key={msg.id}
-            style={{
-              // stack toasts vertically with offset
-              ...(msg.mode !== "dialog" &&
-                msg.mode !== "inline" && {
-                  position: "fixed",
-                  zIndex: 9999 + index,
-                  // offset each toast by 80px
-                  top: `${16 + index * 80}px`,
-                  right: "16px",
-                }),
-            }}
-          >
+    () => {
+      const toastMessages = queue.filter(msg => msg.mode !== "dialog" && msg.mode !== "inline");
+      const dialogMessages = queue.filter(msg => msg.mode === "dialog");
+      
+      return (
+        <>
+          {/* Toast Stack */}
+          {toastMessages.length > 0 && (
+            <div className="fixed top-4 right-4 z-[9999] flex flex-col gap-3 pointer-events-none">
+              {toastMessages.map((msg) => (
+                <div key={msg.id} className="pointer-events-auto transition-all duration-300">
+                  <MessageBox
+                    {...msg}
+                    mode={msg.mode || "toast"}
+                    position={undefined}
+                    onClose={() => dismiss(msg.id)}
+                    className="!static"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+          
+          {/* Dialogs */}
+          {dialogMessages.map((msg) => (
             <MessageBox
+              key={msg.id}
               {...msg}
-              mode={msg.mode || "toast"}
-              position={undefined} // we handle positioning via the wrapper
+              mode="dialog"
               onClose={() => dismiss(msg.id)}
-              className={msg.mode !== "dialog" && msg.mode !== "inline" ? "!static" : ""}
             />
-          </div>
-        ))}
-      </>
-    ),
+          ))}
+        </>
+      );
+    },
     [queue, dismiss]
   );
 

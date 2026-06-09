@@ -12,6 +12,7 @@ import TableView from '@/features/graph/components/TableView';
 import ReportTableView from '@/features/graph/components/ReportTableView';
 import GraphView from '@/features/graph/components/GraphView';
 import GraphEditPanel from '@/features/graph/components/GraphEditPanel';
+import FilterYourDataModal from '@/features/graph/components/FilterYourDataModal';
 import { tw, chart } from '@/theme/colors';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import MessageBox from '@/components/ui/MessageBox';
@@ -251,6 +252,16 @@ const base64ToBlob = (base64, mime) => {
     ia[i] = byteString.charCodeAt(i);
   }
   return new Blob([ab], { type: mime });
+};
+
+const applyDataFilters = (data, filters) => {
+  if (!filters || filters.length === 0) return data;
+  return data.filter(row =>
+    filters.every(f => {
+      if (!f.column || !f.selectedValues || f.selectedValues.length === 0) return true;
+      return f.selectedValues.includes(String(row[f.column]));
+    })
+  );
 };
 
 // Premium classified SVGs for Graph Type catalog
@@ -534,6 +545,8 @@ const DisplayedDataPanel = ({ currentGraph, datasets, activeDatasetIndex, graphC
     item => (item.name || item.subdatasetname) === (currentGraph?.parentItemName || currentGraph?.subsheetName)
   );
 
+  const activeFilters = currentGraph?.filters || [];
+
   let finalColumns = [];
   const subData = matchingItem?.subdatasetdata || [];
 
@@ -562,7 +575,7 @@ const DisplayedDataPanel = ({ currentGraph, datasets, activeDatasetIndex, graphC
     finalColumns = Array.from(columnsSet).filter(Boolean);
   }
 
-  const displayData = subData.length > 0 ? subData : (activeSheetData?.data || []);
+  const displayData = subData.length > 0 ? subData : applyDataFilters(activeSheetData?.data || [], activeFilters);
 
   if (finalColumns.length === 0 || displayData.length === 0) return null;
 
@@ -589,35 +602,52 @@ const DisplayedDataPanel = ({ currentGraph, datasets, activeDatasetIndex, graphC
 
       {/* Expanded Table content */}
       {isExpanded && (
-        <div className="border-t border-gray-100 overflow-x-auto max-h-[250px] overflow-y-auto no-scrollbar">
-          <table className="w-full text-left border-collapse font-sans text-xs">
-            <thead>
-              <tr className="bg-[#F8FAFC]">
-                {/* Row Index header */}
-                <th className="py-2.5 px-4 text-[#64748B] font-semibold border-b border-r border-gray-100 w-12 text-center select-none bg-[#F8FAFC]"></th>
-                {finalColumns.map((col, idx) => (
-                  <th key={idx} className="py-2.5 px-4 text-[#475569] font-bold border-b border-r border-gray-100 last:border-r-0 text-center select-none bg-[#F8FAFC]">
-                    {col}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {displayData.map((row, rIdx) => (
-                <tr key={rIdx} className="hover:bg-slate-50/40 transition-colors border-b border-gray-100 last:border-b-0">
-                  {/* Row index cell */}
-                  <td className="py-2 px-4 text-[#94A3B8] border-r border-gray-100 text-center bg-[#F8FAFC] font-medium select-none w-12">
-                    {rIdx + 1}
-                  </td>
-                  {finalColumns.map((col, cIdx) => (
-                    <td key={cIdx} className="py-2 px-4 text-[#334155] border-r border-gray-100 last:border-r-0 font-medium">
-                      {row[col] !== undefined ? String(row[col]) : ''}
-                    </td>
+        <div className="border-t border-gray-100 flex flex-col">
+          {activeFilters.length > 0 && (
+            <div className="bg-[#E8F5EF] text-[#2D4A3E] px-5 py-2 text-xs font-semibold flex items-center justify-between border-b border-[#2F8F6A]/20">
+              <div className="flex items-center gap-1.5">
+                <svg className="w-3.5 h-3.5 text-[#2F8F6A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+                </svg>
+                <span>
+                  Filters applied: {activeFilters.map(f => `${f.column} (${f.selectedValues.length || 'All'})`).join(', ')}
+                </span>
+              </div>
+              <span className="text-[10px] font-bold bg-[#2F8F6A] text-white px-2 py-0.5 rounded-full">
+                {activeFilters.length} active
+              </span>
+            </div>
+          )}
+          <div className="overflow-x-auto max-h-[250px] overflow-y-auto no-scrollbar">
+            <table className="w-full text-left border-collapse font-sans text-xs">
+              <thead>
+                <tr className="bg-[#F8FAFC]">
+                  {/* Row Index header */}
+                  <th className="py-2.5 px-4 text-[#64748B] font-semibold border-b border-r border-gray-100 w-12 text-center select-none bg-[#F8FAFC]"></th>
+                  {finalColumns.map((col, idx) => (
+                    <th key={idx} className="py-2.5 px-4 text-[#475569] font-bold border-b border-r border-gray-100 last:border-r-0 text-center select-none bg-[#F8FAFC]">
+                      {col}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {displayData.map((row, rIdx) => (
+                  <tr key={rIdx} className="hover:bg-slate-50/40 transition-colors border-b border-gray-100 last:border-b-0">
+                    {/* Row index cell */}
+                    <td className="py-2 px-4 text-[#94A3B8] border-r border-gray-100 text-center bg-[#F8FAFC] font-medium select-none w-12">
+                      {rIdx + 1}
+                    </td>
+                    {finalColumns.map((col, cIdx) => (
+                      <td key={cIdx} className="py-2 px-4 text-[#334155] border-r border-gray-100 last:border-r-0 font-medium">
+                        {row[col] !== undefined ? String(row[col]) : ''}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>
@@ -653,11 +683,27 @@ const DatasetAndGraphIllustrationPage = () => {
 
   // States for dashboard search, filtering, and sorting
   const [dashboardSearch, setDashboardSearch] = useState('');
-  const [dashboardSheetFilter, setDashboardSheetFilter] = useState('all');
+  const [dashboardSheetFilter, setDashboardSheetFilter] = useState(params.get('sheetFilter') || 'all');
   const [dashboardSortBy, setDashboardSortBy] = useState('createdAt');
   const [dashboardSortOrder, setDashboardSortOrder] = useState('desc');
   const [sketchName, setSketchName] = useState("Graph Workspace");
   const [isWorkspaceLoaded, setIsWorkspaceLoaded] = useState(false);
+
+  const handleDashboardSheetFilterChange = (val) => {
+    setDashboardSheetFilter(val);
+    const nextParams = new URLSearchParams(window.location.search);
+    if (val && val !== 'all') {
+      nextParams.set('sheetFilter', val);
+    } else {
+      nextParams.delete('sheetFilter');
+    }
+    navigate(`${location.pathname}?${nextParams.toString()}`, { replace: true });
+  };
+
+  const urlSheetFilter = params.get('sheetFilter') || 'all';
+  useEffect(() => {
+    setDashboardSheetFilter(urlSheetFilter);
+  }, [urlSheetFilter]);
 
   const [datasetsState, dispatch] = useReducer(graphSheetsReducer, initialGraphSheetsState);
   const datasets = datasetsState.sheets;
@@ -711,6 +757,8 @@ const DatasetAndGraphIllustrationPage = () => {
   const headerDropdownRef = useRef(null);
 
   const [currentGraph, setCurrentGraph] = useState(null);
+  const [dataFilters, setDataFilters] = useState([]);
+  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [isGraphDropdownOpen, setIsGraphDropdownOpen] = useState(false);
   const [selectedGraphType, setSelectedGraphType] = useState("column");
   const [graphConfig, setGraphConfig] = useState({
@@ -732,6 +780,14 @@ const DatasetAndGraphIllustrationPage = () => {
   useEffect(() => {
     setSelectedSubsheetIndex('main');
   }, [activeDatasetIndex]);
+
+  useEffect(() => {
+    if (currentGraph?.filters) {
+      setDataFilters(currentGraph.filters);
+    } else {
+      setDataFilters([]);
+    }
+  }, [currentGraph?.id]);
 
   const activeDataset = datasets?.[activeDatasetIndex];
 
@@ -893,7 +949,7 @@ const DatasetAndGraphIllustrationPage = () => {
     }
 
     setViewMode('graph');
-    navigate(`/analysis?projectId=${projectId}&view=graphcreation`);
+    navigate(`/analysis?projectId=${projectId}&view=graphedit&graphId=${graph.id}`);
   };
 
   const activeSheetData = useMemo(() => {
@@ -999,6 +1055,7 @@ const DatasetAndGraphIllustrationPage = () => {
       dataColumns: [],
       yAxes: []
     });
+    setDataFilters([]);
   }, [activeDatasetIndex, selectedSubsheetIndex]);
 
   const [graphDropdownPos, setGraphDropdownPos] = useState({ top: 0, left: 0, width: 0 });
@@ -1111,7 +1168,13 @@ const DatasetAndGraphIllustrationPage = () => {
   const handleCreateGraph = async () => {
     if (!selectedGraphType || !parentSheetData?.length) return;
 
-    const data = parentSheetData;
+    const filteredData = applyDataFilters(parentSheetData, dataFilters);
+    if (filteredData.length === 0) {
+      setNotification("No rows match the selected filters. Please adjust filters.");
+      setTimeout(() => setNotification(null), 3000);
+      return;
+    }
+    const data = filteredData;
     const x = graphConfig.xAxis || '';
     const yAxes = (graphConfig.yAxes && graphConfig.yAxes.length > 0)
       ? graphConfig.yAxes
@@ -1172,6 +1235,7 @@ const DatasetAndGraphIllustrationPage = () => {
         type: selectedGraphType,
         config: { ...graphConfig },
         styleOverrides: style,
+        filters: dataFilters,
       };
 
       const updatedDatasets = [...datasets];
@@ -1241,7 +1305,7 @@ const DatasetAndGraphIllustrationPage = () => {
       setDatasets(updatedDatasets);
       setCurrentGraph(newGraph);
       setViewMode('graph');
-      navigate(`/analysis?projectId=${projectId}&view=graph`);
+      navigate(`/analysis?projectId=${projectId}&view=graphedit&graphId=${newGraph.id}`);
 
       setNotification("Graph created successfully!");
       setTimeout(() => setNotification(null), 3000);
@@ -1255,7 +1319,13 @@ const DatasetAndGraphIllustrationPage = () => {
   const handleRegenerateGraph = async (styleOverrides) => {
     if (!currentGraph) return;
 
-    const data = activeSheetData.data;
+    const filteredData = applyDataFilters(activeSheetData.data, currentGraph?.filters || []);
+    if (filteredData.length === 0) {
+      setNotification("No rows match the selected filters. Please adjust filters.");
+      setTimeout(() => setNotification(null), 3000);
+      return;
+    }
+    const data = filteredData;
     if (!data?.length) return;
 
     const graphType = currentGraph.type;
@@ -1281,7 +1351,6 @@ const DatasetAndGraphIllustrationPage = () => {
 
     if (!payload) return;
 
-    setNotification('Regenerating graph…');
     try {
       const json = await generateChart(`${payload.endpoint}?projectId=${projectId}`, payload.body);
       
@@ -1291,6 +1360,7 @@ const DatasetAndGraphIllustrationPage = () => {
         image: json.image,
         config: configToUse,
         styleOverrides: styleOverrides,
+        filters: currentGraph?.filters || [],
       };
 
       const updatedDatasets = [...datasets];
@@ -1308,9 +1378,6 @@ const DatasetAndGraphIllustrationPage = () => {
       }
       setDatasets(updatedDatasets);
       showGraph(newGraph, activeItem);
-      
-      setNotification("Graph regenerated!");
-      setTimeout(() => setNotification(null), 3000);
     } catch (err) {
       console.error('Chart regeneration failed:', err);
       setNotification("Failed to regenerate graph.");
@@ -1464,6 +1531,82 @@ const DatasetAndGraphIllustrationPage = () => {
             dispatch({ type: 'RESET' });
         };
     }, [projectId, reloadWorkspaceDatasets]);
+
+    const hasLoadedFromUrl = useRef(false);
+    const [isUrlChecked, setIsUrlChecked] = useState(false);
+
+    useEffect(() => {
+      if (!isWorkspaceLoaded) return;
+
+      const viewParam = params.get('view') || '';
+      const graphIdParam = params.get('graphId') || '';
+
+      if (viewParam === 'graphedit' && graphIdParam) {
+        if (datasets.length === 0) {
+          setIsUrlChecked(true);
+          return;
+        }
+
+        if (hasLoadedFromUrl.current) return;
+
+        let foundGraph = null;
+        let foundDsIdx = -1;
+        let foundItemIndex = -1;
+        let foundItemName = null;
+
+        datasets.forEach((ds, dsIdx) => {
+          if (ds.items) {
+            ds.items.forEach((item, itemIdx) => {
+              if (item.graphs) {
+                const g = item.graphs.find(g => g.id === graphIdParam);
+                if (g) {
+                  foundGraph = g;
+                  foundDsIdx = dsIdx;
+                  foundItemIndex = itemIdx;
+                  foundItemName = item.name || item.subdatasetname;
+                }
+              }
+            });
+          }
+        });
+
+        if (foundGraph) {
+          hasLoadedFromUrl.current = true;
+          setCurrentGraph(foundGraph);
+          setSelectedGraphType(foundGraph.type || 'column');
+          setGraphConfig({
+            xAxis: foundGraph.config?.xAxis || '',
+            yAxis: foundGraph.config?.yAxis || '',
+            grouping: foundGraph.config?.grouping || '',
+            sample: foundGraph.config?.sample || '',
+            category: foundGraph.config?.category || '',
+            value: foundGraph.config?.value || '',
+            dataLayout: foundGraph.config?.dataLayout || 'long',
+            rowLabel: foundGraph.config?.rowLabel || '',
+            dataColumns: foundGraph.config?.dataColumns || [],
+            yAxes: foundGraph.config?.yAxes || (foundGraph.config?.yAxis ? [foundGraph.config?.yAxis] : [])
+          });
+          setActiveDatasetIndex(foundDsIdx);
+          if (foundItemName) {
+            setActiveItem(foundItemName);
+            setSelectedSubsheetIndex(foundItemIndex);
+          } else {
+            setSelectedSubsheetIndex('main');
+          }
+          setViewMode('graph');
+          setShowRightSidebar(true);
+        }
+        setIsUrlChecked(true);
+      } else {
+        setIsUrlChecked(true);
+      }
+    }, [isWorkspaceLoaded, datasets, location.search]);
+
+    useEffect(() => {
+      if (isUrlChecked && queryView === 'graphedit' && viewMode === 'table') {
+        navigate(`/analysis?projectId=${projectId}&view=graph`);
+      }
+    }, [isUrlChecked, queryView, viewMode, projectId, navigate]);
 
     // ── Load sheets data on demand when active sheet index changes ────────
     useEffect(() => {
@@ -1750,6 +1893,8 @@ const DatasetAndGraphIllustrationPage = () => {
       if (parentItemName) {
           setActiveItem(parentItemName);
       }
+      
+      navigate(`/analysis?projectId=${projectId}&view=graphedit&graphId=${graph.id}`);
   };
 
     const handleSaveCell = (rowIndex, colKey, saveType = 'data', directValue) => {
@@ -2445,8 +2590,8 @@ const DatasetAndGraphIllustrationPage = () => {
             {['Data', 'Graph'].map((tab) => {
               const tabLower = tab.toLowerCase();
               const isActive = tabLower === 'graph'
-                ? (queryView === 'graph' || queryView === 'graphcreation')
-                : (queryView !== 'graph' && queryView !== 'graphcreation');
+                ? (queryView === 'graph' || queryView === 'graphcreation' || queryView === 'graphedit')
+                : (queryView !== 'graph' && queryView !== 'graphcreation' && queryView !== 'graphedit');
               return (
                 <button
                   key={tab}
@@ -2486,7 +2631,7 @@ const DatasetAndGraphIllustrationPage = () => {
       {/* Container for Graph Creation View */}
       <div 
         className={`absolute top-20 left-3 right-3 bottom-3 transition-all duration-300 ease-in-out ${
-          queryView === 'graphcreation' 
+          (queryView === 'graphcreation' || queryView === 'graphedit')
             ? 'opacity-100 scale-100 pointer-events-auto z-10' 
             : 'opacity-0 scale-[0.985] pointer-events-none z-0'
         }`}
@@ -2507,12 +2652,16 @@ const DatasetAndGraphIllustrationPage = () => {
                   onChange={handleSelectDatasetOption}
                   placeholder="Select dataset"
                 />
-                <div className="flex items-center gap-1.5 text-[#2F8F6A] text-xs font-semibold cursor-pointer mt-1.5 hover:text-[#1f352c] transition-colors w-fit select-none">
+                <button
+                  type="button"
+                  onClick={() => setIsFilterModalOpen(true)}
+                  className="flex items-center gap-1.5 text-[#2F8F6A] hover:text-[#1f352c] text-xs font-semibold cursor-pointer mt-1.5 transition-colors w-fit select-none bg-transparent border-none outline-none p-0"
+                >
                   <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                     <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
                   </svg>
-                  <span>Filter your data</span>
-                </div>
+                  <span>Filter your data{dataFilters.length > 0 ? ` (${dataFilters.length})` : ''}</span>
+                </button>
               </div>
 
               {/* GRAPH TYPE */}
@@ -2665,7 +2814,7 @@ const DatasetAndGraphIllustrationPage = () => {
 
           {/* Right Panel: Customize Graph */}
           <div className="w-[320px] h-full flex-shrink-0 bg-white rounded-2xl border border-gray-100 shadow-[0_4px_20px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col" style={{ height: '100%' }}>
-            {queryView === 'graphcreation' && viewMode === 'graph' && currentGraph ? (
+            {(queryView === 'graphcreation' || queryView === 'graphedit') && viewMode === 'graph' && currentGraph ? (
               <GraphEditPanel
                 currentGraph={currentGraph}
                 onRegenerate={handleRegenerateGraph}
@@ -2695,7 +2844,7 @@ const DatasetAndGraphIllustrationPage = () => {
       {/* Container for Spreadsheet Table View */}
       <div 
         className={`absolute top-20 left-3 right-3 bottom-3 transition-all duration-300 ease-in-out ${
-          (queryView !== 'graph' && queryView !== 'graphcreation')
+          (queryView !== 'graph' && queryView !== 'graphcreation' && queryView !== 'graphedit')
             ? 'opacity-100 scale-100 pointer-events-auto z-10' 
             : 'opacity-0 scale-[0.985] pointer-events-none z-0'
         }`}
@@ -3017,7 +3166,7 @@ const DatasetAndGraphIllustrationPage = () => {
                   horizontal={true}
                   options={sheetFilterOptions}
                   value={dashboardSheetFilter}
-                  onChange={setDashboardSheetFilter}
+                  onChange={handleDashboardSheetFilterChange}
                   menuWidth={180}
                 />
               </div>
@@ -3491,7 +3640,7 @@ const DatasetAndGraphIllustrationPage = () => {
         visible={!!notification}
         type="success"
         mode="toast"
-        position="top-center"
+        position="top-right"
         message={notification}
         duration={3000}
         onClose={() => setNotification(null)}
@@ -3503,6 +3652,19 @@ const DatasetAndGraphIllustrationPage = () => {
         onClose={() => setShowExportModal(false)}
         datasets={datasets}
         sketchId={projectId}
+      />
+
+      {/* Filter Your Data Modal */}
+      <FilterYourDataModal
+        isOpen={isFilterModalOpen}
+        onClose={() => setIsFilterModalOpen(false)}
+        columns={parentSheetColumns}
+        parentData={parentSheetData}
+        initialFilters={dataFilters}
+        onApply={(filters) => {
+          setDataFilters(filters);
+          setIsFilterModalOpen(false);
+        }}
       />
     </div>
   );

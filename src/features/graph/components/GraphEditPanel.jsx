@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import RangeSlider from '@/components/ui/RangeSlider';
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
@@ -314,26 +314,67 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
     setSaved(false);
   }, [currentGraph]);
 
-  const update = (key, val) => {
-    setStyle(prev => ({ ...prev, [key]: val }));
-    setSaved(false);
-  };
-
   const selectedPaletteColors =
     PALETTES.find(p => p.id === style.selectedPalette)?.colors || PALETTES[0].colors;
 
-  const handleSave = async () => {
-    if (!onRegenerate) return;
-    setIsSaving(true);
-    setSaved(false);
-    const styleOverrides = {
-      ...style,
-      colors: selectedPaletteColors,
+  const stateRef = useRef({ style, dataConfig, onRegenerate });
+  useEffect(() => {
+    stateRef.current = { style, dataConfig, onRegenerate };
+  }, [style, dataConfig, onRegenerate]);
+
+  const debounceTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
     };
-    await onRegenerate({ ...styleOverrides, configOverrides: dataConfig });
-    setIsSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+  }, []);
+
+  const performRegenerate = async (latestStyle) => {
+    if (!stateRef.current.onRegenerate) return;
+    setIsSaving(true);
+    const colors = PALETTES.find(p => p.id === latestStyle.selectedPalette)?.colors || PALETTES[0].colors;
+    const styleOverrides = {
+      ...latestStyle,
+      colors,
+    };
+    try {
+      await stateRef.current.onRegenerate({ ...styleOverrides, configOverrides: stateRef.current.dataConfig });
+    } catch (err) {
+      console.error("Auto-regeneration failed:", err);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const triggerAutoRegenerate = (latestStyle, delay) => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    if (delay === 0) {
+      performRegenerate(latestStyle);
+    } else {
+      debounceTimerRef.current = setTimeout(() => {
+        performRegenerate(stateRef.current.style);
+      }, delay);
+    }
+  };
+
+  const update = (key, val) => {
+    const nextStyle = { ...style, [key]: val };
+    setStyle(nextStyle);
+    setSaved(false);
+
+    let delay = 0;
+    if (['title', 'xLabel', 'yLabel'].includes(key)) {
+      delay = 1000; // 1000ms debounce for text typing
+    } else if (['titleFontSize', 'axisFontSize', 'tickFontSize'].includes(key)) {
+      delay = 100; // 100ms debounce for slider steps
+    }
+
+    triggerAutoRegenerate(nextStyle, delay);
   };
 
   if (!currentGraph) return null;
@@ -361,11 +402,29 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
           display: 'flex',
           alignItems: 'center',
           gap: 6,
+          width: '100%',
         }}>
           <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14" style={{ color: T.textMuted }}>
             <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z"/>
           </svg>
           Edit Graph Style
+          {isSaving && (
+            <span style={{
+              fontSize: 11,
+              fontWeight: 500,
+              color: T.accent,
+              background: '#E8F5EF',
+              padding: '2px 6px',
+              borderRadius: 4,
+              marginLeft: 'auto',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+            }}>
+              <span className="animate-pulse" style={{ width: 6, height: 6, borderRadius: '50%', background: T.accent }} />
+              Updating...
+            </span>
+          )}
         </h3>
         <p style={{ margin: '3px 0 0', fontSize: 12, color: T.textMuted }}>
           {currentGraph.name} · {currentGraph.type?.replace(/_/g, ' ')}
@@ -572,55 +631,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
         </AccordionSection>
       </div>
 
-      {/* ── Save Button ──────────────────────────────────────── */}
-      <div style={{ padding: '12px 16px 16px', borderTop: `1px solid ${T.border}`, background: T.bg, flexShrink: 0 }}>
-        <button
-          id="btn-save-graph-style"
-          onClick={handleSave}
-          disabled={isSaving}
-          style={{
-            width: '100%',
-            padding: '10px 0',
-            borderRadius: 6,
-            border: 'none',
-            background: saved
-              ? T.accent
-              : isSaving
-                ? T.surface
-                : T.primary,
-            color: isSaving ? T.textHint : '#FFFFFF',
-            fontWeight: 600,
-            fontSize: 13,
-            fontFamily: T.font,
-            cursor: isSaving ? 'not-allowed' : 'pointer',
-            transition: 'all 0.2s ease',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 7,
-          }}
-          onMouseEnter={e => {
-            if (!isSaving && !saved) e.currentTarget.style.background = T.primaryHover;
-          }}
-          onMouseLeave={e => {
-            if (!isSaving && !saved) e.currentTarget.style.background = T.primary;
-          }}
-        >
-          {isSaving ? (
-            '⏳ Regenerating…'
-          ) : saved ? (
-            <>
-              <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"/></svg>
-              Regenerated!
-            </>
-          ) : (
-            <>
-              <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14"><path fillRule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clipRule="evenodd"/></svg>
-              Regenerate Graph
-            </>
-          )}
-        </button>
-      </div>
+
     </div>
   );
 };
