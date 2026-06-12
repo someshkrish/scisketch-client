@@ -90,6 +90,11 @@ const CHART_TYPES = [
     id: 'heatmap', label: 'Heatmap', multiY: false, grouping: false,
     description: 'Two-dimensional data intensity',
     icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><rect x="2" y="2" width="6" height="6" rx="1" opacity="0.2"/><rect x="10" y="2" width="6" height="6" rx="1" opacity="0.6"/><rect x="18" y="2" width="6" height="6" rx="1" opacity="1"/><rect x="2" y="10" width="6" height="6" rx="1" opacity="0.8"/><rect x="10" y="10" width="6" height="6" rx="1" opacity="0.4"/><rect x="18" y="10" width="6" height="6" rx="1" opacity="0.7"/><rect x="2" y="18" width="6" height="6" rx="1" opacity="0.5"/><rect x="10" y="18" width="6" height="6" rx="1" opacity="1"/><rect x="18" y="18" width="6" height="6" rx="1" opacity="0.3"/></svg>,
+  },
+  {
+    id: 'well_plate', label: 'Well Plate Heat Map', multiY: false, grouping: false,
+    description: 'Circular grid well plate heatmap representation',
+    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><circle cx="6" cy="6" r="3" opacity="0.4"/><circle cx="16" cy="6" r="3" opacity="0.8"/><circle cx="26" cy="6" r="3" opacity="1"/><circle cx="6" cy="16" r="3" opacity="0.9"/><circle cx="16" cy="16" r="3" opacity="0.5"/><circle cx="26" cy="16" r="3" opacity="0.7"/><circle cx="6" cy="26" r="3" opacity="0.6"/><circle cx="16" cy="26" r="3" opacity="1"/><circle cx="26" cy="26" r="3" opacity="0.3"/></svg>,
   }
 ];
 
@@ -306,12 +311,12 @@ const GraphCreatorPanel = ({
               </>
             )}
 
-            {/* Heatmap — x + y */}
-            {selectedChart.id === 'heatmap' && (
+            {/* Heatmap & Well Plate Heat Map — x + y */}
+            {['heatmap', 'well_plate'].includes(selectedChart.id) && (
               <>
                 <ColSelect label="X Column" value={graphConfig.xAxis || ''} onChange={v => updateConfig('xAxis', v)} columns={columns} />
                 <ColSelect label="Y Column" value={graphConfig.yAxis || ''} onChange={v => updateConfig('yAxis', v)} columns={columns} />
-                <ColSelect label="Value Column" value={graphConfig.value || ''} onChange={v => updateConfig('value', v)} columns={columns} optional />
+                <ColSelect label="Value Column" value={graphConfig.value || ''} onChange={v => updateConfig('value', v)} columns={columns} />
               </>
             )}
 

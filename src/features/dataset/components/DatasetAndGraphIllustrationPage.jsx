@@ -265,7 +265,7 @@ const buildGraphPayload = (graphType, data, config, chartTitle, xLabel, yLabel, 
     const finalValue = value || y;
     const pieData = sanitizedData.map(d => ({ label: String(d[finalCategory]), value: Number(d[finalValue]) }));
     return { endpoint: '/api/chart/pie/base64', body: { data: pieData, title: chartTitle, style, graphType } };
-  } else if (['heatmap', 'well_plate'].includes(graphType)) {
+  } else if (graphType === 'heatmap') {
     const hx = config.xAxis; const hy = config.yAxis;
     const valCol = config.value || (sanitizedData.length > 0 ? Object.keys(sanitizedData[0]).find(k => k !== hx && k !== hy && !isNaN(Number(sanitizedData[0][k]))) : null);
     const xVals = [...new Set(sanitizedData.map(d => String(d[hx])))].sort();
@@ -276,6 +276,26 @@ const buildGraphPayload = (graphType, data, config, chartTitle, xLabel, yLabel, 
       if (xi !== -1 && yi !== -1) matrix[yi][xi] = Number(d[valCol]) || 0;
     });
     return { endpoint: '/api/chart/heatmap/base64', body: { matrix, x_labels: xVals, y_labels: yVals, title: chartTitle, style } };
+  } else if (graphType === 'well_plate') {
+    const hx = config.xAxis; const hy = config.yAxis;
+    const valCol = config.value || (sanitizedData.length > 0 ? Object.keys(sanitizedData[0]).find(k => k !== hx && k !== hy && !isNaN(Number(sanitizedData[0][k]))) : null);
+    
+    const points = sanitizedData.map(d => ({
+      row: d[hy],
+      col: d[hx],
+      value: Number(d[valCol]) || 0
+    }));
+    
+    return {
+      endpoint: '/api/chart/well_plate/base64',
+      body: {
+        data: points,
+        x_label: xLabel || hx,
+        y_label: yLabel || hy,
+        title: chartTitle,
+        style
+      }
+    };
   } else if (graphType === 'histogram') {
     return { endpoint: '/api/chart/histogram/base64', body: { data: sanitizedData, title: chartTitle, x_label: xLabel || config.column || 'Values', column: config.column, style } };
   } else if (graphType === 'bubble') {
@@ -609,6 +629,7 @@ const GRAPH_CATEGORIES = [
       { id: 'pie', label: 'Pie chart', icon: PieIcon },
       { id: 'donut', label: 'Donut chart', icon: DonutIcon },
       { id: 'heatmap', label: 'Heatmap', icon: HeatmapIcon },
+      { id: 'well_plate', label: 'Well plate heat map', icon: HeatmapIcon },
     ]
   }
 ];
@@ -2788,8 +2809,8 @@ const DatasetAndGraphIllustrationPage = () => {
                 />
               </div>
 
-              {/* VALUE VARIABLE (only for heatmap) */}
-              {selectedGraphType === 'heatmap' && (
+              {/* VALUE VARIABLE (only for heatmap/well_plate) */}
+              {['heatmap', 'well_plate'].includes(selectedGraphType) && (
                 <div>
                   <CustomDropdown
                     label="VALUE VARIABLE"
@@ -2802,7 +2823,7 @@ const DatasetAndGraphIllustrationPage = () => {
               )}
 
               {/* GROUPING VARIABLE (OPTIONAL) */}
-              {selectedGraphType !== 'heatmap' && (
+              {!['heatmap', 'well_plate'].includes(selectedGraphType) && (
                 <div>
                   <CustomDropdown
                     label="GROUPING VARIABLE (OPTIONAL)"
@@ -2826,10 +2847,10 @@ const DatasetAndGraphIllustrationPage = () => {
                   !selectedGraphType || 
                   !graphConfig.xAxis || 
                   !(graphConfig.yAxis || graphConfig.yAxes?.[0]) ||
-                  (selectedGraphType === 'heatmap' && !graphConfig.value)
+                  (['heatmap', 'well_plate'].includes(selectedGraphType) && !graphConfig.value)
                 }
                 className={`w-full py-3 rounded-xl font-bold transition-all text-sm tracking-wide ${
-                  (!selectedGraphType || !graphConfig.xAxis || !(graphConfig.yAxis || graphConfig.yAxes?.[0]) || (selectedGraphType === 'heatmap' && !graphConfig.value))
+                  (!selectedGraphType || !graphConfig.xAxis || !(graphConfig.yAxis || graphConfig.yAxes?.[0]) || (['heatmap', 'well_plate'].includes(selectedGraphType) && !graphConfig.value))
                     ? 'bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200'
                     : 'bg-[#2D4A3E] text-white hover:bg-[#1f352c] shadow-[0_4px_14px_rgba(45,74,62,0.25)] hover:translate-y-[-1px]'
                 }`}
