@@ -672,7 +672,18 @@ const DisplayedDataPanel = ({ currentGraph, datasets, activeDatasetIndex, graphC
     finalColumns = Array.from(columnsSet).filter(Boolean);
   }
 
-  const displayData = subData.length > 0 ? subData : applyDataFilters(activeSheetData?.data || [], activeFilters);
+  const displayData = useMemo(() => {
+    const rawData = subData.length > 0 ? subData : applyDataFilters(activeSheetData?.data || [], activeFilters);
+    const isEmptyValue = (val) => {
+      if (val === undefined || val === null) return true;
+      const str = String(val).trim().toLowerCase();
+      return str === '' || str === 'none' || str === 'undefined' || str === 'null';
+    };
+    return (rawData || []).filter(row => {
+      if (!row) return false;
+      return finalColumns.some(col => !isEmptyValue(row[col]));
+    });
+  }, [subData, activeSheetData, activeFilters, finalColumns]);
 
   if (finalColumns.length === 0 || displayData.length === 0) return null;
 
@@ -680,7 +691,7 @@ const DisplayedDataPanel = ({ currentGraph, datasets, activeDatasetIndex, graphC
     <div className="bg-white rounded-2xl border border-gray-200 shadow-[0_2px_8px_rgba(0,0,0,0.02)] overflow-hidden flex flex-col shrink-0 transition-all duration-300">
       {/* Header */}
       <button 
-        onClick={() => setIsExpanded(!isExpanded)}
+         onClick={() => setIsExpanded(!isExpanded)}
         className="w-full flex items-center justify-between px-5 py-4 hover:bg-gray-50/50 transition-colors"
       >
         <span className="text-sm font-bold text-gray-800 tracking-wide">Displayed data</span>
@@ -992,19 +1003,44 @@ const DatasetAndGraphIllustrationPage = () => {
       dataColumns: [],
       yAxes: []
     });
-    // Reset selected subsheet to main or active item
-    if (activeItem) {
-      const idx = datasets[activeDatasetIndex].items?.findIndex(
-        item => (item.name || item.subdatasetname) === activeItem
+    
+    // Resolve activeItem to its parent user-facing sheet if it's internal
+    let resolvedActiveItem = activeItem;
+    const activeDs = datasets[activeDatasetIndex];
+    if (activeDs && resolvedActiveItem) {
+      let currentItem = activeDs.items?.find(
+        item => (item.name || item.subdatasetname) === resolvedActiveItem
+      );
+      while (currentItem && isItemInternal(currentItem)) {
+        const sourceName = currentItem.sourceSheetName || 'main';
+        if (sourceName === 'main' || sourceName === 'main-sheet') {
+          resolvedActiveItem = null;
+          currentItem = null;
+        } else {
+          resolvedActiveItem = sourceName;
+          currentItem = activeDs.items?.find(
+            item => (item.name || item.subdatasetname) === sourceName
+          );
+        }
+      }
+    }
+
+    if (resolvedActiveItem && activeDs) {
+      const idx = activeDs.items?.findIndex(
+        item => (item.name || item.subdatasetname) === resolvedActiveItem
       );
       if (idx !== -1 && idx !== undefined) {
         setSelectedSubsheetIndex(idx);
+        setActiveItem(resolvedActiveItem);
       } else {
         setSelectedSubsheetIndex('main');
+        setActiveItem(null);
       }
     } else {
       setSelectedSubsheetIndex('main');
+      setActiveItem(null);
     }
+
     setViewMode('graph');
     navigate(`/analysis?projectId=${projectId}&view=graphcreation`);
   };
@@ -1072,44 +1108,6 @@ const DatasetAndGraphIllustrationPage = () => {
     }
   }, [datasets, activeDatasetIndex, selectedSubsheetIndex]);
 
-  const parentSheetColumns = useMemo(() => {
-    const activeDs = datasets[activeDatasetIndex];
-    if (!activeDs) return [];
-    
-    const getMainColumns = () => {
-      const c = activeDs.columns;
-      if (c && c.length > 0) {
-        if (typeof c[0] === 'string') return c;
-        if (c[0]?.name) return c.map(x => x.name);
-      }
-      return Object.keys(activeDs.data?.[0] || {});
-    };
-
-    if (selectedSubsheetIndex === 'main') {
-      return getMainColumns();
-    }
-
-    const item = activeDs.items?.[selectedSubsheetIndex];
-    if (!item) return getMainColumns();
-
-    const isInternal = item.isInternal === true || (item.subdatasetname || item.name || '').toLowerCase().includes('subdata');
-    if (!isInternal) {
-      return item.subdatasetcolumnname || item.columns || Object.keys((item.subdatasetdata || item.data || [])[0] || {});
-    }
-
-    const sourceName = item.sourceSheetName || 'main';
-    if (sourceName === 'main' || sourceName === 'main-sheet') {
-      return getMainColumns();
-    }
-
-    const parentItem = activeDs.items?.find(it => (it.subdatasetname || it.name) === sourceName);
-    if (parentItem) {
-      return parentItem.subdatasetcolumnname || parentItem.columns || Object.keys((parentItem.subdatasetdata || parentItem.data || [])[0] || {});
-    }
-
-    return getMainColumns();
-  }, [datasets, activeDatasetIndex, selectedSubsheetIndex]);
-
   const parentSheetData = useMemo(() => {
     const activeDs = datasets[activeDatasetIndex];
     if (!activeDs) return [];
@@ -1138,6 +1136,70 @@ const DatasetAndGraphIllustrationPage = () => {
 
     return activeDs.data || [];
   }, [datasets, activeDatasetIndex, selectedSubsheetIndex]);
+
+  const parentSheetColumns = useMemo(() => {
+    const activeDs = datasets[activeDatasetIndex];
+    if (!activeDs) return [];
+    
+    const getMainColumns = () => {
+      const c = activeDs.columns;
+      if (c && c.length > 0) {
+        if (typeof c[0] === 'string') return c;
+        if (c[0]?.name) return c.map(x => x.name);
+      }
+      return Object.keys(activeDs.data?.[0] || {});
+    };
+
+    let rawCols = [];
+    if (selectedSubsheetIndex === 'main') {
+      rawCols = getMainColumns();
+    } else {
+      const item = activeDs.items?.[selectedSubsheetIndex];
+      if (!item) {
+        rawCols = getMainColumns();
+      } else {
+        const isInternal = item.isInternal === true || (item.subdatasetname || item.name || '').toLowerCase().includes('subdata');
+        if (!isInternal) {
+          rawCols = item.subdatasetcolumnname || item.columns || Object.keys((item.subdatasetdata || item.data || [])[0] || {});
+        } else {
+          const sourceName = item.sourceSheetName || 'main';
+          if (sourceName === 'main' || sourceName === 'main-sheet') {
+            rawCols = getMainColumns();
+          } else {
+            const parentItem = activeDs.items?.find(it => (it.subdatasetname || it.name) === sourceName);
+            if (parentItem) {
+              rawCols = parentItem.subdatasetcolumnname || parentItem.columns || Object.keys((parentItem.subdatasetdata || parentItem.data || [])[0] || {});
+            } else {
+              rawCols = getMainColumns();
+            }
+          }
+        }
+      }
+    }
+
+    const isEmptyValue = (val) => {
+      if (val === undefined || val === null) return true;
+      const str = String(val).trim().toLowerCase();
+      return str === '' || str === 'none' || str === 'undefined' || str === 'null';
+    };
+
+    if (!parentSheetData || parentSheetData.length === 0) {
+      console.log("[parentSheetColumns] parentSheetData is empty, returning rawCols unfiltered:", rawCols);
+      return rawCols;
+    }
+
+    const filteredCols = rawCols.filter(col => {
+      return parentSheetData.some(row => {
+        return !isEmptyValue(row[col]);
+      });
+    });
+
+    console.log("[parentSheetColumns] Raw columns:", rawCols);
+    console.log("[parentSheetColumns] Filtered columns (non-empty):", filteredCols);
+    console.log("[parentSheetColumns] Parent sheet data rows:", parentSheetData.length);
+
+    return filteredCols;
+  }, [datasets, activeDatasetIndex, selectedSubsheetIndex, parentSheetData]);
 
   useEffect(() => {
     setGraphConfig({
@@ -1308,6 +1370,9 @@ const DatasetAndGraphIllustrationPage = () => {
       show_grid: true,
       colors: ['#2D4A3E', '#2F8F6A', '#4CAF8E', '#2ACC8B', '#5A6B63'],
       legendPosition: (selectedGraphType === 'pie' || selectedGraphType === 'donut') ? 'none' : 'best',
+      text_color: '#222222',
+      font_family: 'sans-serif',
+      font_style: 'normal',
     };
 
     const payload = buildGraphPayload(selectedGraphType, data, graphConfig, chartTitle, undefined, undefined, style);
@@ -1443,6 +1508,9 @@ const DatasetAndGraphIllustrationPage = () => {
       show_grid: styleOverrides.showGrid ?? true,
       colors: styleOverrides.colors ?? [],
       legendPosition: styleOverrides.legendPosition ?? ((graphType === 'pie' || graphType === 'donut') ? 'none' : 'best'),
+      text_color: styleOverrides.textColor ?? '#222222',
+      font_family: styleOverrides.fontFamily ?? 'sans-serif',
+      font_style: styleOverrides.fontStyle ?? 'normal',
     };
 
     const configToUse = { ...cfg, ...(styleOverrides.configOverrides || {}) };
@@ -2862,7 +2930,18 @@ const DatasetAndGraphIllustrationPage = () => {
 
           {/* Center Panel: Graph Preview */}
           <div className="flex-1 h-full bg-white rounded-2xl border border-gray-100 shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 flex flex-col overflow-hidden relative" style={{ height: '100%' }}>
-            <h2 className="text-base font-bold text-gray-800 tracking-wide mb-4 flex-shrink-0">Graph preview</h2>
+            <div className="flex items-center justify-between mb-4 flex-shrink-0">
+              <h2 className="text-base font-bold text-gray-800 tracking-wide">Graph preview</h2>
+              {viewMode === 'graph' && currentGraph && (
+                <button
+                  onClick={handleCreateNewGraphClick}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-colors bg-[#2D4A3E] hover:bg-[#1f352c] border-none shadow-[0_2px_6px_rgba(45,74,62,0.15)] cursor-pointer"
+                >
+                  <MdAdd size={14} />
+                  <span>Create new graph</span>
+                </button>
+              )}
+            </div>
             <div 
               style={{
                 display: 'flex',
@@ -3162,21 +3241,7 @@ const DatasetAndGraphIllustrationPage = () => {
                 setViewMode={setViewMode}
                 showGraph={showGraph}
                 handleRegenerateGraph={handleRegenerateGraph}
-                onCreateGraphClick={() => {
-                  if (activeItem) {
-                    const idx = datasets[activeDatasetIndex]?.items?.findIndex(
-                      item => (item.name || item.subdatasetname) === activeItem
-                    );
-                    if (idx !== -1 && idx !== undefined) {
-                      setSelectedSubsheetIndex(idx);
-                    } else {
-                      setSelectedSubsheetIndex('main');
-                    }
-                  } else {
-                    setSelectedSubsheetIndex('main');
-                  }
-                  navigate(`/analysis?projectId=${projectId}&view=graphcreation`);
-                }}
+                onCreateGraphClick={handleCreateNewGraphClick}
                 onDeleteGraph={(graph) => {
                   const itemIndex = datasets[activeDatasetIndex].items.findIndex(i => (i.name || i.subdatasetname) === graph.parentItemName);
                   if (itemIndex === -1) return;

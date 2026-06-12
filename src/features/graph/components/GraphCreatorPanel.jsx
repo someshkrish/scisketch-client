@@ -213,19 +213,58 @@ const GraphCreatorPanel = ({
   setGraphConfig,
   handleCreateGraph,
   getColumnsByType,
+  activeItem,
 }) => {
   const currentDataset = datasets?.[activeDatasetIndex];
 
-  const columns = useMemo(() => {
-    if (!currentDataset) return [];
-    if (Array.isArray(currentDataset.columns) && currentDataset.columns.length > 0) {
-      return currentDataset.columns;
+  const normColsLocal = (cols, fallbackRow = {}) => {
+    if (cols?.length) {
+      if (typeof cols[0] === 'string') return cols;
+      if (cols[0]?.name) return cols.map(x => x.name);
     }
-    return Object.keys((currentDataset.data || [])[0] || {});
-  }, [currentDataset]);
+    return Object.keys(fallbackRow);
+  };
+
+  const activeSheet = useMemo(() => {
+    if (!currentDataset) return { data: [], columns: [] };
+    if (activeItem) {
+      const item = currentDataset.items?.find(
+        it => (it.name || it.subdatasetname) === activeItem
+      );
+      if (item) {
+        const data = item.subdatasetdata || item.data || [];
+        const columns = normColsLocal(item.subdatasetcolumnname || item.columns, data[0]);
+        return { data, columns };
+      }
+    }
+    const data = currentDataset.data || [];
+    const columns = normColsLocal(currentDataset.columns, data[0]);
+    return { data, columns };
+  }, [currentDataset, activeItem]);
+
+  const isEmptyValue = (val) => {
+    if (val === undefined || val === null) return true;
+    const str = String(val).trim().toLowerCase();
+    return str === '' || str === 'none' || str === 'undefined' || str === 'null';
+  };
+
+  const columns = useMemo(() => {
+    const rawCols = activeSheet.columns || [];
+    const data = activeSheet.data || [];
+    
+    if (!data || data.length === 0) {
+      return rawCols;
+    }
+
+    return rawCols.filter(col => {
+      return data.some(row => {
+        return !isEmptyValue(row[col]);
+      });
+    });
+  }, [activeSheet]);
 
   const selectedChart = CHART_TYPES.find(c => c.id === selectedGraphType) || null;
-  const hasData = !!datasets?.[activeDatasetIndex]?.data?.length;
+  const hasData = !!activeSheet.data?.length;
   const [isCreating, setIsCreating] = useState(false);
 
   const updateConfig = (key, val) => setGraphConfig(prev => ({ ...prev, [key]: val }));
@@ -249,7 +288,7 @@ const GraphCreatorPanel = ({
           Create Graph
         </h3>
         <p style={{ margin: '4px 0 0', fontSize: 14.5, color: T.textMuted }}>
-          {hasData ? `${datasets[activeDatasetIndex].data.length} rows · ${columns.length} columns` : 'No dataset loaded'}
+          {hasData ? `${activeSheet.data.length} rows · ${columns.length} columns` : 'No dataset loaded'}
         </p>
       </div>
 

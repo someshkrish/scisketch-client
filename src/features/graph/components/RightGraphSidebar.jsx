@@ -112,6 +112,7 @@ const RightGraphSidebar = ({
             datasets={datasets}
             setDatasets={setDatasets}
             onFitSaved={onFitSaved}
+            activeItem={activeItem}
           />
         </div>
       </div>

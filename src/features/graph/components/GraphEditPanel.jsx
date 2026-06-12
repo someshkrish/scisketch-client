@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import RangeSlider from '@/components/ui/RangeSlider';
+import { CustomDropdown, ColorPickerMenu, RangeSlider } from '@/components/ui';
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 const T = {
@@ -161,35 +161,68 @@ const NumberInput = ({ value, onChange, min, max, label, unit }) => (
 );
 
 const SelectInput = ({ value, onChange, options, label }) => (
-  <div style={{ marginBottom: 10 }}>
+  <div style={{ marginBottom: 12 }}>
     {label && <Label>{label}</Label>}
-    <select
+    <CustomDropdown
+      options={options}
       value={value}
-      onChange={e => onChange(e.target.value)}
-      style={{
-        width: '100%',
-        padding: '8px 12px',
-        fontSize: 13,
-        fontFamily: T.font,
-        color: T.textMain,
-        background: T.inputBg,
-        border: `1px solid ${T.border}`,
-        borderRadius: 6,
-        outline: 'none',
-        cursor: 'pointer',
-        appearance: 'none',
-        backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234B5563' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")`,
-        backgroundRepeat: 'no-repeat',
-        backgroundPosition: 'right 10px center',
-        paddingRight: 30,
-      }}
-    >
-      {options.map(o => (
-        <option key={o.value} value={o.value}>{o.label}</option>
-      ))}
-    </select>
+      onChange={onChange}
+      placeholder="Select..."
+    />
   </div>
 );
+
+const ColorPickerWrapper = ({ color, onChange, showTransparentOption = false }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef(null);
+
+  const bgStyle = color === 'transparent'
+    ? { background: 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAIklEQVQIW2NkQAKrVq36zwjjgzhhYWGMYAEYB8RmROaABADeOQ8CXl/xfgAAAABJRU5ErkJggg==) repeat' }
+    : { backgroundColor: color || '#000000' };
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        style={{
+          width: 44,
+          height: 32,
+          borderRadius: 6,
+          border: `1px solid ${T.border}`,
+          cursor: 'pointer',
+          padding: 2,
+          background: T.inputBg,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          overflow: 'hidden',
+          transition: 'all 0.15s ease',
+        }}
+      >
+        <div style={{
+          width: '100%',
+          height: '100%',
+          borderRadius: 4,
+          border: '1px solid rgba(0,0,0,0.06)',
+          ...bgStyle
+        }} />
+      </button>
+      {isOpen && (
+        <ColorPickerMenu
+          color={color}
+          onChange={onChange}
+          onClose={() => setIsOpen(false)}
+          position="bottom"
+          align="start"
+          showTransparentOption={showTransparentOption}
+          triggerRef={triggerRef}
+        />
+      )}
+    </div>
+  );
+};
 
 // ─── Collapsible Accordion Section ───────────────────────────────────────────
 const AccordionSection = ({ title, id, activeId, setActiveId, children }) => {
@@ -268,6 +301,9 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
     gridColor: '#dddddd',
     showGrid: true,
     legendPosition: 'best',
+    textColor: '#222222',
+    fontFamily: 'sans-serif',
+    fontStyle: 'normal',
   });
 
   
@@ -313,6 +349,9 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
       gridColor: getStyleProp(styleOverrides, 'gridColor', 'grid_color', '#dddddd'),
       showGrid: getStyleProp(styleOverrides, 'showGrid', 'show_grid', true),
       legendPosition: getStyleProp(styleOverrides, 'legendPosition', 'legend_position', defaultLegendPos),
+      textColor: getStyleProp(styleOverrides, 'textColor', 'text_color', '#222222'),
+      fontFamily: getStyleProp(styleOverrides, 'fontFamily', 'font_family', 'sans-serif'),
+      fontStyle: getStyleProp(styleOverrides, 'fontStyle', 'font_style', 'normal'),
     }));
     setSaved(false);
   }, [currentGraph]);
@@ -375,6 +414,8 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
       delay = 1000; // 1000ms debounce for text typing
     } else if (['titleFontSize', 'axisFontSize', 'tickFontSize'].includes(key)) {
       delay = 100; // 100ms debounce for slider steps
+    } else if (['textColor', 'bgColor', 'gridColor'].includes(key)) {
+      delay = 300; // 300ms debounce for color picker dragging
     }
 
     triggerAutoRegenerate(nextStyle, delay);
@@ -458,36 +499,72 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
           />
         </AccordionSection>
 
-        <AccordionSection title="Font Sizes" id="sizes" activeId={activeSection} setActiveId={setActiveSection}>
+        <AccordionSection title="Fonts Style" id="fonts_style" activeId={activeSection} setActiveId={setActiveSection}>
+          {/* Font Family Selection */}
+          <SelectInput
+            label="Font Family"
+            value={style.fontFamily}
+            onChange={v => update('fontFamily', v)}
+            options={[
+              { value: 'sans-serif', label: 'Sans-Serif (Default)' },
+              { value: 'serif', label: 'Serif' },
+              { value: 'monospace', label: 'Monospace' },
+              { value: 'DejaVu Sans', label: 'DejaVu Sans' },
+              { value: 'Roboto', label: 'Roboto' },
+              { value: 'Source Code Pro', label: 'Source Code Pro' },
+              { value: 'Helvetica', label: 'Helvetica' },
+            ]}
+          />
+
+          {/* Font Style Selection */}
+          <SelectInput
+            label="Font Italic style"
+            value={style.fontStyle}
+            onChange={v => update('fontStyle', v)}
+            options={[
+              { value: 'normal', label: 'Normal / Upright' },
+              { value: 'italic', label: 'Italic' },
+            ]}
+          />
+
+          {/* Font Color Selection */}
+          <div style={{ marginBottom: 16 }}>
+            <Label>Font Color</Label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <ColorPickerWrapper
+                color={style.textColor}
+                onChange={val => update('textColor', val)}
+              />
+              <span style={{ fontSize: 13, color: T.textMuted, fontFamily: T.font, fontWeight: 500 }}>{style.textColor}</span>
+            </div>
+          </div>
+
+          <div style={{ borderTop: `1px dashed ${T.border}`, margin: '14px 0' }} />
+
+          {/* Sizes and weights subheaders */}
           <NumberInput
             label="Title font size"
             value={style.titleFontSize}
             onChange={v => update('titleFontSize', v)}
             min={8} max={24} unit="pt"
           />
-          <NumberInput
-            label="Axis label font size"
-            value={style.axisFontSize}
-            onChange={v => update('axisFontSize', v)}
-            min={7} max={20} unit="pt"
-          />
-          <NumberInput
-            label="Tick label font size"
-            value={style.tickFontSize}
-            onChange={v => update('tickFontSize', v)}
-            min={6} max={18} unit="pt"
-          />
-        </AccordionSection>
-
-        <AccordionSection title="Font Weight" id="weights" activeId={activeSection} setActiveId={setActiveSection}>
           <SelectInput
-            label="Title weight"
+            label="Title font weight"
             value={style.titleFontWeight}
             onChange={v => update('titleFontWeight', v)}
             options={[
               { value: 'normal', label: 'Normal' },
               { value: 'bold', label: 'Bold' },
             ]}
+          />
+
+          <div style={{ borderTop: `1px dashed ${T.border}`, margin: '14px 0' }} />
+
+          <NumberInput
+            label="Axis label font size"
+            value={style.axisFontSize}
+            onChange={v => update('axisFontSize', v)}
+            min={7} max={20} unit="pt"
           />
           <SelectInput
             label="Axis label weight"
@@ -497,6 +574,15 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
               { value: 'normal', label: 'Normal' },
               { value: 'bold', label: 'Bold' },
             ]}
+          />
+
+          <div style={{ borderTop: `1px dashed ${T.border}`, margin: '14px 0' }} />
+
+          <NumberInput
+            label="Tick label font size"
+            value={style.tickFontSize}
+            onChange={v => update('tickFontSize', v)}
+            min={6} max={18} unit="pt"
           />
         </AccordionSection>
 
@@ -546,25 +632,171 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
         </AccordionSection>
 
         <AccordionSection title="Legend" id="legend" activeId={activeSection} setActiveId={setActiveSection}>
-          <SelectInput
-            label="Legend Position"
-            value={style.legendPosition}
-            onChange={v => update('legendPosition', v)}
-            options={[
-              { value: 'none', label: 'Hide Legend' },
-              { value: 'best', label: 'Inside - Auto / Best' },
-              { value: 'inside_top', label: 'Inside - Top Center' },
-              { value: 'inside_bottom', label: 'Inside - Bottom Center' },
-              { value: 'inside_left', label: 'Inside - Center Left' },
-              { value: 'inside_right', label: 'Inside - Center Right' },
-              { value: 'inside_top_right', label: 'Inside - Top Right' },
-              { value: 'inside_top_left', label: 'Inside - Top Left' },
-              { value: 'outside_right', label: 'Outside - Right' },
-              { value: 'outside_left', label: 'Outside - Left' },
-              { value: 'outside_bottom', label: 'Outside - Bottom' },
-              { value: 'outside_top', label: 'Outside - Top' },
-            ]}
-          />
+          {(() => {
+            const getLegendMode = (pos) => {
+              if (pos === 'none') return 'none';
+              if (pos && pos.startsWith('outside_')) return 'outside';
+              return 'inside';
+            };
+
+            const currentMode = getLegendMode(style.legendPosition);
+
+            const handleModeChange = (mode) => {
+              if (mode === 'none') {
+                update('legendPosition', 'none');
+              } else if (mode === 'inside') {
+                update('legendPosition', 'best');
+              } else if (mode === 'outside') {
+                update('legendPosition', 'outside_center_right');
+              }
+            };
+
+            const insideGrid = [
+              ['inside_top_left', 'inside_top_center', 'inside_top_right'],
+              ['inside_center_left', 'inside_center', 'inside_center_right'],
+              ['inside_bottom_left', 'inside_bottom_center', 'inside_bottom_right']
+            ];
+
+            const outsideGrid = [
+              ['outside_top_left', 'outside_top_center', 'outside_top_right'],
+              ['outside_center_left', 'plot_area', 'outside_center_right'],
+              ['outside_bottom_left', 'outside_bottom_center', 'outside_bottom_right']
+            ];
+
+            return (
+              <>
+                {/* Mode Selector */}
+                <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
+                  {[
+                    { value: 'none', label: 'Hide' },
+                    { value: 'inside', label: 'Inside' },
+                    { value: 'outside', label: 'Outside' }
+                  ].map(m => {
+                    const isSel = currentMode === m.value;
+                    return (
+                      <button
+                        key={m.value}
+                        type="button"
+                        onClick={() => handleModeChange(m.value)}
+                        style={{
+                          flex: 1,
+                          padding: '7px 10px',
+                          borderRadius: 6,
+                          fontSize: 12.5,
+                          fontWeight: isSel ? 600 : 500,
+                          fontFamily: T.font,
+                          background: isSel ? T.surface : T.inputBg,
+                          color: isSel ? T.accent : T.textMuted,
+                          border: isSel ? `1.5px solid ${T.accent}` : `1px solid ${T.border}`,
+                          cursor: 'pointer',
+                          textAlign: 'center',
+                          transition: 'all 0.15s ease',
+                        }}
+                      >
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Alignment Grid Control */}
+                {currentMode !== 'none' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '10px 0 5px' }}>
+                    <div style={{ alignSelf: 'stretch', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <Label>Alignment Position</Label>
+                      
+                      {currentMode === 'inside' && (
+                        <button
+                          type="button"
+                          onClick={() => update('legendPosition', 'best')}
+                          style={{
+                            padding: '3px 10px',
+                            borderRadius: 12,
+                            fontSize: 11,
+                            fontFamily: T.font,
+                            fontWeight: style.legendPosition === 'best' ? 600 : 500,
+                            cursor: 'pointer',
+                            background: style.legendPosition === 'best' ? T.surface : T.inputBg,
+                            color: style.legendPosition === 'best' ? T.accent : T.textMuted,
+                            border: style.legendPosition === 'best' ? `1px solid ${T.accent}` : `1px solid ${T.border}`,
+                            transition: 'all 0.12s',
+                          }}
+                        >
+                          Auto / Best
+                        </button>
+                      )}
+                    </div>
+
+                    {/* 3x3 Grid */}
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, 44px)',
+                      gridTemplateRows: 'repeat(3, 44px)',
+                      gap: 6,
+                      padding: 8,
+                      background: '#F9FAFB',
+                      border: `1px solid ${T.border}`,
+                      borderRadius: 8,
+                    }}>
+                      {(currentMode === 'inside' ? insideGrid : outsideGrid).map((row, rIdx) => 
+                        row.map((pos, cIdx) => {
+                          if (pos === 'plot_area') {
+                            return (
+                              <div
+                                key="plot_area"
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  background: '#EFF1E9',
+                                  border: '1px dashed #A3B899',
+                                  borderRadius: 4,
+                                  fontSize: 10,
+                                  color: '#2D4A3E',
+                                  fontWeight: 700,
+                                  userSelect: 'none',
+                                }}
+                              >
+                                Plot
+                              </div>
+                            );
+                          }
+
+                          const isSelected = style.legendPosition === pos;
+                          return (
+                            <button
+                              key={pos}
+                              type="button"
+                              onClick={() => update('legendPosition', pos)}
+                              title={pos.replace(/_/g, ' ')}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                background: isSelected ? T.accent : '#FFFFFF',
+                                border: isSelected ? `1.5px solid ${T.accent}` : `1px solid ${T.border}`,
+                                borderRadius: 4,
+                                cursor: 'pointer',
+                                transition: 'all 0.12s',
+                                outline: 'none',
+                              }}
+                            >
+                              <div style={{
+                                width: isSelected ? 8 : 6,
+                                height: isSelected ? 8 : 6,
+                                borderRadius: '50%',
+                                background: isSelected ? '#FFFFFF' : '#D1D5DB',
+                              }} />
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </AccordionSection>
 
         <AccordionSection title="Background & Grid" id="grid" activeId={activeSection} setActiveId={setActiveSection}>
@@ -600,11 +832,10 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
             </div>
             {style.bgColor !== 'transparent' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                <input
-                  type="color"
-                  value={style.bgColor}
-                  onChange={e => update('bgColor', e.target.value)}
-                  style={{ width: 40, height: 28, borderRadius: 4, border: `1px solid ${T.border}`, cursor: 'pointer', padding: 2 }}
+                <ColorPickerWrapper
+                  color={style.bgColor}
+                  onChange={val => update('bgColor', val)}
+                  showTransparentOption={true}
                 />
                 <span style={{ fontSize: 13, color: T.textMuted, fontFamily: T.font }}>{style.bgColor}</span>
               </div>
@@ -643,11 +874,9 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
             </div>
             {style.showGrid && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                <input
-                  type="color"
-                  value={style.gridColor}
-                  onChange={e => update('gridColor', e.target.value)}
-                  style={{ width: 40, height: 28, borderRadius: 4, border: `1px solid ${T.border}`, cursor: 'pointer', padding: 2 }}
+                <ColorPickerWrapper
+                  color={style.gridColor}
+                  onChange={val => update('gridColor', val)}
                 />
                 <span style={{ fontSize: 13, color: T.textMuted, fontFamily: T.font }}>{style.gridColor}</span>
               </div>
