@@ -795,6 +795,13 @@ const DatasetAndGraphIllustrationPage = () => {
   const [dashboardSortBy, setDashboardSortBy] = useState('createdAt');
   const [dashboardSortOrder, setDashboardSortOrder] = useState('desc');
   const [sketchName, setSketchName] = useState("Graph Workspace");
+
+  // Pagination for Graph Overview Page
+  const [graphOverviewPage, setGraphOverviewPage] = useState(1);
+
+  useEffect(() => {
+    setGraphOverviewPage(1);
+  }, [dashboardSearch, dashboardSheetFilter, dashboardSortBy, dashboardSortOrder]);
   const [isWorkspaceLoaded, setIsWorkspaceLoaded] = useState(false);
 
   const handleDashboardSheetFilterChange = (val) => {
@@ -980,6 +987,19 @@ const DatasetAndGraphIllustrationPage = () => {
 
     return list;
   }, [allGraphsInWorkspace, dashboardSearch, dashboardSheetFilter, dashboardSortBy, dashboardSortOrder]);
+
+  const GRAPHS_PER_PAGE = 12;
+  const totalGraphPages = Math.ceil(filteredAndSortedGraphs.length / GRAPHS_PER_PAGE);
+  const paginatedGraphs = useMemo(() => {
+    const startIndex = (graphOverviewPage - 1) * GRAPHS_PER_PAGE;
+    return filteredAndSortedGraphs.slice(startIndex, startIndex + GRAPHS_PER_PAGE);
+  }, [filteredAndSortedGraphs, graphOverviewPage]);
+
+  useEffect(() => {
+    if (graphOverviewPage > 1 && graphOverviewPage > totalGraphPages) {
+      setGraphOverviewPage(totalGraphPages);
+    }
+  }, [totalGraphPages, graphOverviewPage]);
 
   // Auto-redirect from overview to creator if all graphs are deleted
   useEffect(() => {
@@ -3386,7 +3406,7 @@ const DatasetAndGraphIllustrationPage = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                {filteredAndSortedGraphs.map((g) => (
+                {paginatedGraphs.map((g) => (
                   <div
                     key={g.id}
                     onClick={() => handleEditGraphClick(g)}
@@ -3489,6 +3509,60 @@ const DatasetAndGraphIllustrationPage = () => {
               </div>
             )}
           </div>
+
+          {/* Pagination Controls */}
+          {totalGraphPages > 1 && (
+            <div className="flex items-center justify-center gap-2 pt-4 border-t border-gray-100 shrink-0 select-none">
+              {/* Previous Button */}
+              <button
+                onClick={() => setGraphOverviewPage(prev => Math.max(prev - 1, 1))}
+                disabled={graphOverviewPage === 1}
+                className={`flex items-center justify-center w-8 h-8 rounded-lg border border-gray-200 bg-white text-gray-600 transition-all duration-150 ${
+                  graphOverviewPage === 1 
+                    ? 'opacity-40 cursor-not-allowed' 
+                    : 'hover:border-[#2F8F6A] hover:bg-gray-50 hover:text-gray-900 active:scale-95'
+                }`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+
+              {/* Page Numbers */}
+              {Array.from({ length: totalGraphPages }).map((_, idx) => {
+                const pageNum = idx + 1;
+                const isActive = pageNum === graphOverviewPage;
+                return (
+                  <button
+                    key={pageNum}
+                    onClick={() => setGraphOverviewPage(pageNum)}
+                    className={`flex items-center justify-center w-8 h-8 rounded-lg border text-xs font-semibold transition-all duration-150 ${
+                      isActive 
+                        ? 'border-[#2F8F6A] bg-[#E8F5EF] text-[#2D4A3E]' 
+                        : 'border-gray-200 bg-white text-gray-500 hover:border-[#2F8F6A] hover:text-[#2D4A3E] active:scale-95'
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                );
+              })}
+
+              {/* Next Button */}
+              <button
+                onClick={() => setGraphOverviewPage(prev => Math.min(prev + 1, totalGraphPages))}
+                disabled={graphOverviewPage === totalGraphPages}
+                className={`flex items-center justify-center w-8 h-8 rounded-lg border border-gray-200 bg-white text-gray-600 transition-all duration-150 ${
+                  graphOverviewPage === totalGraphPages 
+                    ? 'opacity-40 cursor-not-allowed' 
+                    : 'hover:border-[#2F8F6A] hover:bg-gray-50 hover:text-gray-900 active:scale-95'
+                }`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

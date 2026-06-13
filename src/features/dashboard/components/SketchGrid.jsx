@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, Layers, Table, Search, Folder, FolderPlus, Move, Users } from 'lucide-react';
+import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, ChevronLeft, ChevronRight, Layers, Table, Search, Folder, FolderPlus, Move, Users } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { deleteSketch, renameSketch, createSketch, listSketches, listFolders, moveSketch } from '@/services';
@@ -400,6 +400,7 @@ function EmptyState() {
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
+            flex: 1,
             padding: '80px 32px',
             gap: '16px',
         }}>
@@ -581,11 +582,100 @@ export default function SketchGrid() {
 
     // Search, sort, and category filter states
     const [searchQuery, setSearchQuery] = useState('');
-    const [activeCategory, setActiveCategory] = useState('all'); // 'all', 'illustration', 'poster', 'graph'
+    
+    // Map URL parameter to internal activeCategory value (case-insensitive and supports singular/plural)
+    const categoryParam = searchParams.get('category');
+    const getActiveCategory = (param) => {
+        if (!param) return 'all';
+        const p = param.toLowerCase();
+        if (p === 'illustrations' || p === 'illustration') return 'illustration';
+        if (p === 'posters' || p === 'poster') return 'poster';
+        if (p === 'graphs' || p === 'graph') return 'graph';
+        return 'all';
+    };
+    const activeCategory = getActiveCategory(categoryParam);
+
+    const handleCategoryChange = (categoryKey) => {
+        const nextParams = new URLSearchParams(searchParams);
+        if (categoryKey === 'all') {
+            nextParams.delete('category');
+        } else {
+            // Map internal state keys to URL display names
+            const displayNames = {
+                illustration: 'Illustrations',
+                poster: 'Posters',
+                graph: 'Graphs'
+            };
+            nextParams.set('category', displayNames[categoryKey] || categoryKey);
+        }
+        setSearchParams(nextParams);
+    };
+
     const [sortBy, setSortBy] = useState('lastOpened'); // 'lastOpened', 'lastModified', 'name', 'created'
     const [sortDirection, setSortDirection] = useState('desc'); // 'asc', 'desc'
     const [sortMenuOpen, setSortMenuOpen] = useState(false);
     const sortMenuRef = useRef(null);
+
+    const [currentPage, setCurrentPage] = useState(1);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [searchQuery, activeCategory, sortBy, sortDirection, activeFolderId]);
+
+    // Filter items based on search query, category, and folder
+    const filteredItems = items.filter(item => {
+        const matchesSearch = (item.name || '').toLowerCase().includes(searchQuery.toLowerCase());
+        
+        let matchesCategory = true;
+        if (activeCategory === 'illustration') {
+            matchesCategory = item.type === 1 || (item.type !== 3 && item.type !== 4);
+        } else if (activeCategory === 'poster') {
+            matchesCategory = item.type === 3;
+        } else if (activeCategory === 'graph') {
+            matchesCategory = item.type === 4;
+        }
+        
+        let matchesFolder = true;
+        if (activeFolderId) {
+            matchesFolder = item.folderId === activeFolderId;
+        }
+        
+        return matchesSearch && matchesCategory && matchesFolder;
+    });
+
+    // Sort items based on sortBy and sortDirection
+    const sortedItems = [...filteredItems].sort((a, b) => {
+        let fieldA, fieldB;
+        if (sortBy === 'name') {
+            fieldA = a.name || '';
+            fieldB = b.name || '';
+            return sortDirection === 'asc' ? fieldA.localeCompare(fieldB) : fieldB.localeCompare(fieldA);
+        } else if (sortBy === 'lastModified') {
+            fieldA = new Date(a.updatedAt || 0).getTime();
+            fieldB = new Date(b.updatedAt || 0).getTime();
+        } else if (sortBy === 'created') {
+            fieldA = new Date(a.createdAt || 0).getTime();
+            fieldB = new Date(b.createdAt || 0).getTime();
+        } else {
+            // default: lastOpened
+            fieldA = new Date(a.updatedAt || 0).getTime();
+            fieldB = new Date(b.updatedAt || 0).getTime();
+        }
+        
+        return sortDirection === 'asc' ? fieldA - fieldB : fieldB - fieldA;
+    });
+
+    const ITEMS_PER_PAGE = 12;
+    const totalPages = Math.ceil(sortedItems.length / ITEMS_PER_PAGE);
+
+    useEffect(() => {
+        if (currentPage > 1 && currentPage > totalPages) {
+            setCurrentPage(totalPages);
+        }
+    }, [totalPages, currentPage]);
+
+    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+    const paginatedItems = sortedItems.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
     const fetchFolders = async () => {
         try {
@@ -705,6 +795,7 @@ export default function SketchGrid() {
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
+                flex: 1,
                 padding: '100px 32px',
                 gap: '20px',
                 background: '#FFFFFF',
@@ -751,51 +842,8 @@ export default function SketchGrid() {
         return <EmptyState />;
     }
 
-    // Filter items based on search query, category, and folder
-    const filteredItems = items.filter(item => {
-        const matchesSearch = (item.name || '').toLowerCase().includes(searchQuery.toLowerCase());
-        
-        let matchesCategory = true;
-        if (activeCategory === 'illustration') {
-            matchesCategory = item.type === 1 || (item.type !== 3 && item.type !== 4);
-        } else if (activeCategory === 'poster') {
-            matchesCategory = item.type === 3;
-        } else if (activeCategory === 'graph') {
-            matchesCategory = item.type === 4;
-        }
-        
-        let matchesFolder = true;
-        if (activeFolderId) {
-            matchesFolder = item.folderId === activeFolderId;
-        }
-        
-        return matchesSearch && matchesCategory && matchesFolder;
-    });
-
-    // Sort items based on sortBy and sortDirection
-    const sortedItems = [...filteredItems].sort((a, b) => {
-        let fieldA, fieldB;
-        if (sortBy === 'name') {
-            fieldA = a.name || '';
-            fieldB = b.name || '';
-            return sortDirection === 'asc' ? fieldA.localeCompare(fieldB) : fieldB.localeCompare(fieldA);
-        } else if (sortBy === 'lastModified') {
-            fieldA = new Date(a.updatedAt || 0).getTime();
-            fieldB = new Date(b.updatedAt || 0).getTime();
-        } else if (sortBy === 'created') {
-            fieldA = new Date(a.createdAt || 0).getTime();
-            fieldB = new Date(b.createdAt || 0).getTime();
-        } else {
-            // default: lastOpened
-            fieldA = new Date(a.updatedAt || 0).getTime();
-            fieldB = new Date(b.updatedAt || 0).getTime();
-        }
-        
-        return sortDirection === 'asc' ? fieldA - fieldB : fieldB - fieldA;
-    });
-
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1 }}>
             {/* Folder Title Heading */}
             {activeFolder && (
                 <h2 style={{
@@ -995,7 +1043,7 @@ export default function SketchGrid() {
                         return (
                             <button
                                 key={cat.id}
-                                onClick={() => setActiveCategory(cat.id)}
+                                onClick={() => handleCategoryChange(cat.id)}
                                 style={{
                                     padding: '6px 14px',
                                     fontSize: '12px',
@@ -1037,6 +1085,7 @@ export default function SketchGrid() {
                         flexDirection: 'column',
                         alignItems: 'center',
                         justifyContent: 'center',
+                        flex: 1,
                         padding: '80px 32px',
                         gap: '16px',
                         background: '#F8FAFC',
@@ -1077,6 +1126,7 @@ export default function SketchGrid() {
                         flexDirection: 'column',
                         alignItems: 'center',
                         justifyContent: 'center',
+                        flex: 1,
                         padding: '48px 16px',
                         border: '1.5px dashed #E2E8F0',
                         borderRadius: '12px',
@@ -1094,9 +1144,128 @@ export default function SketchGrid() {
                     gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
                     gap: '16px',
                 }}>
-                    {sortedItems.map(item => (
+                    {paginatedItems.map(item => (
                         <SketchCard key={item.id} item={item} onDelete={handleDelete} onMoveToFolder={setMovingSketch} />
                     ))}
+                </div>
+            )}
+
+            {/* Pagination Controls */}
+            {totalPages > 1 && (
+                <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    marginTop: '32px',
+                    userSelect: 'none',
+                }}>
+                    {/* Previous Button */}
+                    <button
+                        onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                        disabled={currentPage === 1}
+                        style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: '36px',
+                            height: '36px',
+                            borderRadius: '10px',
+                            border: '1.5px solid #E2E8F0',
+                            background: '#FFFFFF',
+                            color: currentPage === 1 ? '#CBD5E1' : '#475569',
+                            cursor: currentPage === 1 ? 'not-allowed' : 'pointer',
+                            transition: 'all 0.15s ease',
+                        }}
+                        onMouseEnter={e => {
+                            if (currentPage !== 1) {
+                                e.currentTarget.style.borderColor = brand.accent;
+                                e.currentTarget.style.background = '#F8FAFC';
+                            }
+                        }}
+                        onMouseLeave={e => {
+                            if (currentPage !== 1) {
+                                e.currentTarget.style.borderColor = '#E2E8F0';
+                                e.currentTarget.style.background = '#FFFFFF';
+                            }
+                        }}
+                    >
+                        <ChevronLeft size={16} />
+                    </button>
+
+                    {/* Page Numbers */}
+                    {Array.from({ length: totalPages }).map((_, idx) => {
+                        const pageNum = idx + 1;
+                        const isActive = pageNum === currentPage;
+                        return (
+                            <button
+                                key={pageNum}
+                                onClick={() => setCurrentPage(pageNum)}
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    width: '36px',
+                                    height: '36px',
+                                    borderRadius: '10px',
+                                    border: isActive ? `1.5px solid ${brand.accent}` : '1.5px solid #E2E8F0',
+                                    background: isActive ? '#E8F5EF' : '#FFFFFF',
+                                    color: isActive ? '#2D4A3E' : '#64748B',
+                                    fontWeight: isActive ? 600 : 500,
+                                    fontSize: '13px',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.15s ease',
+                                }}
+                                onMouseEnter={e => {
+                                    if (!isActive) {
+                                        e.currentTarget.style.borderColor = brand.accent;
+                                        e.currentTarget.style.color = '#2D4A3E';
+                                    }
+                                }}
+                                onMouseLeave={e => {
+                                    if (!isActive) {
+                                        e.currentTarget.style.borderColor = '#E2E8F0';
+                                        e.currentTarget.style.color = '#64748B';
+                                    }
+                                }}
+                            >
+                                {pageNum}
+                            </button>
+                        );
+                    })}
+
+                    {/* Next Button */}
+                    <button
+                        onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                        disabled={currentPage === totalPages}
+                        style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: '36px',
+                            height: '36px',
+                            borderRadius: '10px',
+                            border: '1.5px solid #E2E8F0',
+                            background: '#FFFFFF',
+                            color: currentPage === totalPages ? '#CBD5E1' : '#475569',
+                            cursor: currentPage === totalPages ? 'not-allowed' : 'pointer',
+                            transition: 'all 0.15s ease',
+                        }}
+                        onMouseEnter={e => {
+                            if (currentPage !== totalPages) {
+                                e.currentTarget.style.borderColor = brand.accent;
+                                e.currentTarget.style.background = '#F8FAFC';
+                            }
+                        }}
+                        onMouseLeave={e => {
+                            if (currentPage !== totalPages) {
+                                e.currentTarget.style.borderColor = '#E2E8F0';
+                                e.currentTarget.style.background = '#FFFFFF';
+                            }
+                        }}
+                    >
+                        <ChevronRight size={16} />
+                    </button>
                 </div>
             )}
 

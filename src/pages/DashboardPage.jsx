@@ -1,6 +1,6 @@
 import { dashboard } from '@/theme/colors';
 import { TopNavBar, SideNavBar, SketchGrid } from '@/features/dashboard';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Navigate } from 'react-router-dom';
 
 const SIDEBAR_WIDTH = '232px';
 const SIDEBAR_LEFT = '16px';
@@ -10,6 +10,12 @@ export default function DashboardPage() {
     const [searchParams] = useSearchParams();
     const activeView = searchParams.get('view');
     const activeFolderId = searchParams.get('folderId');
+
+    if (!activeView && !activeFolderId) {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.set('view', 'my-files');
+        return <Navigate to={`/dashboard?${nextParams.toString()}`} replace />;
+    }
 
     let titleText = 'My files';
     if (activeView === 'shared') {
@@ -41,10 +47,21 @@ export default function DashboardPage() {
                 minHeight: '100vh',
                 boxSizing: 'border-box',
                 transition: 'margin-left 0.22s ease',
+                display: 'flex',
+                flexDirection: 'column',
             }}>
                 {/* My Files */}
-                <section style={{ marginBottom: '48px' }}>
-                    <div>
+                <section style={{
+                    marginBottom: '48px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    flex: 1,
+                }}>
+                    <div style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        flex: 1,
+                    }}>
                         {titleText && (
                             <h2 style={{
                                 margin: '0 0 20px',
