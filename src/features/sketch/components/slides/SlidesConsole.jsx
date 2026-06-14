@@ -8,6 +8,7 @@ export default function SlidesConsole({
   activeSlideId = 0,
   order,
   showRuler,
+  isHidden = false,
   onAdd,
   onSelect,
   onDelete,
@@ -33,6 +34,12 @@ export default function SlidesConsole({
                  border-y border-l border-gray-200/50
                  rounded-l-2xl shadow-[-8px_4px_30px_rgba(0,0,0,0.04)]
                  z-40 overflow-hidden`}
+      style={{
+        transition: 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease',
+        transform: isHidden ? 'translateX(110%)' : 'translateX(0)',
+        opacity: isHidden ? 0 : 1,
+        pointerEvents: isHidden ? 'none' : 'auto',
+      }}
       onClick={(e) => {
         e.stopPropagation();
         handleMenuClose();

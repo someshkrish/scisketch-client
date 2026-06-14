@@ -1,4 +1,4 @@
-import { Square, Circle, Type, Minus, ImageIcon, Lock, LockOpen, FlipHorizontal, FlipVertical, Copy, Trash2, RotateCw, X, ArrowUpToLine, ArrowUp, ArrowDown, ArrowDownToLine, Hexagon, Star } from "lucide-react";
+import { Square, Circle, Type, Minus, ImageIcon, Lock, LockOpen, FlipHorizontal, FlipVertical, Copy, Trash2, RotateCw, X, ArrowUpToLine, ArrowUp, ArrowDown, ArrowDownToLine, Hexagon, Star, Pin } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useFavorites } from "@/utils/useFavorites";
 
@@ -63,7 +63,9 @@ const SharedHeader = ({
     onClose,
     onReset,
     onFlip,
-    hideSize = false
+    hideSize = false,
+    isPinned = false,
+    onTogglePin,
 }) => {
     // Auto-hide size for text elements (they auto-size based on content)
     const isTextType = ["text", "label"].includes(element?.type);
@@ -158,6 +160,13 @@ const SharedHeader = ({
                             <RotateCw size={14} />
                         </button>
                     )}
+                    <button
+                        onClick={() => onTogglePin?.()}
+                        className={`p-1.5 rounded-lg transition ${isPinned ? 'text-blue-600 bg-blue-50' : 'text-gray-400 hover:text-gray-700 hover:bg-gray-100'}`}
+                        title={isPinned ? "Unpin editor" : "Pin editor"}
+                    >
+                        <Pin size={14} />
+                    </button>
                     <button onClick={() => onClose?.()} className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition" title="Close">
                         <X size={16} />
                     </button>

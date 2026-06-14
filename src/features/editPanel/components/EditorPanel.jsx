@@ -11,6 +11,8 @@ const EditorPanel = ({
   onDelete,
   onDuplicate,
   onClose,
+  isPinned = false,
+  onTogglePin,
   selectionIds,
   sceneGraph,
   onSelectAllSame
@@ -93,6 +95,8 @@ const EditorPanel = ({
         onDelete={onDelete}
         onDuplicate={onDuplicate}
         onClose={onClose}
+        isPinned={isPinned}
+        onTogglePin={onTogglePin}
         onSelectAllSame={onSelectAllSame}
         selectionIds={selectionIds}
       />

@@ -156,7 +156,9 @@ const LineEditPanel = ({
   onFlip,
   onDelete,
   onDuplicate,
-  onClose
+  onClose,
+  isPinned,
+  onTogglePin,
 }) => {
   const [showMorePresets, setShowMorePresets] = useState(false);
   const [sections, setSections] = useState({
@@ -203,6 +205,8 @@ const LineEditPanel = ({
         onDelete={onDelete}
         onDuplicate={onDuplicate}
         onClose={onClose}
+        isPinned={isPinned}
+        onTogglePin={onTogglePin}
         onReset={resetAll}
         hideSize={true}
       />

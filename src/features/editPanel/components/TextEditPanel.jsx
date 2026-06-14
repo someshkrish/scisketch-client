@@ -84,7 +84,9 @@ const TextEditPanel = ({
   onFlip,
   onDelete,
   onDuplicate,
-  onClose
+  onClose,
+  isPinned,
+  onTogglePin,
 }) => {
   const update = (props) => {
     const fontStyle = [
@@ -156,6 +158,8 @@ const TextEditPanel = ({
         onDelete={onDelete}
         onDuplicate={onDuplicate}
         onClose={onClose}
+        isPinned={isPinned}
+        onTogglePin={onTogglePin}
         onReset={resetText}
       />
 

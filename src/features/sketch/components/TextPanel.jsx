@@ -1,0 +1,203 @@
+import React, { useState } from 'react';
+import { X, Type } from 'lucide-react';
+
+export const TextPanel = ({
+    isOpen,
+    isClosing = false,
+    onAddText,
+    onClose,
+}) => {
+    const [textInput, setTextInput] = useState('');
+    const [fontSize, setFontSize] = useState(16);
+    const [fontFamily, setFontFamily] = useState('Arial');
+    const [fontColor, setFontColor] = useState('#000000');
+    const [fontStyle, setFontStyle] = useState('normal'); // normal, bold, italic, bold-italic
+
+    const fontFamilies = ['Arial', 'Times New Roman', 'Courier New', 'Georgia', 'Verdana', 'Comic Sans MS'];
+    const fontSizes = [10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48];
+
+    const handleAddText = () => {
+        if (!textInput.trim()) {
+            alert('Please enter some text');
+            return;
+        }
+
+        // Determine font weight and style
+        const isBold = fontStyle === 'bold' || fontStyle === 'bold-italic';
+        const isItalic = fontStyle === 'italic' || fontStyle === 'bold-italic';
+
+        const textNode = {
+            type: 'text',
+            text: textInput,
+            x: 100,
+            y: 100,
+            fontSize,
+            fontFamily,
+            fill: fontColor,
+            fontWeight: isBold ? 'bold' : 'normal',
+            fontStyle: isItalic ? 'italic' : 'normal',
+            width: 200,
+            align: 'left',
+            opacity: 1,
+        };
+
+        onAddText(textNode);
+        setTextInput('');
+        setFontSize(16);
+        setFontFamily('Arial');
+        setFontColor('#000000');
+        setFontStyle('normal');
+        onClose();
+    };
+
+    if (!isOpen) return null;
+
+    return (
+        <>
+        <div className={`${isClosing ? 'panel-pop-out pointer-events-none' : 'panel-pop-in'} absolute left-20 top-1/2 z-30 flex h-auto w-80 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white/95 shadow-xl backdrop-blur-xl`}>
+            <div className="panel-section panel-delay-1 flex items-center justify-between border-b border-gray-200 p-3">
+                <h2 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+                    <Type size={18} />
+                    Add Text
+                </h2>
+                <button
+                    onClick={onClose}
+                    className="rounded p-1 text-gray-500 transition-colors hover:bg-gray-100"
+                >
+                    <X size={18} />
+                </button>
+            </div>
+
+            <div className="panel-section panel-delay-2 space-y-3 border-b border-gray-200 p-3">
+                {/* Text Input */}
+                <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Text</label>
+                    <textarea
+                        value={textInput}
+                        onChange={(e) => setTextInput(e.target.value)}
+                        placeholder="Enter your text here..."
+                        className="w-full rounded-md border border-gray-200 p-2 text-sm text-gray-700 outline-none focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100 resize-none"
+                        rows={3}
+                    />
+                </div>
+
+                {/* Font Size */}
+                <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Font Size</label>
+                    <select
+                        value={fontSize}
+                        onChange={(e) => setFontSize(Number(e.target.value))}
+                        className="w-full rounded-md border border-gray-200 px-3 py-1.5 text-sm text-gray-700 outline-none focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100"
+                    >
+                        {fontSizes.map((size) => (
+                            <option key={size} value={size}>
+                                {size}px
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                {/* Font Family */}
+                <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Font</label>
+                    <select
+                        value={fontFamily}
+                        onChange={(e) => setFontFamily(e.target.value)}
+                        className="w-full rounded-md border border-gray-200 px-3 py-1.5 text-sm text-gray-700 outline-none focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100"
+                    >
+                        {fontFamilies.map((font) => (
+                            <option key={font} value={font}>
+                                {font}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                {/* Font Style */}
+                <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Style</label>
+                    <div className="flex gap-2">
+                        {[
+                            { id: 'normal', label: 'Normal' },
+                            { id: 'bold', label: 'Bold' },
+                            { id: 'italic', label: 'Italic' },
+                            { id: 'bold-italic', label: 'Bold Italic' },
+                        ].map((style) => (
+                            <button
+                                key={style.id}
+                                onClick={() => setFontStyle(style.id)}
+                                className={`flex-1 rounded-md border px-2 py-1 text-xs font-medium transition-all ${
+                                    fontStyle === style.id
+                                        ? 'border-emerald-700 bg-emerald-700 text-white'
+                                        : 'border-gray-200 text-gray-600 hover:bg-gray-100'
+                                }`}
+                            >
+                                {style.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Font Color */}
+                <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Color</label>
+                    <div className="flex gap-2 items-center">
+                        <input
+                            type="color"
+                            value={fontColor}
+                            onChange={(e) => setFontColor(e.target.value)}
+                            className="w-12 h-10 rounded-md border border-gray-200 cursor-pointer"
+                        />
+                        <input
+                            type="text"
+                            value={fontColor}
+                            onChange={(e) => setFontColor(e.target.value)}
+                            className="flex-1 rounded-md border border-gray-200 px-2 py-1.5 text-xs text-gray-700 outline-none focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100"
+                            placeholder="#000000"
+                        />
+                    </div>
+                </div>
+
+                {/* Preview */}
+                {textInput && (
+                    <div className="mt-2 p-2 bg-gray-50 rounded-md border border-gray-200">
+                        <p className="text-xs text-gray-600 mb-1">Preview:</p>
+                        <div
+                            style={{
+                                fontSize: `${fontSize}px`,
+                                fontFamily,
+                                color: fontColor,
+                                fontWeight: fontStyle === 'bold' || fontStyle === 'bold-italic' ? 'bold' : 'normal',
+                                fontStyle: fontStyle === 'italic' || fontStyle === 'bold-italic' ? 'italic' : 'normal',
+                                wordWrap: 'break-word',
+                            }}
+                        >
+                            {textInput}
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            {/* Add Button */}
+            <div className="panel-section panel-delay-3 flex gap-2 p-3">
+                <button
+                    onClick={handleAddText}
+                    className="flex-1 rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-800"
+                >
+                    Add Text
+                </button>
+                <button
+                    onClick={onClose}
+                    className="flex-1 rounded-md border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+                >
+                    Cancel
+                </button>
+            </div>
+        </div>
+        </>
+    );
+};
+
+export default TextPanel;
+
+

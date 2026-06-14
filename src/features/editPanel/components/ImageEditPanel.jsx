@@ -93,7 +93,9 @@ const ImageEditPanel = ({
   onDelete,
   onDuplicate,
   onClose,
-  onSelectAllSame
+  onSelectAllSame,
+  isPinned,
+  onTogglePin,
 }) => {
   const [sections, setSections] = useState({
     layers: true,
@@ -214,6 +216,8 @@ const ImageEditPanel = ({
         onDelete={onDelete}
         onDuplicate={onDuplicate}
         onClose={onClose}
+        isPinned={isPinned}
+        onTogglePin={onTogglePin}
         onReset={resetAll}
       />
 

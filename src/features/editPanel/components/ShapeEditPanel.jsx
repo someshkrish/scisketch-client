@@ -47,7 +47,9 @@ const ShapeEditPanel = ({
   onFlip,
   onDelete,
   onDuplicate,
-  onClose
+  onClose,
+  isPinned,
+  onTogglePin,
 }) => {
   const [showMorePresets, setShowMorePresets] = useState(false);
   const visiblePresets = showMorePresets ? PRESETS : PRESETS.slice(0, 12);
@@ -90,6 +92,8 @@ const ShapeEditPanel = ({
         onDelete={onDelete}
         onDuplicate={onDuplicate}
         onClose={onClose}
+        isPinned={isPinned}
+        onTogglePin={onTogglePin}
         onReset={resetAll}
       />
 

@@ -12,6 +12,7 @@ import { LuShapes } from "react-icons/lu";
 import IconsTemplatesPanel from "./IconsTemplatesPanel";
 import { PdbPanel } from "@/features/pdb";
 import BrushPanel from "./BrushPanel";
+import TextPanel from "./TextPanel";
 import { tw } from '@/theme/colors';
 
 const Sidebar = ({
@@ -145,6 +146,18 @@ const Sidebar = ({
                     activeSlide={activeSlide}
                     onUpdateNodeProperties={onUpdateNodeProperties}
                     onClose={() => closePanelWithAnimation("brush")}
+                />
+            )}
+
+            {(activePanel === "text" || closingPanel === "text") && (
+                <TextPanel
+                    isOpen={true}
+                    isClosing={closingPanel === "text"}
+                    onAddText={(textShape) => {
+                        onAddShape(textShape);
+                        closePanelWithAnimation("text");
+                    }}
+                    onClose={() => closePanelWithAnimation("text")}
                 />
             )}
         </div>

@@ -44,7 +44,9 @@ export default function ShortcutsHelp({ showRuler = false }) {
     { section: "Edit" },
     { keys: `${modifier} + Z`, action: "Undo" },
     { keys: redoShortcut, action: "Redo" },
-    { keys: `${modifier} + G`, action: "Group / ungroup selected object(s)" },
+    { keys: `${modifier} + G`, action: "Group selected object(s)" },
+    { keys: `${modifier} + Shift + G`, action: "Ungroup selected group" },
+    { keys: `${modifier} + D`, action: "Duplicate selected object(s)" },
     { keys: "Delete / Backspace", action: "Delete selected object(s)" },
     { section: "Selection & Movement" },
     { keys: "←", action: "Move selected object(s) left by 1px" },
@@ -52,6 +54,9 @@ export default function ShortcutsHelp({ showRuler = false }) {
     { keys: "↑", action: "Move selected object(s) up by 1px" },
     { keys: "↓", action: "Move selected object(s) down by 1px" },
     { keys: "Shift + Arrow", action: "Move selected object(s) by 10px" },
+    { section: "Brush" },
+    { keys: "Click", action: "Add brush point" },
+    { keys: "Enter", action: "Finish brush stroke" },
     { keys: "Esc", action: "Clear selection / exit current mode" },
   ];
 
