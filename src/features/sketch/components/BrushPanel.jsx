@@ -63,7 +63,7 @@ export const BrushPanel = ({
 
     return (
         <>
-        <div className={`${isClosing ? 'panel-pop-out pointer-events-none' : 'panel-pop-in'} absolute left-20 top-1/2 z-30 flex h-[620px] w-80 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white/95 shadow-xl backdrop-blur-xl`}>
+        <div className={`${isClosing ? 'panel-pop-out pointer-events-none' : 'panel-pop-in'} absolute left-20 top-1/2 z-30 flex h-auto max-h-[80vh] w-80 -translate-y-1/2 flex-col overflow-y-auto rounded-xl border border-gray-200 bg-white/95 shadow-xl backdrop-blur-xl`}>
             <div className="panel-section panel-delay-1 flex items-center justify-between border-b border-gray-200 p-3">
                 <h2 className="text-sm font-semibold text-gray-900">Biological Brushes</h2>
                 <button
@@ -158,9 +158,9 @@ export const BrushPanel = ({
 
             {/* Premium Brush Options Section */}
             {selectedBrush && (
-                <div key={selectedBrush.id} className="options-slide-up border-t border-gray-200 bg-white p-3.5 flex flex-col gap-3.5 shadow-[0_-4px_16px_rgba(0,0,0,0.02)]">
+                <div key={selectedBrush.id} className="border-t border-gray-200 bg-gradient-to-b from-white to-gray-50 p-3.5 space-y-3.5 shadow-inner">
                     {/* Line Configuration Selector */}
-                    <div>
+                    <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
                         <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1.5">Line Configuration</span>
                         <div className="grid grid-cols-3 gap-1 rounded-lg bg-gray-100 p-0.5">
                             {['single', 'double', 'multiple'].map((style) => (
@@ -180,7 +180,7 @@ export const BrushPanel = ({
                     </div>
 
                     {/* Mode Selector */}
-                    <div>
+                    <div className="animate-in fade-in slide-in-from-bottom-2 duration-300 delay-100">
                         <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1.5">Drawing Mode</span>
                         <div className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-0.5">
                             {[
