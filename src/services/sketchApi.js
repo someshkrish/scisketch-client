@@ -31,8 +31,17 @@ export async function createSketch(name = 'Untitled Sketch', type = 1) {
  * Fetch all sketch records for the current user.
  * @returns {Promise<Array>} list of sketches
  */
-export async function listSketches() {
-    const res = await fetch(`${BASE}/list`, { credentials: 'include' });
+export async function listSketches({ page = 0, size = 12, sortBy = 'updatedAt', sortDir = 'desc', search, category, folderId } = {}) {
+    const params = new URLSearchParams();
+    params.append('page', page);
+    params.append('size', size);
+    params.append('sortBy', sortBy);
+    params.append('sortDir', sortDir);
+    if (search !== undefined && search !== null && search !== '') params.append('search', search);
+    if (category !== undefined && category !== null && category !== '') params.append('category', category);
+    if (folderId !== undefined && folderId !== null && folderId !== '') params.append('folderId', folderId);
+
+    const res = await fetch(`${BASE}/list?${params.toString()}`, { credentials: 'include' });
     if (!res.ok) {
         throw new Error(`Failed to load sketches (${res.status})`);
     }
