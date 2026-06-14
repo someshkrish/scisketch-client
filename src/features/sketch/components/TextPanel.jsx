@@ -22,11 +22,17 @@ export const TextPanel = ({
             return;
         }
 
-        // Determine font weight and style
-        const isBold = fontStyle === 'bold' || fontStyle === 'bold-italic';
-        const isItalic = fontStyle === 'italic' || fontStyle === 'bold-italic';
+        // Build fontStyle string from fontStyle state
+        let computedFontStyle = '';
+        if (fontStyle === 'bold') computedFontStyle = 'bold';
+        else if (fontStyle === 'italic') computedFontStyle = 'italic';
+        else if (fontStyle === 'bold-italic') computedFontStyle = 'bold italic';
+
+        // Generate unique ID for the text node
+        const id = `text-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
         const textNode = {
+            id,
             type: 'text',
             text: textInput,
             x: 100,
@@ -34,11 +40,23 @@ export const TextPanel = ({
             fontSize,
             fontFamily,
             fill: fontColor,
-            fontWeight: isBold ? 'bold' : 'normal',
-            fontStyle: isItalic ? 'italic' : 'normal',
+            fontStyle: computedFontStyle || 'normal',
             width: 200,
             align: 'left',
+            vAlign: 'top',
             opacity: 1,
+            lineSpacing: 1.15,
+            letterSpacing: 0,
+            curve: "None",
+            curveAmount: 0,
+            bgFill: "transparent",
+            bgCornerRadius: 0,
+            bgPadding: 0,
+            bgStroke: "transparent",
+            bgStrokeWidth: 0,
+            listStyle: "none",
+            indent: 0,
+            textShadow: { enabled: false, color: "#000000", x: 2, y: 2 }
         };
 
         onAddText(textNode);
@@ -199,5 +217,8 @@ export const TextPanel = ({
 };
 
 export default TextPanel;
+
+
+
 
 
