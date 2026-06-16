@@ -261,9 +261,7 @@ const buildGraphPayload = (graphType, data, config, chartTitle, xLabel, yLabel, 
       }
     }
   } else if (['pie', 'donut'].includes(graphType)) {
-    const finalCategory = category || x;
-    const finalValue = value || y;
-    const pieData = sanitizedData.map(d => ({ label: String(d[finalCategory]), value: Number(d[finalValue]) }));
+    const pieData = sanitizedData.map(d => ({ label: String(d[category]), value: Number(d[value]) }));
     return { endpoint: '/api/chart/pie/base64', body: { data: pieData, title: chartTitle, style, graphType } };
   } else if (graphType === 'heatmap') {
     const hx = config.xAxis; const hy = config.yAxis;
@@ -661,13 +659,9 @@ const DisplayedDataPanel = ({ currentGraph, datasets, activeDatasetIndex, graphC
       cfg.yAxes.forEach(col => { if (col) columnsSet.add(col); });
     }
     if (cfg.grouping) columnsSet.add(cfg.grouping);
-    if (cfg.sample) columnsSet.add(cfg.sample);
     if (cfg.category) columnsSet.add(cfg.category);
     if (cfg.value) columnsSet.add(cfg.value);
     if (cfg.zAxis) columnsSet.add(cfg.zAxis);
-    if (cfg.dataColumns && cfg.dataColumns.length > 0) {
-      cfg.dataColumns.forEach(col => { if (col) columnsSet.add(col); });
-    }
 
     finalColumns = Array.from(columnsSet).filter(Boolean);
   }
@@ -774,22 +768,13 @@ const mapGraphFromEditContext = (editContext) => {
       ? (typeof config.style_overrides === 'string' ? JSON.parse(config.style_overrides) : config.style_overrides) 
       : {};
       
-  const parsedConfigOverrides = config.config_overrides 
-      ? (typeof config.config_overrides === 'string' ? JSON.parse(config.config_overrides) : config.config_overrides) 
-      : {};
-
   const mappedConfig = {
       xAxis: config.x_axis || '',
       yAxis: config.y_axes?.[0] || '',
       grouping: config.grouping || '',
-      sample: config.sample || '',
       category: config.category || '',
       value: config.value || '',
       dataLayout: config.data_layout || 'long',
-      rowLabel: config.row_label || '',
-      dataColumns: config.data_columns 
-          ? (typeof config.data_columns === 'string' ? JSON.parse(config.data_columns) : config.data_columns) 
-          : [],
       yAxes: config.y_axes 
           ? (typeof config.y_axes === 'string' ? JSON.parse(config.y_axes) : config.y_axes) 
           : []
@@ -806,7 +791,7 @@ const mapGraphFromEditContext = (editContext) => {
       parentItemName: sub_dataset?.name || null,
       config: mappedConfig,
       styleOverrides: parsedStyle,
-      configOverrides: parsedConfigOverrides
+      filters: graph.filters || []
   };
 };
 
@@ -936,17 +921,50 @@ const DatasetAndGraphIllustrationPage = () => {
       xAxis: "",
       yAxis: "",
       grouping: "",
-      sample: "",
       category: "",
       value: "",
-      dataLayout: "long", // 'long' (XYZ) or 'wide' (Matrix)
-      rowLabel: "",
-      dataColumns: [],
+      dataLayout: "long",
       yAxes: []
   });
 
   const [selectedSubsheetIndex, setSelectedSubsheetIndex] = useState('main'); // 'main' or a number representing index in items
   const [showVariables, setShowVariables] = useState(true);
+  const [columnsMetadata, setColumnsMetadata] = useState([]);
+
+  const activeSheetId = useMemo(() => {
+    const activeDs = datasets[activeDatasetIndex];
+    if (!activeDs) return null;
+    if (selectedSubsheetIndex === 'main') {
+      return activeDs.backendId || activeDs.id;
+    } else {
+      return activeDs.items?.[selectedSubsheetIndex]?.id || null;
+    }
+  }, [datasets, activeDatasetIndex, selectedSubsheetIndex]);
+
+  useEffect(() => {
+    if (queryView !== 'graphedit' && queryView !== 'graphcreation') {
+      setColumnsMetadata([]);
+      return;
+    }
+
+    if (!activeSheetId || (typeof activeSheetId === 'string' && activeSheetId.startsWith('temp-'))) {
+      setColumnsMetadata([]);
+      return;
+    }
+
+    fetch(`/api/datasets/${activeSheetId}/columns-metadata`)
+      .then(res => {
+        if (!res.ok) throw new Error("Failed to fetch column metadata");
+        return res.json();
+      })
+      .then(data => {
+        setColumnsMetadata(data || []);
+      })
+      .catch(err => {
+        console.error("Failed to load columns metadata:", err);
+        setColumnsMetadata([]);
+      });
+  }, [activeSheetId, queryView]);
 
   useEffect(() => {
     setSelectedSubsheetIndex('main');
@@ -1124,12 +1142,9 @@ const DatasetAndGraphIllustrationPage = () => {
       xAxis: '',
       yAxis: '',
       grouping: '',
-      sample: '',
       category: '',
       value: '',
       dataLayout: 'long',
-      rowLabel: '',
-      dataColumns: [],
       yAxes: []
     });
     
@@ -1238,16 +1253,8 @@ const DatasetAndGraphIllustrationPage = () => {
       setGraphConfig(mappedGraph.config);
 
       setActiveDatasetIndex(targetDsIdx);
-      if (subDataset?.name) {
-        setActiveItem(subDataset.name);
-        const newIdx = nextSheets[targetDsIdx].items.findIndex(
-          item => (item.name || item.subdatasetname) === subDataset.name
-        );
-        setSelectedSubsheetIndex(newIdx !== -1 ? newIdx : 'main');
-      } else {
-        setSelectedSubsheetIndex('main');
-        setActiveItem(null);
-      }
+      setSelectedSubsheetIndex('main');
+      setActiveItem(null);
 
       setViewMode('graph');
       navigate(`/analysis?projectId=${projectId}&view=graphedit&graphId=${mappedGraph.id}`);
@@ -1311,6 +1318,10 @@ const DatasetAndGraphIllustrationPage = () => {
   }, [datasets, activeDatasetIndex, selectedSubsheetIndex]);
 
   const parentSheetColumns = useMemo(() => {
+    if (columnsMetadata && columnsMetadata.length > 0) {
+      return columnsMetadata.map(c => c.name);
+    }
+
     const activeDs = datasets[activeDatasetIndex];
     if (!activeDs) return [];
     
@@ -1372,19 +1383,16 @@ const DatasetAndGraphIllustrationPage = () => {
     console.log("[parentSheetColumns] Parent sheet data rows:", parentSheetData.length);
 
     return filteredCols;
-  }, [datasets, activeDatasetIndex, selectedSubsheetIndex, parentSheetData]);
+  }, [columnsMetadata, datasets, activeDatasetIndex, selectedSubsheetIndex, parentSheetData]);
 
   useEffect(() => {
     setGraphConfig({
       xAxis: "",
       yAxis: "",
       grouping: "",
-      sample: "",
       category: "",
       value: "",
       dataLayout: "long",
-      rowLabel: "",
-      dataColumns: [],
       yAxes: []
     });
     setDataFilters([]);
@@ -1456,7 +1464,13 @@ const DatasetAndGraphIllustrationPage = () => {
     return null;
   }, [selectedGraphType]);
 
-  const getColumnsByType = (desiredType) => {
+  const getColumnsByType = useCallback((desiredType) => {
+    if (columnsMetadata && columnsMetadata.length > 0) {
+      return columnsMetadata
+        .filter(c => c.type === desiredType)
+        .map(c => c.name);
+    }
+
     if (!datasets[activeDatasetIndex]?.data) return [];
     
     // Derive headers using the same normalisation as getActiveTableData
@@ -1484,7 +1498,7 @@ const DatasetAndGraphIllustrationPage = () => {
         const isContinuous = totalCount > 0 && (numCount / totalCount) > 0.8;
         return desiredType === 'continuous' ? isContinuous : !isContinuous;
     });
-  };
+  }, [columnsMetadata, datasets, activeDatasetIndex]);
 
   // ── Save analysis result to backend after a curve fit ───────────────────
   const handleFitSaved = async (fitData) => {
@@ -1513,10 +1527,15 @@ const DatasetAndGraphIllustrationPage = () => {
       : (graphConfig.yAxis ? [graphConfig.yAxis] : []);
     
     const filteredColumns = [];
-    if (x) filteredColumns.push(x);
-    if (yAxes && yAxes.length > 0) filteredColumns.push(...yAxes);
-    if (graphConfig.grouping) filteredColumns.push(graphConfig.grouping);
-    if (graphConfig.value) filteredColumns.push(graphConfig.value);
+    if (['pie', 'donut'].includes(selectedGraphType)) {
+      if (graphConfig.category) filteredColumns.push(graphConfig.category);
+      if (graphConfig.value) filteredColumns.push(graphConfig.value);
+    } else {
+      if (x) filteredColumns.push(x);
+      if (yAxes && yAxes.length > 0) filteredColumns.push(...yAxes);
+      if (graphConfig.grouping) filteredColumns.push(graphConfig.grouping);
+      if (graphConfig.value) filteredColumns.push(graphConfig.value);
+    }
 
     let subDatasetData = data;
     if (filteredColumns.length > 0) {
@@ -1563,13 +1582,21 @@ const DatasetAndGraphIllustrationPage = () => {
       const activeDataset = datasets[activeDatasetIndex];
       let newGraphName = `Graph 1`;
       
+      const finalConfig = { ...graphConfig };
+      if (['pie', 'donut'].includes(selectedGraphType)) {
+        finalConfig.xAxis = '';
+        finalConfig.yAxis = '';
+        finalConfig.yAxes = [];
+        finalConfig.grouping = '';
+      }
+
       const newGraph = {
         id: `graph_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         createdAt: new Date().toISOString(),
         name: newGraphName,
         image: json.image,
         type: selectedGraphType,
-        config: { ...graphConfig },
+        config: finalConfig,
         styleOverrides: style,
         filters: dataFilters,
       };
@@ -1602,7 +1629,8 @@ const DatasetAndGraphIllustrationPage = () => {
         };
 
         targetDataset.items = [...(targetDataset.items || []), newItem];
-        setActiveItem(newItemName);
+        setActiveItem(null);
+        setSelectedSubsheetIndex('main');
       } else {
         const items = [...(targetDataset.items || [])];
         const itemIdx = Number(selectedSubsheetIndex);
@@ -1633,7 +1661,8 @@ const DatasetAndGraphIllustrationPage = () => {
         };
 
         targetDataset.items = [...(targetDataset.items || []), newItem];
-        setActiveItem(newItemName);
+        setActiveItem(null);
+        setSelectedSubsheetIndex('main');
       }
 
       targetDataset.dirty = true;
@@ -1704,7 +1733,13 @@ const DatasetAndGraphIllustrationPage = () => {
       font_style: styleOverrides.fontStyle ?? 'normal',
     };
 
-    const configToUse = { ...cfg, ...(styleOverrides.configOverrides || {}) };
+    const configToUse = { ...cfg };
+    if (['pie', 'donut'].includes(graphType)) {
+      configToUse.xAxis = '';
+      configToUse.yAxis = '';
+      configToUse.yAxes = [];
+      configToUse.grouping = '';
+    }
     const payload = buildGraphPayload(graphType, data, configToUse, chartTitle, xLabel, yLabel, style);
 
     if (!payload) return;
@@ -1739,7 +1774,7 @@ const DatasetAndGraphIllustrationPage = () => {
       const updatedDatasets = [...datasets];
       const activeDs = updatedDatasets[activeDatasetIndex];
       const items = [...(activeDs.items || [])];
-      const itemIndex = items.findIndex(i => i.subdatasetname === activeItem);
+      const itemIndex = items.findIndex(i => i.subdatasetname === activeItem || i.graphs?.some(g => g.id === currentGraph.id));
       if (itemIndex !== -1) {
         const graphs = [...(items[itemIndex].graphs || [])];
         const graphIndex = graphs.findIndex(g => g.id === currentGraph.id || g.name === currentGraph.name);
@@ -1750,7 +1785,7 @@ const DatasetAndGraphIllustrationPage = () => {
         }
       }
       setDatasets(updatedDatasets);
-      showGraph(newGraph, activeItem);
+      showGraph(newGraph, null);
       setNotification("Graph updated successfully!");
       setTimeout(() => setNotification(null), 3000);
     } catch (err) {
@@ -1992,16 +2027,8 @@ const DatasetAndGraphIllustrationPage = () => {
             setGraphConfig(mappedGraph.config);
             setActiveDatasetIndex(targetDsIdx);
 
-            if (subDataset?.name) {
-              setActiveItem(subDataset.name);
-              const newIdx = nextSheets[targetDsIdx].items.findIndex(
-                item => (item.name || item.subdatasetname) === subDataset.name
-              );
-              setSelectedSubsheetIndex(newIdx !== -1 ? newIdx : 'main');
-            } else {
-              setSelectedSubsheetIndex('main');
-              setActiveItem(null);
-            }
+            setSelectedSubsheetIndex('main');
+            setActiveItem(null);
 
             setViewMode('graph');
             setShowRightSidebar(true);
@@ -2304,9 +2331,8 @@ const DatasetAndGraphIllustrationPage = () => {
           setActiveDatasetIndex(datasetIndex);
       }
       
-      if (parentItemName) {
-          setActiveItem(parentItemName);
-      }
+      setActiveItem(null);
+      setSelectedSubsheetIndex('main');
       
       navigate(`/analysis?projectId=${projectId}&view=graphedit&graphId=${graph.id}`);
   };
@@ -2940,32 +2966,16 @@ const DatasetAndGraphIllustrationPage = () => {
   }, [datasets]);
 
   const datasetOptions = useMemo(() => {
-    return allTabs.map((tab, idx) => ({
-      label: tab.name,
+    return datasets.map((ds, idx) => ({
+      label: ds.name,
       value: idx
     }));
-  }, [allTabs]);
-
-  const activeTabIdx = useMemo(() => {
-    return allTabs.findIndex(tab => 
-      tab.dsIndex === activeDatasetIndex &&
-      ((tab.type === 'dataset' && activeItem === null) ||
-       (tab.type === 'item' && activeItem === tab.name))
-    );
-  }, [allTabs, activeDatasetIndex, activeItem]);
+  }, [datasets]);
 
   const handleSelectDatasetOption = (idx) => {
-      const tab = allTabs[idx];
-      if (!tab) return;
-      
-      setActiveDatasetIndex(tab.dsIndex);
-      if (tab.type === 'item') {
-          setSelectedSubsheetIndex(tab.itemIndex);
-          setActiveItem(tab.name);
-      } else {
-          setSelectedSubsheetIndex('main');
-          setActiveItem(null);
-      }
+      setActiveDatasetIndex(idx);
+      setSelectedSubsheetIndex('main');
+      setActiveItem(null);
   };
   
   console.log('Rendering with datasets:', datasets, 'Generated allTabs:', allTabs);
@@ -3066,7 +3076,7 @@ const DatasetAndGraphIllustrationPage = () => {
                 <CustomDropdown
                   label="SELECT DATA SET"
                   options={datasetOptions}
-                  value={activeTabIdx !== -1 ? activeTabIdx : 0}
+                  value={activeDatasetIndex}
                   onChange={handleSelectDatasetOption}
                   placeholder="Select dataset"
                 />
@@ -3106,43 +3116,60 @@ const DatasetAndGraphIllustrationPage = () => {
                 </button>
               </div>
 
-              {/* X-AXIS VARIABLE */}
-              <div>
-                <CustomDropdown
-                  label="X-AXIS VARIABLE"
-                  options={parentSheetColumns.map(c => ({ label: c, value: c }))}
-                  value={graphConfig.xAxis}
-                  onChange={(v) => setGraphConfig(p => ({ ...p, xAxis: v }))}
-                  placeholder="Select variable"
-                />
-              </div>
+              {/* CATEGORY VARIABLE (only for pie/donut) */}
+              {['pie', 'donut'].includes(selectedGraphType) && (
+                <div>
+                  <CustomDropdown
+                    label="CATEGORY VARIABLE"
+                    options={parentSheetColumns.map(c => ({ label: c, value: c }))}
+                    value={graphConfig.category}
+                    onChange={(v) => setGraphConfig(p => ({ ...p, category: v }))}
+                    placeholder="Select category"
+                  />
+                </div>
+              )}
 
-              {/* Y-AXIS VARIABLE */}
-              <div>
-                <CustomDropdown
-                  label="Y-AXIS VARIABLE"
-                  options={parentSheetColumns.map(c => ({ label: c, value: c }))}
-                  value={graphConfig.yAxis || graphConfig.yAxes?.[0]}
-                  onChange={(v) => setGraphConfig(p => ({ ...p, yAxis: v, yAxes: [v] }))}
-                  placeholder="Select variable"
-                />
-              </div>
-
-              {/* VALUE VARIABLE (only for heatmap/well_plate) */}
-              {['heatmap', 'well_plate'].includes(selectedGraphType) && (
+              {/* VALUE VARIABLE (only for heatmap, well_plate, pie, donut) */}
+              {(['heatmap', 'well_plate'].includes(selectedGraphType) || ['pie', 'donut'].includes(selectedGraphType)) && (
                 <div>
                   <CustomDropdown
                     label="VALUE VARIABLE"
                     options={parentSheetColumns.map(c => ({ label: c, value: c }))}
                     value={graphConfig.value}
                     onChange={(v) => setGraphConfig(p => ({ ...p, value: v }))}
+                    placeholder="Select value"
+                  />
+                </div>
+              )}
+
+              {/* X-AXIS VARIABLE (not for pie/donut) */}
+              {!['pie', 'donut'].includes(selectedGraphType) && (
+                <div>
+                  <CustomDropdown
+                    label="X-AXIS VARIABLE"
+                    options={parentSheetColumns.map(c => ({ label: c, value: c }))}
+                    value={graphConfig.xAxis}
+                    onChange={(v) => setGraphConfig(p => ({ ...p, xAxis: v }))}
                     placeholder="Select variable"
                   />
                 </div>
               )}
 
-              {/* GROUPING VARIABLE (OPTIONAL) */}
-              {!['heatmap', 'well_plate'].includes(selectedGraphType) && (
+              {/* Y-AXIS VARIABLE (not for pie/donut) */}
+              {!['pie', 'donut'].includes(selectedGraphType) && (
+                <div>
+                  <CustomDropdown
+                    label="Y-AXIS VARIABLE"
+                    options={parentSheetColumns.map(c => ({ label: c, value: c }))}
+                    value={graphConfig.yAxis || graphConfig.yAxes?.[0]}
+                    onChange={(v) => setGraphConfig(p => ({ ...p, yAxis: v, yAxes: [v] }))}
+                    placeholder="Select variable"
+                  />
+                </div>
+              )}
+
+              {/* GROUPING VARIABLE (OPTIONAL) (not for heatmap, well_plate, pie, donut) */}
+              {!['heatmap', 'well_plate', 'pie', 'donut'].includes(selectedGraphType) && (
                 <div>
                   <CustomDropdown
                     label="GROUPING VARIABLE (OPTIONAL)"
@@ -3164,12 +3191,15 @@ const DatasetAndGraphIllustrationPage = () => {
                 onClick={handleCreateGraph}
                 disabled={
                   !selectedGraphType || 
-                  !graphConfig.xAxis || 
-                  !(graphConfig.yAxis || graphConfig.yAxes?.[0]) ||
-                  (['heatmap', 'well_plate'].includes(selectedGraphType) && !graphConfig.value)
+                  (['pie', 'donut'].includes(selectedGraphType)
+                    ? (!graphConfig.category || !graphConfig.value)
+                    : (!graphConfig.xAxis || !(graphConfig.yAxis || graphConfig.yAxes?.[0]) || (['heatmap', 'well_plate'].includes(selectedGraphType) && !graphConfig.value)))
                 }
                 className={`w-full py-3 rounded-xl font-bold transition-all text-sm tracking-wide ${
-                  (!selectedGraphType || !graphConfig.xAxis || !(graphConfig.yAxis || graphConfig.yAxes?.[0]) || (['heatmap', 'well_plate'].includes(selectedGraphType) && !graphConfig.value))
+                  (!selectedGraphType || 
+                  (['pie', 'donut'].includes(selectedGraphType)
+                    ? (!graphConfig.category || !graphConfig.value)
+                    : (!graphConfig.xAxis || !(graphConfig.yAxis || graphConfig.yAxes?.[0]) || (['heatmap', 'well_plate'].includes(selectedGraphType) && !graphConfig.value))))
                     ? 'bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200'
                     : 'bg-[#2D4A3E] text-white hover:bg-[#1f352c] shadow-[0_4px_14px_rgba(45,74,62,0.25)] hover:translate-y-[-1px]'
                 }`}

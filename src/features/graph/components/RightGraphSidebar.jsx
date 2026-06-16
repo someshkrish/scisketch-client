@@ -76,18 +76,13 @@ const RightGraphSidebar = ({
   }, [activeDataset?.id, projectId]);
 
   useEffect(() => {
+    if (panelView !== 'list') return;
     setSidebarGraphs([]);
     setPage(0);
     setHasMore(true);
     isFetchingRef.current = false;
     fetchSidebarGraphs(0, true);
-  }, [activeDataset?.id, fetchSidebarGraphs]);
-
-  useEffect(() => {
-    if (panelView === 'list') {
-      fetchSidebarGraphs(0, true);
-    }
-  }, [panelView, fetchSidebarGraphs]);
+  }, [activeDataset?.id, panelView, fetchSidebarGraphs]);
 
   useEffect(() => {
     if (panelView !== 'list') return;

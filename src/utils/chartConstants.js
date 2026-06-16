@@ -18,7 +18,7 @@ export const CHART_CATEGORIES = {
             { value: "mean_point", label: "Mean/Median Point" },
             { value: "mean_line", label: "Mean/Median Line" }
         ],
-        requires: ["xAxis", "yAxis"] // Basic requirements, grouping/sample optional
+        requires: ["xAxis", "yAxis"] // Basic requirements, grouping optional
     },
     continuous: {
         label: "Continuous Graph",

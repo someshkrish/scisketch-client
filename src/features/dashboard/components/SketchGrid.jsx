@@ -579,6 +579,7 @@ export default function SketchGrid() {
     const [isFetching, setIsFetching] = useState(false);
     const [error, setError] = useState(null);
 
+
     const activeFolderId = searchParams.get('folderId');
     const activeView = searchParams.get('view');
     const activeFolder = folders.find(f => f.id === activeFolderId);
@@ -647,6 +648,8 @@ export default function SketchGrid() {
         if (pageToFetch === 0) {
             setInitialLoading(true);
         }
+        
+        const startTime = Date.now();
         try {
             const mappedSort = mapSortBy(sortBy);
             const categoryApiArg = activeCategory === 'all' ? '' : activeCategory;
@@ -659,6 +662,14 @@ export default function SketchGrid() {
                 category: categoryApiArg,
                 folderId: activeFolderId || ''
             });
+
+            // Enforce minimum delay of 500ms if pageToFetch === 0 (to show skeleton smoothly)
+            if (pageToFetch === 0) {
+                const duration = Date.now() - startTime;
+                if (duration < 500) {
+                    await new Promise(resolve => setTimeout(resolve, 500 - duration));
+                }
+            }
 
             if (isReset) {
                 setItems(data.content || []);
@@ -771,22 +782,7 @@ export default function SketchGrid() {
         }
     }
 
-    if (initialLoading) {
-        return (
-            <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
-                {[...Array(4)].map((_, i) => (
-                    <div key={i} style={{
-                        width: '220px',
-                        height: '196px',
-                        borderRadius: dashboard.cardRadius,
-                        background: dashboard.cardPreviewBg,
-                        animation: 'pulse 1.5s ease-in-out infinite',
-                    }} />
-                ))}
-                <style>{`@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }`}</style>
-            </div>
-        );
-    }
+
 
     if (error) {
         return (
@@ -853,7 +849,7 @@ export default function SketchGrid() {
         );
     }
 
-    if (items.length === 0 && !activeFolderId) {
+    if (items.length === 0 && !activeFolderId && activeCategory === 'all' && !debouncedSearchQuery && !initialLoading) {
         return <EmptyState />;
     }
 
@@ -1093,7 +1089,31 @@ export default function SketchGrid() {
             </div>
 
             {/* Grid Container */}
-            {items.length === 0 ? (
+            {initialLoading ? (
+                <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                    gap: '16px',
+                    animation: 'fadeIn 0.2s ease-out forwards',
+                }}>
+                    {[...Array(4)].map((_, i) => (
+                        <div key={`skeleton-initial-${i}`} style={{
+                            width: '220px',
+                            height: '196px',
+                            borderRadius: dashboard.cardRadius,
+                            background: dashboard.cardPreviewBg,
+                            animation: 'pulse 1.5s ease-in-out infinite',
+                        }} />
+                    ))}
+                    <style>{`
+                        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+                        @keyframes fadeIn {
+                            from { opacity: 0; transform: translateY(8px); }
+                            to { opacity: 1; transform: translateY(0); }
+                        }
+                    `}</style>
+                </div>
+            ) : items.length === 0 ? (
                 activeFolderId ? (
                     <div style={{
                         display: 'flex',
@@ -1107,6 +1127,7 @@ export default function SketchGrid() {
                         border: '1.5px dashed #E2E8F0',
                         borderRadius: '12px',
                         textAlign: 'center',
+                        animation: 'fadeIn 0.35s ease-out forwards',
                     }}>
                         <div style={{
                             width: '64px',
@@ -1132,7 +1153,7 @@ export default function SketchGrid() {
                                 fontFamily: 'Inter, sans-serif',
                                 fontSize: '13px',
                                 color: '#64748B',
-                            }}>Move existing items here or create a new design inside this folder.</p>
+                             }}>Move existing items here or create a new design inside this folder.</p>
                         </div>
                     </div>
                 ) : (
@@ -1148,6 +1169,7 @@ export default function SketchGrid() {
                         background: '#F8FAFC',
                         color: '#64748B',
                         textAlign: 'center',
+                        animation: 'fadeIn 0.35s ease-out forwards',
                     }}>
                         <p style={{ margin: 0, fontWeight: 600, fontSize: '14px', color: '#334155' }}>No files found</p>
                         <p style={{ margin: '4px 0 0', fontSize: '12px' }}>Try adjusting your search query or category filters.</p>
@@ -1158,6 +1180,7 @@ export default function SketchGrid() {
                     display: 'grid',
                     gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
                     gap: '16px',
+                    animation: 'fadeIn 0.35s ease-out forwards',
                 }}>
                     {items.map(item => (
                         <SketchCard key={item.id} item={item} onDelete={handleDelete} onMoveToFolder={setMovingSketch} />
