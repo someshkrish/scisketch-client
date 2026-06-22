@@ -34,7 +34,19 @@ export const ExportRendererPage = () => {
     window.scisketchExport = {
       loadSketch: async (payload) => {
         console.log('[ExportRenderer] Payload loaded');
-        
+
+        // Normalize any nested sceneGraph properties to standard camelCase sceneGraph
+        // Do NOT overwrite if it contains layoutState or dimensions at the root of payload.sceneGraph (representing a poster)
+        if (
+          payload.sceneGraph &&
+          payload.sceneGraph.sceneGraph &&
+          !payload.sceneGraph.layoutState &&
+          !payload.sceneGraph.width &&
+          !payload.sceneGraph.height
+        ) {
+          payload.sceneGraph = payload.sceneGraph.sceneGraph;
+        }
+
         let normalizedSlides = [];
         
         const normalizeSlide = (slide, fallbackId) => {
@@ -86,12 +98,63 @@ export const ExportRendererPage = () => {
         } else if (payload.sceneGraph?.layers && Array.isArray(payload.sceneGraph.layers)) {
           // Wrapped persisted illustration state
           normalizedSlides = payload.sceneGraph.layers.map((s, i) => normalizeSlide(s, `slide-${i}`));
+        } else if (payload.sceneGraph?.sceneGraph?.nodes) {
+          // Poster/Single Slide mode where nodes are nested inside payload.sceneGraph.sceneGraph
+          normalizedSlides = [normalizeSlide(payload.sceneGraph, 'slide-0')];
         } else if (payload.sceneGraph?.nodes) {
-          // Single active slide
+          // Single active slide where nodes are direct child of payload.sceneGraph
           normalizedSlides = [normalizeSlide(payload, 'slide-0')];
         } else if (payload.nodes) {
           // Raw scene graph
           normalizedSlides = [normalizeSlide({ sceneGraph: payload }, 'slide-0')];
+        } else if (
+          payload.sceneGraph &&
+          typeof payload.sceneGraph === 'object' &&
+          !payload.sceneGraph.nodes &&
+          !payload.sceneGraph.slides &&
+          !payload.sceneGraph.layers
+        ) {
+          // Wrapped uninitialized sketch (e.g. from server payload.sceneGraph where S3 JSON is empty/metadata only)
+          const rootId = 'root';
+          const defaultSceneGraph = {
+            root: rootId,
+            nodes: {
+              [rootId]: {
+                id: rootId,
+                type: 'root',
+                parent: null,
+                children: [],
+                transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 },
+                properties: {}
+              }
+            }
+          };
+          const slide = {
+            ...payload.sceneGraph,
+            sceneGraph: defaultSceneGraph
+          };
+          normalizedSlides = [normalizeSlide(slide, 'slide-0')];
+        } else if (payload && typeof payload === 'object') {
+          // Direct uninitialized sketch
+          const rootId = 'root';
+          const defaultSceneGraph = {
+            root: rootId,
+            nodes: {
+              [rootId]: {
+                id: rootId,
+                type: 'root',
+                parent: null,
+                children: [],
+                transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 },
+                properties: {}
+              }
+            }
+          };
+          const slide = {
+            ...payload,
+            sceneGraph: defaultSceneGraph
+          };
+          normalizedSlides = [normalizeSlide(slide, 'slide-0')];
         } else {
           const keys = payload && typeof payload === 'object' ? Object.keys(payload).join(', ') : typeof payload;
           throw new Error(`Unsupported payload format. Expected { layers: [...] }, { slides: [...] }, or { sceneGraph: { nodes } }. Received keys: ${keys}`);
@@ -119,6 +182,7 @@ export const ExportRendererPage = () => {
         }
         
         console.log(`[ExportRenderer] Rendering slide ${slide.id}`);
+        console.log('[ExportRenderer] Slide properties:', JSON.stringify({ mode: slide.mode, width: slide.width, height: slide.height, hasLayoutState: !!slide.layoutState, numCols: slide.numCols, numRows: slide.numRows, keys: Object.keys(slide) }));
         stateRef.current.activeSlide = slide;
         setActiveSlide(slide);
       },
@@ -139,7 +203,69 @@ export const ExportRendererPage = () => {
             throw new Error(`Timeout waiting for Canvas to mount. StageRef: ${!!stageRef.current}, DOM: ${!!document.querySelector('.konvajs-content')}`);
         }
         
-        // Wait for all <img> elements to finish loading before capturing
+        // Gather and wait for all image URLs and font families in the activeSlide sceneGraph/backgroundImage to load/cache
+        const activeSlide = stateRef.current.activeSlide;
+        const urlsToLoad = [];
+        const fontFamilies = [];
+        if (activeSlide) {
+          if (activeSlide.backgroundImage) {
+            urlsToLoad.push(activeSlide.backgroundImage);
+          }
+          if (activeSlide.sceneGraph?.nodes) {
+            Object.values(activeSlide.sceneGraph.nodes).forEach(node => {
+              if (node.properties?.url) {
+                urlsToLoad.push(node.properties.url);
+              }
+              if (node.properties?.iconUrl) {
+                urlsToLoad.push(node.properties.iconUrl);
+              }
+              if (node.properties?.fontFamily) {
+                fontFamilies.push(node.properties.fontFamily);
+              }
+            });
+          }
+        }
+
+        const uniqueUrls = Array.from(new Set(urlsToLoad.filter(Boolean)));
+        await Promise.all(
+          uniqueUrls.map(url => new Promise(resolve => {
+            const img = new window.Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = img.onerror = resolve;
+            img.src = url;
+          }))
+        );
+
+        // Wait for all Konva images to be present and complete
+        for (let attempt = 0; attempt < 50; attempt++) {
+          const konvaImages = stageRef.current.find('Image');
+          const allComplete = konvaImages.every(kImg => {
+            const nativeImg = kImg.image();
+            return nativeImg && nativeImg.complete;
+          });
+          const expectedCount = uniqueUrls.length;
+          if (allComplete && konvaImages.length >= expectedCount) {
+            break;
+          }
+          await new Promise(r => setTimeout(r, 100));
+        }
+
+        // Preload and wait for all used font families to load
+        const uniqueFonts = Array.from(new Set(fontFamilies.filter(Boolean)));
+        await Promise.all(
+          uniqueFonts.map(font => {
+            return document.fonts.load(`12px "${font}"`)
+              .catch(err => console.warn(`[ExportRenderer] Failed to load font ${font}:`, err));
+          })
+        );
+        await document.fonts.ready;
+
+        // Force a redraw of the stage to apply newly loaded font metrics
+        if (stageRef.current) {
+          stageRef.current.draw();
+        }
+
+        // Wait for all standard HTML <img> elements to finish loading before capturing
         await Promise.all(
           Array.from(document.images).map(img =>
             img.complete
@@ -147,7 +273,7 @@ export const ExportRendererPage = () => {
               : new Promise(r => { img.onload = img.onerror = r; })
           )
         );
-        // Then grant two rAF cycles so Konva repaints with the loaded images
+        // Then grant two rAF cycles so Konva repaints with the loaded images and fonts
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
         console.log('[ExportRenderer] Stage ready');
       },
@@ -216,14 +342,22 @@ export const ExportRendererPage = () => {
           throw new Error('Stage not ready in captureTile. Did the component unmount?');
         }
 
+        const bg = stageRef.current.findOne('.canvas-background') || stageRef.current.findOne('Rect');
+        const W = bg ? bg.width() : (stateRef.current.activeSlide?.width || stageRef.current.width());
+        const H = bg ? bg.height() : (stateRef.current.activeSlide?.height || stageRef.current.height());
+
+        const prevW = stageRef.current.width();
+        const prevH = stageRef.current.height();
         const px = stageRef.current.x(), py = stageRef.current.y();
         const sx = stageRef.current.scaleX(), sy = stageRef.current.scaleY();
+
+        stageRef.current.width(W);
+        stageRef.current.height(H);
         stageRef.current.x(0); 
         stageRef.current.y(0); 
         stageRef.current.scaleX(1); 
         stageRef.current.scaleY(1);
-        
-        stageRef.current.batchDraw();
+        stageRef.current.draw();
 
         let dataUrl;
         try {
@@ -237,20 +371,24 @@ export const ExportRendererPage = () => {
             pixelRatio
           });
         } catch (err) {
+          stageRef.current.width(prevW);
+          stageRef.current.height(prevH);
           stageRef.current.x(px);
           stageRef.current.y(py);
           stageRef.current.scaleX(sx);
           stageRef.current.scaleY(sy);
-          stageRef.current.batchDraw();
+          stageRef.current.draw();
           throw err;
         }
 
         if (!dataUrl || dataUrl === 'data:,' || dataUrl.length < 100) {
+          stageRef.current.width(prevW);
+          stageRef.current.height(prevH);
           stageRef.current.x(px);
           stageRef.current.y(py);
           stageRef.current.scaleX(sx);
           stageRef.current.scaleY(sy);
-          stageRef.current.batchDraw();
+          stageRef.current.draw();
           throw new Error(`Tile capture failed: browser returned empty dataUrl (tile ${Math.round(width * pixelRatio)}×${Math.round(height * pixelRatio)} may exceed limits or canvas is tainted)`);
         }
         
@@ -262,13 +400,14 @@ export const ExportRendererPage = () => {
           }
         }
 
+        stageRef.current.width(prevW);
+        stageRef.current.height(prevH);
         stageRef.current.x(px);
         stageRef.current.y(py);
         stageRef.current.scaleX(sx);
         stageRef.current.scaleY(sy);
-        stageRef.current.batchDraw();
+        stageRef.current.draw();
 
-        const bg = stageRef.current.findOne('.canvas-background') || stageRef.current.findOne('Rect');
         const bgX = bg ? bg.x() : 0;
         const bgY = bg ? bg.y() : 0;
 
@@ -297,14 +436,18 @@ export const ExportRendererPage = () => {
 
         const effectiveRatio = pixelRatio || 1;
 
+        const prevW = stageRef.current.width();
+        const prevH = stageRef.current.height();
         const px = stageRef.current.x(), py = stageRef.current.y();
         const sx = stageRef.current.scaleX(), sy = stageRef.current.scaleY();
+
+        stageRef.current.width(W);
+        stageRef.current.height(H);
         stageRef.current.x(0); 
         stageRef.current.y(0); 
         stageRef.current.scaleX(1); 
         stageRef.current.scaleY(1);
-        
-        stageRef.current.batchDraw();
+        stageRef.current.draw();
 
         // Debug logging for empty PDF issue
         try {
@@ -319,34 +462,34 @@ export const ExportRendererPage = () => {
           console.error('[ExportRenderer] Debug log failed', e);
         }
 
-        let dataUrl = stageRef.current.toDataURL({
-          mimeType: 'image/png',
-          quality: 1,
-          x: X,
-          y: Y,
-          width: W,
-          height: H,
-          pixelRatio: effectiveRatio
-        });
-
-        if (!dataUrl || dataUrl === 'data:,' || dataUrl.length < 100) {
+        let dataUrl;
+        try {
+          dataUrl = stageRef.current.toDataURL({
+            mimeType: 'image/png',
+            quality: 1,
+            x: X,
+            y: Y,
+            width: W,
+            height: H,
+            pixelRatio: effectiveRatio
+          });
+        } finally {
+          stageRef.current.width(prevW);
+          stageRef.current.height(prevH);
           stageRef.current.x(px);
           stageRef.current.y(py);
           stageRef.current.scaleX(sx);
           stageRef.current.scaleY(sy);
-          stageRef.current.batchDraw();
+          stageRef.current.draw();
+        }
+
+        if (!dataUrl || dataUrl === 'data:,' || dataUrl.length < 100) {
           throw new Error(`PNG capture failed: browser returned empty dataUrl (canvas ${Math.round(W * effectiveRatio)}×${Math.round(H * effectiveRatio)} may exceed limits)`);
         }
         
         if (grayscale) {
           dataUrl = await toGrayscale(dataUrl);
         }
-
-        stageRef.current.x(px);
-        stageRef.current.y(py);
-        stageRef.current.scaleX(sx);
-        stageRef.current.scaleY(sy);
-        stageRef.current.batchDraw();
 
         console.log(`[ExportRenderer] PNG capture complete: ${Math.round(W * effectiveRatio)}×${Math.round(H * effectiveRatio)} px (ratio ${effectiveRatio.toFixed(3)})`);
         return {
@@ -372,43 +515,47 @@ export const ExportRendererPage = () => {
 
         const effectiveRatio = pixelRatio || 1;
 
+        const prevW = stageRef.current.width();
+        const prevH = stageRef.current.height();
         const px = stageRef.current.x(), py = stageRef.current.y();
         const sx = stageRef.current.scaleX(), sy = stageRef.current.scaleY();
+
+        stageRef.current.width(W);
+        stageRef.current.height(H);
         stageRef.current.x(0); 
         stageRef.current.y(0); 
         stageRef.current.scaleX(1); 
         stageRef.current.scaleY(1);
-        
-        stageRef.current.batchDraw();
+        stageRef.current.draw();
 
-        let dataUrl = stageRef.current.toDataURL({
-          mimeType: 'image/jpeg',
-          quality: quality || 0.92,
-          x: X,
-          y: Y,
-          width: W,
-          height: H,
-          pixelRatio: effectiveRatio
-        });
-
-        if (!dataUrl || dataUrl === 'data:,' || dataUrl.length < 100) {
+        let dataUrl;
+        try {
+          dataUrl = stageRef.current.toDataURL({
+            mimeType: 'image/jpeg',
+            quality: quality || 0.92,
+            x: X,
+            y: Y,
+            width: W,
+            height: H,
+            pixelRatio: effectiveRatio
+          });
+        } finally {
+          stageRef.current.width(prevW);
+          stageRef.current.height(prevH);
           stageRef.current.x(px);
           stageRef.current.y(py);
           stageRef.current.scaleX(sx);
           stageRef.current.scaleY(sy);
-          stageRef.current.batchDraw();
+          stageRef.current.draw();
+        }
+
+        if (!dataUrl || dataUrl === 'data:,' || dataUrl.length < 100) {
           throw new Error(`JPEG capture failed: browser returned empty dataUrl (canvas ${Math.round(W * effectiveRatio)}×${Math.round(H * effectiveRatio)} may exceed limits)`);
         }
         
         if (grayscale) {
           dataUrl = await toGrayscale(dataUrl, 'image/jpeg', quality || 0.92);
         }
-
-        stageRef.current.x(px);
-        stageRef.current.y(py);
-        stageRef.current.scaleX(sx);
-        stageRef.current.scaleY(sy);
-        stageRef.current.batchDraw();
 
         console.log(`[ExportRenderer] JPEG capture complete: ${Math.round(W * effectiveRatio)}×${Math.round(H * effectiveRatio)} px (ratio ${effectiveRatio.toFixed(3)})`);
         return {

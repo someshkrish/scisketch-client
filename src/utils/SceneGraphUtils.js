@@ -30,7 +30,7 @@ export function sceneGraphToRenderTree(sceneGraph) {
       return {
         type: 'group',
         id: node.id,
-        transform: node.transform,
+        transform: node.transform || { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 },
         properties: node.properties,
         children
       };
@@ -41,11 +41,11 @@ export function sceneGraphToRenderTree(sceneGraph) {
         shape: {
           id: node.id,
           type: node.type,
-          x: node.transform.x,
-          y: node.transform.y,
-          rotation: node.transform.rotation || 0,
-          scaleX: node.transform.scaleX || 1,
-          scaleY: node.transform.scaleY || 1,
+          x: node.transform?.x || 0,
+          y: node.transform?.y || 0,
+          rotation: node.transform?.rotation || 0,
+          scaleX: node.transform?.scaleX || 1,
+          scaleY: node.transform?.scaleY || 1,
           ...node.properties
         }
       };
@@ -389,11 +389,11 @@ function localToWorld(sceneGraph, nodeId) {
   // Base case: root or no parent
   if (!node.parent || node.parent === sceneGraph.root) {
     return {
-      x: node.transform.x,
-      y: node.transform.y,
-      rotation: node.transform.rotation || 0,
-      scaleX: node.transform.scaleX || 1,
-      scaleY: node.transform.scaleY || 1
+      x: node.transform?.x || 0,
+      y: node.transform?.y || 0,
+      rotation: node.transform?.rotation || 0,
+      scaleX: node.transform?.scaleX || 1,
+      scaleY: node.transform?.scaleY || 1
     };
   }
 
@@ -406,15 +406,15 @@ function localToWorld(sceneGraph, nodeId) {
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
 
-  const localX = node.transform.x * (parent.transform.scaleX || 1);
-  const localY = node.transform.y * (parent.transform.scaleY || 1);
+  const localX = (node.transform?.x || 0) * (parent?.transform?.scaleX || 1);
+  const localY = (node.transform?.y || 0) * (parent?.transform?.scaleY || 1);
 
   return {
     x: parentWorld.x + (localX * cos - localY * sin),
     y: parentWorld.y + (localX * sin + localY * cos),
-    rotation: parentWorld.rotation + (node.transform.rotation || 0),
-    scaleX: parentWorld.scaleX * (node.transform.scaleX || 1),
-    scaleY: parentWorld.scaleY * (node.transform.scaleY || 1)
+    rotation: parentWorld.rotation + (node.transform?.rotation || 0),
+    scaleX: parentWorld.scaleX * (node.transform?.scaleX || 1),
+    scaleY: parentWorld.scaleY * (node.transform?.scaleY || 1)
   };
 }
 
