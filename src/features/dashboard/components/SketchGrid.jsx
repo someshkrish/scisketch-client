@@ -36,6 +36,7 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
     const menuRef = useRef(null);
     const [isEditingName, setIsEditingName] = useState(false);
     const [editName, setEditName] = useState(item.name);
+    const [imageFailed, setImageFailed] = useState(false);
 
     useEffect(() => {
         function handleClickOutside(e) {
@@ -71,8 +72,8 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                 borderRadius: dashboard.cardRadius,
                 background: dashboard.cardInfoBg,
                 boxShadow: hovered ? dashboard.cardHoverShadow : dashboard.cardShadow,
-                transition: 'box-shadow 0.18s, transform 0.18s',
-                transform: hovered ? 'translateY(-2px)' : 'none',
+                border: hovered ? `1px solid ${brand.primary}` : '1px solid #E2E8F0',
+                transition: 'box-shadow 0.18s, border-color 0.18s',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
@@ -225,12 +226,12 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                         <rect x="212" y="18" width="14" height="14" rx="3.5" fill="rgba(255, 255, 255, 0.12)" />
                         <circle cx="219" cy="25" r="2.5" stroke="white" strokeWidth="1" />
                     </svg>
-                ) : item.thumbnailUrl ? (
+                ) : (item.thumbnailUrl && !imageFailed) ? (
                     <img
                         src={item.thumbnailUrl}
                         alt={item.name}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        onError={e => { e.currentTarget.style.display = 'none'; }}
+                        onError={() => setImageFailed(true)}
                     />
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
@@ -854,7 +855,7 @@ export default function SketchGrid() {
     }
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1, overflow: 'hidden' }}>
             {/* Folder Title Heading */}
             {activeFolder && (
                 <h2 style={{
@@ -1089,118 +1090,128 @@ export default function SketchGrid() {
             </div>
 
             {/* Grid Container */}
-            {initialLoading ? (
-                <div style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-                    gap: '16px',
-                    animation: 'fadeIn 0.2s ease-out forwards',
-                }}>
-                    {[...Array(4)].map((_, i) => (
-                        <div key={`skeleton-initial-${i}`} style={{
-                            width: '220px',
-                            height: '196px',
-                            borderRadius: dashboard.cardRadius,
-                            background: dashboard.cardPreviewBg,
-                            animation: 'pulse 1.5s ease-in-out infinite',
-                        }} />
-                    ))}
-                    <style>{`
-                        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
-                        @keyframes fadeIn {
-                            from { opacity: 0; transform: translateY(8px); }
-                            to { opacity: 1; transform: translateY(0); }
-                        }
-                    `}</style>
-                </div>
-            ) : items.length === 0 ? (
-                activeFolderId ? (
+            <div style={{
+                flex: 1,
+                overflowY: 'auto',
+                paddingRight: '6px',
+                marginRight: '-6px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '16px',
+            }}>
+                {initialLoading ? (
                     <div style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flex: 1,
-                        padding: '80px 32px',
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
                         gap: '16px',
-                        background: '#F8FAFC',
-                        border: '1.5px dashed #E2E8F0',
-                        borderRadius: '12px',
-                        textAlign: 'center',
-                        animation: 'fadeIn 0.35s ease-out forwards',
+                        animation: 'fadeIn 0.2s ease-out forwards',
                     }}>
+                        {[...Array(4)].map((_, i) => (
+                            <div key={`skeleton-initial-${i}`} style={{
+                                width: '220px',
+                                height: '196px',
+                                borderRadius: dashboard.cardRadius,
+                                background: dashboard.cardPreviewBg,
+                                animation: 'pulse 1.5s ease-in-out infinite',
+                            }} />
+                        ))}
+                        <style>{`
+                            @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+                            @keyframes fadeIn {
+                                from { opacity: 0; transform: translateY(8px); }
+                                to { opacity: 1; transform: translateY(0); }
+                            }
+                        `}</style>
+                    </div>
+                ) : items.length === 0 ? (
+                    activeFolderId ? (
                         <div style={{
-                            width: '64px',
-                            height: '64px',
-                            borderRadius: '16px',
-                            background: '#E2E8F0',
                             display: 'flex',
+                            flexDirection: 'column',
                             alignItems: 'center',
                             justifyContent: 'center',
+                            flex: 1,
+                            padding: '80px 32px',
+                            gap: '16px',
+                            background: '#F8FAFC',
+                            border: '1.5px dashed #E2E8F0',
+                            borderRadius: '12px',
+                            textAlign: 'center',
+                            animation: 'fadeIn 0.35s ease-out forwards',
                         }}>
-                            <Folder size={28} color="#94A3B8" strokeWidth={1.5} />
+                            <div style={{
+                                width: '64px',
+                                height: '64px',
+                                borderRadius: '16px',
+                                background: '#E2E8F0',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifycontent: 'center',
+                            }}>
+                                <Folder size={28} color="#94A3B8" strokeWidth={1.5} />
+                            </div>
+                            <div>
+                                <p style={{
+                                    margin: 0,
+                                    fontFamily: 'Manrope, sans-serif',
+                                    fontWeight: 600,
+                                    fontSize: '16px',
+                                    color: '#334155',
+                                }}>Folder is empty</p>
+                                <p style={{
+                                    margin: '6px 0 0',
+                                    fontFamily: 'Inter, sans-serif',
+                                    fontSize: '13px',
+                                    color: '#64748B',
+                                 }}>Move existing items here or create a new design inside this folder.</p>
+                            </div>
                         </div>
-                        <div>
-                            <p style={{
-                                margin: 0,
-                                fontFamily: 'Manrope, sans-serif',
-                                fontWeight: 600,
-                                fontSize: '16px',
-                                color: '#334155',
-                            }}>Folder is empty</p>
-                            <p style={{
-                                margin: '6px 0 0',
-                                fontFamily: 'Inter, sans-serif',
-                                fontSize: '13px',
-                                color: '#64748B',
-                             }}>Move existing items here or create a new design inside this folder.</p>
+                    ) : (
+                        <div style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flex: 1,
+                            padding: '48px 16px',
+                            border: '1.5px dashed #E2E8F0',
+                            borderRadius: '12px',
+                            background: '#F8FAFC',
+                            color: '#64748B',
+                            textAlign: 'center',
+                            animation: 'fadeIn 0.35s ease-out forwards',
+                        }}>
+                            <p style={{ margin: 0, fontWeight: 600, fontSize: '14px', color: '#334155' }}>No files found</p>
+                            <p style={{ margin: '4px 0 0', fontSize: '12px' }}>Try adjusting your search query or category filters.</p>
                         </div>
-                    </div>
+                    )
                 ) : (
                     <div style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flex: 1,
-                        padding: '48px 16px',
-                        border: '1.5px dashed #E2E8F0',
-                        borderRadius: '12px',
-                        background: '#F8FAFC',
-                        color: '#64748B',
-                        textAlign: 'center',
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                        gap: '16px',
                         animation: 'fadeIn 0.35s ease-out forwards',
                     }}>
-                        <p style={{ margin: 0, fontWeight: 600, fontSize: '14px', color: '#334155' }}>No files found</p>
-                        <p style={{ margin: '4px 0 0', fontSize: '12px' }}>Try adjusting your search query or category filters.</p>
+                        {items.map(item => (
+                            <SketchCard key={item.id} item={item} onDelete={handleDelete} onMoveToFolder={setMovingSketch} />
+                        ))}
+                        {isFetching && [...Array(4)].map((_, i) => (
+                            <div key={`skeleton-${i}`} style={{
+                                width: '220px',
+                                height: '196px',
+                                borderRadius: dashboard.cardRadius,
+                                background: dashboard.cardPreviewBg,
+                                animation: 'pulse 1.5s ease-in-out infinite',
+                                opacity: 0.7,
+                                transition: 'opacity 0.5s ease-out',
+                            }} />
+                        ))}
                     </div>
-                )
-            ) : (
-                <div style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-                    gap: '16px',
-                    animation: 'fadeIn 0.35s ease-out forwards',
-                }}>
-                    {items.map(item => (
-                        <SketchCard key={item.id} item={item} onDelete={handleDelete} onMoveToFolder={setMovingSketch} />
-                    ))}
-                    {isFetching && [...Array(4)].map((_, i) => (
-                        <div key={`skeleton-${i}`} style={{
-                            width: '220px',
-                            height: '196px',
-                            borderRadius: dashboard.cardRadius,
-                            background: dashboard.cardPreviewBg,
-                            animation: 'pulse 1.5s ease-in-out infinite',
-                            opacity: 0.7,
-                            transition: 'opacity 0.5s ease-out',
-                        }} />
-                    ))}
-                </div>
-            )}
+                )}
 
-            {/* Sentinel for infinite scroll */}
-            <div ref={sentinelRef} id="grid-sentinel" style={{ height: '10px', width: '100%' }} />
+                {/* Sentinel for infinite scroll */}
+                <div ref={sentinelRef} id="grid-sentinel" style={{ height: '10px', width: '100%', flexShrink: 0 }} />
+            </div>
 
             {/* Move to folder Modal */}
             {movingSketch && createPortal(
