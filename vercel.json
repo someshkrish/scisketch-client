@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://keno-context-sao-spas.trycloudflare.com/:path*"
+      "destination": "https://word-scenic-webcams-mill.trycloudflare.com/:path*"
     },
     {
       "source": "/(.*)",
