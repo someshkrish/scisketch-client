@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://word-scenic-webcams-mill.trycloudflare.com/:path*"
+      "destination": "https://scisketch-server.onrender.com/:path*"
     },
     {
       "source": "/(.*)",
