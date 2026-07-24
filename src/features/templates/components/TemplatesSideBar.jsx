@@ -1,10 +1,12 @@
 import { brand, dashboard } from '@/theme/colors';
 import { PenTool, Image, Users, HelpCircle, Database } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 export default function TemplatesSideBar({
     activeTab,
     setActiveTab
 }) {
+    const navigate = useNavigate();
     const discoverItems = [
         { id: 'illustrations', label: 'Illustrations', icon: PenTool },
         { id: 'posters',       label: 'Posters',       icon: Image },
@@ -113,7 +115,7 @@ export default function TemplatesSideBar({
                     <HelpCircle size={16} />
                     <span>Help Center</span>
                 </button>
-                <button style={{
+                <button onClick={() => navigate('/dashboard/storage')} style={{
                     width: '100%',
                     display: 'flex',
                     alignItems: 'center',
