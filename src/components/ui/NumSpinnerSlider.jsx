@@ -1,8 +1,8 @@
 export const NumSpinnerSlider = ({ label, value, min, max, step = 1, onChange }) => (
-  <div className="grid grid-cols-[100px_1fr] items-center gap-3">
+  <div className="flex flex-col gap-1.5">
     <label className="text-gray-500 text-sm">{label}</label>
-    <div className="flex items-center gap-2">
-      <div className="flex items-center border border-gray-200 rounded h-8 overflow-hidden">
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center border border-gray-200 rounded h-8 overflow-hidden shrink-0">
         <input
           type="number"
           value={value}
@@ -36,7 +36,7 @@ export const NumSpinnerSlider = ({ label, value, min, max, step = 1, onChange })
       <input
         type="range" min={min} max={max} step={step} value={Number(value || 0)}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="flex-1 accent-blue-500"
+        className="w-full min-w-0 basis-full accent-blue-500"
       />
     </div>
   </div>

@@ -525,6 +525,49 @@ const CanvasArea = ({
     pushSceneGraphUpdate(nextSg);
   }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
 
+  const buildBrushPoints = useCallback((basePoints, brushConfig, livePoint = null) => {
+    const points = [...(basePoints || [])];
+    if (livePoint) {
+      points.push(livePoint.x, livePoint.y);
+    }
+
+    if ((brushConfig?.drawMode || 'freehand') !== 'shape') {
+      return points;
+    }
+
+    if (points.length < 4) {
+      return points;
+    }
+
+    const x1 = points[0];
+    const y1 = points[1];
+    const x2 = points[points.length - 2];
+    const y2 = points[points.length - 1];
+    const shapeType = brushConfig?.shapeType || 'circle';
+
+    if (shapeType === 'line' || shapeType === 'arrow') {
+      return [x1, y1, x2, y2];
+    }
+
+    if (shapeType === 'rect') {
+      return [x1, y1, x2, y1, x2, y2, x1, y2, x1, y1];
+    }
+
+    const cx = (x1 + x2) / 2;
+    const cy = (y1 + y2) / 2;
+    const rx = Math.abs(x2 - x1) / 2;
+    const ry = Math.abs(y2 - y1) / 2;
+    const steps = 24;
+    const circlePts = [];
+
+    for (let i = 0; i <= steps; i += 1) {
+      const t = (i / steps) * Math.PI * 2;
+      circlePts.push(cx + Math.cos(t) * rx, cy + Math.sin(t) * ry);
+    }
+
+    return circlePts;
+  }, []);
+
   const finalizeBrushDrawing = useCallback(() => {
     if (!selectedBrush) {
       setIsDrawingBrush(false);
@@ -533,7 +576,12 @@ const CanvasArea = ({
       return;
     }
 
-    if (drawingPoints.length < 4) {
+    const normalizedPoints = buildBrushPoints(
+      drawingPoints,
+      selectedBrush,
+      previewPoint ? { x: previewPoint.x, y: previewPoint.y } : null,
+    );
+    if (normalizedPoints.length < 4) {
       setIsDrawingBrush(false);
       setDrawingPoints([]);
       setPreviewPoint(null);
@@ -548,21 +596,46 @@ const CanvasArea = ({
       return;
     }
 
-    const newShape = {
-      id: `brush-${Date.now()}`,
-      type: 'pattern-line',
-      points: drawingPoints,
-      spacing: selectedBrush.spacing || 30,
-      iconUrl: selectedBrush.iconUrl,
-      iconWidth: 30,
-      iconHeight: 30,
-      tension: selectedBrush.tension || 0.5,
-      x: 0,
-      y: 0,
-      rotation: 0,
-      scaleX: 1,
-      scaleY: 1,
-    };
+    const variant = selectedBrush.variant || 'brush';
+    const strokeColor = selectedBrush.strokeColor || '#334155';
+    const shapeType = selectedBrush.shapeType || 'circle';
+    const drawMode = selectedBrush.drawMode || 'freehand';
+    const lineStyle = selectedBrush.lineStyle || 'single';
+
+    const newShape = variant === 'pencil'
+      ? {
+          id: `pencil-${Date.now()}`,
+          type: drawMode === 'shape' && shapeType === 'arrow' ? 'arrow' : 'pencil',
+          points: normalizedPoints,
+          stroke: strokeColor,
+          strokeWidth: selectedBrush.strokeWidth || 2,
+          tension: drawMode === 'shape' ? 0 : (selectedBrush.tension || 0.5),
+          lineType: drawMode === 'shape' ? (shapeType === 'line' || shapeType === 'arrow' ? 'straight' : shapeType) : (selectedBrush.lineType || 'straight'),
+          lineStyle,
+          x: 0,
+          y: 0,
+          rotation: 0,
+          scaleX: 1,
+          scaleY: 1,
+        }
+      : {
+          id: `brush-${Date.now()}`,
+          type: 'pattern-line',
+          points: normalizedPoints,
+          spacing: selectedBrush.spacing || 30,
+          iconUrl: selectedBrush.iconUrl,
+          iconWidth: selectedBrush.iconWidth || 30,
+          iconHeight: selectedBrush.iconHeight || 30,
+          tension: drawMode === 'shape' ? 0 : (selectedBrush.tension || 0.5),
+          stroke: strokeColor,
+          drawMode,
+          shapeType,
+          x: 0,
+          y: 0,
+          rotation: 0,
+          scaleX: 1,
+          scaleY: 1,
+        };
 
     const nextSceneGraph = addNodeToSceneGraph(beforeSceneGraph, newShape);
     pushSceneGraphUpdate(nextSceneGraph, {
@@ -575,7 +648,7 @@ const CanvasArea = ({
     setIsDrawingBrush(false);
     setDrawingPoints([]);
     setPreviewPoint(null);
-  }, [activeSlide?.sceneGraph, drawingPoints, onBrushComplete, pushSceneGraphUpdate, selectedBrush]);
+  }, [activeSlide?.sceneGraph, buildBrushPoints, drawingPoints, previewPoint, onBrushComplete, pushSceneGraphUpdate, selectedBrush]);
 
   useCanvasView({
     viewport, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, viewportOffsetRef, canvaDimensionsRef, setStagePosition, stageRef, onCameraWheelActivityChange: setIsCameraPanning
@@ -1517,7 +1590,10 @@ const CanvasArea = ({
     }
   }, [editingPatternLineId, selectedIds]);
 
-  // Open / close EditorPanel based on single-shape selection (illustration mode only)
+  // EditorPanel visibility policy (illustration mode only):
+  // - Open explicitly via context action (editPanel)
+  // - Do not auto-open on single click selection
+  // - Auto-close when selection is invalid for editor
   useEffect(() => {
     if (mode === 'poster') {
       setIsEditorPinned(false);
@@ -1532,9 +1608,10 @@ const CanvasArea = ({
       return;
     }
 
-    if (selectedIds.length === 1 && selectedShape && dismissedEditorShapeId !== selectedShape.id) {
-      setShowEditorPanel(true);
-    } else {
+    const hasValidSingleSelection =
+      selectedIds.length === 1 && selectedShape && dismissedEditorShapeId !== selectedShape.id;
+
+    if (!hasValidSingleSelection) {
       setShowEditorPanel(false);
     }
   }, [selectedIds, selectedShape, editorShape, isEditorPinned, mode, dismissedEditorShapeId]);
@@ -2406,7 +2483,7 @@ const CanvasArea = ({
             {drawingPoints.length >= 2 && previewPoint && (
               <Line
                 points={[...drawingPoints, previewPoint.x, previewPoint.y]}
-                stroke="#3b82f6"
+                stroke={selectedBrush?.strokeColor || '#3b82f6'}
                 strokeWidth={2}
                 dash={[5, 5]}
                 tension={0.5}
@@ -2415,15 +2492,36 @@ const CanvasArea = ({
             )}
             {drawingPoints.length >= 4 && (
               <KonvaShapeRenderer.render
-                shape={{
-                  type: 'pattern-line',
-                  points: [...drawingPoints, previewPoint?.x, previewPoint?.y].filter((point) => point !== undefined),
-                  spacing: selectedBrush?.spacing || 30,
-                  iconUrl: selectedBrush?.iconUrl,
-                  iconWidth: 30,
-                  iconHeight: 30,
-                  tension: selectedBrush?.tension || 0.5,
-                }}
+                shape={(() => {
+                  const previewPts = buildBrushPoints(
+                    drawingPoints,
+                    selectedBrush,
+                    previewPoint ? { x: previewPoint.x, y: previewPoint.y } : null,
+                  );
+                  const variant = selectedBrush?.variant || 'brush';
+
+                  if (variant === 'pencil') {
+                    return {
+                      type: selectedBrush?.drawMode === 'shape' && selectedBrush?.shapeType === 'arrow' ? 'arrow' : 'pencil',
+                      points: previewPts,
+                      stroke: selectedBrush?.strokeColor || '#334155',
+                      strokeWidth: selectedBrush?.strokeWidth || 2,
+                      tension: selectedBrush?.drawMode === 'shape' ? 0 : (selectedBrush?.tension || 0.5),
+                      lineStyle: selectedBrush?.lineStyle || 'single',
+                    };
+                  }
+
+                  return {
+                    type: 'pattern-line',
+                    points: previewPts,
+                    spacing: selectedBrush?.spacing || 30,
+                    iconUrl: selectedBrush?.iconUrl,
+                    iconWidth: selectedBrush?.iconWidth || 30,
+                    iconHeight: selectedBrush?.iconHeight || 30,
+                    tension: selectedBrush?.drawMode === 'shape' ? 0 : (selectedBrush?.tension || 0.5),
+                    stroke: selectedBrush?.strokeColor || '#334155',
+                  };
+                })()}
                 commonProps={{ opacity: 0.6, listening: false }}
               />
             )}

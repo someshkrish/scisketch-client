@@ -34,6 +34,7 @@ export const EDIT_PANEL_REGISTRY = {
     arrow: LineEditPanel,
     polyline: LineEditPanel,
     connector: LineEditPanel,
+    "pattern-line": LineEditPanel,
     freehand: LineEditPanel,
     pencil: LineEditPanel,
 
@@ -70,5 +71,6 @@ export const EDIT_PANEL_REGISTRY = {
 
     // Specific editors
     image: ImageEditPanel,
+    img: ImageEditPanel,
     sprite: ImageEditPanel
 };

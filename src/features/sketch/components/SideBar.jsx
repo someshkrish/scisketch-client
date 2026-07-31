@@ -23,7 +23,9 @@ const Sidebar = ({
     selectedBrushNodeId,
     onDeleteNode,
     activeSlide,
-    onUpdateNodeProperties
+    onUpdateNodeProperties,
+    pinnedBrushIds,
+    onTogglePinnedBrush
 }) => {
     const [activePanel, setActivePanel] = useState(null);
     const [closingPanel, setClosingPanel] = useState(null);
@@ -145,6 +147,8 @@ const Sidebar = ({
                     onDeleteNode={onDeleteNode}
                     activeSlide={activeSlide}
                     onUpdateNodeProperties={onUpdateNodeProperties}
+                    pinnedBrushIds={pinnedBrushIds}
+                    onTogglePinnedBrush={onTogglePinnedBrush}
                     onClose={() => closePanelWithAnimation("brush")}
                 />
             )}

@@ -70,6 +70,7 @@ export function CanvaSlide({
   }, [mode, state]);
 
   const [selectedBrush, setSelectedBrush] = useState(null);
+  const [pinnedBrushIds, setPinnedBrushIds] = useState([]);
 
   // Pure UI state — not part of the reducer
   const [isPreviewing, setIsPreviewing] = useState(false);
@@ -353,6 +354,14 @@ export function CanvaSlide({
           onAddShape={handleAddShape}
           selectedBrush={selectedBrush}
           onSelectBrush={setSelectedBrush}
+          pinnedBrushIds={pinnedBrushIds}
+          onTogglePinnedBrush={(brushId) => {
+            setPinnedBrushIds(prev =>
+              prev.includes(brushId)
+                ? prev.filter(id => id !== brushId)
+                : [brushId, ...prev]
+            );
+          }}
         />
       )}
     </>

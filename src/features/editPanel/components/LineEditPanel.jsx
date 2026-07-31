@@ -3,6 +3,32 @@ import { ChevronRight, FlipHorizontal } from "lucide-react";
 import { NumSpinnerSlider } from "@/components/ui";
 import SharedHeader from "./SharedHeader";
 
+const sectionCardStyle = {
+  borderRadius: 12,
+  background: "#F8FAFC",
+  border: "1px solid #F1F5F9",
+  marginBottom: 6,
+  overflow: "hidden",
+};
+
+const sectionHeaderStyle = {
+  height: 34,
+  padding: "0 10px",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  cursor: "pointer",
+  userSelect: "none",
+};
+
+const sectionLabelStyle = {
+  fontSize: 11,
+  fontWeight: 620,
+  letterSpacing: ".05em",
+  textTransform: "uppercase",
+  color: "#64748B",
+};
+
 const COLOR_PRESETS = [
   "#b0b8d0", "#4a7fc1", "#2d4fa0", "#1a6fc4",
   "#2a8a8a", "#2d7a3a", "#3a6e1a",
@@ -137,13 +163,10 @@ const DEFAULT_LINE = {
 };
 
 const SectionHeader = ({ title, isOpen, onToggle }) => (
-  <div
-    className="flex justify-between items-center cursor-pointer py-1 select-none"
-    onClick={onToggle}
-  >
-    <h3 className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest">{title}</h3>
-    <div className={`text-gray-400 transition-transform ${isOpen ? 'rotate-90' : ''}`}>
-      <ChevronRight size={14} />
+  <div style={sectionHeaderStyle} onClick={onToggle}>
+    <span style={sectionLabelStyle}>{title}</span>
+    <div style={{ color: "#94A3B8", transition: "transform 0.2s", transform: isOpen ? "rotate(90deg)" : "rotate(0deg)" }}>
+      <ChevronRight size={13} />
     </div>
   </div>
 );
@@ -194,7 +217,10 @@ const LineEditPanel = ({
   const visiblePresets = showMorePresets ? COLOR_PRESETS : COLOR_PRESETS.slice(0, 12);
 
   return (
-    <div className="flex flex-col h-full bg-white text-gray-700 text-sm select-none">
+    <div
+      className="flex flex-col h-full select-none"
+      style={{ background: "#FFFFFF", color: "#0F172A", fontSize: 13, fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif" }}
+    >
       <SharedHeader
         element={element}
         sceneGraph={sceneGraph}
@@ -211,13 +237,13 @@ const LineEditPanel = ({
         hideSize={true}
       />
 
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+      <div className="flex-1 overflow-y-auto p-2">
 
         {/* STYLE / PRESETS */}
-        <section className="space-y-3">
+        <section style={sectionCardStyle}>
           <SectionHeader title="Style Presets" isOpen={sections.style} onToggle={() => toggleSection('style')} />
           {sections.style && (
-            <div className="space-y-3 animate-fadeIn">
+            <div className="space-y-3 animate-fadeIn" style={{ padding: "2px 10px 10px" }}>
               <div className="flex justify-between items-center mb-1 text-xs text-gray-400">
                 <span>Color presets</span>
               </div>
@@ -245,13 +271,11 @@ const LineEditPanel = ({
           )}
         </section>
 
-        <div className="border-t border-gray-100 pt-4" />
-
         {/* LINE */}
-        <section className="space-y-3">
+        <section style={sectionCardStyle}>
           <SectionHeader title="Line" isOpen={sections.line} onToggle={() => toggleSection('line')} />
           {sections.line && (
-            <div className="space-y-4 animate-fadeIn">
+            <div className="space-y-4 animate-fadeIn" style={{ padding: "2px 10px 10px" }}>
               <div className="grid grid-cols-[80px_1fr] items-center gap-2">
                 <input
                   type="color" value={stroke}
@@ -350,15 +374,13 @@ const LineEditPanel = ({
           )}
         </section>
 
-        <div className="border-t border-gray-100 pt-4" />
-
         {/* ARROW & BIO PRESETS — hidden for freehand */}
         {!isFreehand && (
           <>
-            <section className="space-y-3">
+            <section style={sectionCardStyle}>
               <SectionHeader title="Arrow Heads" isOpen={sections.arrows} onToggle={() => toggleSection('arrows')} />
               {sections.arrows && (
-                <div className="space-y-4 animate-fadeIn">
+                <div className="space-y-4 animate-fadeIn" style={{ padding: "2px 10px 10px" }}>
                   <div className="flex items-center justify-between text-xs text-gray-500">
                     <span>Start / End</span>
                     <button
@@ -379,12 +401,10 @@ const LineEditPanel = ({
               )}
             </section>
 
-            <div className="border-t border-gray-100 pt-4" />
-
-            <section className="space-y-3">
+            <section style={sectionCardStyle}>
               <SectionHeader title="Biology Presets" isOpen={sections.bio ?? true} onToggle={() => toggleSection('bio')} />
               {(sections.bio ?? true) && (
-                <div className="grid grid-cols-2 gap-2 animate-fadeIn">
+                <div className="grid grid-cols-2 gap-2 animate-fadeIn" style={{ padding: "2px 10px 10px" }}>
                   {BIO_PRESETS.map(preset => (
                     <button
                       key={preset.label}

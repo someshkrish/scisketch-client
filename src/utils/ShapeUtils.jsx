@@ -1774,25 +1774,127 @@ export const KonvaShapeRenderer = {
         );
       }
 
-      // Freehand drawn shape
-      case "freehand":
-      case "pencil": {
-        const pts = shape.points || [];
-        if (pts.length < 4) return null;
-        return (
-          <Line
-            {...commonProps}
-            key={shape.id}
-            points={pts}
-            tension={0.4}
-            lineCap="round"
-            lineJoin="round"
-            stroke={shape.stroke || '#232323'}
-            strokeWidth={shape.strokeWidth || 3}
-            fill={undefined}
-          />
-        );
-      }
+       // Freehand drawn shape
+       case "freehand":
+       case "pencil": {
+         const pts = shape.points || [];
+         if (pts.length < 4) return null;
+
+         const lineStyle = shape.lineStyle || 'single';
+         const offsetDistance = 3; // Distance between parallel lines
+
+         // Function to create offset points for parallel lines
+         const getOffsetPoints = (points, offset) => {
+           const offsetPts = [];
+           for (let i = 0; i < points.length - 2; i += 2) {
+             const x1 = points[i];
+             const y1 = points[i + 1];
+             const x2 = points[i + 2];
+             const y2 = points[i + 3];
+
+             // Calculate perpendicular direction
+             const dx = x2 - x1;
+             const dy = y2 - y1;
+             const len = Math.sqrt(dx * dx + dy * dy);
+             const nx = -dy / len * offset;
+             const ny = dx / len * offset;
+
+             offsetPts.push(x1 + nx, y1 + ny);
+             if (i === points.length - 4) {
+               offsetPts.push(x2 + nx, y2 + ny);
+             }
+           }
+           return offsetPts;
+         };
+
+         if (lineStyle === 'single') {
+           return (
+             <Line
+               {...commonProps}
+               key={shape.id}
+               points={pts}
+               tension={0.4}
+               lineCap="round"
+               lineJoin="round"
+               stroke={shape.stroke || '#232323'}
+               strokeWidth={shape.strokeWidth || 3}
+               fill={undefined}
+             />
+           );
+         } else if (lineStyle === 'double') {
+           const offsetPts = getOffsetPoints(pts, offsetDistance);
+           return (
+             <Group {...commonProps} key={shape.id}>
+               <Line
+                 points={pts}
+                 tension={0.4}
+                 lineCap="round"
+                 lineJoin="round"
+                 stroke={shape.stroke || '#232323'}
+                 strokeWidth={shape.strokeWidth || 3}
+                 fill={undefined}
+               />
+               <Line
+                 points={offsetPts}
+                 tension={0.4}
+                 lineCap="round"
+                 lineJoin="round"
+                 stroke={shape.stroke || '#232323'}
+                 strokeWidth={shape.strokeWidth || 3}
+                 fill={undefined}
+               />
+             </Group>
+           );
+         } else if (lineStyle === 'multiple') {
+           const offsetPts1 = getOffsetPoints(pts, offsetDistance);
+           const offsetPts2 = getOffsetPoints(pts, -offsetDistance);
+           return (
+             <Group {...commonProps} key={shape.id}>
+               <Line
+                 points={offsetPts2}
+                 tension={0.4}
+                 lineCap="round"
+                 lineJoin="round"
+                 stroke={shape.stroke || '#232323'}
+                 strokeWidth={shape.strokeWidth || 3}
+                 fill={undefined}
+               />
+               <Line
+                 points={pts}
+                 tension={0.4}
+                 lineCap="round"
+                 lineJoin="round"
+                 stroke={shape.stroke || '#232323'}
+                 strokeWidth={shape.strokeWidth || 3}
+                 fill={undefined}
+               />
+               <Line
+                 points={offsetPts1}
+                 tension={0.4}
+                 lineCap="round"
+                 lineJoin="round"
+                 stroke={shape.stroke || '#232323'}
+                 strokeWidth={shape.strokeWidth || 3}
+                 fill={undefined}
+               />
+             </Group>
+           );
+         }
+
+         return (
+           <Line
+             {...commonProps}
+             key={shape.id}
+             points={pts}
+             tension={0.4}
+             lineCap="round"
+             lineJoin="round"
+             stroke={shape.stroke || '#232323'}
+             strokeWidth={shape.strokeWidth || 3}
+             fill={undefined}
+           />
+         );
+       }
     }
   }
 };
