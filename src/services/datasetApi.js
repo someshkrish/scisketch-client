@@ -72,3 +72,59 @@ export async function saveAnalysis(datasetId, analysisData) {
     }
     return res.json();
 }
+
+export async function fetchGraphs({ projectId, datasetId, search, page = 0, size = 10, sortBy = 'createdAt', sortDir = 'desc' }) {
+    const params = new URLSearchParams({
+        projectId,
+        page,
+        size,
+        sortBy,
+        sortDir
+    });
+    if (datasetId !== undefined && datasetId !== null && datasetId !== '' && datasetId !== 'all') {
+        params.append('datasetId', datasetId);
+    }
+    if (search !== undefined && search !== null && search !== '') {
+        params.append('search', search);
+    }
+    const res = await fetch(`/api/graphs?${params.toString()}`);
+    if (!res.ok) {
+        throw new Error(`Failed to fetch graphs (${res.status})`);
+    }
+    return res.json();
+}
+
+export async function fetchGraphEditContext(graphId) {
+    const res = await fetch(`/api/graphs/${graphId}/edit-context`);
+    if (!res.ok) {
+        throw new Error(`Failed to fetch graph edit context (${res.status})`);
+    }
+    return res.json();
+}
+
+export async function deleteGraph(graphId) {
+    const res = await fetch(`/api/graphs/${graphId}`, {
+        method: 'DELETE',
+    });
+    if (!res.ok) {
+        throw new Error(`Failed to delete graph (${res.status})`);
+    }
+    if (res.status === 204) {
+        return { success: true };
+    }
+    return res.json();
+}
+
+export async function updateGraphConfig(graphId, payload) {
+    const res = await fetch(`/api/graphs/${graphId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+        throw new Error(`Failed to update graph config (${res.status})`);
+    }
+    return res.json();
+}
+
+

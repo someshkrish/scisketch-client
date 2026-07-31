@@ -1,5 +1,5 @@
 import { dashboard } from '@/theme/colors';
-import { TopNavBar, SideNavBar, SketchGrid } from '@/features/dashboard';
+import { SideNavBar, SketchGrid } from '@/features/dashboard';
 import { useSearchParams, Navigate } from 'react-router-dom';
 
 const SIDEBAR_WIDTH = '232px';
@@ -26,7 +26,8 @@ export default function DashboardPage() {
 
     return (
         <div style={{
-            minHeight: '100vh',
+            height: '100vh',
+            overflow: 'hidden',
             background: dashboard.pageBg,
             fontFamily: 'Inter, sans-serif',
         }}>
@@ -35,7 +36,6 @@ export default function DashboardPage() {
                 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap');
             `}</style>
 
-            <TopNavBar />
             <SideNavBar />
 
             {/* Main scrollable content — offset for fixed TopNav + Sidebar */}
@@ -44,23 +44,26 @@ export default function DashboardPage() {
                 paddingTop: `calc(${TOPBAR_HEIGHT} + 32px)`,
                 paddingRight: '32px',
                 paddingBottom: '48px',
-                minHeight: '100vh',
+                height: '100vh',
                 boxSizing: 'border-box',
                 transition: 'margin-left 0.22s ease',
                 display: 'flex',
                 flexDirection: 'column',
+                overflow: 'hidden',
             }}>
                 {/* My Files */}
                 <section style={{
-                    marginBottom: '48px',
+                    marginBottom: '0px',
                     display: 'flex',
                     flexDirection: 'column',
                     flex: 1,
+                    overflow: 'hidden',
                 }}>
                     <div style={{
                         display: 'flex',
                         flexDirection: 'column',
                         flex: 1,
+                        overflow: 'hidden',
                     }}>
                         {titleText && (
                             <h2 style={{
@@ -70,6 +73,7 @@ export default function DashboardPage() {
                                 fontSize: '18px',
                                 color: dashboard.sectionTitle,
                                 letterSpacing: '-0.01em',
+                                flexShrink: 0,
                             }}>
                                 {titleText}
                             </h2>

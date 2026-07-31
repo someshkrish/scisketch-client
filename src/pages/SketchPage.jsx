@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useReducer } from 'react';
 import '../App.css';
-import { TopBar as TopNav, CanvaSlide, SketchActions, slidesReducer, createDefaultIllustrationState } from '@/features/sketch';
+import { TopBar as TopNav, CanvaSlide, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState } from '@/features/sketch';
 import { ExportModal } from '@/features/export';
 import { ShortcutsHelp, MessageBox, ConfirmDialog } from '@/components/ui';
 import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail, syncSceneGraphKeepalive } from '@/services';
@@ -36,6 +36,7 @@ function SketchPage({ mode = 'illustration' }) {
     const [sketchName, setSketchName]     = useState(DEFAULT_NAME);
     const [syncStatus, setSyncStatus]     = useState('idle');
     const [showExportModal, setShowExportModal] = useState(false);
+    const [showPublishModal, setShowPublishModal] = useState(false);
 
     // ── Refs ──────────────────────────────────────────────────────────────────
     const initRef      = useRef(false);
@@ -377,6 +378,7 @@ function SketchPage({ mode = 'illustration' }) {
                 syncStatus={syncStatus}
                 onSyncClick={runSync}
                 onExportClick={() => setShowExportModal(true)}
+                onPublishClick={() => setShowPublishModal(true)}
             />
 
             <CanvaSlide
@@ -444,6 +446,20 @@ function SketchPage({ mode = 'illustration' }) {
                 sketchId={sketchId}
                 sketchMode={mode}
                 onSwitchSlide={mode === 'poster' ? undefined : (id) => dispatch(SketchActions.selectSlide(id))}
+            />
+
+            {/* ── Publish Modal ── */}
+            <PublishModal
+                isOpen={showPublishModal}
+                onClose={() => setShowPublishModal(false)}
+                sketchId={sketchId}
+                mode={mode}
+                sketchName={sketchName}
+                activeSlideIndex={
+                    mode === 'poster' 
+                        ? 0 
+                        : (state.slides?.findIndex(s => s.active) ?? 0)
+                }
             />
         </div>
     );

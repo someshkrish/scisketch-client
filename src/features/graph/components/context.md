@@ -44,8 +44,8 @@ This folder powers the dataset exploration experience: hierarchical dataset navi
 ## Data Contract Expectations
 - `datasets[activeIndex].data` must be array of row objects.
 - Graph config keys expected by generation pipeline include:
-	- `xAxis`, `yAxis`, `grouping`, `sample`, `category`, `value`
-	- matrix mode: `dataLayout`, `rowLabel`, `dataColumns`
+	- `xAxis`, `yAxis`, `grouping`, `category`, `value`
+	- matrix mode: `dataLayout`
 - `currentGraph` should include at minimum:
 	- `name`, `type`, `config`, `plotData`, `layout`
 

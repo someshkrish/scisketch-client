@@ -14,7 +14,8 @@ const CustomDropdown = ({
   menuAlign = "start", // "start" | "end"
   itemClassName = "text-sm",
   icon: Icon,
-  direction = "down" // "down" | "up"
+  direction = "down", // "down" | "up"
+  buttonClassName = ""
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0, width: 0, maxHeight: "240px" });
@@ -23,8 +24,9 @@ const CustomDropdown = ({
   const menuRef = useRef(null);
 
   const updatePosition = () => {
-    if (buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
+    const alignTarget = dropdownRef.current || buttonRef.current;
+    if (alignTarget) {
+      const rect = alignTarget.getBoundingClientRect();
       const finalWidth = menuWidth || rect.width;
       
       let left = rect.left + window.scrollX;
@@ -36,7 +38,7 @@ const CustomDropdown = ({
       const safetyMargin = 20;
       const viewportHeight = window.innerHeight;
       
-      let top = rect.bottom + window.scrollY;
+      let top = rect.bottom + window.scrollY + 4; // 4px gap below the field box
       let maxHeight = 240; // default max height
 
       if (direction === "up") {
@@ -45,14 +47,14 @@ const CustomDropdown = ({
           
           if (menuRef.current) {
               const menuRect = menuRef.current.getBoundingClientRect();
-              top = rect.top + window.scrollY - Math.min(menuRect.height, maxHeight) - 4;
+              top = rect.top + window.scrollY - Math.min(menuRect.height, maxHeight) - 8;
           } else {
-              top = rect.top + window.scrollY - maxHeight - 4;
+              top = rect.top + window.scrollY - maxHeight - 8;
           }
       } else {
-          const availableBelow = viewportHeight - rect.bottom - safetyMargin;
+          const availableBelow = viewportHeight - rect.bottom - safetyMargin - 4;
           maxHeight = Math.min(240, availableBelow);
-          top = rect.bottom + window.scrollY;
+          top = rect.bottom + window.scrollY + 4; // 4px gap below the field box
       }
 
       setPosition({
@@ -122,6 +124,7 @@ const CustomDropdown = ({
           text-gray-700 hover:bg-gray-100/50
           rounded transition-colors border border-transparent
           ${isOpen ? 'bg-gray-100/50' : ''}
+          ${buttonClassName}
         `}
       >
         <div className="flex items-center gap-2 truncate">

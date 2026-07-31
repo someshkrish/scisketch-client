@@ -6,3 +6,4 @@ export * from './analyticsApi';
 export * from './chartApi';
 export * from './exportApi';
 export * from './proteinApi';
+export * from './storageApi';

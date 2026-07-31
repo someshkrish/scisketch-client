@@ -73,10 +73,9 @@ const PALETTES = [
   },
 ];
 
-const getStyleProp = (styleOverrides, camelKey, snakeKey, fallback) => {
+const getStyleProp = (styleOverrides, key, fallback) => {
   if (!styleOverrides) return fallback;
-  if (styleOverrides[camelKey] !== undefined) return styleOverrides[camelKey];
-  if (styleOverrides[snakeKey] !== undefined) return styleOverrides[snakeKey];
+  if (styleOverrides[key] !== undefined) return styleOverrides[key];
   return fallback;
 };
 
@@ -290,6 +289,8 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
     title: '',
     xLabel: '',
     yLabel: '',
+    categoryLabel: '',
+    valueLabel: '',
     titleFontSize: 14,
     axisFontSize: 12,
     tickFontSize: 10,
@@ -307,25 +308,6 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
   });
 
   
-  const [dataConfig, setDataConfig] = useState({
-    xAxis: '',
-    yAxes: [],
-    grouping: '',
-    category: '',
-    value: '',
-  });
-
-  useEffect(() => {
-    if (!currentGraph) return;
-    setDataConfig({
-      xAxis: currentGraph.config?.xAxis || '',
-      yAxes: (currentGraph.config?.yAxes && currentGraph.config.yAxes.length > 0) ? currentGraph.config.yAxes : (currentGraph.config?.yAxis ? [currentGraph.config.yAxis] : []),
-      grouping: currentGraph.config?.grouping || '',
-      category: currentGraph.config?.category || '',
-      value: currentGraph.config?.value || '',
-    });
-  }, [currentGraph?.name, currentGraph?.type]);
-
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -336,22 +318,24 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
     const defaultLegendPos = (currentGraph.type === 'pie' || currentGraph.type === 'donut') ? 'none' : 'best';
     setStyle(prev => ({
       ...prev,
-      title: getStyleProp(styleOverrides, 'title', 'title', currentGraph.name || ''),
-      xLabel: getStyleProp(styleOverrides, 'xLabel', 'x_label', currentGraph.config?.xAxis || ''),
-      yLabel: getStyleProp(styleOverrides, 'yLabel', 'y_label', currentGraph.config?.yAxis || ''),
-      titleFontSize: getStyleProp(styleOverrides, 'titleFontSize', 'title_fontsize', 14),
-      axisFontSize: getStyleProp(styleOverrides, 'axisFontSize', 'axis_fontsize', 12),
-      tickFontSize: getStyleProp(styleOverrides, 'tickFontSize', 'tick_fontsize', 10),
-      titleFontWeight: getStyleProp(styleOverrides, 'titleFontWeight', 'title_fontweight', 'bold'),
-      axisFontWeight: getStyleProp(styleOverrides, 'axisFontWeight', 'axis_fontweight', 'normal'),
-      selectedPalette: getStyleProp(styleOverrides, 'selectedPalette', 'selected_palette', 'scisketch'),
-      bgColor: getStyleProp(styleOverrides, 'bgColor', 'bg_color', 'transparent'),
-      gridColor: getStyleProp(styleOverrides, 'gridColor', 'grid_color', '#dddddd'),
-      showGrid: getStyleProp(styleOverrides, 'showGrid', 'show_grid', true),
-      legendPosition: getStyleProp(styleOverrides, 'legendPosition', 'legend_position', defaultLegendPos),
-      textColor: getStyleProp(styleOverrides, 'textColor', 'text_color', '#222222'),
-      fontFamily: getStyleProp(styleOverrides, 'fontFamily', 'font_family', 'sans-serif'),
-      fontStyle: getStyleProp(styleOverrides, 'fontStyle', 'font_style', 'normal'),
+      title: getStyleProp(styleOverrides, 'title', currentGraph.name || ''),
+      xLabel: getStyleProp(styleOverrides, 'xLabel', currentGraph.config?.xAxis || ''),
+      yLabel: getStyleProp(styleOverrides, 'yLabel', currentGraph.config?.yAxis || ''),
+      categoryLabel: getStyleProp(styleOverrides, 'categoryLabel', currentGraph.config?.category || ''),
+      valueLabel: getStyleProp(styleOverrides, 'valueLabel', currentGraph.config?.value || ''),
+      titleFontSize: getStyleProp(styleOverrides, 'titleFontSize', 14),
+      axisFontSize: getStyleProp(styleOverrides, 'axisFontSize', 12),
+      tickFontSize: getStyleProp(styleOverrides, 'tickFontSize', 10),
+      titleFontWeight: getStyleProp(styleOverrides, 'titleFontWeight', 'bold'),
+      axisFontWeight: getStyleProp(styleOverrides, 'axisFontWeight', 'normal'),
+      selectedPalette: getStyleProp(styleOverrides, 'selectedPalette', 'scisketch'),
+      bgColor: getStyleProp(styleOverrides, 'bgColor', 'transparent'),
+      gridColor: getStyleProp(styleOverrides, 'gridColor', '#dddddd'),
+      showGrid: getStyleProp(styleOverrides, 'showGrid', true),
+      legendPosition: getStyleProp(styleOverrides, 'legendPosition', defaultLegendPos),
+      textColor: getStyleProp(styleOverrides, 'textColor', '#222222'),
+      fontFamily: getStyleProp(styleOverrides, 'fontFamily', 'sans-serif'),
+      fontStyle: getStyleProp(styleOverrides, 'fontStyle', 'normal'),
     }));
     setSaved(false);
   }, [currentGraph]);
@@ -359,10 +343,10 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
   const selectedPaletteColors =
     PALETTES.find(p => p.id === style.selectedPalette)?.colors || PALETTES[0].colors;
 
-  const stateRef = useRef({ style, dataConfig, onRegenerate });
+  const stateRef = useRef({ style, onRegenerate });
   useEffect(() => {
-    stateRef.current = { style, dataConfig, onRegenerate };
-  }, [style, dataConfig, onRegenerate]);
+    stateRef.current = { style, onRegenerate };
+  }, [style, onRegenerate]);
 
   const debounceTimerRef = useRef(null);
 
@@ -383,7 +367,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
       colors,
     };
     try {
-      await stateRef.current.onRegenerate({ ...styleOverrides, configOverrides: stateRef.current.dataConfig });
+      await stateRef.current.onRegenerate(styleOverrides);
     } catch (err) {
       console.error("Auto-regeneration failed:", err);
     } finally {
@@ -410,7 +394,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
     setSaved(false);
 
     let delay = 0;
-    if (['title', 'xLabel', 'yLabel'].includes(key)) {
+    if (['title', 'xLabel', 'yLabel', 'categoryLabel', 'valueLabel'].includes(key)) {
       delay = 1000; // 1000ms debounce for text typing
     } else if (['titleFontSize', 'axisFontSize', 'tickFontSize'].includes(key)) {
       delay = 100; // 100ms debounce for slider steps
@@ -484,19 +468,39 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
             placeholder="Chart title…"
           />
 
-          <Label>X-Axis Label</Label>
-          <TextInput
-            value={style.xLabel}
-            onChange={v => update('xLabel', v)}
-            placeholder={currentGraph.config?.xAxis || 'X Axis'}
-          />
+          {['pie', 'donut'].includes(currentGraph.type) ? (
+            <>
+              <Label>Category Label</Label>
+              <TextInput
+                value={style.categoryLabel}
+                onChange={v => update('categoryLabel', v)}
+                placeholder={currentGraph.config?.category || 'Category'}
+              />
 
-          <Label>Y-Axis Label</Label>
-          <TextInput
-            value={style.yLabel}
-            onChange={v => update('yLabel', v)}
-            placeholder={currentGraph.config?.yAxis || 'Y Axis'}
-          />
+              <Label>Value Label</Label>
+              <TextInput
+                value={style.valueLabel}
+                onChange={v => update('valueLabel', v)}
+                placeholder={currentGraph.config?.value || 'Value'}
+              />
+            </>
+          ) : (
+            <>
+              <Label>X-Axis Label</Label>
+              <TextInput
+                value={style.xLabel}
+                onChange={v => update('xLabel', v)}
+                placeholder={currentGraph.config?.xAxis || 'X Axis'}
+              />
+
+              <Label>Y-Axis Label</Label>
+              <TextInput
+                value={style.yLabel}
+                onChange={v => update('yLabel', v)}
+                placeholder={currentGraph.config?.yAxis || 'Y Axis'}
+              />
+            </>
+          )}
         </AccordionSection>
 
         <AccordionSection title="Fonts Style" id="fonts_style" activeId={activeSection} setActiveId={setActiveSection}>

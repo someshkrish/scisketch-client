@@ -7,6 +7,8 @@ export { default as TopBar } from './components/TopBar';
 export { default as IconsTemplatesPanel } from './components/IconsTemplatesPanel';
 export { CanvaSlide } from './components/CanvaSlide';
 export { default as Canvas } from './components/Canvas';
+export { default as PublishModal } from './components/PublishModal';
 export * from './store';
 import * as SketchActions from './store/sketchActions';
 export { SketchActions };
+

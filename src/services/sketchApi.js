@@ -31,8 +31,17 @@ export async function createSketch(name = 'Untitled Sketch', type = 1) {
  * Fetch all sketch records for the current user.
  * @returns {Promise<Array>} list of sketches
  */
-export async function listSketches() {
-    const res = await fetch(`${BASE}/list`, { credentials: 'include' });
+export async function listSketches({ page = 0, size = 12, sortBy = 'updatedAt', sortDir = 'desc', search, category, folderId } = {}) {
+    const params = new URLSearchParams();
+    params.append('page', page);
+    params.append('size', size);
+    params.append('sortBy', sortBy);
+    params.append('sortDir', sortDir);
+    if (search !== undefined && search !== null && search !== '') params.append('search', search);
+    if (category !== undefined && category !== null && category !== '') params.append('category', category);
+    if (folderId !== undefined && folderId !== null && folderId !== '') params.append('folderId', folderId);
+
+    const res = await fetch(`${BASE}/list?${params.toString()}`, { credentials: 'include' });
     if (!res.ok) {
         throw new Error(`Failed to load sketches (${res.status})`);
     }
@@ -242,4 +251,165 @@ export async function moveSketch(sketchId, folderId) {
     }
     return res.json();
 }
+
+/**
+ * Checks publication status and history for a given sketch ID.
+ * @param {string} sketchId
+ * @returns {Promise<{isPublished: boolean, publications: Array}>}
+ */
+export async function getSketchPublications(sketchId) {
+    const res = await fetch(`${BASE}/${sketchId}/publications`, {
+        method: 'GET',
+        credentials: 'include',
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to fetch publications history (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
+ * Publishes or republishes a sketch layout or slide template.
+ * @param {object} payload - description, references, acknowledgements, activeSlideIndex, publishType, existingPublishedSketchId
+ * @returns {Promise<{publishedSketchId, name, sketchPath, thumbnailPath}>}
+ */
+export async function publishSketch(payload) {
+    const res = await fetch(`${BASE}/publish`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to publish template (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
+ * Fetches the predefined categories list from server.
+ * @returns {Promise<Array<string>>}
+ */
+export async function listPredefinedCategories() {
+    const res = await fetch(`${BASE}/published/categories`, {
+        method: 'GET',
+        credentials: 'include',
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to fetch categories (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
+ * Fetch slide metadata from the database for an existing sketch.
+ * @param {string} id
+ * @returns {Promise<{slidesCount: number, slides: Array<{slideId: string, slideName: string}>}>}
+ */
+export async function fetchSketchMeta(id) {
+    const res = await fetch(`${BASE}/${id}/meta`, {
+        credentials: 'include',
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Fetch failed (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
+ * Fetches the community published templates.
+ * @param {object} params - type, search, category, sortBy, page, size
+ * @returns {Promise<{content: Array, totalElements, totalPages, number, size}>}
+ */
+export async function listPublishedTemplates({ type, search, category, sortBy, page = 0, size = 100 } = {}) {
+    const params = new URLSearchParams();
+    if (type !== undefined && type !== null) params.append('type', type);
+    if (search) params.append('search', search);
+    if (category) params.append('category', category);
+    if (sortBy) params.append('sortBy', sortBy);
+    params.append('page', page);
+    params.append('size', size);
+
+    const res = await fetch(`${BASE}/published?${params.toString()}`, {
+        method: 'GET',
+        credentials: 'include',
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to list templates (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
+ * Fetches single published template details.
+ */
+export async function getPublishedTemplate(id) {
+    const res = await fetch(`${BASE}/published/${id}`, {
+        method: 'GET',
+        credentials: 'include',
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to fetch template details (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
+ * Clones a published template for the current user.
+ */
+export async function useTemplate(id) {
+    const res = await fetch(`${BASE}/published/${id}/use`, {
+        method: 'POST',
+        credentials: 'include',
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to use template (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
+ * Likes a template.
+ */
+export async function likeTemplate(id) {
+    const res = await fetch(`${BASE}/published/${id}/like`, {
+        method: 'POST',
+        credentials: 'include',
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to like template (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
+ * Lists all profiles/creators paginated.
+ */
+export async function listCreators({ page = 0, size = 10, search = '' } = {}) {
+    const params = new URLSearchParams();
+    params.append('page', page);
+    params.append('size', size);
+    if (search) {
+        params.append('search', search);
+    }
+    const res = await fetch(`/api/creator/v1?${params.toString()}`, {
+        method: 'GET',
+        credentials: 'include',
+    });
+    if (!res.ok) {
+        throw new Error(`Failed to list creators (${res.status})`);
+    }
+    return res.json();
+}
+
+
+
 

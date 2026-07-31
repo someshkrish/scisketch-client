@@ -11,7 +11,12 @@ import { createPortal } from 'react-dom';
 /** Relative time formatter */
 function relativeDate(dateStr) {
     if (!dateStr) return '';
-    const diff = Date.now() - new Date(dateStr).getTime();
+    let normalized = dateStr;
+    if (typeof dateStr === 'string' && !dateStr.endsWith('Z') && !dateStr.includes('+')) {
+        normalized = dateStr + 'Z';
+    }
+    const parsedDate = new Date(normalized);
+    const diff = Date.now() - parsedDate.getTime();
     
     const mins = Math.floor(diff / 60000);
     const hours = Math.floor(diff / 3600000);
@@ -20,7 +25,7 @@ function relativeDate(dateStr) {
     if (mins < 60) return `${mins}m ago`;
     if (hours < 24) return `${hours}h ago`;
     if (days < 7) return `${days}d ago`;
-    return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return parsedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 /** Single sketch card — split-height per Stitch design spec */
@@ -31,6 +36,7 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
     const menuRef = useRef(null);
     const [isEditingName, setIsEditingName] = useState(false);
     const [editName, setEditName] = useState(item.name);
+    const [imageFailed, setImageFailed] = useState(false);
 
     useEffect(() => {
         function handleClickOutside(e) {
@@ -66,8 +72,8 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                 borderRadius: dashboard.cardRadius,
                 background: dashboard.cardInfoBg,
                 boxShadow: hovered ? dashboard.cardHoverShadow : dashboard.cardShadow,
-                transition: 'box-shadow 0.18s, transform 0.18s',
-                transform: hovered ? 'translateY(-2px)' : 'none',
+                border: hovered ? `1px solid ${brand.primary}` : '1px solid #E2E8F0',
+                transition: 'box-shadow 0.18s, border-color 0.18s',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
@@ -77,7 +83,11 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
             onMouseLeave={() => setHovered(false)}
             onClick={() => {
                 if (item.type === 4) {
-                    navigate(`/analysis?projectId=${item.id}`);
+                    if (item.graphCount > 0) {
+                        navigate(`/analysis?projectId=${item.id}&view=graph`);
+                    } else {
+                        navigate(`/analysis?projectId=${item.id}`);
+                    }
                 } else {
                     const path = item.type === 3 ? '/poster' : '/illustration';
                     navigate(`${path}?id=${item.id}`);
@@ -216,12 +226,12 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                         <rect x="212" y="18" width="14" height="14" rx="3.5" fill="rgba(255, 255, 255, 0.12)" />
                         <circle cx="219" cy="25" r="2.5" stroke="white" strokeWidth="1" />
                     </svg>
-                ) : item.thumbnailUrl ? (
+                ) : (item.thumbnailUrl && !imageFailed) ? (
                     <img
                         src={item.thumbnailUrl}
                         alt={item.name}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        onError={e => { e.currentTarget.style.display = 'none'; }}
+                        onError={() => setImageFailed(true)}
                     />
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
@@ -298,14 +308,7 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                             </p>
                         )}
                     </div>
-                    <p style={{
-                        margin: '2px 0 0',
-                        fontFamily: 'Inter, sans-serif',
-                        fontSize: '11px',
-                        color: dashboard.sidebarInactiveText,
-                    }}>
-                        Opened {relativeDate(item.updatedAt)}
-                    </p>
+
                 </div>
 
                 {/* 3-dot menu */}
@@ -573,8 +576,10 @@ export default function SketchGrid() {
     const [items, setItems] = useState([]);
     const [folders, setFolders] = useState([]);
     const [movingSketch, setMovingSketch] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const [initialLoading, setInitialLoading] = useState(true);
+    const [isFetching, setIsFetching] = useState(false);
     const [error, setError] = useState(null);
+
 
     const activeFolderId = searchParams.get('folderId');
     const activeView = searchParams.get('view');
@@ -582,6 +587,14 @@ export default function SketchGrid() {
 
     // Search, sort, and category filter states
     const [searchQuery, setSearchQuery] = useState('');
+    const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+
+    useEffect(() => {
+        const handler = setTimeout(() => {
+            setDebouncedSearchQuery(searchQuery);
+        }, 300);
+        return () => clearTimeout(handler);
+    }, [searchQuery]);
     
     // Map URL parameter to internal activeCategory value (case-insensitive and supports singular/plural)
     const categoryParam = searchParams.get('category');
@@ -616,66 +629,73 @@ export default function SketchGrid() {
     const [sortMenuOpen, setSortMenuOpen] = useState(false);
     const sortMenuRef = useRef(null);
 
-    const [currentPage, setCurrentPage] = useState(1);
+    const [currentPage, setCurrentPage] = useState(0);
+    const [hasMore, setHasMore] = useState(true);
+    const isFetchingRef = useRef(false);
+    const sentinelRef = useRef(null);
 
+    const mapSortBy = (val) => {
+        if (val === 'lastModified' || val === 'lastOpened') return 'updatedAt';
+        if (val === 'created') return 'createdAt';
+        if (val === 'name') return 'name';
+        return 'updatedAt';
+    };
+
+    const fetchPage = useCallback(async (pageToFetch, isReset = false) => {
+        if (isFetchingRef.current) return;
+        isFetchingRef.current = true;
+        setIsFetching(true);
+        setError(null);
+        if (pageToFetch === 0) {
+            setInitialLoading(true);
+        }
+        
+        const startTime = Date.now();
+        try {
+            const mappedSort = mapSortBy(sortBy);
+            const categoryApiArg = activeCategory === 'all' ? '' : activeCategory;
+            const data = await listSketches({
+                page: pageToFetch,
+                size: 12,
+                sortBy: mappedSort,
+                sortDir: sortDirection,
+                search: debouncedSearchQuery,
+                category: categoryApiArg,
+                folderId: activeFolderId || ''
+            });
+
+            // Enforce minimum delay of 500ms if pageToFetch === 0 (to show skeleton smoothly)
+            if (pageToFetch === 0) {
+                const duration = Date.now() - startTime;
+                if (duration < 500) {
+                    await new Promise(resolve => setTimeout(resolve, 500 - duration));
+                }
+            }
+
+            if (isReset) {
+                setItems(data.content || []);
+            } else {
+                setItems(prev => [...prev, ...(data.content || [])]);
+            }
+            setCurrentPage(data.number);
+            setHasMore(!data.last);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            isFetchingRef.current = false;
+            setIsFetching(false);
+            setInitialLoading(false);
+        }
+    }, [debouncedSearchQuery, activeCategory, sortBy, sortDirection, activeFolderId]);
+
+    // Reset Trigger on Filter/Search Change
     useEffect(() => {
-        setCurrentPage(1);
-    }, [searchQuery, activeCategory, sortBy, sortDirection, activeFolderId]);
-
-    // Filter items based on search query, category, and folder
-    const filteredItems = items.filter(item => {
-        const matchesSearch = (item.name || '').toLowerCase().includes(searchQuery.toLowerCase());
-        
-        let matchesCategory = true;
-        if (activeCategory === 'illustration') {
-            matchesCategory = item.type === 1 || (item.type !== 3 && item.type !== 4);
-        } else if (activeCategory === 'poster') {
-            matchesCategory = item.type === 3;
-        } else if (activeCategory === 'graph') {
-            matchesCategory = item.type === 4;
-        }
-        
-        let matchesFolder = true;
-        if (activeFolderId) {
-            matchesFolder = item.folderId === activeFolderId;
-        }
-        
-        return matchesSearch && matchesCategory && matchesFolder;
-    });
-
-    // Sort items based on sortBy and sortDirection
-    const sortedItems = [...filteredItems].sort((a, b) => {
-        let fieldA, fieldB;
-        if (sortBy === 'name') {
-            fieldA = a.name || '';
-            fieldB = b.name || '';
-            return sortDirection === 'asc' ? fieldA.localeCompare(fieldB) : fieldB.localeCompare(fieldA);
-        } else if (sortBy === 'lastModified') {
-            fieldA = new Date(a.updatedAt || 0).getTime();
-            fieldB = new Date(b.updatedAt || 0).getTime();
-        } else if (sortBy === 'created') {
-            fieldA = new Date(a.createdAt || 0).getTime();
-            fieldB = new Date(b.createdAt || 0).getTime();
-        } else {
-            // default: lastOpened
-            fieldA = new Date(a.updatedAt || 0).getTime();
-            fieldB = new Date(b.updatedAt || 0).getTime();
-        }
-        
-        return sortDirection === 'asc' ? fieldA - fieldB : fieldB - fieldA;
-    });
-
-    const ITEMS_PER_PAGE = 12;
-    const totalPages = Math.ceil(sortedItems.length / ITEMS_PER_PAGE);
-
-    useEffect(() => {
-        if (currentPage > 1 && currentPage > totalPages) {
-            setCurrentPage(totalPages);
-        }
-    }, [totalPages, currentPage]);
-
-    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-    const paginatedItems = sortedItems.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+        setItems([]);
+        setCurrentPage(0);
+        setHasMore(true);
+        isFetchingRef.current = false;
+        fetchPage(0, true);
+    }, [debouncedSearchQuery, activeCategory, sortBy, sortDirection, activeFolderId]);
 
     const fetchFolders = async () => {
         try {
@@ -690,38 +710,47 @@ export default function SketchGrid() {
         try {
             await moveSketch(sketchId, folderIdVal);
             setMovingSketch(null);
-            fetchSketches();
+            fetchPage(0, true);
         } catch (err) {
             alert(err.message || "Failed to move sketch");
         }
     };
 
-    const fetchSketches = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const data = await listSketches();
-            setItems(data);
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
     useEffect(() => {
-        fetchSketches();
         fetchFolders();
-    }, [fetchSketches]);
+    }, []);
 
     useEffect(() => {
         const handleUpdate = () => {
             fetchFolders();
-            fetchSketches();
+            fetchPage(0, true);
         };
         window.addEventListener('folders-updated', handleUpdate);
         return () => window.removeEventListener('folders-updated', handleUpdate);
-    }, [fetchSketches]);
+    }, [fetchPage]);
+
+    // Intersection Observer for infinite scrolling
+    useEffect(() => {
+        const observer = new IntersectionObserver((entries) => {
+            const first = entries[0];
+            if (first.isIntersecting) {
+                if (hasMore && !isFetchingRef.current) {
+                    fetchPage(currentPage + 1, false);
+                }
+            }
+        }, { threshold: 0.1 });
+
+        const currentSentinel = sentinelRef.current;
+        if (currentSentinel) {
+            observer.observe(currentSentinel);
+        }
+
+        return () => {
+            if (currentSentinel) {
+                observer.unobserve(currentSentinel);
+            }
+        };
+    }, [hasMore, currentPage, fetchPage]);
 
     // Handle clicking outside sort menu
     useEffect(() => {
@@ -735,16 +764,14 @@ export default function SketchGrid() {
     }, []);
 
     const handleDelete = useCallback(async (id) => {
-        // Optimistic remove
         setItems(prev => prev.filter(i => i.id !== id));
         try {
             await deleteSketch(id);
         } catch (err) {
             console.error('Delete failed:', err);
-            // On failure restore by re-fetching
-            fetchSketches();
+            fetchPage(0, true);
         }
-    }, [fetchSketches]);
+    }, [fetchPage]);
 
     // Helper for sorting labels
     function getSortLabel(sortVal) {
@@ -756,22 +783,7 @@ export default function SketchGrid() {
         }
     }
 
-    if (loading) {
-        return (
-            <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
-                {[...Array(4)].map((_, i) => (
-                    <div key={i} style={{
-                        width: '220px',
-                        height: '196px',
-                        borderRadius: dashboard.cardRadius,
-                        background: dashboard.cardPreviewBg,
-                        animation: 'pulse 1.5s ease-in-out infinite',
-                    }} />
-                ))}
-                <style>{`@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }`}</style>
-            </div>
-        );
-    }
+
 
     if (error) {
         return (
@@ -838,12 +850,12 @@ export default function SketchGrid() {
         );
     }
 
-    if (items.length === 0 && !activeFolderId) {
+    if (items.length === 0 && !activeFolderId && activeCategory === 'all' && !debouncedSearchQuery && !initialLoading) {
         return <EmptyState />;
     }
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1, overflow: 'hidden' }}>
             {/* Folder Title Heading */}
             {activeFolder && (
                 <h2 style={{
@@ -1078,196 +1090,128 @@ export default function SketchGrid() {
             </div>
 
             {/* Grid Container */}
-            {sortedItems.length === 0 ? (
-                activeFolderId ? (
+            <div style={{
+                flex: 1,
+                overflowY: 'auto',
+                paddingRight: '6px',
+                marginRight: '-6px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '16px',
+            }}>
+                {initialLoading ? (
                     <div style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flex: 1,
-                        padding: '80px 32px',
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
                         gap: '16px',
-                        background: '#F8FAFC',
-                        border: '1.5px dashed #E2E8F0',
-                        borderRadius: '12px',
-                        textAlign: 'center',
+                        animation: 'fadeIn 0.2s ease-out forwards',
                     }}>
+                        {[...Array(4)].map((_, i) => (
+                            <div key={`skeleton-initial-${i}`} style={{
+                                width: '220px',
+                                height: '196px',
+                                borderRadius: dashboard.cardRadius,
+                                background: dashboard.cardPreviewBg,
+                                animation: 'pulse 1.5s ease-in-out infinite',
+                            }} />
+                        ))}
+                        <style>{`
+                            @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+                            @keyframes fadeIn {
+                                from { opacity: 0; transform: translateY(8px); }
+                                to { opacity: 1; transform: translateY(0); }
+                            }
+                        `}</style>
+                    </div>
+                ) : items.length === 0 ? (
+                    activeFolderId ? (
                         <div style={{
-                            width: '64px',
-                            height: '64px',
-                            borderRadius: '16px',
-                            background: '#E2E8F0',
                             display: 'flex',
+                            flexDirection: 'column',
                             alignItems: 'center',
                             justifyContent: 'center',
+                            flex: 1,
+                            padding: '80px 32px',
+                            gap: '16px',
+                            background: '#F8FAFC',
+                            border: '1.5px dashed #E2E8F0',
+                            borderRadius: '12px',
+                            textAlign: 'center',
+                            animation: 'fadeIn 0.35s ease-out forwards',
                         }}>
-                            <Folder size={28} color="#94A3B8" strokeWidth={1.5} />
+                            <div style={{
+                                width: '64px',
+                                height: '64px',
+                                borderRadius: '16px',
+                                background: '#E2E8F0',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifycontent: 'center',
+                            }}>
+                                <Folder size={28} color="#94A3B8" strokeWidth={1.5} />
+                            </div>
+                            <div>
+                                <p style={{
+                                    margin: 0,
+                                    fontFamily: 'Manrope, sans-serif',
+                                    fontWeight: 600,
+                                    fontSize: '16px',
+                                    color: '#334155',
+                                }}>Folder is empty</p>
+                                <p style={{
+                                    margin: '6px 0 0',
+                                    fontFamily: 'Inter, sans-serif',
+                                    fontSize: '13px',
+                                    color: '#64748B',
+                                 }}>Move existing items here or create a new design inside this folder.</p>
+                            </div>
                         </div>
-                        <div>
-                            <p style={{
-                                margin: 0,
-                                fontFamily: 'Manrope, sans-serif',
-                                fontWeight: 600,
-                                fontSize: '16px',
-                                color: '#334155',
-                            }}>Folder is empty</p>
-                            <p style={{
-                                margin: '6px 0 0',
-                                fontFamily: 'Inter, sans-serif',
-                                fontSize: '13px',
-                                color: '#64748B',
-                            }}>Move existing items here or create a new design inside this folder.</p>
+                    ) : (
+                        <div style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flex: 1,
+                            padding: '48px 16px',
+                            border: '1.5px dashed #E2E8F0',
+                            borderRadius: '12px',
+                            background: '#F8FAFC',
+                            color: '#64748B',
+                            textAlign: 'center',
+                            animation: 'fadeIn 0.35s ease-out forwards',
+                        }}>
+                            <p style={{ margin: 0, fontWeight: 600, fontSize: '14px', color: '#334155' }}>No files found</p>
+                            <p style={{ margin: '4px 0 0', fontSize: '12px' }}>Try adjusting your search query or category filters.</p>
                         </div>
-                    </div>
+                    )
                 ) : (
                     <div style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flex: 1,
-                        padding: '48px 16px',
-                        border: '1.5px dashed #E2E8F0',
-                        borderRadius: '12px',
-                        background: '#F8FAFC',
-                        color: '#64748B',
-                        textAlign: 'center',
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                        gap: '16px',
+                        animation: 'fadeIn 0.35s ease-out forwards',
                     }}>
-                        <p style={{ margin: 0, fontWeight: 600, fontSize: '14px', color: '#334155' }}>No files found</p>
-                        <p style={{ margin: '4px 0 0', fontSize: '12px' }}>Try adjusting your search query or category filters.</p>
+                        {items.map(item => (
+                            <SketchCard key={item.id} item={item} onDelete={handleDelete} onMoveToFolder={setMovingSketch} />
+                        ))}
+                        {isFetching && [...Array(4)].map((_, i) => (
+                            <div key={`skeleton-${i}`} style={{
+                                width: '220px',
+                                height: '196px',
+                                borderRadius: dashboard.cardRadius,
+                                background: dashboard.cardPreviewBg,
+                                animation: 'pulse 1.5s ease-in-out infinite',
+                                opacity: 0.7,
+                                transition: 'opacity 0.5s ease-out',
+                            }} />
+                        ))}
                     </div>
-                )
-            ) : (
-                <div style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-                    gap: '16px',
-                }}>
-                    {paginatedItems.map(item => (
-                        <SketchCard key={item.id} item={item} onDelete={handleDelete} onMoveToFolder={setMovingSketch} />
-                    ))}
-                </div>
-            )}
+                )}
 
-            {/* Pagination Controls */}
-            {totalPages > 1 && (
-                <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    marginTop: '32px',
-                    userSelect: 'none',
-                }}>
-                    {/* Previous Button */}
-                    <button
-                        onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                        disabled={currentPage === 1}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            width: '36px',
-                            height: '36px',
-                            borderRadius: '10px',
-                            border: '1.5px solid #E2E8F0',
-                            background: '#FFFFFF',
-                            color: currentPage === 1 ? '#CBD5E1' : '#475569',
-                            cursor: currentPage === 1 ? 'not-allowed' : 'pointer',
-                            transition: 'all 0.15s ease',
-                        }}
-                        onMouseEnter={e => {
-                            if (currentPage !== 1) {
-                                e.currentTarget.style.borderColor = brand.accent;
-                                e.currentTarget.style.background = '#F8FAFC';
-                            }
-                        }}
-                        onMouseLeave={e => {
-                            if (currentPage !== 1) {
-                                e.currentTarget.style.borderColor = '#E2E8F0';
-                                e.currentTarget.style.background = '#FFFFFF';
-                            }
-                        }}
-                    >
-                        <ChevronLeft size={16} />
-                    </button>
-
-                    {/* Page Numbers */}
-                    {Array.from({ length: totalPages }).map((_, idx) => {
-                        const pageNum = idx + 1;
-                        const isActive = pageNum === currentPage;
-                        return (
-                            <button
-                                key={pageNum}
-                                onClick={() => setCurrentPage(pageNum)}
-                                style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    width: '36px',
-                                    height: '36px',
-                                    borderRadius: '10px',
-                                    border: isActive ? `1.5px solid ${brand.accent}` : '1.5px solid #E2E8F0',
-                                    background: isActive ? '#E8F5EF' : '#FFFFFF',
-                                    color: isActive ? '#2D4A3E' : '#64748B',
-                                    fontWeight: isActive ? 600 : 500,
-                                    fontSize: '13px',
-                                    cursor: 'pointer',
-                                    transition: 'all 0.15s ease',
-                                }}
-                                onMouseEnter={e => {
-                                    if (!isActive) {
-                                        e.currentTarget.style.borderColor = brand.accent;
-                                        e.currentTarget.style.color = '#2D4A3E';
-                                    }
-                                }}
-                                onMouseLeave={e => {
-                                    if (!isActive) {
-                                        e.currentTarget.style.borderColor = '#E2E8F0';
-                                        e.currentTarget.style.color = '#64748B';
-                                    }
-                                }}
-                            >
-                                {pageNum}
-                            </button>
-                        );
-                    })}
-
-                    {/* Next Button */}
-                    <button
-                        onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                        disabled={currentPage === totalPages}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            width: '36px',
-                            height: '36px',
-                            borderRadius: '10px',
-                            border: '1.5px solid #E2E8F0',
-                            background: '#FFFFFF',
-                            color: currentPage === totalPages ? '#CBD5E1' : '#475569',
-                            cursor: currentPage === totalPages ? 'not-allowed' : 'pointer',
-                            transition: 'all 0.15s ease',
-                        }}
-                        onMouseEnter={e => {
-                            if (currentPage !== totalPages) {
-                                e.currentTarget.style.borderColor = brand.accent;
-                                e.currentTarget.style.background = '#F8FAFC';
-                            }
-                        }}
-                        onMouseLeave={e => {
-                            if (currentPage !== totalPages) {
-                                e.currentTarget.style.borderColor = '#E2E8F0';
-                                e.currentTarget.style.background = '#FFFFFF';
-                            }
-                        }}
-                    >
-                        <ChevronRight size={16} />
-                    </button>
-                </div>
-            )}
+                {/* Sentinel for infinite scroll */}
+                <div ref={sentinelRef} id="grid-sentinel" style={{ height: '10px', width: '100%', flexShrink: 0 }} />
+            </div>
 
             {/* Move to folder Modal */}
             {movingSketch && createPortal(

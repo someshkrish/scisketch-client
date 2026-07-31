@@ -620,36 +620,41 @@ export default function SideNavBar() {
 
             {/* Footer */}
             <div style={{ borderTop: `1px solid rgba(209, 213, 208, 0.5)`, paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                {FOOTER_ITEMS.map(item => (
-                    <button
-                        key={item.id}
-                        id={`sidebar-footer-${item.id}`}
-                        title={item.label}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '10px',
-                            width: '100%',
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            borderRadius: '8px',
-                            padding: '9px 10px',
-                            fontFamily: 'Inter, sans-serif',
-                            fontSize: '13px',
-                            color: dashboard.sidebarInactiveText,
-                            justifyContent: collapsed ? 'center' : 'flex-start',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            transition: 'background 0.12s',
-                        }}
-                        onMouseEnter={e => e.currentTarget.style.background = dashboard.sidebarActiveBg}
-                        onMouseLeave={e => e.currentTarget.style.background = 'none'}
-                    >
-                        <item.icon size={15} color={dashboard.sidebarInactiveText} strokeWidth={1.75} style={{ flexShrink: 0 }} />
-                        {!collapsed && item.label}
-                    </button>
-                ))}
+                {FOOTER_ITEMS.map(item => {
+                    const isStorageActive = item.id === 'storage' && location.pathname === '/dashboard/storage';
+                    return (
+                        <button
+                            key={item.id}
+                            id={`sidebar-footer-${item.id}`}
+                            title={item.label}
+                            onClick={item.id === 'storage' ? () => navigate('/dashboard/storage') : undefined}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '10px',
+                                width: '100%',
+                                background: isStorageActive ? dashboard.sidebarActiveBg : 'none',
+                                border: 'none',
+                                cursor: 'pointer',
+                                borderRadius: '8px',
+                                padding: '9px 10px',
+                                fontFamily: 'Inter, sans-serif',
+                                fontSize: '13px',
+                                fontWeight: isStorageActive ? 600 : 400,
+                                color: isStorageActive ? dashboard.sidebarActiveText : dashboard.sidebarInactiveText,
+                                justifyContent: collapsed ? 'center' : 'flex-start',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                transition: 'background 0.12s',
+                            }}
+                            onMouseEnter={e => { if (!isStorageActive) e.currentTarget.style.background = dashboard.sidebarActiveBg; }}
+                            onMouseLeave={e => { if (!isStorageActive) e.currentTarget.style.background = 'none'; }}
+                        >
+                            <item.icon size={15} color={isStorageActive ? dashboard.sidebarActiveText : dashboard.sidebarInactiveText} strokeWidth={isStorageActive ? 2.5 : 1.75} style={{ flexShrink: 0 }} />
+                            {!collapsed && item.label}
+                        </button>
+                    );
+                })}
             </div>
 
             {/* Folder Creation Modal */}
