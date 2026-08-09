@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Lock, Unlock, RotateCcw} from "lucide-react";
+import { Lock, Unlock, RotateCcw } from "lucide-react";
 
 const inputClass =
   "text-sm px-3 py-1.5 rounded-md border border-gray-300 " +
@@ -10,11 +10,14 @@ const buttonClass =
   "hover:bg-gray-100 transition font-medium";
 
 const TransformPanel = ({ shape, position, onUpdate }) => {
-    const supportsDimensions =
-      shape &&
-      (shape.type === "rect" ||
-       shape.type === "image" ||
-       shape.type === "img");
+  const isCircle = shape?.type === "circle";
+  const supportsDimensions =
+    shape &&
+    (shape.type === "rect" ||
+      shape.type === "image" ||
+      shape.type === "img" ||
+      shape.type === "svg" ||
+      isCircle);
   const [width, setWidth] = useState("");
   const [height, setHeight] = useState("");
   const [rotation, setRotation] = useState(0);
@@ -44,28 +47,43 @@ const TransformPanel = ({ shape, position, onUpdate }) => {
     if (isEditingRef.current) return;
 
     if (!supportsDimensions) {
-      // text / arrow / circle → DO NOT touch width/height inputs
+      // text / arrow → DO NOT touch width/height inputs
       setWidth("");
       setHeight("");
       setRotation(Math.round(shape.rotation || 0));
       return;
     }
 
-    const w = Number(shape.width) * (shape.scaleX || 1);
-    const h = Number(shape.height) * (shape.scaleY || 1);
+    let rawW = shape.width;
+    let rawH = shape.height;
+    if (isCircle) {
+      rawW = shape.radius ? shape.radius * 2 : 100;
+      rawH = shape.radius ? shape.radius * 2 : 100;
+    }
+
+    const w = Number(rawW) * (shape.scaleX || 1);
+    const h = Number(rawH) * (shape.scaleY || 1);
 
     setWidth(w.toFixed(2));
     setHeight(h.toFixed(2));
     setRotation(Math.round(shape.rotation || 0));
-  }, [shape, supportsDimensions]);
+  }, [shape, supportsDimensions, isCircle]);
 
   const applyDimensions = (w, h) => {
-    onUpdate({
-      width: w,
-      height: h,
-      scaleX: 1,
-      scaleY: 1
-    });
+    if (isCircle) {
+      onUpdate({
+        radius: w / 2, // Map to radius natively
+        scaleX: 1,
+        scaleY: 1
+      });
+    } else {
+      onUpdate({
+        width: w,
+        height: h,
+        scaleX: 1,
+        scaleY: 1
+      });
+    }
   };
 
   /* ---------------------------
@@ -104,8 +122,10 @@ const TransformPanel = ({ shape, position, onUpdate }) => {
 
     if (locked) {
       const h = Number(height);
-      if (!Number.isNaN(h) && h !== 0) {
-        const ratio = 0.8;
+      const originalW = Number(originalRef.current?.width || shape.width || 100);
+      const originalH = Number(originalRef.current?.height || shape.height || 100);
+      if (!Number.isNaN(h) && h !== 0 && originalW !== 0) {
+        const ratio = originalH / originalW;
         const newHeight = Number((w * ratio).toFixed(2));
 
         // 🔥 keep UI in sync
@@ -118,58 +138,60 @@ const TransformPanel = ({ shape, position, onUpdate }) => {
     applyDimensions(w, Number(height) || w);
   };
 
-const handleHeightChange = (value) => {
-  isEditingRef.current = true;
-  setHeight(value);
+  const handleHeightChange = (value) => {
+    isEditingRef.current = true;
+    setHeight(value);
 
-  if (value === "" || value === "." || value.endsWith(".")) return;
+    if (value === "" || value === "." || value.endsWith(".")) return;
 
-  const h = Number(value);
-  if (Number.isNaN(h)) return;
+    const h = Number(value);
+    if (Number.isNaN(h)) return;
 
-  if (locked) {
-    const w = Number(width);
-    if (!Number.isNaN(w) && w !== 0) {
-      const ratio = 1.5;
-      const newWidth = Number((h * ratio).toFixed(2));
+    if (locked) {
+      const w = Number(width);
+      const originalW = Number(originalRef.current?.width || shape.width || 100);
+      const originalH = Number(originalRef.current?.height || shape.height || 100);
+      if (!Number.isNaN(w) && w !== 0 && originalH !== 0) {
+        const ratio = originalW / originalH;
+        const newWidth = Number((h * ratio).toFixed(2));
 
-      // 🔥 keep UI in sync
-      setWidth(newWidth.toString());
-      applyDimensions(newWidth, h);
+        // 🔥 keep UI in sync
+        setWidth(newWidth.toString());
+        applyDimensions(newWidth, h);
+        return;
+      }
+    }
+
+    applyDimensions(Number(width) || h, h);
+  };
+
+  const handleWidthBlur = () => {
+    isEditingRef.current = false;
+
+    const num = Number(width);
+    if (Number.isNaN(num)) {
+      setWidth("100");
+      applyDimensions(100, Number(height) || 100);
       return;
     }
-  }
 
-  applyDimensions(Number(width) || h, h);
-};
+    setWidth(num.toFixed(2));
+    applyDimensions(num, Number(height) || num);
+  };
 
-const handleWidthBlur = () => {
-  isEditingRef.current = false;
+  const handleHeightBlur = () => {
+    isEditingRef.current = false;
 
-  const num = Number(width);
-  if (Number.isNaN(num)) {
-    setWidth("100");
-    applyDimensions(100, Number(height) || 100);
-    return;
-  }
+    const num = Number(height);
+    if (Number.isNaN(num)) {
+      setHeight("100");
+      applyDimensions(Number(width) || 100, 100);
+      return;
+    }
 
-  setWidth(num.toFixed(2));
-  applyDimensions(num, Number(height) || num);
-};
-
-const handleHeightBlur = () => {
-  isEditingRef.current = false;
-
-  const num = Number(height);
-  if (Number.isNaN(num)) {
-    setHeight("100");
-    applyDimensions(Number(width) || 100, 100);
-    return;
-  }
-
-  setHeight(num.toFixed(2));
-  applyDimensions(Number(width) || num, num);
-};
+    setHeight(num.toFixed(2));
+    applyDimensions(Number(width) || num, num);
+  };
 
 
   /* ---------------------------
@@ -195,36 +217,38 @@ const handleHeightBlur = () => {
       <div className="w-[320px] bg-white rounded-xl border border-gray-300 shadow-xl p-4 space-y-4">
 
         {/* Rotation */}
-        <div className="space-y-2">
-          <label className="text-sm font-medium text-gray-700">
-            Rotation
-          </label>
+        {!isCircle && (
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-gray-700">
+              Rotation
+            </label>
 
-          <div className="flex items-center gap-3">
-            <input
-              type="number"
-              value={rotation}
-              onChange={(e) => handleRotation(+e.target.value)}
-              className={`w-20 ${inputClass}`}
-            />
+            <div className="flex items-center gap-3">
+              <input
+                type="number"
+                value={rotation}
+                onChange={(e) => handleRotation(+e.target.value)}
+                className={`w-20 ${inputClass}`}
+              />
 
-            <input
-              type="range"
-              min={0}
-              max={360}
-              value={rotation}
-              onChange={(e) => handleRotation(+e.target.value)}
-              className="flex-1"
-            />
-            <button
-              onClick={handleReset}
-              className={`${buttonClass} flex items-center justify-center`}
-              title="Reset size & rotation"
-            >
-              <RotateCcw size={16} />
-            </button>
+              <input
+                type="range"
+                min={0}
+                max={360}
+                value={rotation}
+                onChange={(e) => handleRotation(+e.target.value)}
+                className="flex-1"
+              />
+              <button
+                onClick={handleReset}
+                className={`${buttonClass} flex items-center justify-center`}
+                title="Reset size & rotation"
+              >
+                <RotateCcw size={16} />
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Units */}
         {supportsDimensions && (

@@ -11,6 +11,45 @@ export default function TopNavBar() {
     const [profileOpen, setProfileOpen] = useState(false);
     const profileRef = useRef(null);
 
+    const navLinks = [
+        { label: 'Gallery',      activeOn: ['/dashboard'] },
+        { label: 'Community Templates',    activeOn: ['/dashboard/templates'] },
+        { label: 'Learning Hub', activeOn: ['/dashboard/learn'] },
+    ];
+
+    // Identify activeIndex using longest prefix matching first (resolves /dashboard vs /dashboard/templates match conflicts)
+    const sortedLinksWithIndex = navLinks
+        .map((link, index) => ({ link, index }))
+        .sort((a, b) => b.link.activeOn[0].length - a.link.activeOn[0].length);
+
+    const match = sortedLinksWithIndex.find(({ link }) =>
+        link.activeOn.some(path => location.pathname === path || location.pathname.startsWith(path + '/'))
+    );
+    const activeIndex = match ? match.index : -1;
+
+    const [underlineStyle, setUnderlineStyle] = useState({ left: 0, width: 0, opacity: 0 });
+    const tabRefs = useRef([]);
+
+    // Recalculate underline position on active tab change or screen resize
+    useEffect(() => {
+        const updateUnderline = () => {
+            if (activeIndex !== -1 && tabRefs.current[activeIndex]) {
+                const el = tabRefs.current[activeIndex];
+                setUnderlineStyle({
+                    left: el.offsetLeft,
+                    width: el.offsetWidth,
+                    opacity: 1,
+                });
+            } else {
+                setUnderlineStyle(prev => ({ ...prev, opacity: 0 }));
+            }
+        };
+
+        updateUnderline();
+        window.addEventListener('resize', updateUnderline);
+        return () => window.removeEventListener('resize', updateUnderline);
+    }, [activeIndex]);
+
     useEffect(() => {
         function handleClickOutside(e) {
             if (profileRef.current && !profileRef.current.contains(e.target)) {
@@ -25,12 +64,6 @@ export default function TopNavBar() {
         await logout();
         navigate('/login');
     };
-
-    const navLinks = [
-        { label: 'Gallery',      activeOn: ['/dashboard'] },
-        { label: 'Community Templates',    activeOn: ['/dashboard/templates'] },
-        { label: 'Learning Hub', activeOn: ['/dashboard/learn'] },
-    ];
 
     return (
         <header style={{
@@ -66,12 +99,14 @@ export default function TopNavBar() {
             </div>
 
             {/* Nav links — immediately after logo */}
-            <nav style={{ display: 'flex', alignItems: 'stretch', height: '100%', marginLeft: '8px' }}>
-                {navLinks.map(({ label, activeOn }) => {
-                    const isActive = activeOn.includes(location.pathname);
+            <nav style={{ position: 'relative', display: 'flex', alignItems: 'stretch', height: '100%', marginLeft: '8px' }}>
+                {navLinks.map(({ label, activeOn }, index) => {
+                    const isActive = index === activeIndex;
                     return (
                         <button
                             key={label}
+                            ref={el => tabRefs.current[index] = el}
+                            onClick={() => navigate(activeOn[0])}
                             style={{
                                 position: 'relative',
                                 background: 'none',
@@ -81,11 +116,10 @@ export default function TopNavBar() {
                                 fontFamily: 'Manrope, sans-serif',
                                 fontWeight: isActive ? 600 : 500,
                                 fontSize: '14px',
-                                color: isActive ? brand.primary : brand.primary,
+                                color: brand.primary,
                                 opacity: isActive ? 1 : 0.65,
                                 transition: 'opacity 0.15s',
-                                // active green underline
-                                borderBottom: isActive ? `2px solid ${brand.accent}` : '2px solid transparent',
+                                borderBottom: '2px solid transparent',
                             }}
                             onMouseEnter={e => { if (!isActive) e.currentTarget.style.opacity = '1'; }}
                             onMouseLeave={e => { if (!isActive) e.currentTarget.style.opacity = '0.65'; }}
@@ -94,6 +128,17 @@ export default function TopNavBar() {
                         </button>
                     );
                 })}
+                {/* Smooth sliding underline */}
+                <div style={{
+                    position: 'absolute',
+                    bottom: 0,
+                    left: underlineStyle.left,
+                    width: underlineStyle.width,
+                    height: '2px',
+                    background: brand.accent,
+                    opacity: underlineStyle.opacity,
+                    transition: 'left 0.22s cubic-bezier(0.4, 0, 0.2, 1), width 0.22s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.22s',
+                }} />
             </nav>
 
             {/* Spacer — pushes right actions to the far right */}

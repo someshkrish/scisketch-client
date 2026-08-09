@@ -1,64 +1,9 @@
-import { Circle, Rect, Text, Image as KonvaImage, Arrow as KonvaArrow, Line, Group } from "react-konva";
+import React from "react";
+import { Circle, Rect, Text, TextPath, Line, Group, Image as KonvaImage, Arrow as KonvaArrow, RegularPolygon, Star, Wedge, Ring, Arc, Path } from "react-konva";
 import useImage from "use-image";
+import Konva from "konva";
 import { shapes as shapeColors } from '@/theme/colors';
-
-// ============================================================================
-// MATHEMATICAL OFFSET HELPER FOR PARALLEL CURVES
-// ============================================================================
-
-export function getParallelPoints(points, offset) {
-  if (!points || points.length < 4) return points;
-  const result = [];
-  const numPoints = points.length / 2;
-  
-  // 1. Compute normal vectors for each segment (pointing left of travel)
-  const segNormals = [];
-  for (let i = 0; i < numPoints - 1; i++) {
-    const x1 = points[2 * i];
-    const y1 = points[2 * i + 1];
-    const x2 = points[2 * (i + 1)];
-    const y2 = points[2 * (i + 1) + 1];
-    
-    const dx = x2 - x1;
-    const dy = y2 - y1;
-    const len = Math.sqrt(dx * dx + dy * dy);
-    if (len === 0) {
-      segNormals.push({ x: 0, y: 0 });
-    } else {
-      segNormals.push({ x: -dy / len, y: dx / len });
-    }
-  }
-  
-  // 2. Compute vertex normals by averaging adjacent segments
-  for (let i = 0; i < numPoints; i++) {
-    const x = points[2 * i];
-    const y = points[2 * i + 1];
-    
-    let nx = 0;
-    let ny = 0;
-    
-    if (i === 0) {
-      nx = segNormals[0].x;
-      ny = segNormals[0].y;
-    } else if (i === numPoints - 1) {
-      nx = segNormals[segNormals.length - 1].x;
-      ny = segNormals[segNormals.length - 1].y;
-    } else {
-      nx = (segNormals[i - 1].x + segNormals[i].x) / 2;
-      ny = (segNormals[i - 1].y + segNormals[i].y) / 2;
-      const len = Math.sqrt(nx * nx + ny * ny);
-      if (len > 0) {
-        nx /= len;
-        ny /= len;
-      }
-    }
-    
-    result.push(x + nx * offset, y + ny * offset);
-  }
-  
-  return result;
-}
-
+import { overrideSVGColorsToDataUrl } from './svgColors';
 
 // ============================================================================
 // SHARED GRADIENT UTILITIES
@@ -71,12 +16,12 @@ export const GradientUtils = {
   },
 
   // Get gradient for SVG (returns gradient definition and fill URL)
-  getSVGGradient: (shape, idPrefix = '') => {
+  getSVGGradient: (shape) => {
     if (!GradientUtils.isGradient(shape.fill)) return null;
 
-    const gradientId = `${idPrefix}gradient-${shape.id}`;
+    const gradientId = `gradient-${shape.id}`;
     const { startPoint = [0, 0], endPoint = [0, 100], colorStops = [] } = shape.fill;
-    
+
     const gradientDef = {
       id: gradientId,
       x1: `${startPoint[0]}%`,
@@ -104,15 +49,83 @@ export const GradientUtils = {
 
   // Get gradient props for Konva
   getKonvaGradientProps: (shape) => {
+    // Accept explicit fillConfig if present (be permissive - don't require url(...) fill string)
+    if (shape.fillConfig && typeof shape.fillConfig === 'object') {
+      const cfg = shape.fillConfig;
+      const isCircle = shape.type === 'circle' || shape.type === 'ellipse';
+      const radius = shape.radius || (shape.width ? shape.width / 2 : 50);
+      const extentW = shape.width || (radius * 2);
+      const extentH = shape.height || (radius * 2);
+      const extent = Math.max(extentW, extentH);
+      const angleRad = ((cfg.angle || 90) * Math.PI) / 180;
+
+      // Build Konva color stops array: [offset0, color0, offset1, color1, ...]
+      const stops = [];
+      // Accept multiple stop formats
+      if (Array.isArray(cfg.stops) && cfg.stops.length) {
+        // stops might be an array of objects or a flat number/color array
+        if (typeof cfg.stops[0] === 'object') {
+          cfg.stops.forEach(s => {
+            if (s && s.offset !== undefined && s.color) {
+              stops.push(s.offset);
+              stops.push(s.color);
+            }
+          });
+        } else {
+          // assume flat [offset,color, offset,color...]
+          cfg.stops.forEach(item => stops.push(item));
+        }
+      } else if (Array.isArray(cfg.colorStops) && cfg.colorStops.length) {
+        cfg.colorStops.forEach(s => {
+          if (s && s.offset !== undefined && s.color) {
+            stops.push(s.offset);
+            stops.push(s.color);
+          }
+        });
+      }
+      // fallback if no stops found
+      if (stops.length === 0) {
+        stops.push(0, "#ffffff", 1, "#000000");
+      }
+
+      // Center point: circles draw from (0,0), rects from top-left
+      const originX = isCircle ? 0 : extentW / 2;
+      const originY = isCircle ? 0 : extentH / 2;
+
+      if ((cfg.type || '').toLowerCase() === 'radial') {
+        const gradRadius = isCircle ? radius : extent / 2;
+        return {
+          fill: undefined,
+          fillPriority: 'radial-gradient',
+          fillRadialGradientStartPoint: { x: originX, y: originY },
+          fillRadialGradientStartRadius: 0,
+          fillRadialGradientEndPoint: { x: originX, y: originY },
+          fillRadialGradientEndRadius: gradRadius,
+          fillRadialGradientColorStops: stops
+        };
+      } else {
+        const l = extent;
+        const dx = Math.cos(angleRad) * l;
+        const dy = Math.sin(angleRad) * l;
+
+        return {
+          fill: undefined,
+          fillPriority: 'linear-gradient',
+          fillLinearGradientStartPoint: { x: originX - dx / 2, y: originY - dy / 2 },
+          fillLinearGradientEndPoint: { x: originX + dx / 2, y: originY + dy / 2 },
+          fillLinearGradientColorStops: stops
+        };
+      }
+    }
+
     if (!GradientUtils.isGradient(shape.fill)) {
-      // For solid colors, return the fill directly
-      return { 
-        fill: typeof shape.fill === 'string' ? shape.fill : shapeColors.fallbackFill 
+      return {
+        fill: typeof shape.fill === 'string' ? shape.fill : shapeColors.fallbackFill
       };
     }
 
     const radius = shape.radius || (shape.width ? shape.width / 2 : 50);
-    
+
     return {
       fillLinearGradientStartPoint: { x: 0, y: -radius },
       fillLinearGradientEndPoint: { x: 0, y: radius },
@@ -146,7 +159,7 @@ export const getNodeBox = (node, shape) => {
 export const SVGShapeRenderer = {
   getTransform: (shape) => {
     const parts = [];
-    
+
     // Compute center point based on shape type
     let cx, cy;
     if (shape.type === 'circle') {
@@ -161,38 +174,39 @@ export const SVGShapeRenderer = {
     } else if (shape.type === 'text') {
       cx = shape.x;
       cy = shape.y;
-    } else if (shape.type === 'arrow' || shape.type === 'line' || shape.type === 'pattern-line') {
-      // Konva rotates arrows around their node origin (x, y),
-      // so the SVG transform center must match.
-      cx = shape.x;
-      cy = shape.y;
+    } else if (shape.type === 'arrow' || shape.type === 'line') {
+      const pts = shape.points || [0, 0, 100, 100];
+      const startX = pts[0];
+      const startY = pts[1];
+      const endX = pts[pts.length - 2];
+      const endY = pts[pts.length - 1];
+      const midX = (startX + endX) / 2;
+      const midY = (startY + endY) / 2;
+
+      cx = (shape.x || 0) + midX;
+      cy = (shape.y || 0) + midY;
     }
 
     if (shape.rotation && cx !== undefined && cy !== undefined) {
       parts.push(`rotate(${shape.rotation} ${cx} ${cy})`);
     }
-    
+
     if ((shape.scaleX && shape.scaleX !== 1) || (shape.scaleY && shape.scaleY !== 1)) {
       const sx = shape.scaleX || 1;
       const sy = shape.scaleY || 1;
-      
+
       if (cx !== undefined && cy !== undefined) {
         parts.push(`translate(${cx} ${cy}) scale(${sx} ${sy}) translate(${-cx} ${-cy})`);
       }
     }
-    
+
     return parts.length > 0 ? parts.join(' ') : undefined;
   },
 
-  render: (shape, options = {}) => {
-    const { idPrefix = '' } = options;
-    const gradient = GradientUtils.getSVGGradient(shape, idPrefix);
-    const offsetX = Number(shape.x) || 0;
-    const offsetY = Number(shape.y) || 0;
-    const pointsWithOffset = (points = []) =>
-      points.map((point, idx) => point + (idx % 2 === 0 ? offsetX : offsetY));
-    const fillValue = gradient 
-      ? gradient.fillValue 
+  render: (shape) => {
+    const gradient = GradientUtils.getSVGGradient(shape);
+    const fillValue = gradient
+      ? gradient.fillValue
       : (typeof shape.fill === 'string' ? shape.fill : 'transparent');
 
     const commonProps = {
@@ -220,7 +234,7 @@ export const SVGShapeRenderer = {
             transform={transform}
           />
         );
-      
+
       case 'circle':
         return (
           <circle
@@ -232,7 +246,7 @@ export const SVGShapeRenderer = {
             transform={transform}
           />
         );
-      
+
       case 'ellipse':
         return (
           <ellipse
@@ -245,77 +259,25 @@ export const SVGShapeRenderer = {
             transform={transform}
           />
         );
-      
-      case 'line': {
-        const points = shape.points ? pointsWithOffset(shape.points) : [];
-        const lineStyle = shape.lineStyle || 'single';
-        const offsetVal = 10;
-        
-        if (lineStyle === 'double') {
-          return (
-            <g key={shape.id} transform={transform}>
-              <polyline
-                {...commonProps}
-                points={getParallelPoints(points, -offsetVal).join(',')}
-                fill="none"
-              />
-              <polyline
-                {...commonProps}
-                points={getParallelPoints(points, offsetVal).join(',')}
-                fill="none"
-              />
-            </g>
-          );
-        } else if (lineStyle === 'multiple') {
-          return (
-            <g key={shape.id} transform={transform}>
-              <polyline
-                {...commonProps}
-                points={getParallelPoints(points, -offsetVal * 1.2).join(',')}
-                fill="none"
-              />
-              <polyline
-                {...commonProps}
-                points={points.join(',')}
-                fill="none"
-              />
-              <polyline
-                {...commonProps}
-                points={getParallelPoints(points, offsetVal * 1.2).join(',')}
-                fill="none"
-              />
-            </g>
-          );
-        }
-        
+
+      case 'line':
         return (
-          <polyline
+          <line
             {...commonProps}
             key={shape.id}
-            points={points.join(',')}
-            fill="none"
+            x1={shape.x1}
+            y1={shape.y1}
+            x2={shape.x2}
+            y2={shape.y2}
             transform={transform}
           />
         );
-      }
-      
-      case 'pattern-line': {
-        if (!shape.points || shape.points.length < 4) return null;
-        return (
-          <KonvaPatternLineSVG 
-            key={shape.id}
-            shape={{ ...shape, points: pointsWithOffset(shape.points) }}
-            commonProps={commonProps}
-            transform={transform}
-          />
-        );
-      }
-      
+
       case 'arrow': {
         if (!shape.points || shape.points.length < 4) return null;
         const [x1, y1, x2, y2] = shape.points;
-        const markerId = `${idPrefix}arrow-${shape.id}`;
-        return(
+        const markerId = `arrow-${shape.id}`;
+        return (
           <line
             {...commonProps}
             key={shape.id}
@@ -331,7 +293,29 @@ export const SVGShapeRenderer = {
           />
         );
       }
-      
+
+      case 'freehand': {
+        if (!shape.points || shape.points.length < 4) return null;
+        const pts = shape.points;
+        const pointsStr = [];
+        for (let i = 0; i < pts.length - 1; i += 2) {
+          pointsStr.push(`${pts[i] + (shape.x || 0)},${pts[i + 1] + (shape.y || 0)}`);
+        }
+        return (
+          <polyline
+            key={shape.id}
+            points={pointsStr.join(' ')}
+            fill="none"
+            stroke={shape.stroke || '#232323'}
+            strokeWidth={shape.strokeWidth || 2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity={shape.opacity ?? 1}
+            transform={transform}
+          />
+        );
+      }
+
       case 'path':
         return (
           <path
@@ -341,34 +325,67 @@ export const SVGShapeRenderer = {
             transform={transform}
           />
         );
-      
+
       case 'text': {
         const textValue = typeof shape.text === 'string' ? shape.text : '';
         const fontSize = Number.isFinite(Number(shape.fontSize)) ? Number(shape.fontSize) : 16;
-        const textWidth = Number(shape.width) || textValue.length * fontSize * 0.6;
-        const textHeight = fontSize;
-        const offsetX = textWidth / 2;
-        const offsetY = textHeight / 2;
+        const explicitWidth = shape.width && shape.width > 0 ? Number(shape.width) : 200;
+
+        if (shape.curve && shape.curve !== "None" && shape.curveAmount !== 0) {
+          // Curved text is difficult to export precisely to pure simple SVG without using a full path renderer,
+          // but we can at least map the baseline for the exact transform.
+          return (
+            <text
+              {...commonProps}
+              key={shape.id}
+              x={shape.x}
+              y={shape.y + fontSize * 0.81}
+              fontSize={fontSize}
+              fontFamily={shape.fontFamily || 'Arial'}
+              fontWeight={shape.fontStyle === 'bold' ? 'bold' : 'normal'}
+              fontStyle={shape.fontStyle === 'italic' ? 'italic' : 'normal'}
+              textAnchor="start"
+              transform={transform}
+              stroke="none"
+            >
+              {textValue}
+            </text>
+          );
+        }
+
+        const hasBg = shape.bgFill && shape.bgFill !== "transparent";
 
         return (
-          <text
-            {...commonProps}
-            key={shape.id}
-            x={shape.x - offsetX}
-            y={shape.y - offsetY + fontSize * 0.81}
-            fontSize={fontSize}
-            fontFamily={shape.fontFamily || 'Arial'}
-            fontWeight={shape.fontStyle === 'bold' ? 'bold' : 'normal'}
-            fontStyle={shape.fontStyle === 'italic' ? 'italic' : 'normal'}
-            textAnchor="start"
-            transform={transform}
-            stroke="none"
-          >
-            {textValue}
-          </text>
+          <g key={shape.id} transform={transform}>
+            {hasBg && (
+              <rect
+                x={shape.x}
+                y={shape.y}
+                width={explicitWidth}
+                height={fontSize * 1.5}
+                fill={shape.bgFill}
+                rx={shape.bgCornerRadius || 0}
+                stroke={shape.bgStroke !== "transparent" ? shape.bgStroke : "none"}
+                strokeWidth={shape.bgStrokeWidth || 0}
+              />
+            )}
+            <text
+              {...commonProps}
+              x={shape.x}
+              y={shape.y + fontSize * 0.81}
+              fontSize={fontSize}
+              fontFamily={shape.fontFamily || 'Arial'}
+              fontWeight={shape.fontStyle === 'bold' ? 'bold' : 'normal'}
+              fontStyle={shape.fontStyle === 'italic' ? 'italic' : 'normal'}
+              textAnchor="start"
+              stroke="none"
+            >
+              {textValue}
+            </text>
+          </g>
         );
       }
-      
+
       case 'image':
       case 'img': {
         return (
@@ -385,10 +402,76 @@ export const SVGShapeRenderer = {
           />
         );
       }
-      
+
       default:
         return null;
     }
+  }
+};
+
+// ============================================================================
+// CUSTOM KONVA FILTERS
+// ============================================================================
+
+/**
+ * Inner Shadow filter using canvas compositing.
+ * Reads attrs: innerShadowColor, innerShadowBlur, innerShadowOffsetX, innerShadowOffsetY, innerShadowOpacity
+ */
+const InnerShadowFilter = function (imageData) {
+  const width = imageData.width;
+  const height = imageData.height;
+  const data = imageData.data;
+
+  const shadowColor = this.getAttr('innerShadowColor') || '#000000';
+  const blur = Math.max(1, this.getAttr('innerShadowBlur') || 10);
+  const offsetX = this.getAttr('innerShadowOffsetX') || 0;
+  const offsetY = this.getAttr('innerShadowOffsetY') || 0;
+  const opacity = this.getAttr('innerShadowOpacity') || 0.5;
+
+  const hex = shadowColor.replace('#', '');
+  const r = parseInt(hex.substr(0, 2), 16) || 0;
+  const g = parseInt(hex.substr(2, 2), 16) || 0;
+  const b = parseInt(hex.substr(4, 2), 16) || 0;
+
+  // Draw current image to an offscreen canvas
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = width;
+  srcCanvas.height = height;
+  const srcCtx = srcCanvas.getContext('2d');
+  srcCtx.putImageData(imageData, 0, 0);
+
+  // Overlay canvas: draw shadow inward using source-atop compositing
+  const overlayCanvas = document.createElement('canvas');
+  overlayCanvas.width = width;
+  overlayCanvas.height = height;
+  const overlayCtx = overlayCanvas.getContext('2d');
+
+  // Draw original so it acts as a clip mask via source-atop
+  overlayCtx.drawImage(srcCanvas, 0, 0);
+  overlayCtx.globalCompositeOperation = 'source-atop';
+  overlayCtx.fillStyle = `rgba(${r},${g},${b},1)`;
+  overlayCtx.shadowColor = `rgba(${r},${g},${b},${opacity})`;
+  overlayCtx.shadowBlur = blur;
+  // Draw 4 rectangles around the outside; their shadows bleed inward
+  const pad = blur * 2 + Math.abs(offsetX) + Math.abs(offsetY) + 10;
+  overlayCtx.shadowOffsetX = offsetX;
+  overlayCtx.shadowOffsetY = offsetY;
+  overlayCtx.fillRect(-pad, -pad, width + pad * 2, pad);            // top
+  overlayCtx.fillRect(-pad, height, width + pad * 2, pad);          // bottom
+  overlayCtx.fillRect(-pad, -pad, pad, height + pad * 2);           // left
+  overlayCtx.fillRect(width, -pad, pad, height + pad * 2);          // right
+
+  // Composite overlay on top of original
+  const resultCanvas = document.createElement('canvas');
+  resultCanvas.width = width;
+  resultCanvas.height = height;
+  const resultCtx = resultCanvas.getContext('2d');
+  resultCtx.drawImage(srcCanvas, 0, 0);
+  resultCtx.drawImage(overlayCanvas, 0, 0);
+
+  const resultData = resultCtx.getImageData(0, 0, width, height);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = resultData.data[i];
   }
 };
 
@@ -396,54 +479,210 @@ export const SVGShapeRenderer = {
 // KONVA SHAPE COMPONENTS
 // ============================================================================
 
-const walkSpline = (points, tension, spacing, fn) => {
-  const getPoint = (pts, i, t, tension) => {
-    const p0x = pts[i - 2] ?? pts[i], p0y = pts[i - 1] ?? pts[i + 1];
-    const p1x = pts[i], p1y = pts[i + 1];
-    const p2x = pts[i + 2], p2y = pts[i + 3];
-    const p3x = pts[i + 4] ?? p2x, p3y = pts[i + 5] ?? p2y;
+const hexToRgb = (hex) => {
+  const shorthandRegex = /^#?([a-f\d])([a-f\d])([a-f\d])$/i;
+  const fullHex = hex.replace(shorthandRegex, (m, r, g, b) => r + r + g + g + b + b);
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(fullHex);
+  return result ? {
+    r: parseInt(result[1], 16),
+    g: parseInt(result[2], 16),
+    b: parseInt(result[3], 16)
+  } : null;
+};
 
-    const t2 = t * t, t3 = t2 * t;
-    const c1 = -tension * t3 + 2 * tension * t2 - tension * t;
-    const c2 = (2 - tension) * t3 + (tension - 3) * t2 + 1;
-    const c3 = (tension - 2) * t3 + (3 - 2 * tension) * t2 + tension * t;
-    const c4 = tension * t3 - tension * t2;
+const TintFilter = function (imageData) {
+  const colorOverlay = this.getAttr('colorOverlay');
+  if (!colorOverlay) return;
+  const rgb = hexToRgb(colorOverlay);
+  if (!rgb) return;
 
-    return {
-      x: c1 * p0x + c2 * p1x + c3 * p2x + c4 * p3x,
-      y: c1 * p0y + c2 * p1y + c3 * p2y + c4 * p3y
-    };
-  };
-
-  let currentDistance = 0;
-  for (let i = 0; i < points.length - 3; i += 2) {
-    const steps = 20;
-    let lastP = { x: points[i], y: points[i+1] };
-    
-    for (let s = 1; s <= steps; s++) {
-      const t = s / steps;
-      const currP = getPoint(points, i, t, tension);
-      const dx = currP.x - lastP.x, dy = currP.y - lastP.y;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      
-      if (i === 0 && s === 1) {
-         fn(lastP.x, lastP.y, Math.atan2(dy, dx));
-      }
-
-      let distOnSeg = spacing - currentDistance;
-      while (distOnSeg <= d) {
-         const frac = distOnSeg / d;
-         fn(lastP.x + dx * frac, lastP.y + dy * frac, Math.atan2(dy, dx));
-         distOnSeg += spacing;
-      }
-      currentDistance = d - (distOnSeg - spacing);
-      lastP = currP;
+  const data = imageData.data;
+  const len = data.length;
+  for (let i = 0; i < len; i += 4) {
+    if (data[i + 3] > 0) {
+      data[i] = Math.round((data[i] * rgb.r) / 255);
+      data[i + 1] = Math.round((data[i + 1] * rgb.g) / 255);
+      data[i + 2] = Math.round((data[i + 2] * rgb.b) / 255);
     }
   }
 };
 
+// ============================================================================
+// CACHEABLE RECT & CIRCLE COMPONENTS (for shadows + gradients + stroke position)
+// ============================================================================
+
+const KonvaRectComponent = ({ shape, commonProps }) => {
+  const rectRef = React.useRef();
+  let rProps = { ...commonProps };
+
+  if (shape.strokePosition === "inside" && shape.strokeWidth) {
+    rProps.width = Math.max(1, (rProps.width || shape.width || 0) - shape.strokeWidth);
+    rProps.height = Math.max(1, (rProps.height || shape.height || 0) - shape.strokeWidth);
+    rProps.offsetX = -(shape.strokeWidth / 2);
+    rProps.offsetY = -(shape.strokeWidth / 2);
+  } else if (shape.strokePosition === "outside" && shape.strokeWidth) {
+    rProps.width = (rProps.width || shape.width || 0) + shape.strokeWidth;
+    rProps.height = (rProps.height || shape.height || 0) + shape.strokeWidth;
+    rProps.offsetX = (shape.strokeWidth / 2);
+    rProps.offsetY = (shape.strokeWidth / 2);
+  }
+
+  const fillProps = GradientUtils.getKonvaGradientProps(shape);
+  const hasShadow = shape.dropShadow?.enabled;
+  const hasInnerShadow = shape.innerShadow?.enabled;
+  const hasGlow = shape.glowEffect?.enabled;
+  const needsCache = hasShadow || hasInnerShadow || hasGlow;
+
+  React.useEffect(() => {
+    const node = rectRef.current;
+    if (!node) return;
+    if (needsCache) {
+      const ds = shape.dropShadow || {};
+      const is = shape.innerShadow || {};
+      const glow = shape.glowEffect || {};
+      const pad = Math.max(
+        Math.abs(ds.x || 0), Math.abs(ds.y || 0), Math.abs(is.x || 0), Math.abs(is.y || 0)
+      ) + Math.max(ds.blur || 0, is.blur || 0, glow.blur || 0) + 20;
+      node.cache({ pixelRatio: 2, padding: pad });
+      const filters = [];
+      if (hasInnerShadow) filters.push(InnerShadowFilter);
+      node.filters(filters.length ? filters : null);
+    } else {
+      node.clearCache();
+      node.filters(null);
+    }
+  }, [
+    needsCache, hasShadow, hasInnerShadow, hasGlow,
+    shape.dropShadow?.enabled, shape.dropShadow?.x, shape.dropShadow?.y, shape.dropShadow?.blur, shape.dropShadow?.color, shape.dropShadow?.opacity,
+    shape.innerShadow?.enabled, shape.innerShadow?.x, shape.innerShadow?.y, shape.innerShadow?.blur, shape.innerShadow?.color, shape.innerShadow?.opacity,
+    shape.glowEffect?.enabled, shape.glowEffect?.blur, shape.glowEffect?.color, shape.glowEffect?.opacity,
+    shape.width, shape.height, shape.fill, shape.stroke, shape.strokeWidth, shape.cornerRadius, shape.opacity
+  ]);
+
+  return (
+    <Rect
+      {...rProps}
+      ref={rectRef}
+      key={shape.id}
+      cornerRadius={shape.cornerRadius || 0}
+      {...fillProps}
+      innerShadowColor={shape.innerShadow?.color || '#000000'}
+      innerShadowBlur={shape.innerShadow?.blur || 0}
+      innerShadowOffsetX={shape.innerShadow?.x || 0}
+      innerShadowOffsetY={shape.innerShadow?.y || 0}
+      innerShadowOpacity={shape.innerShadow?.opacity || 0}
+    />
+  );
+};
+
+const KonvaCircleComponent = ({ shape, commonProps }) => {
+  const circleRef = React.useRef();
+  const radius = Number(shape.radius);
+  if (!Number.isFinite(radius)) return null;
+
+  let rProps = { ...commonProps };
+  let rad = radius;
+  if (shape.strokePosition === "inside" && shape.strokeWidth) {
+    rad = Math.max(1, rad - shape.strokeWidth / 2);
+  } else if (shape.strokePosition === "outside" && shape.strokeWidth) {
+    rad = rad + shape.strokeWidth / 2;
+  }
+
+  const fillProps = GradientUtils.getKonvaGradientProps(shape);
+  const hasShadow = shape.dropShadow?.enabled;
+  const hasInnerShadow = shape.innerShadow?.enabled;
+  const hasGlow = shape.glowEffect?.enabled;
+  const needsCache = hasShadow || hasInnerShadow || hasGlow;
+
+  React.useEffect(() => {
+    const node = circleRef.current;
+    if (!node) return;
+    if (needsCache) {
+      const ds = shape.dropShadow || {};
+      const is = shape.innerShadow || {};
+      const glow = shape.glowEffect || {};
+      const pad = Math.max(
+        Math.abs(ds.x || 0), Math.abs(ds.y || 0), Math.abs(is.x || 0), Math.abs(is.y || 0)
+      ) + Math.max(ds.blur || 0, is.blur || 0, glow.blur || 0) + 20;
+      node.cache({ pixelRatio: 2, padding: pad });
+      const filters = [];
+      if (hasInnerShadow) filters.push(InnerShadowFilter);
+      node.filters(filters.length ? filters : null);
+    } else {
+      node.clearCache();
+      node.filters(null);
+    }
+  }, [
+    needsCache, hasShadow, hasInnerShadow, hasGlow,
+    shape.dropShadow?.enabled, shape.dropShadow?.x, shape.dropShadow?.y, shape.dropShadow?.blur, shape.dropShadow?.color, shape.dropShadow?.opacity,
+    shape.innerShadow?.enabled, shape.innerShadow?.x, shape.innerShadow?.y, shape.innerShadow?.blur, shape.innerShadow?.color, shape.innerShadow?.opacity,
+    shape.glowEffect?.enabled, shape.glowEffect?.blur, shape.glowEffect?.color, shape.glowEffect?.opacity,
+    radius, shape.fill, shape.stroke, shape.strokeWidth, shape.opacity
+  ]);
+
+  return (
+    <Circle
+      {...rProps}
+      ref={circleRef}
+      key={shape.id}
+      radius={rad}
+      {...fillProps}
+      innerShadowColor={shape.innerShadow?.color || '#000000'}
+      innerShadowBlur={shape.innerShadow?.blur || 0}
+      innerShadowOffsetX={shape.innerShadow?.x || 0}
+      innerShadowOffsetY={shape.innerShadow?.y || 0}
+      innerShadowOpacity={shape.innerShadow?.opacity || 0}
+    />
+  );
+};
+
 const KonvaImageComponent = ({ shape, commonProps }) => {
-  const [img] = useImage(shape.url, "anonymous");
+  const [svgDataUrl, setSvgDataUrl] = React.useState(shape.url);
+
+  React.useEffect(() => {
+    let active = true;
+    if (shape.url?.endsWith('.svg') && shape.colorOverrides && Object.keys(shape.colorOverrides).length > 0) {
+      if (shape.svgSource) {
+         setSvgDataUrl(overrideSVGColorsToDataUrl(shape.svgSource, shape.colorOverrides));
+      } else {
+         fetch(shape.url)
+           .then(r => r.text())
+           .then(text => {
+             if (active) setSvgDataUrl(overrideSVGColorsToDataUrl(text, shape.colorOverrides));
+           })
+           .catch(err => console.error("Failed to fetch SVG for overrides", err));
+      }
+    } else {
+      setSvgDataUrl(shape.url);
+    }
+    return () => { active = false; };
+  }, [shape.url, shape.svgSource, shape.colorOverrides]);
+
+  const [img] = useImage(svgDataUrl, "anonymous");
+
+  // Extract custom image props for filters
+  const filters = [];
+  if (shape.saturation !== undefined && shape.saturation !== 100) filters.push(Konva.Filters.HSL);
+
+  if (shape.blur !== undefined && shape.blur > 0) filters.push(Konva.Filters.Blur);
+
+  // Color overlay applies a custom tint if set
+  if (shape.colorOverlay) {
+    filters.push(TintFilter);
+  }
+
+  const imageRef = React.useRef();
+
+  React.useEffect(() => {
+    if (imageRef.current) {
+      // Provide explicit padding so large glow drop-shadows aren't clipped by default cache bounds
+      imageRef.current.cache({
+        pixelRatio: 2,
+        padding: (shape.glow || 0) + (shape.blur || 0) + 20
+      });
+    }
+  }, [img, filters.length, shape.saturation, shape.blur, shape.glow, shape.colorOverlay, shape.width, shape.height]);
+
   return (
     <KonvaImage
       {...commonProps}
@@ -451,169 +690,421 @@ const KonvaImageComponent = ({ shape, commonProps }) => {
       image={img}
       width={shape.width}
       height={shape.height}
+      crop={shape.crop}
+      ref={imageRef}
+      filters={filters.length > 0 ? filters : undefined}
+      saturation={shape.saturation !== undefined ? (shape.saturation - 100) / 100 : 0}
+      blurRadius={shape.blur || 0}
+      shadowBlur={(shape.glow || 0) * 0.6}
+      shadowColor={shape.glow > 0 ? (shape.glowColor || shape.colorOverlay || "white") : undefined}
+      shadowOpacity={shape.glow > 0 ? 1 : 0}
+      colorOverlay={shape.colorOverlay}
     />
   );
 };
 
-const KonvaArrowComponent = ({ shape, commonProps }) => {
-  return (
-    <KonvaArrow 
-      {...commonProps} 
-      key={shape.id}
-    />
-  );
-};
+// ============================================================================
+// TEXT WITH BACKGROUND COMPONENT
+// ============================================================================
 
-const KonvaPatternLineSVG = ({ shape, commonProps, transform }) => {
-  const points = shape.points || [];
-  const spacing = shape.spacing || 30;
-  const iconUrl = shape.iconUrl;
-  const iconWidth = shape.iconWidth || 30;
-  const iconHeight = shape.iconHeight || 30;
-  const lineStyle = shape.lineStyle || 'single';
+const KonvaTextWithBg = ({ commonProps, shape, textValue, fontSize, fill, explicitWidth, textShadowConf }) => {
+  const textRef = React.useRef();
+  const [textSize, setTextSize] = React.useState({ width: explicitWidth || 200, height: fontSize * 1.5 });
 
-  if (!iconUrl || points.length < 4) return null;
-
-  const tension = shape.tension || 0;
-  
-  const renderPath = (pts) => {
-    const icons = [];
-    if (tension > 0) {
-      walkSpline(pts, tension, spacing, (x, y, angle) => {
-        icons.push({ x, y, angle: angle * (180 / Math.PI) });
-      });
-    } else {
-      let currentDistance = 0;
-      for (let i = 0; i < pts.length - 3; i += 2) {
-        const x1 = pts[i], y1 = pts[i + 1];
-        const x2 = pts[i + 2], y2 = pts[i + 3];
-        const dx = x2 - x1, dy = y2 - y1;
-        const segmentLength = Math.sqrt(dx * dx + dy * dy);
-        const angle = Math.atan2(dy, dx) * (180 / Math.PI);
-
-        if (i === 0) icons.push({ x: x1, y: y1, angle });
-
-        let distOnSeg = spacing - currentDistance;
-        while (distOnSeg <= segmentLength) {
-          const t = distOnSeg / segmentLength;
-          icons.push({ x: x1 + dx * t, y: y1 + dy * t, angle });
-          distOnSeg += spacing;
-        }
-        currentDistance = segmentLength - (distOnSeg - spacing);
-      }
+  React.useEffect(() => {
+    if (textRef.current) {
+      const w = textRef.current.width();
+      const h = textRef.current.height();
+      setTextSize({ width: w, height: h });
     }
-    return icons;
+  }, [textValue, fontSize, shape.fontFamily, shape.fontStyle, explicitWidth, shape.letterSpacing, shape.lineSpacing]);
+
+  const pad = shape.bgPadding || 0;
+
+  return (
+    <Group {...commonProps} key={shape.id}>
+      <Rect
+        x={-pad}
+        y={-pad}
+        width={textSize.width + pad * 2}
+        height={textSize.height + pad * 2}
+        fill={shape.bgFill}
+        cornerRadius={shape.bgCornerRadius || 0}
+        stroke={shape.bgStroke !== "transparent" ? shape.bgStroke : undefined}
+        strokeWidth={shape.bgStrokeWidth || 0}
+      />
+      <Text
+        ref={textRef}
+        text={textValue}
+        fontFamily={shape.fontFamily || "Arial"}
+        fontSize={fontSize}
+        fill={fill}
+        width={explicitWidth}
+        align={shape.align || "left"}
+        verticalAlign={shape.vAlign || "top"}
+        fontStyle={shape.fontStyle}
+        textDecoration={shape.textDecoration}
+        letterSpacing={shape.letterSpacing || 0}
+        lineHeight={shape.lineSpacing || 1}
+        {...textShadowConf}
+      />
+    </Group>
+  );
+};
+
+// ============================================================================
+// CUSTOM LINE/ARROW COMPONENTS
+// ============================================================================
+
+const getAngle = (x1, y1, x2, y2) => {
+  return (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+};
+
+const renderEndpoint = (type, x, y, angle, sizeMultiplier, color, strokeWidth, opacity = 1) => {
+  const baseSize = 15;
+  const size = baseSize * (sizeMultiplier / 100);
+  const common = {
+    x,
+    y,
+    rotation: angle,
+    fill: type === "filled" || type === "arrow" ? color : (type !== "none" ? "white" : "transparent"),
+    stroke: color,
+    strokeWidth: strokeWidth,
+    opacity: opacity
   };
 
-  let allIcons = [];
-  const offsetVal = 12;
-
-  if (lineStyle === 'double') {
-    const leftPts = getParallelPoints(points, -offsetVal);
-    const rightPts = getParallelPoints(points, offsetVal);
-    allIcons = [...renderPath(leftPts), ...renderPath(rightPts)];
-  } else if (lineStyle === 'multiple') {
-    const leftPts = getParallelPoints(points, -offsetVal * 1.25);
-    const centerPts = points;
-    const rightPts = getParallelPoints(points, offsetVal * 1.25);
-    allIcons = [...renderPath(leftPts), ...renderPath(centerPts), ...renderPath(rightPts)];
-  } else {
-    allIcons = renderPath(points);
-  }
-
-  return (
-    <g transform={transform}>
-      {allIcons.map((icon, idx) => (
-        <image
-          key={idx}
-          href={iconUrl}
-          x={icon.x - iconWidth / 2}
-          y={icon.y - iconHeight / 2}
-          width={iconWidth}
-          height={iconHeight}
-          transform={`rotate(${icon.angle} ${icon.x} ${icon.y})`}
+  switch (type) {
+    case "arrow":
+    case "filled":
+      return (
+        <RegularPolygon
+          {...common}
+          sides={3}
+          radius={size}
+          rotation={angle + 90} // Point the triangle
+          offsetY={-size} // Shift pivot exactly to the top tip so it never detaches
         />
-      ))}
-    </g>
-  );
+      );
+    case "circle":
+      return <Circle {...common} radius={size / 1.5} />;
+    case "square":
+      return <Rect {...common} width={size} height={size} offsetX={size / 2} offsetY={size / 2} />;
+    case "diamond":
+      return <RegularPolygon {...common} sides={4} radius={size} />;
+    case "tee": {
+      // Perpendicular bar — inhibition arrowhead
+      const halfLen = size * 1.2;
+      return (
+        <Group x={x} y={y} rotation={angle} opacity={opacity}>
+          <Line
+            points={[0, -halfLen, 0, halfLen]}
+            stroke={color}
+            strokeWidth={strokeWidth + 2}
+            lineCap="round"
+          />
+        </Group>
+      );
+    }
+    case "open": {
+      // Open V arrowhead — stimulation
+      return (
+        <Group x={x} y={y} rotation={angle} opacity={opacity}>
+          <Line
+            points={[-size, -size * 0.7, 0, 0, -size, size * 0.7]}
+            stroke={color}
+            strokeWidth={strokeWidth}
+            lineCap="round"
+            lineJoin="round"
+          />
+        </Group>
+      );
+    }
+    case "halfArrow": {
+      // Half-filled arrow
+      return (
+        <Group x={x} y={y} rotation={angle} opacity={opacity}>
+          <Line
+            points={[-size * 1.2, -size * 0.7, 0, 0]}
+            stroke={color}
+            strokeWidth={strokeWidth}
+            lineCap="round"
+          />
+        </Group>
+      );
+    }
+    default:
+      return null;
+  }
 };
 
-const KonvaPatternLineComponent = ({ shape, commonProps }) => {
-  const [img] = useImage(shape.iconUrl, "anonymous");
-  const points = shape.points || [];
-  const spacing = shape.spacing || 30;
-  const lineStyle = shape.lineStyle || 'single';
+const KonvaLineComponent = ({ shape, commonProps }) => {
+  const pts = shape.points || [0, 0, 100, 100];
+  if (pts.length < 4) return null;
 
-  if (!img || points.length < 4) return null;
+  const startX = pts[0];
+  const startY = pts[1];
+  const endX = pts[pts.length - 2];
+  const endY = pts[pts.length - 1];
 
-  const tension = shape.tension || 0;
+  const isCurve = shape.lineType?.toLowerCase() === "curve";
+  const isElbow = shape.lineType?.toLowerCase() === "elbow";
+  const isWavy = shape.lineType?.toLowerCase() === "wavy";
+  const isZigzag = shape.lineType?.toLowerCase() === "zigzag";
 
-  const renderPath = (pts) => {
-    const icons = [];
-    if (tension > 0) {
-      walkSpline(pts, tension, spacing, (x, y, angle) => {
-        icons.push({ x, y, angle: angle * (180 / Math.PI) });
-      });
-    } else {
-      let currentDistance = 0;
-      for (let i = 0; i < pts.length - 3; i += 2) {
-        const x1 = pts[i], y1 = pts[i + 1];
-        const x2 = pts[i + 2], y2 = pts[i + 3];
-        const dx = x2 - x1, dy = y2 - y1;
-        const segmentLength = Math.sqrt(dx * dx + dy * dy);
-        const angle = Math.atan2(dy, dx) * (180 / Math.PI);
+  const effect = shape.lineEffect?.toLowerCase() || shape.effect?.toLowerCase() || "none";
+  const hasShadow = effect === "shadow" || effect === "glow" || effect === "outline";
+  const shadowColor = shape.lineEffectColor || (effect === "glow" ? (shape.stroke || commonProps.stroke) : (effect === "shadow" ? "black" : undefined));
+  const shadowBlur = shape.lineEffectIntensity != null ? shape.lineEffectIntensity / 5 : (effect === "glow" || effect === "shadow" ? 10 : 0);
+  const shadowOpacity = effect === "glow" || effect === "shadow" ? 0.6 : 0;
 
-        if (i === 0) icons.push({ x: x1, y: y1, angle });
+  let startAngle = 0;
+  let endAngle = 0;
 
-        let distOnSeg = spacing - currentDistance;
-        while (distOnSeg <= segmentLength) {
-          const t = distOnSeg / segmentLength;
-          icons.push({ x: x1 + dx * t, y: y1 + dy * t, angle });
-          distOnSeg += spacing;
-        }
-        currentDistance = segmentLength - (distOnSeg - spacing);
-      }
-    }
-    return icons;
-  };
+  // We need the curve generation here first so we can accurately get tangents for the arrowheads
+  let curvePts = pts;
+  if (isCurve && pts.length === 4) {
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const len = Math.max(Math.sqrt(dx * dx + dy * dy), 1);
+    const offset = Math.min(len * 0.2, 50); // curve offset
+    const midX = (startX + endX) / 2;
+    const midY = (startY + endY) / 2;
+    curvePts = [startX, startY, midX - (dy / len) * offset, midY + (dx / len) * offset, endX, endY];
+  }
 
-  let allIcons = [];
-  const offsetVal = 12;
-
-  if (lineStyle === 'double') {
-    const leftPts = getParallelPoints(points, -offsetVal);
-    const rightPts = getParallelPoints(points, offsetVal);
-    allIcons = [...renderPath(leftPts), ...renderPath(rightPts)];
-  } else if (lineStyle === 'multiple') {
-    const leftPts = getParallelPoints(points, -offsetVal * 1.25);
-    const centerPts = points;
-    const rightPts = getParallelPoints(points, offsetVal * 1.25);
-    allIcons = [...renderPath(leftPts), ...renderPath(centerPts), ...renderPath(rightPts)];
+  if (isElbow && pts.length === 4) {
+    const cornerX = endX;
+    const cornerY = startY;
+    startAngle = getAngle(cornerX, cornerY, startX, startY);
+    endAngle = getAngle(cornerX, cornerY, endX, endY);
   } else {
-    allIcons = renderPath(points);
+    // For standard lines, index 2,3 is the next point. 
+    // For curvePts (6 items), index 2,3 is the bezier control point, giving exact tangent!
+    startAngle = getAngle(curvePts[2] ?? endX, curvePts[3] ?? endY, startX, startY);
+    endAngle = getAngle(curvePts[curvePts.length - 4] ?? startX, curvePts[curvePts.length - 3] ?? startY, endX, endY);
+  }
+
+  // Compute the visual center of the points for center-pivot rotation
+  const allXs = pts.filter((_, i) => i % 2 === 0);
+  const allYs = pts.filter((_, i) => i % 2 === 1);
+  const midX = (Math.min(...allXs) + Math.max(...allXs)) / 2;
+  const midY = (Math.min(...allYs) + Math.max(...allYs)) / 2;
+
+  // Convert absolute points into coords relative to mid point
+  const relPts = pts.map((v, i) => (i % 2 === 0 ? v - midX : v - midY));
+  const relCurvePts = curvePts.map((v, i) => (i % 2 === 0 ? v - midX : v - midY));
+  const relStartX = startX - midX;
+  const relStartY = startY - midY;
+  const relEndX = endX - midX;
+  const relEndY = endY - midY;
+
+  // Draw the actual stem (relative coordinates)
+  let lineElement = null;
+  let outlineElement = null;
+
+  if (effect === "outline") {
+    const outlineProps = {
+      stroke: shape.lineEffectColor || "#bfdbfe",
+      strokeWidth: commonProps.strokeWidth + (shape.lineEffectIntensity != null ? shape.lineEffectIntensity / 5 : 4),
+      opacity: commonProps.opacity,
+      lineCap: "round",
+      lineJoin: "round",
+    };
+    if (isElbow && pts.length === 4) {
+      // elbow outline - build rel points
+      const relOutlinePoints = [
+        relStartX, relStartY,
+        relEndX, relStartY,
+        relEndX, relEndY
+      ];
+      outlineElement = <Line points={relOutlinePoints} {...outlineProps} tension={0} />;
+    } else {
+      outlineElement = <Line points={relCurvePts} {...outlineProps} tension={isCurve ? 0.35 : 0} dash={commonProps.dash} />;
+    }
+  }
+
+  if (isElbow && pts.length === 4) {
+    const cornerX = endX;
+    const cornerY = startY;
+    const relCornerX = cornerX - midX;
+    const relCornerY = cornerY - midY;
+    lineElement = (
+      <Line
+        points={[relStartX, relStartY, relCornerX, relCornerY, relEndX, relEndY]}
+        stroke={shape.stroke || commonProps.stroke}
+        strokeWidth={commonProps.strokeWidth}
+        opacity={commonProps.opacity}
+        dash={commonProps.dash}
+        tension={0}
+        lineCap="round"
+        lineJoin="miter"
+        shadowForStrokeEnabled={hasShadow && effect !== "outline"}
+        shadowColor={shadowColor}
+        shadowBlur={shadowBlur}
+        shadowOpacity={shadowOpacity}
+      />
+    );
+  } else if (isWavy && pts.length === 4) {
+    // Generate wavy path using SVG Path
+    const len = Math.sqrt((relEndX-relStartX)**2 + (relEndY-relStartY)**2);
+    const waves = Math.max(2, Math.round(len/40));
+    const amp = (commonProps.strokeWidth||2) * 3;
+    let d = `M ${relStartX} ${relStartY}`;
+    for (let i = 0; i < waves; i++) {
+      const t1 = (i+0.25)/waves, t2 = (i+0.75)/waves, t3 = (i+1)/waves;
+      const px = (x) => relStartX + (relEndX-relStartX)*x;
+      const py = (y) => relStartY + (relEndY-relStartY)*y;
+      const perp = (t, sign) => {
+        const nx = -(relEndY-relStartY)/len, ny = (relEndX-relStartX)/len;
+        return { x: px(t) + sign*amp*nx, y: py(t) + sign*amp*ny };
+      };
+      const c1 = perp(t1, 1), c2 = perp(t2, -1);
+      d += ` C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${px(t3)} ${py(t3)}`;
+    }
+    lineElement = (
+      <Path data={d} stroke={shape.stroke||commonProps.stroke} strokeWidth={commonProps.strokeWidth}
+        opacity={commonProps.opacity} fill="none" dash={commonProps.dash}
+        shadowForStrokeEnabled={hasShadow&&effect!=="outline"} shadowColor={shadowColor} shadowBlur={shadowBlur} shadowOpacity={shadowOpacity}/>
+    );
+  } else if (isZigzag && pts.length === 4) {
+    const len = Math.sqrt((relEndX-relStartX)**2 + (relEndY-relStartY)**2);
+    const zigs = Math.max(2, Math.round(len/30));
+    const amp = (commonProps.strokeWidth||2) * 3;
+    const zigPts = [];
+    for (let i = 0; i <= zigs; i++) {
+      const t = i/zigs;
+      const px = relStartX + (relEndX-relStartX)*t;
+      const py = relStartY + (relEndY-relStartY)*t;
+      const nx = -(relEndY-relStartY)/len, ny = (relEndX-relStartX)/len;
+      const sign = i%2===0 ? 1 : -1;
+      if (i===0||i===zigs) { zigPts.push(px, py); }
+      else { zigPts.push(px+sign*amp*nx, py+sign*amp*ny); }
+    }
+    lineElement = (
+      <Line points={zigPts} stroke={shape.stroke||commonProps.stroke} strokeWidth={commonProps.strokeWidth}
+        opacity={commonProps.opacity} dash={commonProps.dash} tension={0} lineCap="round" lineJoin="round"
+        shadowForStrokeEnabled={hasShadow&&effect!=="outline"} shadowColor={shadowColor} shadowBlur={shadowBlur} shadowOpacity={shadowOpacity}/>
+    );
+  } else {
+    lineElement = (
+      <Line
+        points={relCurvePts}
+        stroke={shape.stroke || commonProps.stroke}
+        strokeWidth={commonProps.strokeWidth}
+        opacity={commonProps.opacity}
+        dash={commonProps.dash}
+        tension={isCurve ? 0.35 : 0}
+        lineCap="round"
+        lineJoin="round"
+        shadowForStrokeEnabled={hasShadow && effect !== "outline"}
+        shadowColor={shadowColor}
+        shadowBlur={shadowBlur}
+        shadowOpacity={shadowOpacity}
+      />
+    );
   }
 
   return (
-    <Group {...commonProps}>
-      {/* Invisible wider line for robust hit detection along the path */}
+    <Group
+      {...commonProps}
+      name={shape.type || "arrow"}
+      offsetX={midX}
+      offsetY={midY}
+      x={(commonProps.x || 0)}
+      y={(commonProps.y || 0)}
+    >
+      {outlineElement}
+      {lineElement}
+      {renderEndpoint(
+        shape.arrowStart || "none",
+        relStartX,
+        relStartY,
+        startAngle,
+        shape.arrowStartSize ?? shape.pointerWidth ?? 100,
+        shape.stroke || commonProps.stroke,
+        commonProps.strokeWidth,
+        commonProps.opacity
+      )}
+      {renderEndpoint(
+        shape.arrowEnd || (shape.type === "arrow" ? "arrow" : "none"),
+        relEndX,
+        relEndY,
+        endAngle,
+        shape.arrowEndSize ?? shape.pointerLength ?? 100,
+        shape.stroke || commonProps.stroke,
+        commonProps.strokeWidth,
+        commonProps.opacity
+      )}
+    </Group>
+  );
+};
+
+const PatternBrushLineComponent = ({ shape, commonProps }) => {
+  const points = Array.isArray(shape.points) ? shape.points : [];
+  if (points.length < 4) return null;
+
+  const [iconImage] = useImage(shape.iconUrl || "", "anonymous");
+  const spacing = Math.max(8, Number(shape.spacing) || 30);
+  const iconWidth = Math.max(8, Number(shape.iconWidth) || 30);
+  const iconHeight = Math.max(8, Number(shape.iconHeight) || 30);
+
+  const stamps = React.useMemo(() => {
+    const samples = [];
+    let carry = 0;
+
+    for (let i = 0; i < points.length - 2; i += 2) {
+      const x1 = points[i];
+      const y1 = points[i + 1];
+      const x2 = points[i + 2];
+      const y2 = points[i + 3];
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      if (!len) continue;
+
+      let dist = carry === 0 ? 0 : spacing - carry;
+      const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+
+      while (dist <= len) {
+        const t = dist / len;
+        samples.push({ x: x1 + dx * t, y: y1 + dy * t, angle });
+        dist += spacing;
+      }
+
+      carry = (len + carry) % spacing;
+    }
+
+    if (!samples.length) {
+      samples.push({ x: points[0], y: points[1], angle: 0 });
+    }
+
+    return samples;
+  }, [points, spacing]);
+
+  return (
+    <Group {...commonProps} key={shape.id}>
+      {/* Hit path keeps selection/drag usable even with sparse icon stamps. */}
       <Line
         points={points}
-        stroke="transparent"
-        strokeWidth={Math.max(28, shape.iconWidth || 30)}
-        tension={tension}
-        listening={true}
+        stroke={shape.stroke || "rgba(35,35,35,0.2)"}
+        strokeWidth={Math.max(6, (shape.strokeWidth || 2) * 2)}
+        opacity={iconImage ? 0 : (commonProps.opacity ?? 1)}
+        lineCap="round"
+        lineJoin="round"
+        tension={shape.tension ?? 0.5}
       />
-      {allIcons.map((icon, idx) => (
+      {iconImage && stamps.map((stamp, idx) => (
         <KonvaImage
-          key={idx}
-          image={img}
-          x={icon.x}
-          y={icon.y}
-          width={shape.iconWidth || 30}
-          height={shape.iconHeight || 30}
-          offsetX={(shape.iconWidth || 30) / 2}
-          offsetY={(shape.iconHeight || 30) / 2}
-          rotation={icon.angle}
+          key={`${shape.id}-stamp-${idx}`}
+          image={iconImage}
+          x={stamp.x}
+          y={stamp.y}
+          width={iconWidth}
+          height={iconHeight}
+          offsetX={iconWidth / 2}
+          offsetY={iconHeight / 2}
+          rotation={stamp.angle}
+          listening={false}
         />
       ))}
     </Group>
@@ -621,136 +1112,789 @@ const KonvaPatternLineComponent = ({ shape, commonProps }) => {
 };
 
 // ============================================================================
+// TEXT PATH PATH-GENERATORS
+// ============================================================================
+
+const createTextPathData = (shape, width, height) => {
+  const amount = shape.curveAmount || 0;
+  if (!amount) return "";
+
+  const w = width || 200;
+  const h = height || 50;
+
+  const curveStrength = (amount / 100) * (h * 2);
+  const flip = shape.curveFlip ? -1 : 1;
+
+  switch (shape.curve) {
+    case 'Circular':
+    case 'Arc':
+      return `M 0 ${h / 2} Q ${w / 2} ${(h / 2) - curveStrength * flip} ${w} ${h / 2}`;
+
+    case 'Wave':
+      return `M 0 ${h / 2} C ${w / 4} ${(h / 2) - curveStrength * flip}, ${w * 0.75} ${(h / 2) + curveStrength * flip}, ${w} ${h / 2}`;
+
+    case 'S-Curve':
+      return `M 0 ${h / 2} C ${w * 0.25} ${(h / 2) + curveStrength * flip}, ${w * 0.75} ${(h / 2) - curveStrength * flip}, ${w} ${h / 2}`;
+
+    case 'Circle': {
+      // Full circle path
+      const r = w / (2 * Math.PI);
+      const cx = w / 2;
+      const cy = h / 2 + r * flip;
+      return `M ${cx - r} ${cy} a ${r} ${r} 0 1 ${flip > 0 ? 1 : 0} ${r * 2} 0 a ${r} ${r} 0 1 ${flip > 0 ? 1 : 0} ${-r * 2} 0`;
+    }
+
+    default:
+      return "";
+  }
+};
+
+// ============================================================================
 // KONVA SHAPE CONFIGURATION
 // ============================================================================
 
 export const KonvaShapeRenderer = {
-  render: (shape, commonProps) => {
+  render: (shape, customCommonProps) => {
+
+    // Normalize dash: ensure number becomes [n,n], arrays are preserved
+    const normalizedDash = (() => {
+      if (!shape.dash) return undefined;
+      if (Array.isArray(shape.dash)) return shape.dash;
+      if (typeof shape.dash === 'number') return [shape.dash, shape.dash];
+      return undefined;
+    })();
+
+    // Evaluate standard styling overrides from the panel editors if they exist
+    const isEditingModeProperties = {
+      opacity: shape.opacity ?? 1,
+      stroke: shape.stroke,
+      strokeWidth: shape.strokeWidth != null && !isNaN(Number(shape.strokeWidth)) ? Number(shape.strokeWidth) : undefined,
+      dash: normalizedDash,
+      scaleX: shape.scaleX ?? shape.scale ?? 1,
+      scaleY: shape.scaleY ?? shape.scale ?? 1,
+      strokeScaleEnabled: false,
+      // Additional properties handled specific to components
+    };
+
+    if (shape.glowEffect && shape.glowEffect.enabled) {
+      // Glow: centered shadow with no offset (applied first, dropShadow overrides if also enabled)
+      isEditingModeProperties.shadowColor = shape.glowEffect.color || '#4f9eff';
+      isEditingModeProperties.shadowBlur = shape.glowEffect.blur || 10;
+      isEditingModeProperties.shadowOffsetX = 0;
+      isEditingModeProperties.shadowOffsetY = 0;
+      isEditingModeProperties.shadowOpacity = shape.glowEffect.opacity ?? 0.6;
+    }
+
+    if (shape.dropShadow && shape.dropShadow.enabled) {
+      isEditingModeProperties.shadowColor = shape.dropShadow.color || 'black';
+      isEditingModeProperties.shadowBlur = shape.dropShadow.blur || 0;
+      isEditingModeProperties.shadowOffsetX = shape.dropShadow.x || 0;
+      isEditingModeProperties.shadowOffsetY = shape.dropShadow.y || 0;
+      isEditingModeProperties.shadowOpacity = shape.dropShadow.opacity ?? 0.5;
+    }
+
+    if (shape.innerShadow && shape.innerShadow.enabled) {
+      // Inner shadow: use negative shadow offset outside the shape bounds to simulate inset
+      // Konva doesn't support true inner shadow, but we can simulate via filters if needed
+      // For now, store it in properties — it won't visually affect Konva but is preserved in export
+      // We will default to a slightly modified drop shadow if true inner is unavailable.
+    }
+
+    const commonProps = { ...customCommonProps, ...isEditingModeProperties };
+
     switch (shape.type) {
       case "rect":
-        return (
-          <Rect
-            {...commonProps}
-            key={shape.id}
-          />
-        );
-
-      case "circle": {
-        const radius = Number(shape.radius);
-        if (!Number.isFinite(radius)) return null;
-
-        const fillProps = GradientUtils.getKonvaGradientProps(shape);
-
-        return (
-          <Circle
-            {...commonProps}
-            key={shape.id}
-            radius={radius}
-            {...fillProps}
-          />
-        );
+      case "rectangle": {
+        return <KonvaRectComponent key={shape.id} commonProps={commonProps} shape={shape} />;
       }
 
-      case "text": {
-        const textValue = typeof shape.text === "string" ? shape.text : "";
+      case "circle": {
+        return <KonvaCircleComponent key={shape.id} commonProps={commonProps} shape={shape} />;
+      }
+
+      case "text":
+      case "label": {
+        let textValue = typeof shape.text === "string" ? shape.text : "";
+
+        // Apply list styles if necessary (bullet or numbered)
+        if (shape.listStyle && textValue) {
+          const lines = textValue.split('\n');
+          const indentStr = " ".repeat((shape.indent || 0) * 4);
+
+          textValue = lines.map((line, index) => {
+            if (shape.listStyle === "bullet") {
+              return `${indentStr}• ${line}`;
+            } else if (shape.listStyle === "number") {
+              return `${indentStr}${index + 1}. ${line}`;
+            }
+            return `${indentStr}${line}`;
+          }).join('\n');
+        } else if (shape.indent > 0) {
+          const lines = textValue.split('\n');
+          const indentStr = " ".repeat((shape.indent || 0) * 4);
+          textValue = lines.map(line => `${indentStr}${line}`).join('\n');
+        }
+
         const fontSize = Number.isFinite(Number(shape.fontSize)) ? Number(shape.fontSize) : 16;
         const fill = typeof shape.fill === "string" ? shape.fill : shapeColors.fallbackFill;
-        const textWidth = Number(shape.width) || textValue.length * fontSize * 0.6;
-        const textHeight = fontSize;
+        const explicitWidth = shape.width && shape.width > 0 ? Number(shape.width) : undefined;
+        // The core issue with rotation was enforcing a custom offsetX/Y based on a guessed logic.
+        // Konva's native Transformer and getTransformInPlaceUtils handle top-left anchors natively
+        // perfectly via getClientRect()! We just pass width if defined.
+
+        const textShadowConf = shape.textShadow?.enabled ? {
+          shadowColor: shape.textShadow.color || "black",
+          shadowBlur: 4,
+          shadowOffsetX: shape.textShadow.x || 2,
+          shadowOffsetY: shape.textShadow.y || 2,
+          shadowOpacity: 0.8
+        } : {};
+
+        // Extract curve properties to determine if we render a TextPath instead
+        if (shape.curve && shape.curve !== "None" && shape.curveAmount !== 0) {
+          const curveWidth = explicitWidth || 200;
+          const curveHeight = fontSize * 2;
+          const pathData = createTextPathData(shape, curveWidth, curveHeight);
+          const hasBg = shape.bgFill && shape.bgFill !== "transparent";
+          const pad = shape.bgPadding || 0;
+
+          const textPathEl = (
+            <TextPath
+              text={textValue}
+              fontFamily={shape.fontFamily || "Arial"}
+              fontSize={fontSize}
+              fill={fill}
+              align={shape.align || "left"}
+              fontStyle={shape.fontStyle}
+              textDecoration={shape.textDecoration}
+              letterSpacing={shape.letterSpacing || 0}
+              data={pathData}
+              {...textShadowConf}
+            />
+          );
+
+          if (hasBg) {
+            return (
+              <Group {...commonProps} key={shape.id}>
+                <Rect
+                  x={-pad}
+                  y={-pad}
+                  width={curveWidth + pad * 2}
+                  height={curveHeight + pad * 2}
+                  fill={shape.bgFill}
+                  cornerRadius={shape.bgCornerRadius || 0}
+                  stroke={shape.bgStroke && shape.bgStroke !== "transparent" ? shape.bgStroke : undefined}
+                  strokeWidth={shape.bgStrokeWidth || 0}
+                />
+                {textPathEl}
+              </Group>
+            );
+          }
+
+          return (
+            <Group {...commonProps} key={shape.id}>
+              {textPathEl}
+            </Group>
+          );
+        }
+
+        const hasBg = shape.bgFill && shape.bgFill !== "transparent";
+
+        if (hasBg) {
+          return (
+            <KonvaTextWithBg
+              key={shape.id}
+              commonProps={commonProps}
+              shape={shape}
+              textValue={textValue}
+              fontSize={fontSize}
+              fill={fill}
+              explicitWidth={explicitWidth}
+              textShadowConf={textShadowConf}
+            />
+          );
+        }
 
         return (
           <Text
             {...commonProps}
             key={shape.id}
             text={textValue}
+            fontFamily={shape.fontFamily || "Arial"}
             fontSize={fontSize}
             fill={fill}
+            width={explicitWidth}
             align={shape.align || "left"}
-            offsetX={textWidth / 2}
-            offsetY={textHeight / 2}
-            // stroke={undefined}
+            verticalAlign={shape.vAlign || "top"}
+            fontStyle={shape.fontStyle}
+            textDecoration={shape.textDecoration}
+            letterSpacing={shape.letterSpacing || 0}
+            lineHeight={shape.lineSpacing || 1}
+            {...textShadowConf}
           />
         );
       }
 
       case "image":
       case "img":
-        return <KonvaImageComponent commonProps={commonProps} shape={shape} />;
+      case "sprite":
+        return <KonvaImageComponent key={shape.id} commonProps={commonProps} shape={shape} />;
 
+      case "line":
+      case "polyline":
+      case "connector":
       case "arrow": {
         return (
-          <KonvaArrowComponent
-            commonProps={{
-              ...commonProps,
-              rotation: shape.rotation || 0,
-            }}
+          <KonvaLineComponent
+            commonProps={commonProps}
             shape={shape}
+            key={shape.id}
           />
         );
       }
 
-      case "line": {
-        const lineStyle = shape.lineStyle || 'single';
-        const offsetVal = 8;
-        
-        if (lineStyle === 'double') {
-          return (
-            <Group key={shape.id}>
-              <Line
-                {...commonProps}
-                points={getParallelPoints(shape.points, -offsetVal)}
-                stroke={shape.stroke || "black"}
-                strokeWidth={shape.strokeWidth || 2}
-              />
-              <Line
-                {...commonProps}
-                points={getParallelPoints(shape.points, offsetVal)}
-                stroke={shape.stroke || "black"}
-                strokeWidth={shape.strokeWidth || 2}
-              />
-            </Group>
-          );
-        } else if (lineStyle === 'multiple') {
-          return (
-            <Group key={shape.id}>
-              <Line
-                {...commonProps}
-                points={getParallelPoints(shape.points, -offsetVal * 1.2)}
-                stroke={shape.stroke || "black"}
-                strokeWidth={shape.strokeWidth || 2}
-              />
-              <Line
-                {...commonProps}
-                points={shape.points}
-                stroke={shape.stroke || "black"}
-                strokeWidth={shape.strokeWidth || 2}
-              />
-              <Line
-                {...commonProps}
-                points={getParallelPoints(shape.points, offsetVal * 1.2)}
-                stroke={shape.stroke || "black"}
-                strokeWidth={shape.strokeWidth || 2}
-              />
-            </Group>
-          );
-        }
-        
+      case "pattern-line": {
+        return <PatternBrushLineComponent key={shape.id} commonProps={commonProps} shape={shape} />;
+      }
+
+      // Explicitly register missing shape types we added to the editor panel registry mapping earlier
+      case "regularPolygon":
+      case "triangle":
+      case "pentagon":
+      case "hexagon":
         return (
-          <Line
+          <RegularPolygon
             {...commonProps}
             key={shape.id}
-            points={shape.points}
-            stroke={shape.stroke || "black"}
-            strokeWidth={shape.strokeWidth || 2}
+            sides={shape.sides || 3}
+            radius={shape.radius || 50}
           />
+        );
+
+      case "star":
+        return (
+          <Star
+            {...commonProps}
+            key={shape.id}
+            numPoints={shape.numPoints || 5}
+            innerRadius={shape.innerRadius || 20}
+            outerRadius={shape.outerRadius || 50}
+          />
+        );
+
+      case "wedge":
+        return (
+          <Wedge
+            {...commonProps}
+            key={shape.id}
+            radius={shape.radius || 50}
+            angle={shape.angle || 60}
+          />
+        );
+
+      case "ring":
+        return (
+          <Ring
+            {...commonProps}
+            key={shape.id}
+            innerRadius={shape.innerRadius || 30}
+            outerRadius={shape.outerRadius || 50}
+          />
+        );
+
+      case "arc":
+        return (
+          <Arc
+            {...commonProps}
+            key={shape.id}
+            innerRadius={shape.innerRadius || 30}
+            outerRadius={shape.outerRadius || 50}
+            angle={shape.angle || 60}
+          />
+        );
+
+      // ── Biology-specific shapes ─────────────────────────────
+      case "bioCell": {
+        const w = shape.width || 140;
+        const h = shape.height || 100;
+        const nrx = w * (shape.nucleusRx || 0.3);
+        const nry = h * (shape.nucleusRy || 0.3);
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path
+              data={`M ${-w/2} 0 a ${w/2} ${h/2} 0 1 1 ${w} 0 a ${w/2} ${h/2} 0 1 1 ${-w} 0`}
+              fill={shape.fill || '#c8c8e8'}
+              stroke={shape.stroke || '#a0a0c8'}
+              strokeWidth={shape.strokeWidth || 2}
+              opacity={shape.opacity || 1}
+            />
+            <Path
+              data={`M ${-nrx} 0 a ${nrx} ${nry} 0 1 1 ${nrx*2} 0 a ${nrx} ${nry} 0 1 1 ${-nrx*2} 0`}
+              fill={shape.nucleusFill || '#8080c8'}
+              opacity={0.5}
+            />
+          </Group>
         );
       }
 
-      case "pattern-line":
-        return <KonvaPatternLineComponent shape={shape} commonProps={commonProps} />;
+      case "bioMitochondria": {
+        const w = shape.width || 130;
+        const h = shape.height || 70;
+        const rx = w / 2;
+        const ry = h / 2;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path
+              data={`M ${-rx} 0 a ${rx} ${ry} 0 1 1 ${rx*2} 0 a ${rx} ${ry} 0 1 1 ${-rx*2} 0`}
+              fill={shape.fill || '#c8c8e8'}
+              stroke={shape.stroke || '#a0a0c8'}
+              strokeWidth={shape.strokeWidth || 2}
+              opacity={shape.opacity || 1}
+            />
+            {/* Inner folds (cristae) */}
+            {[-rx*0.3, 0, rx*0.3].map((cx, i) => (
+              <Path
+                key={i}
+                data={`M ${cx} ${-ry*0.6} Q ${cx + rx*0.2} 0 ${cx} ${ry*0.6}`}
+                fill="none"
+                stroke={shape.stroke || '#a0a0c8'}
+                strokeWidth={(shape.strokeWidth || 2) * 0.7}
+                opacity={0.6}
+              />
+            ))}
+          </Group>
+        );
+      }
 
-      default:
-        return null;
+      case "bioProtein": {
+        const w = shape.width || 100;
+        const h = shape.height || 80;
+        const sx = w / 40;
+        const sy = h / 40;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path
+              data={`M ${-w/2} 0 Q ${-w*0.4} ${-h*0.5} 0 ${-h*0.25} Q ${w*0.4} 0 ${w/2} ${-h*0.25} Q ${w*0.6} ${h*0.5} ${w*0.3} ${h/2} Q 0 ${h*0.3} ${-w*0.4} ${h/2} Q ${-w*0.6} ${h*0.2} ${-w/2} 0 Z`}
+              fill={shape.fill || '#c8c8e8'}
+              stroke={shape.stroke || '#a0a0c8'}
+              strokeWidth={shape.strokeWidth || 2}
+              opacity={shape.opacity || 1}
+            />
+          </Group>
+        );
+      }
+
+      case "bioRibosome": {
+        const w = shape.width || 80;
+        const h = shape.height || 70;
+        const r1 = Math.min(w, h) * 0.35;
+        const r2 = r1 * 0.65;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Circle
+              x={-r2 * 0.3}
+              y={r2 * 0.2}
+              radius={r1}
+              fill={shape.fill || '#c8c8e8'}
+              stroke={shape.stroke || '#a0a0c8'}
+              strokeWidth={shape.strokeWidth || 2}
+              opacity={shape.opacity || 1}
+            />
+            <Circle
+              x={r1 * 0.5}
+              y={-r1 * 0.4}
+              radius={r2}
+              fill={shape.fill || '#c8c8e8'}
+              stroke={shape.stroke || '#a0a0c8'}
+              strokeWidth={shape.strokeWidth || 2}
+              opacity={shape.opacity || 1}
+            />
+          </Group>
+        );
+      }
+
+      // Generic SVG path shape
+      case "path":
+      case "bioPath":
+        return (
+          <Path
+            {...commonProps}
+            key={shape.id}
+            data={shape.pathData || shape.data || ''}
+          />
+        );
+
+      // ── New Diagram Shapes ──────────────────────────────────────
+      case "diamond": {
+        const w = shape.width || 100, h = shape.height || 100;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={`M 0 ${-h/2} L ${w/2} 0 L 0 ${h/2} L ${-w/2} 0 Z`}
+              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "parallelogram": {
+        const w = shape.width||120, h = shape.height||80, sk = shape.skewX||20;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={`M ${-w/2+sk} ${-h/2} L ${w/2} ${-h/2} L ${w/2-sk} ${h/2} L ${-w/2} ${h/2} Z`}
+              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "trapezoid": {
+        const w = shape.width||140, h = shape.height||80, tw = shape.topWidth||80;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={`M ${-tw/2} ${-h/2} L ${tw/2} ${-h/2} L ${w/2} ${h/2} L ${-w/2} ${h/2} Z`}
+              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "heart": {
+        const w = shape.width||100, h = shape.height||90;
+        const hw = w/2, hh = h/2;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={`M 0 ${hh*0.5} C ${-hw*1.5} ${-hh*0.3} ${-hw*1.8} ${-hh*1.2} ${-hw} ${-hh*0.8} C ${-hw*0.3} ${-hh*1.3} 0 ${-hh*0.6} 0 ${-hh*0.4} C 0 ${-hh*0.6} ${hw*0.3} ${-hh*1.3} ${hw} ${-hh*0.8} C ${hw*1.8} ${-hh*1.2} ${hw*1.5} ${-hh*0.3} 0 ${hh*0.5} Z`}
+              fill={shape.fill||'#e8c8c8'} stroke={shape.stroke||'#c8a0a0'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "cloud": {
+        const w = shape.width||140, h = shape.height||90;
+        const r1=h*0.35, r2=h*0.28, r3=h*0.22;
+        const cx=-w*0.2, cy=h*0.05;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={`M ${-w/2+r3} ${h/4} A${r3} ${r3} 0 0 1 ${-w/2+r3} ${h/4-r3*2} A${r2} ${r2} 0 0 1 ${cx} ${-h/2+r1} A${r1} ${r1} 0 0 1 ${w*0.15} ${-h/4} A${r2} ${r2} 0 0 1 ${w/2-r3} ${h/4-r3*2} A${r3} ${r3} 0 0 1 ${w/2-r3} ${h/4} Z`}
+              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "cross": {
+        const w = shape.width||100, h = shape.height||100, aw = shape.armWidth||30;
+        const ax = aw/2, ay = aw/2;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={`M ${-ax} ${-h/2} H ${ax} V ${-ay} H ${w/2} V ${ay} H ${ax} V ${h/2} H ${-ax} V ${ay} H ${-w/2} V ${-ay} H ${-ax} Z`}
+              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "arrowShape": {
+        const w = shape.width||120, h = shape.height||80;
+        const neck = h*0.55, tip = w*0.6;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={`M ${-w/2} ${-neck/2} H ${tip-w/2} V ${-h/2} L ${w/2} 0 L ${tip-w/2} ${h/2} V ${neck/2} H ${-w/2} Z`}
+              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "database": {
+        const w = shape.width||100, h = shape.height||120, ry = h*0.1;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={`M ${-w/2} ${-h/2+ry} A ${w/2} ${ry} 0 0 0 ${w/2} ${-h/2+ry} L ${w/2} ${h/2-ry} A ${w/2} ${ry} 0 0 1 ${-w/2} ${h/2-ry} Z`}
+              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+            <Path data={`M ${-w/2} ${-h/2+ry} A ${w/2} ${ry} 0 0 1 ${w/2} ${-h/2+ry}`}
+              fill="none" stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "document": {
+        const w = shape.width||140, h = shape.height||90;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={`M ${-w/2} ${-h/2} H ${w/2} V ${h/2-h*0.2} Q ${w*0.2} ${h/2+h*0.1} 0 ${h/2-h*0.1} Q ${-w*0.2} ${h/2-h*0.3} ${-w/2} ${h/2-h*0.1} Z`}
+              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "delay": {
+        const w = shape.width||140, h = shape.height||80, rr = h/2;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={`M ${-w/2} ${-h/2} H ${w/2-rr} A ${rr} ${rr} 0 0 1 ${w/2-rr} ${h/2} H ${-w/2} Z`}
+              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "storedData": {
+        const w = shape.width||140, h = shape.height||80, rr = h/4;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={`M ${-w/2+rr} ${-h/2} H ${w/2} A ${rr} ${rr} 0 0 1 ${w/2} ${h/2} H ${-w/2+rr} A ${rr} ${rr} 0 0 0 ${-w/2+rr} ${-h/2} Z`}
+              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "flowOr": {
+        const r = Math.min(shape.width||80, shape.height||80)/2;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Circle radius={r} fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+            <Line points={[-r,0,r,0]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={(shape.strokeWidth||2)*0.7}/>
+            <Line points={[0,-r,0,r]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={(shape.strokeWidth||2)*0.7}/>
+          </Group>
+        );
+      }
+
+      // ── Advanced Biology Shapes ─────────────────────────────────
+      case "bioDNA": {
+        const w = shape.width||80, h = shape.height||160;
+        const steps = 4, sw = shape.strokeWidth||2;
+        const pts = Array.from({length:steps+1}, (_,i)=>i/steps);
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={pts.reduce((d,t,i)=>{const y=-h/2+t*h;const x=w*0.3*Math.sin(t*Math.PI*2);return i===0?`M ${x} ${y}`:`${d} Q ${x+w*0.4} ${y-h/(steps*2)} ${x} ${y}`;}, '')}
+              fill="none" stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
+            <Path data={pts.reduce((d,t,i)=>{const y=-h/2+t*h;const x=-w*0.3*Math.sin(t*Math.PI*2);return i===0?`M ${x} ${y}`:`${d} Q ${x-w*0.4} ${y-h/(steps*2)} ${x} ${y}`;}, '')}
+              fill="none" stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
+            {pts.filter((_,i)=>i>0&&i<pts.length-1).map((t,i)=>{
+              const y=-h/2+t*h;
+              const x1=w*0.3*Math.sin(t*Math.PI*2), x2=-w*0.3*Math.sin(t*Math.PI*2);
+              return <Line key={i} points={[x1,y,x2,y]} stroke={shape.fill||'#c8c8e8'} strokeWidth={sw*1.5}/>;
+            })}
+          </Group>
+        );
+      }
+      case "bioChromosome": {
+        const w = shape.width||60, h = shape.height||140, hw = w/2, hh = h/2;
+        const armH = hh*0.45, arm = hw*0.45;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={`M ${-arm} ${-hh} A ${arm} ${arm} 0 0 0 ${arm} ${-hh} V ${-armH} A ${hw} ${hw} 0 0 1 ${arm} ${armH} V ${hh} A ${arm} ${arm} 0 0 1 ${-arm} ${hh} V ${armH} A ${hw} ${hw} 0 0 0 ${-arm} ${-armH} Z`}
+              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+            <Ellipse radiusX={hw*0.8} radiusY={hh*0.06} fill={shape.stroke||'#a0a0c8'} opacity={0.5}/>
+          </Group>
+        );
+      }
+      case "bioNeuron": {
+        const w = shape.width||140, h = shape.height||140;
+        const r = Math.min(w,h)*0.12, sw = shape.strokeWidth||2;
+        const dendrites = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0]];
+        const dLen = Math.min(w,h)*0.34;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            {dendrites.map(([dx,dy],i)=>(
+              <Line key={i} points={[0,0,dx*dLen,dy*dLen]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw*0.8} opacity={shape.opacity||1}/>
+            ))}
+            <Line points={[0,0,0,h*0.45]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw*1.4} opacity={shape.opacity||1}/>
+            <Circle radius={r} fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "bioVirus": {
+        const r = Math.min(shape.width||120, shape.height||120)/2;
+        const spikes = shape.spikes||8, sw = shape.strokeWidth||2;
+        const spikeLen = r*0.45;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            {Array.from({length:spikes},(_,i)=>{
+              const a = (i/spikes)*Math.PI*2;
+              return <Line key={i} points={[Math.cos(a)*r,Math.sin(a)*r,Math.cos(a)*(r+spikeLen),Math.sin(a)*(r+spikeLen)]}
+                stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} lineCap="round"/>;
+            })}
+            <Circle radius={r} fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "bioAntibody": {
+        const w = shape.width||100, h = shape.height||120, sw = shape.strokeWidth||2;
+        const aw = w*0.4, ah = h*0.35, stemH = h*0.45, er = w*0.16;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Line points={[0,h/2,0,ah-h/2+stemH*0.1]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw*1.2} lineCap="round" opacity={shape.opacity||1}/>
+            <Line points={[0,stemH*0.1-h/2,aw,-h/2+ah*0.3]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} lineCap="round" opacity={shape.opacity||1}/>
+            <Line points={[0,stemH*0.1-h/2,-aw,-h/2+ah*0.3]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} lineCap="round" opacity={shape.opacity||1}/>
+            <Circle x={aw} y={-h/2+ah*0.3} radius={er} fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
+            <Circle x={-aw} y={-h/2+ah*0.3} radius={er} fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "bioEnzyme": {
+        const w = shape.width||100, h = shape.height||90, sw = shape.strokeWidth||2;
+        const hw = w/2, hh = h/2;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Path data={`M ${-hw} 0 Q ${-hw*0.8} ${-hh*1.4} 0 ${-hh*0.7} Q ${hw*0.8} ${-hh*0.3} ${hw*0.6} ${-hh*1.1} Q ${hw*1.4} ${-hh*0.4} ${hw} 0 Q ${hw*1.4} ${hh*0.4} ${hw*0.6} ${hh*1.1} Q 0 ${hh*0.5} ${-hw*0.5} ${hh*1.0} Q ${-hw*1.2} ${hh*0.3} ${-hw} 0 Z`}
+              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
+          </Group>
+        );
+      }
+      case "bioAnimalCell": {
+        const w = shape.width||140, h = shape.height||140, r = Math.min(w,h)/2;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Circle radius={r} fill={shape.fill||'#d8d8f0'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+            <Circle radius={r*0.22} fill={shape.stroke||'#a0a0c8'} opacity={0.45}/>
+            <Circle x={r*0.4} y={-r*0.4} radius={r*0.12} fill={shape.stroke||'#a0a0c8'} opacity={0.3}/>
+            <Circle x={-r*0.35} y={r*0.4} radius={r*0.08} fill={shape.stroke||'#a0a0c8'} opacity={0.3}/>
+          </Group>
+        );
+      }
+      case "bioPlantCell": {
+        const w = shape.width||140, h = shape.height||140, sw = shape.strokeWidth||2;
+        const hw = w/2, hh = h/2;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Rect width={w} height={h} x={-hw} y={-hh} cornerRadius={6} fill={shape.fill||'#c8e8c8'} stroke={shape.stroke||'#80a880'} strokeWidth={sw} opacity={shape.opacity||1}/>
+            <Rect width={w*0.85} height={h*0.85} x={-hw*0.85} y={-hh*0.85} cornerRadius={4} fill="none" stroke={shape.stroke||'#80a880'} strokeWidth={sw*0.6} opacity={0.5}/>
+            <Circle radius={Math.min(w,h)*0.18} fill={shape.stroke||'#80a880'} opacity={0.4}/>
+          </Group>
+        );
+      }
+      case "bioBasePair": {
+        const w = shape.width||140, h = shape.height||40, sw = shape.strokeWidth||2;
+        const bw = w*0.38, bh = h*0.7, gap = w*0.08;
+        return (
+          <Group {...commonProps} key={shape.id}>
+            <Rect x={-w/2} y={-bh/2} width={bw} height={bh} cornerRadius={3} fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw}/>
+            <Rect x={w/2-bw} y={-bh/2} width={bw} height={bh} cornerRadius={3} fill={shape.fill||'#c8e8c8'} stroke={shape.stroke||'#80a880'} strokeWidth={sw}/>
+            <Line points={[-w/2+bw,0,w/2-bw,0]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} dash={[4,3]}/>
+          </Group>
+        );
+      }
+      case "bioProteinChain": {
+        const w = shape.width||180, h = shape.height||60, sw = shape.strokeWidth||2;
+        const n = shape.nodes||6, step = w/(n-1), r = Math.min(h*0.3, step*0.35);
+        const pts = Array.from({length:n},(_,i)=>({x:-w/2+i*step, y:Math.sin(i*1.2)*h*0.2}));
+        return (
+          <Group {...commonProps} key={shape.id}>
+            {pts.slice(0,-1).map((p,i)=>(
+              <Line key={i} points={[p.x,p.y,pts[i+1].x,pts[i+1].y]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} lineCap="round"/>
+            ))}
+            {pts.map((p,i)=>(
+              <Circle key={i} x={p.x} y={p.y} radius={r} fill={i%2===0?(shape.fill||'#c8c8e8'):'#c8e8c8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw}/>
+            ))}
+          </Group>
+        );
+      }
+
+       // Freehand drawn shape
+       case "freehand":
+       case "pencil": {
+         const pts = shape.points || [];
+         if (pts.length < 4) return null;
+
+         const lineStyle = shape.lineStyle || 'single';
+         const offsetDistance = 3; // Distance between parallel lines
+
+         // Function to create offset points for parallel lines
+         const getOffsetPoints = (points, offset) => {
+           const offsetPts = [];
+           for (let i = 0; i < points.length - 2; i += 2) {
+             const x1 = points[i];
+             const y1 = points[i + 1];
+             const x2 = points[i + 2];
+             const y2 = points[i + 3];
+
+             // Calculate perpendicular direction
+             const dx = x2 - x1;
+             const dy = y2 - y1;
+             const len = Math.sqrt(dx * dx + dy * dy);
+             const nx = -dy / len * offset;
+             const ny = dx / len * offset;
+
+             offsetPts.push(x1 + nx, y1 + ny);
+             if (i === points.length - 4) {
+               offsetPts.push(x2 + nx, y2 + ny);
+             }
+           }
+           return offsetPts;
+         };
+
+         if (lineStyle === 'single') {
+           return (
+             <Line
+               {...commonProps}
+               key={shape.id}
+               points={pts}
+               tension={0.4}
+               lineCap="round"
+               lineJoin="round"
+               stroke={shape.stroke || '#232323'}
+               strokeWidth={shape.strokeWidth || 3}
+               fill={undefined}
+             />
+           );
+         } else if (lineStyle === 'double') {
+           const offsetPts = getOffsetPoints(pts, offsetDistance);
+           return (
+             <Group {...commonProps} key={shape.id}>
+               <Line
+                 points={pts}
+                 tension={0.4}
+                 lineCap="round"
+                 lineJoin="round"
+                 stroke={shape.stroke || '#232323'}
+                 strokeWidth={shape.strokeWidth || 3}
+                 fill={undefined}
+               />
+               <Line
+                 points={offsetPts}
+                 tension={0.4}
+                 lineCap="round"
+                 lineJoin="round"
+                 stroke={shape.stroke || '#232323'}
+                 strokeWidth={shape.strokeWidth || 3}
+                 fill={undefined}
+               />
+             </Group>
+           );
+         } else if (lineStyle === 'multiple') {
+           const offsetPts1 = getOffsetPoints(pts, offsetDistance);
+           const offsetPts2 = getOffsetPoints(pts, -offsetDistance);
+           return (
+             <Group {...commonProps} key={shape.id}>
+               <Line
+                 points={offsetPts2}
+                 tension={0.4}
+                 lineCap="round"
+                 lineJoin="round"
+                 stroke={shape.stroke || '#232323'}
+                 strokeWidth={shape.strokeWidth || 3}
+                 fill={undefined}
+               />
+               <Line
+                 points={pts}
+                 tension={0.4}
+                 lineCap="round"
+                 lineJoin="round"
+                 stroke={shape.stroke || '#232323'}
+                 strokeWidth={shape.strokeWidth || 3}
+                 fill={undefined}
+               />
+               <Line
+                 points={offsetPts1}
+                 tension={0.4}
+                 lineCap="round"
+                 lineJoin="round"
+                 stroke={shape.stroke || '#232323'}
+                 strokeWidth={shape.strokeWidth || 3}
+                 fill={undefined}
+               />
+             </Group>
+           );
+         }
+
+         return (
+           <Line
+             {...commonProps}
+             key={shape.id}
+             points={pts}
+             tension={0.4}
+             lineCap="round"
+             lineJoin="round"
+             stroke={shape.stroke || '#232323'}
+             strokeWidth={shape.strokeWidth || 3}
+             fill={undefined}
+           />
+         );
+       }
     }
   }
 };
@@ -805,20 +1949,20 @@ export const recalculateShapePositions = (figures, oldWidth, oldHeight, newWidth
 
   // Deep clone and update layers
   return figures.map(figure => {
-        const updatedShape = { ...figure };
+    const updatedShape = { ...figure };
 
-        // For arrows/lines with points array - shift points directly (no x,y shift needed)
-        if (figure.points && Array.isArray(figure.points)) {
-          updatedShape.points = figure.points.map((point, idx) =>
-            idx % 2 === 0 ? point + (shouldShiftX ? deltaX : 0) : point + (shouldShiftY ? deltaY : 0)
-          );
-          // Don't shift x,y for arrows/lines since points are absolute
-        } else {
-          // For other shapes, update x and y positions
-          updatedShape.x = figure.x + (shouldShiftX ? deltaX : 0);
-          updatedShape.y = figure.y + (shouldShiftY ? deltaY : 0);
-        }
+    // For arrows/lines with points array - shift points directly (no x,y shift needed)
+    if (figure.points && Array.isArray(figure.points)) {
+      updatedShape.points = figure.points.map((point, idx) =>
+        idx % 2 === 0 ? point + (shouldShiftX ? deltaX : 0) : point + (shouldShiftY ? deltaY : 0)
+      );
+      // Don't shift x,y for arrows/lines since points are absolute
+    } else {
+      // For other shapes, update x and y positions
+      updatedShape.x = figure.x + (shouldShiftX ? deltaX : 0);
+      updatedShape.y = figure.y + (shouldShiftY ? deltaY : 0);
+    }
 
-      return updatedShape;
-    });
+    return updatedShape;
+  });
 };

@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { AiOutlineCloudUpload, AiOutlineCloudSync, AiOutlineCloud } from "react-icons/ai";
 import { IoMdRedo, IoMdUndo } from "react-icons/io";
 import { MdOutlineMenu } from "react-icons/md";
-import { Upload, RefreshCw } from "lucide-react";
+import { Download, RefreshCw, Globe } from "lucide-react";
 import { useAuth } from "@/features/auth";
 import { brand } from "@/theme/colors";
 import ProfileMenu from "@/components/ProfileMenu";
@@ -24,6 +24,9 @@ export default function TopNav({
     onFileNameChange,
     syncStatus = 'idle',
     onSyncClick,
+    onExportClick,
+    onPublishClick,
+    centerElement,
 }) {
     const [isEditing, setIsEditing] = useState(false);
     const [draftFileName, setDraftFileName] = useState(fileName || DEFAULT_FILE_NAME);
@@ -178,12 +181,25 @@ export default function TopNav({
                 className={`absolute ${showRuler ? "top-6" : "top-3"} ${showRuler ? "right-6" : "right-3"} z-40 flex h-[42px] items-center gap-3 rounded-xl px-2 py-2 backdrop-blur-2xl shadow-[0_0_12px_0_rgba(0,0,0,0.15)]`}
                 style={{ background: 'rgba(255,255,255,0.78)' }}
             >
+                {onPublishClick && (
+                    <button
+                        type="button"
+                        onClick={onPublishClick}
+                        className="flex h-[32px] items-center gap-2 rounded-lg px-4 text-[12px] font-semibold transition-all hover:bg-[#1a382f]"
+                        style={{ background: '#23493E', color: '#FFFFFF' }}
+                    >
+                        <Globe size={14} />
+                        Publish
+                    </button>
+                )}
+
                 <button
                     type="button"
-                    className="flex h-[32px] items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition-transform"
-                    style={{ background: brand.primary, color: brand.white }}
+                    onClick={onExportClick}
+                    className="flex h-[32px] items-center gap-2 rounded-lg px-4 text-[12px] font-semibold transition-all border border-gray-200 hover:bg-gray-50"
+                    style={{ background: '#FFFFFF', color: '#23493E' }}
                 >
-                    <Upload size={12} />
+                    <Download size={14} />
                     Export
                 </button>
 
@@ -192,6 +208,13 @@ export default function TopNav({
                     screenRightOffset={showRuler ? 24 : 12}
                 />
             </div>
+
+            {/* Center Pill / Element */}
+            {centerElement && (
+                <div className={`absolute ${showRuler ? "top-6" : "top-3"} left-1/2 -translate-x-1/2 z-40 flex items-center`}>
+                    {centerElement}
+                </div>
+            )}
         </>
     );
 }

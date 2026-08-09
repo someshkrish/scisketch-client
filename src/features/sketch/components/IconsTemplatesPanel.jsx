@@ -2,19 +2,38 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { Search, X, Star, Loader2 } from "lucide-react";
 import { SHAPES_DATA, LINES_DATA } from "@/data/shapesAndLines";
 import { tw } from '@/theme/colors';
+import { useFavorites } from '@/utils/useFavorites';
 
 // Load all SVGs using Webpack's require.context (replaces Vite's import.meta.glob)
 const svgContext = require.context('./Assets/Assets', true, /\.svg$/);
 const iconLoaders = {};
 svgContext.keys().forEach((key) => {
-    // key looks like "./CategoryName/file.svg"
-    // Map to match Vite's glob format: "./Assets/Assets/CategoryName/file.svg"
     const fullPath = `./Assets/Assets${key.slice(1)}`;
     iconLoaders[fullPath] = () => Promise.resolve(svgContext(key));
 });
 
+const getFavoritePreview = (config) => {
+    if (config.type === 'image' || config.type === 'img') return null;
+    const fill = typeof config.fill === 'string' ? config.fill : '#e5e7eb';
+    const stroke = config.stroke || 'transparent';
+    const strokeWidth = config.strokeWidth || 0;
+    return (
+        <svg width="40" height="40" viewBox="0 0 40 40">
+            {config.type === 'rect' || config.type === 'rectangle' ? (
+                <rect x="5" y="10" width="30" height="20" fill={fill} stroke={stroke} strokeWidth={strokeWidth} rx={config.cornerRadius || 0} />
+            ) : config.type === 'circle' || config.type === 'ellipse' ? (
+                <circle cx="20" cy="20" r="15" fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
+            ) : config.type === 'line' || config.type === 'arrow' ? (
+                <line x1="5" y1="35" x2="35" y2="5" stroke={stroke !== 'transparent' ? stroke : fill} strokeWidth={Math.max(2, strokeWidth)} />
+            ) : (
+                <rect x="10" y="10" width="20" height="20" fill={fill} stroke={stroke} strokeWidth={strokeWidth} rx="4" />
+            )}
+        </svg>
+    );
+};
+
 const AssetItem = ({ item, onClick, onDragStart }) => {
-    const [src, setSrc] = useState(null);
+    const [src, setSrc] = useState(item.url || null);
     const [isVisible, setIsVisible] = useState(false);
     const elementRef = useRef(null);
 
@@ -49,11 +68,18 @@ const AssetItem = ({ item, onClick, onDragStart }) => {
                     })
                     .catch(err => console.error("Failed to load icon", item.name, err));
             } else {
-                 setSrc(load);
+                setSrc(load);
             }
         }
         return () => { mounted = false; };
     }, [isVisible, item, src]);
+
+    // Update src if item.url changes (e.g. favorite image updates)
+    useEffect(() => {
+        if (item.url && !item.loader) {
+            setSrc(item.url);
+        }
+    }, [item.url, item.loader]);
 
     const handleDragStart = (e) => {
         // Prepare the payload (either loaded src for icons, or config for shapes)
@@ -65,11 +91,11 @@ const AssetItem = ({ item, onClick, onDragStart }) => {
     };
 
     const handleClick = () => {
-         if (item.loader) {
-             if (src) onClick({ ...item, url: src });
-         } else {
-             onClick(item);
-         }
+        if (item.loader) {
+            if (src) onClick({ ...item, url: src });
+        } else {
+            onClick(item);
+        }
     };
 
     const isReady = item.preview || src;
@@ -82,25 +108,35 @@ const AssetItem = ({ item, onClick, onDragStart }) => {
                      transition-all duration-150 bg-white flex flex-col items-center justify-center p-2 group relative
                      ${!isReady ? 'bg-gray-50' : ''}`}
             onClick={handleClick}
-            draggable={!!isReady}
+            draggable={!!(isReady || item?.config)}
             onDragStart={handleDragStart}
             title={item.name}
         >
+            {item.category === 'favorites' && item.onRemoveFavorite && (
+                <button
+                    onClick={(e) => { e.stopPropagation(); item.onRemoveFavorite(item.id); }}
+                    className="absolute top-1 right-1 p-0.5 bg-red-50 text-red-500 rounded hover:bg-red-500 hover:text-white z-10 opacity-0 group-hover:opacity-100 transition-all shadow-sm"
+                    title="Remove from favorites"
+                >
+                    <X size={12} strokeWidth={3} />
+                </button>
+            )}
+
             {item.preview ? (
                 <div className="w-full h-full flex items-center justify-center text-gray-600 transition-transform group-hover:scale-110">
                     {item.preview}
                 </div>
             ) : src ? (
-                <img 
-                    src={src} 
-                    alt={item.name} 
+                <img
+                    src={src}
+                    alt={item.name}
                     className="w-full h-full object-contain opacity-80 group-hover:opacity-100 transition-opacity"
                     loading="lazy"
                 />
             ) : (
                 item.loader && isVisible && <Loader2 className="w-4 h-4 text-gray-400 animate-spin" />
             )}
-            <span className="text-[10px] text-gray-500 mt-1 truncate w-full text-center hidden group-hover:block absolute bottom-1 bg-white/90 px-1 rounded shadow-sm">
+            <span className="text-[10px] text-gray-500 mt-1 truncate w-full text-center hidden group-hover:block absolute bottom-1 bg-white/90 px-1 rounded shadow-sm z-10">
                 {item.name}
             </span>
         </div>
@@ -115,13 +151,13 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
         return Object.keys(iconLoaders).map((path) => {
             // Check for path separator (usually forward slash in Vite glob results)
             const parts = path.split(/[/\\]/);
-            // Expecting ./Assets/Assets/CategoryName/... 
+            // Expecting ./Assets/Assets/CategoryName/...
             // parts[0] = '.', parts[1] = 'Assets', parts[2] = 'Assets', parts[3] = Category
-            
-            // Adjust index if needed based on actual path structure. 
+
+            // Adjust index if needed based on actual path structure.
             // If path starts with ., index 3 is category.
-            const itemCategory = parts.length > 3 ? parts[3] : "Icons"; 
-            
+            const itemCategory = parts.length > 3 ? parts[3] : "Icons";
+
             const name = parts[parts.length - 1].replace('.svg', '').replaceAll('_', ' ');
             return {
                 id: path,
@@ -132,17 +168,18 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
         });
     }, []);
 
+    const { favorites, removeFavorite } = useFavorites();
+
     // Dynamic tabs based on category
     const tabs = useMemo(() => {
+        if (category === 'favorites') return ["All"];
         if (category === 'icons') {
-             // Extract unique categories from allIcons
-             const cats = [...new Set(allIcons.map(i => i.category))];
-             cats.sort();
-             // Put "Icons" (default fallback) at the end if it exists? Or just alphabetical.
-             return ["All", ...cats];
+            const cats = [...new Set(allIcons.map(i => i.category))];
+            cats.sort();
+            return ["All", ...cats];
         }
-        if (category === 'shapes') return ["All"];
-        if (category === 'lines') return ["All", "Arrows", "Simple"];
+        if (category === 'shapes') return ["All", "Basic", "Flowchart", "Biology"];
+        if (category === 'lines') return ["All", "Basic", "Biology"];
         return ["All"];
     }, [category, allIcons]);
 
@@ -155,67 +192,82 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
         switch (category) {
             case 'shapes': return SHAPES_DATA;
             case 'lines': return LINES_DATA;
-            case 'icons': 
+            case 'favorites': return favorites.map(fav => ({
+                ...fav,
+                onRemoveFavorite: removeFavorite,
+                preview: getFavoritePreview(fav.config),
+                url: (fav.config.type === 'image' || fav.config.type === 'img') ? fav.config.url : undefined
+            }));
+            case 'icons':
             default: return allIcons;
         }
-    }, [category, allIcons]);
+    }, [category, allIcons, favorites, removeFavorite]);
 
     const filteredItems = useMemo(() => {
         let items = sourceData;
-        
+
         // Tab Filtering (Basic implementation)
         if (activeTab !== "All") {
             if (category === 'icons') {
-                 items = items.filter(i => i.category === activeTab);
+                items = items.filter(i => i.category === activeTab);
             } else if (category === 'lines') {
-                 if (activeTab === "Arrows") items = items.filter(i => i.type === 'arrow');
-                 if (activeTab === "Simple") items = items.filter(i => i.type === 'line' && i.name !== 'Arrow');
+                if (activeTab === "Basic") items = items.filter(i => !i.category || i.category !== 'biology');
+                if (activeTab === "Biology") items = items.filter(i => i.category === 'biology');
+            } else if (category === 'shapes') {
+                if (activeTab === "Basic") items = items.filter(i => !i.category);
+                if (activeTab === "Flowchart") items = items.filter(i => i.category === 'flowchart');
+                if (activeTab === "Biology") items = items.filter(i => i.category === 'biology');
             }
         }
-        
+
         // Search Filtering
         if (searchTerm) {
-            items = items.filter(item => 
+            items = items.filter(item =>
                 item.name.toLowerCase().includes(searchTerm.toLowerCase())
             );
         }
         return items;
     }, [activeTab, searchTerm, sourceData, category]);
 
-    const title = category === 'icons' ? 'Icons and Templates' : 
-                  category === 'shapes' ? 'Shapes' : 'Lines';
+    const title = category === 'icons' ? 'Icons and Templates' :
+        category === 'shapes' ? 'Shapes' : 'Lines';
 
-    const handleItemClick = (itemPayload) => {
+    const handleItemClick = async (itemPayload) => {
         if (!onAddShape) return;
-        
         let shape = {
             id: `${category}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
             x: 100 + Math.random() * 50,
             y: 100 + Math.random() * 50,
             rotation: 0,
         };
-
         if (itemPayload.config) {
-            // Shape or Line
             shape = { ...shape, ...itemPayload.config };
         } else if (itemPayload.url) {
-            // Icon
-            shape = {
-                ...shape,
-                type: 'image',
-                width: 100,
-                height: 100,
-                url: itemPayload.url
-            };
+            shape = { ...shape, type: 'image', width: 100, height: 100, url: itemPayload.url };
+            if (itemPayload.url.endsWith('.svg')) {
+                try {
+                    const response = await fetch(itemPayload.url);
+                    const svgText = await response.text();
+                    const { extractSVGLayers } = await import('@/utils/svgColors');
+                    const layers = extractSVGLayers(svgText);
+                    if (layers && layers.length > 0) {
+                        shape.layers = layers;
+                        shape.colorOverrides = {};
+                        shape.svgSource = svgText;
+                    }
+                } catch (e) {
+                    console.error('Failed to parse SVG layers', e);
+                }
+            }
         }
-
         onAddShape(shape);
+        onClose();
     };
 
     const handleDragStart = (e, itemPayload) => {
         let shape = {
             id: `${category}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`, // Temp ID
-            x: 0, 
+            x: 0,
             y: 0,
             rotation: 0
         };
@@ -234,7 +286,44 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
 
         e.dataTransfer.setData("application/json", JSON.stringify(shape));
         e.dataTransfer.effectAllowed = "copy";
+
+        // Custom drag image using the item's preview SVG
+        try {
+            const preview = itemPayload.preview;
+            if (preview) {
+                // Render the preview SVG to a canvas for the drag image
+                const ghost = document.createElement('div');
+                ghost.style.cssText = 'position:fixed;top:-200px;left:-200px;width:56px;height:56px;background:white;border:1.5px solid #6366f1;border-radius:10px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,0.12);padding:6px;';
+                const { createRoot } = window.__reactRoot || {};
+                // Simpler: use the element's own rendered cell as the ghost
+                const cell = e.currentTarget.cloneNode(true);
+                cell.style.cssText = 'width:56px;height:56px;border:2px solid #6366f1;border-radius:10px;background:white;overflow:hidden;pointer-events:none;';
+                document.body.appendChild(cell);
+                e.dataTransfer.setDragImage(cell, 28, 28);
+                setTimeout(() => document.body.removeChild(cell), 0);
+            }
+        } catch (_) {}
     };
+
+    const panelRef = useRef(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (panelRef.current && !panelRef.current.contains(event.target)) {
+                onClose();
+            }
+        };
+
+        if (isOpen) {
+            document.addEventListener("mousedown", handleClickOutside);
+            window.addEventListener("canvas-mousedown", onClose);
+        }
+
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+            window.removeEventListener("canvas-mousedown", onClose);
+        };
+    }, [isOpen, onClose]);
 
     if (!isOpen) return null;
 
@@ -286,11 +375,10 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
                     <button
                         key={tab}
                         onClick={() => setActiveTab(tab)}
-                        className={`px-3 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                            activeTab === tab
-                                ? `${tw.bgPrimary} ${tw.textSecondary} border ${tw.borderPrimary}`
-                                : `text-gray-600 ${tw.hoverTextPrimary} ${tw.hoverBgSecondary} border border-transparent`
-                        }`}
+                        className={`px-3 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${activeTab === tab
+                            ? `${tw.bgPrimary} ${tw.textSecondary} border ${tw.borderPrimary}`
+                            : `text-gray-600 ${tw.hoverTextPrimary} ${tw.hoverBgSecondary} border border-transparent`
+                            }`}
                     >
                         {tab}
                     </button>
@@ -306,8 +394,8 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
                 ) : (
                     <div className="grid grid-cols-3 gap-2">
                         {filteredItems.map((item) => (
-                            <AssetItem 
-                                key={item.id} 
+                            <AssetItem
+                                key={item.id}
                                 item={item}
                                 onClick={handleItemClick}
                                 onDragStart={handleDragStart}

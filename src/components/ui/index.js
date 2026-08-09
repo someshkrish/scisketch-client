@@ -10,3 +10,4 @@ export * from './ResizeTooltip';
 export { default as ShortcutsHelp } from './ShortcutsHelp';
 export * from './ToolTip';
 export { default as ConfirmDialog } from './ConfirmDialog';
+export { NumSpinnerSlider } from './NumSpinnerSlider';

@@ -3,32 +3,6 @@
  * Functions for converting between sceneGraph and render trees/flat arrays
  */
 
-const TRANSFORM_LIKE_KEYS = new Set([
-  'id',
-  'type',
-  'parent',
-  'children',
-  'transform',
-  'metadata',
-  'x',
-  'y',
-  'rotation',
-  'scaleX',
-  'scaleY',
-  'skewX',
-  'skewY'
-]);
-
-function sanitizeNodeProperties(properties = {}) {
-  const sanitized = {};
-  Object.entries(properties).forEach(([key, value]) => {
-    if (!TRANSFORM_LIKE_KEYS.has(key)) {
-      sanitized[key] = value;
-    }
-  });
-  return sanitized;
-}
-
 /**
  * Convert sceneGraph to hierarchical render tree (for Konva Group rendering)
  * Returns array of { type: 'group'|'shape', ...data }
@@ -37,26 +11,26 @@ export function sceneGraphToRenderTree(sceneGraph) {
   if (!sceneGraph || !sceneGraph.nodes || !sceneGraph.root) {
     return [];
   }
-  
+
   const rootNode = sceneGraph.nodes[sceneGraph.root];
   if (!rootNode || !rootNode.children) {
     return [];
   }
-  
+
   const buildTree = (nodeId) => {
     const node = sceneGraph.nodes[nodeId];
     if (!node) return null;
-    
+
     if (node.type === 'group') {
       // Build group with its children
       const children = (node.children || [])
         .map(childId => buildTree(childId))
         .filter(Boolean);
-      
+
       return {
         type: 'group',
         id: node.id,
-        transform: node.transform,
+        transform: node.transform || { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 },
         properties: node.properties,
         children
       };
@@ -67,19 +41,19 @@ export function sceneGraphToRenderTree(sceneGraph) {
         shape: {
           id: node.id,
           type: node.type,
-          ...sanitizeNodeProperties(node.properties),
-          x: node.transform.x,
-          y: node.transform.y,
-          rotation: node.transform.rotation || 0,
-          scaleX: node.transform.scaleX || 1,
-          scaleY: node.transform.scaleY || 1
+          x: node.transform?.x || 0,
+          y: node.transform?.y || 0,
+          rotation: node.transform?.rotation || 0,
+          scaleX: node.transform?.scaleX || 1,
+          scaleY: node.transform?.scaleY || 1,
+          ...node.properties
         }
       };
     }
-    
+
     return null;
   };
-  
+
   // Build tree for each root child
   return rootNode.children
     .map(childId => buildTree(childId))
@@ -94,41 +68,41 @@ export function sceneGraphToFigure(sceneGraph) {
   if (!sceneGraph || !sceneGraph.nodes || !sceneGraph.root) {
     return [];
   }
-  
+
   const rootNode = sceneGraph.nodes[sceneGraph.root];
   if (!rootNode || !rootNode.children) {
     return [];
   }
-  
+
   const result = [];
-  
+
   // Process each root child
   rootNode.children.forEach(childId => {
     collectRenderableNodes(sceneGraph, childId, result);
   });
-  
+
   // Convert to flat shapes with world coordinates
   return result.map(node => {
     const worldTransform = localToWorld(sceneGraph, node.id);
-    
+
     return {
       id: node.id,
       type: node.type,
-      ...sanitizeNodeProperties(node.properties),
       ...worldTransform,
+      ...node.properties,
       // Store group info for selection
       _groupId: node.parent !== sceneGraph.root ? node.parent : null,
       _isInGroup: node.parent !== sceneGraph.root
     };
   }).filter(Boolean);
 }
-  
+
 /**
  * Convert flat figure array to sceneGraph structure
  */
 export function figureToSceneGraph(figure, rootId) {
   const nodes = {};
-  
+
   // Create root node
   nodes[rootId] = {
     id: rootId,
@@ -142,11 +116,11 @@ export function figureToSceneGraph(figure, rootId) {
       modifiedAt: new Date().toISOString()
     }
   };
-  
+
   // Convert each shape to a node
   figure.forEach(shape => {
     const { id, type, x, y, rotation, scaleX, scaleY, ...properties } = shape;
-    
+
     nodes[id] = {
       id,
       type,
@@ -173,11 +147,11 @@ export function figureToSceneGraph(figure, rootId) {
         modifiedAt: new Date().toISOString()
       }
     };
-    
+
     // Add to root's children
     nodes[rootId].children.push(id);
   });
-  
+
   return {
     root: rootId,
     nodes
@@ -190,7 +164,7 @@ export function figureToSceneGraph(figure, rootId) {
 export function updateNodeTransform(sceneGraph, nodeId, transformUpdates) {
   const node = sceneGraph.nodes[nodeId];
   if (!node) return sceneGraph;
-  
+
   return {
     ...sceneGraph,
     nodes: {
@@ -216,8 +190,7 @@ export function updateNodeTransform(sceneGraph, nodeId, transformUpdates) {
 export function updateNodeProperties(sceneGraph, nodeId, propertyUpdates) {
   const node = sceneGraph.nodes[nodeId];
   if (!node) return sceneGraph;
-  const safeUpdates = sanitizeNodeProperties(propertyUpdates);
-  
+
   return {
     ...sceneGraph,
     nodes: {
@@ -226,7 +199,7 @@ export function updateNodeProperties(sceneGraph, nodeId, propertyUpdates) {
         ...node,
         properties: {
           ...node.properties,
-          ...safeUpdates
+          ...propertyUpdates
         },
         metadata: {
           ...node.metadata,
@@ -243,7 +216,7 @@ export function updateNodeProperties(sceneGraph, nodeId, propertyUpdates) {
 export function addNodeToSceneGraph(sceneGraph, shape) {
   const { id, type, x, y, rotation, scaleX, scaleY, ...properties } = shape;
   const rootId = sceneGraph.root;
-  
+
   const newNode = {
     id,
     type,
@@ -270,7 +243,7 @@ export function addNodeToSceneGraph(sceneGraph, shape) {
       modifiedAt: new Date().toISOString()
     }
   };
-  
+
   return {
     ...sceneGraph,
     nodes: {
@@ -278,8 +251,8 @@ export function addNodeToSceneGraph(sceneGraph, shape) {
       [id]: newNode,
       [rootId]: {
         ...sceneGraph.nodes[rootId],
-        children: sceneGraph.nodes[rootId].children.includes(id) 
-          ? sceneGraph.nodes[rootId].children 
+        children: sceneGraph.nodes[rootId].children.includes(id)
+          ? sceneGraph.nodes[rootId].children
           : [...sceneGraph.nodes[rootId].children, id]
       }
     }
@@ -292,13 +265,13 @@ export function addNodeToSceneGraph(sceneGraph, shape) {
 export function removeNodeFromSceneGraph(sceneGraph, nodeId) {
   const node = sceneGraph.nodes[nodeId];
   if (!node) return sceneGraph;
-  
+
   const parentId = node.parent;
   const parent = sceneGraph.nodes[parentId];
-  
+
   const newNodes = { ...sceneGraph.nodes };
   delete newNodes[nodeId];
-  
+
   // Remove from parent's children
   if (parent) {
     newNodes[parentId] = {
@@ -306,7 +279,7 @@ export function removeNodeFromSceneGraph(sceneGraph, nodeId) {
       children: parent.children.filter(id => id !== nodeId)
     };
   }
-  
+
   return {
     ...sceneGraph,
     nodes: newNodes
@@ -319,11 +292,11 @@ export function removeNodeFromSceneGraph(sceneGraph, nodeId) {
 export function reorderChildren(sceneGraph, parentId, fromIndex, toIndex) {
   const parent = sceneGraph.nodes[parentId];
   if (!parent) return sceneGraph;
-  
+
   const children = [...parent.children];
   const [moved] = children.splice(fromIndex, 1);
   children.splice(toIndex, 0, moved);
-  
+
   return {
     ...sceneGraph,
     nodes: {
@@ -343,21 +316,21 @@ export function reorderChildren(sceneGraph, parentId, fromIndex, toIndex) {
 export function getTopLevelGroup(sceneGraph, nodeId) {
   const node = sceneGraph.nodes[nodeId];
   if (!node) return null;
-  
+
   // Not in a group
   if (node.parent === sceneGraph.root || !node.parent) {
     return null;
   }
-  
+
   // Walk up to find top-level group
   let currentId = node.parent;
   let current = sceneGraph.nodes[currentId];
-  
+
   while (current && current.parent !== sceneGraph.root) {
     currentId = current.parent;
     current = sceneGraph.nodes[currentId];
   }
-  
+
   return currentId;
 }
 
@@ -367,20 +340,20 @@ export function getTopLevelGroup(sceneGraph, nodeId) {
 export function getGroupNodes(sceneGraph, groupId) {
   const group = sceneGraph.nodes[groupId];
   if (!group || group.type !== 'group') return [];
-  
+
   const result = [];
-  
+
   function collect(nodeId) {
     const node = sceneGraph.nodes[nodeId];
     if (!node) return;
-    
+
     if (node.type === 'group') {
       (node.children || []).forEach(collect);
     } else {
       result.push(nodeId);
     }
   }
-  
+
   (group.children || []).forEach(collect);
   return result;
 }
@@ -391,7 +364,7 @@ export function getGroupNodes(sceneGraph, groupId) {
 function collectRenderableNodes(sceneGraph, nodeId, result = []) {
   const node = sceneGraph.nodes[nodeId];
   if (!node) return result;
-  
+
   // If it's a group, recurse into children
   if (node.type === 'group') {
     (node.children || []).forEach(childId => {
@@ -401,7 +374,7 @@ function collectRenderableNodes(sceneGraph, nodeId, result = []) {
     // It's a renderable shape
     result.push(node);
   }
-  
+
   return result;
 }
 
@@ -412,36 +385,36 @@ function collectRenderableNodes(sceneGraph, nodeId, result = []) {
 function localToWorld(sceneGraph, nodeId) {
   const node = sceneGraph.nodes[nodeId];
   if (!node) return { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
-  
+
   // Base case: root or no parent
   if (!node.parent || node.parent === sceneGraph.root) {
     return {
-      x: node.transform.x,
-      y: node.transform.y,
-      rotation: node.transform.rotation || 0,
-      scaleX: node.transform.scaleX || 1,
-      scaleY: node.transform.scaleY || 1
+      x: node.transform?.x || 0,
+      y: node.transform?.y || 0,
+      rotation: node.transform?.rotation || 0,
+      scaleX: node.transform?.scaleX || 1,
+      scaleY: node.transform?.scaleY || 1
     };
   }
-  
+
   // Recursive case: apply parent transform
   const parentWorld = localToWorld(sceneGraph, node.parent);
   const parent = sceneGraph.nodes[node.parent];
-  
+
   // Apply parent's rotation to child's position
   const angle = (parentWorld.rotation || 0) * Math.PI / 180;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  
-  const localX = node.transform.x * (parent.transform.scaleX || 1);
-  const localY = node.transform.y * (parent.transform.scaleY || 1);
-  
+
+  const localX = (node.transform?.x || 0) * (parent?.transform?.scaleX || 1);
+  const localY = (node.transform?.y || 0) * (parent?.transform?.scaleY || 1);
+
   return {
     x: parentWorld.x + (localX * cos - localY * sin),
     y: parentWorld.y + (localX * sin + localY * cos),
-    rotation: parentWorld.rotation + (node.transform.rotation || 0),
-    scaleX: parentWorld.scaleX * (node.transform.scaleX || 1),
-    scaleY: parentWorld.scaleY * (node.transform.scaleY || 1)
+    rotation: parentWorld.rotation + (node.transform?.rotation || 0),
+    scaleX: parentWorld.scaleX * (node.transform?.scaleX || 1),
+    scaleY: parentWorld.scaleY * (node.transform?.scaleY || 1)
   };
 }
 
@@ -451,7 +424,7 @@ function localToWorld(sceneGraph, nodeId) {
 export function updateGroupTransform(sceneGraph, groupId, transformUpdates) {
   const group = sceneGraph.nodes[groupId];
   if (!group || group.type !== 'group') return sceneGraph;
-  
+
   return {
     ...sceneGraph,
     nodes: {
@@ -735,4 +708,113 @@ export function ungroupOneLevel(sceneGraph, groupId) {
     },
     unpackedNodeIds: promotedChildren
   };
+}
+
+/**
+ * Update multiple nodes' properties in a single sceneGraph (batch)
+ */
+export function updateNodesProperties(sceneGraph, nodeIds = [], propertyUpdates = {}) {
+  if (!sceneGraph || !sceneGraph.nodes) return sceneGraph;
+  const updatedNodes = { ...sceneGraph.nodes };
+  const now = new Date().toISOString();
+
+  nodeIds.forEach((id) => {
+    const node = updatedNodes[id];
+    if (!node) return;
+    updatedNodes[id] = {
+      ...node,
+      properties: {
+        ...node.properties,
+        ...propertyUpdates,
+      },
+      metadata: {
+        ...node.metadata,
+        modifiedAt: now,
+      },
+    };
+  });
+
+  return {
+    ...sceneGraph,
+    nodes: updatedNodes,
+  };
+}
+
+/**
+ * Update multiple nodes' transforms (or group transforms for groups)
+ */
+export function updateNodesTransforms(sceneGraph, nodeIds = [], transformUpdates = {}) {
+  if (!sceneGraph || !sceneGraph.nodes) return sceneGraph;
+  let next = { ...sceneGraph };
+  nodeIds.forEach((id) => {
+    const node = next.nodes[id];
+    if (!node) return;
+    if (node.type === 'group') {
+      next = updateGroupTransform(next, id, transformUpdates);
+    } else {
+      next = updateNodeTransform(next, id, transformUpdates);
+    }
+  });
+  return next;
+}
+
+/**
+ * Arrange a node's z-order relative to its siblings. Works for single node.
+ * operation: 'bringToFront'|'sendToBack'|'forward'|'backward' or shorthand 'front'/'back'/'forward'/'backward'
+ */
+export function arrangeNode(sceneGraph, nodeId, operation) {
+  if (!sceneGraph || !sceneGraph.nodes || !nodeId) return sceneGraph;
+  const node = sceneGraph.nodes[nodeId];
+  if (!node) return sceneGraph;
+
+  const parentId = node.parent || sceneGraph.root;
+  const parent = sceneGraph.nodes[parentId];
+  if (!parent) return sceneGraph;
+
+  const children = [...parent.children];
+  const idx = children.indexOf(nodeId);
+  if (idx === -1) return sceneGraph;
+
+  children.splice(idx, 1);
+  const op = String(operation || '').toLowerCase();
+  if (op === 'front' || op === 'bringtofront' || op === 'bringtofront') children.push(nodeId);
+  else if (op === 'back' || op === 'sendtoback') children.unshift(nodeId);
+  else if (op === 'forward') children.splice(Math.min(idx + 1, children.length), 0, nodeId);
+  else if (op === 'backward') children.splice(Math.max(idx - 1, 0), 0, nodeId);
+  else children.push(nodeId);
+
+  return {
+    ...sceneGraph,
+    nodes: {
+      ...sceneGraph.nodes,
+      [parentId]: {
+        ...parent,
+        children,
+      },
+    },
+  };
+}
+
+/**
+ * Delete many nodes and clean up empty groups created as a result.
+ * Preserves order and will remove empty group parents.
+ */
+export function deleteNodes(sceneGraph, nodeIds = []) {
+  if (!sceneGraph || !sceneGraph.nodes) return sceneGraph;
+  let next = { ...sceneGraph, nodes: { ...sceneGraph.nodes } };
+
+  nodeIds.forEach((id) => {
+    if (!next.nodes[id]) return;
+    next = removeNodeFromSceneGraph(next, id);
+  });
+
+  // Remove any group nodes that have become empty
+  Object.keys(next.nodes).forEach((nid) => {
+    const n = next.nodes[nid];
+    if (n && n.type === 'group' && (!n.children || n.children.length === 0)) {
+      next = removeNodeFromSceneGraph(next, nid);
+    }
+  });
+
+  return next;
 }

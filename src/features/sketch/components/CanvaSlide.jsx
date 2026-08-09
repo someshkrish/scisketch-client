@@ -45,6 +45,7 @@ export function CanvaSlide({
   dispatch,
   onRegisterCapture,
   illustrationId,
+  stageRef,
 }) {
 
   // ── Derived state ───────────────────────────────────────────────────────────
@@ -69,11 +70,13 @@ export function CanvaSlide({
   }, [mode, state]);
 
   const [selectedBrush, setSelectedBrush] = useState(null);
+  const [pinnedBrushIds, setPinnedBrushIds] = useState([]);
 
   // Pure UI state — not part of the reducer
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [isAdjusting, setIsAdjusting]   = useState(false);
   const [selectedIds, setSelectedIds]   = useState([]);
+  const [isEditorOpen, setIsEditorOpen] = useState(false);
 
   // ── Action handlers (thin wrappers around dispatch + action creators) ───────
   const handleAddShape = (shape) => {
@@ -280,6 +283,7 @@ export function CanvaSlide({
           activeSlideId={activeSlide?.id}
           order={activeSlide?.order}
           showRuler={showRuler}
+          isHidden={isEditorOpen}
           onAdd={()              => dispatch(SketchActions.addSlide())}
           onSelect={(id)         => dispatch(SketchActions.selectSlide(id))}
           onDelete={(id)         => dispatch(SketchActions.removeSlide(id))}
@@ -288,6 +292,7 @@ export function CanvaSlide({
         />
       )}
 
+      {/* Canvas — the shift is applied inside CanvasArea to the Stage container only */}
       <Canvas
         mode={mode}
         showRuler={showRuler}
@@ -307,6 +312,7 @@ export function CanvaSlide({
         isPreviewing={isPreviewing}
         setIsPreviewing={setIsPreviewing}
         onSelectionChange={setSelectedIds}
+        onEditorPanelChange={setIsEditorOpen}
         setSceneGraph={(id, sceneGraph, options = {}) =>
           dispatch(SketchActions.updateSceneGraph(id, sceneGraph, options))
         }
@@ -319,6 +325,7 @@ export function CanvaSlide({
         setFigurePositionsOnAllSlides={(width, height, activeAnchor) =>
           dispatch(SketchActions.updateFigurePosOnAllSlides(width, height, activeAnchor))
         }
+        stageRef={stageRef}
       />
 
       {mode === 'poster' ? (
@@ -347,6 +354,14 @@ export function CanvaSlide({
           onAddShape={handleAddShape}
           selectedBrush={selectedBrush}
           onSelectBrush={setSelectedBrush}
+          pinnedBrushIds={pinnedBrushIds}
+          onTogglePinnedBrush={(brushId) => {
+            setPinnedBrushIds(prev =>
+              prev.includes(brushId)
+                ? prev.filter(id => id !== brushId)
+                : [brushId, ...prev]
+            );
+          }}
         />
       )}
     </>

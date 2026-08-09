@@ -15,6 +15,7 @@ interface TitleNodeProps {
   onPlusClick?: (e: any) => void;
   children?: React.ReactNode;
   zoom?: number;
+  isExporting?: boolean;
 }
 
 const TitleNode: React.FC<TitleNodeProps> = ({
@@ -28,7 +29,8 @@ const TitleNode: React.FC<TitleNodeProps> = ({
   onClick,
   onPlusClick,
   children,
-  zoom = 100
+  zoom = 100,
+  isExporting = false
 }) => {
   const invScale = 1 / (zoom / 100);
 
@@ -80,7 +82,7 @@ const TitleNode: React.FC<TitleNodeProps> = ({
         stroke={borderEdges.length === 4 && !hasCustomBorders ? borderColor : undefined}
         strokeWidth={borderWidth}
       />
-      {isSelected && (
+      {isSelected && !isExporting && (
         <Rect
           width={width}
           height={height}
@@ -109,7 +111,7 @@ const TitleNode: React.FC<TitleNodeProps> = ({
           })()}
         </>
       )}
-      {isEmpty && height > 60 && (
+      {isEmpty && height > 60 && !isExporting && (
         <Group
           listening={true}
           cursor="pointer"

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import CustomDropdown from '@/components/ui/CustomDropdown';
+import { calculateRegression } from '@/services';
 
 export default function RegressionPanel({ data, columns, onClose, initialType }) {
   const [xCol, setXCol] = useState('');
@@ -70,28 +71,15 @@ export default function RegressionPanel({ data, columns, onClose, initialType })
     setResult(null);
 
     try {
-      const response = await fetch('http://127.0.0.1:5000/api/analytics/regression', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          points: points,
-          type: type,
-          order: polyOrder
-        }),
+      const data = await calculateRegression({
+        points: points,
+        type: type,
+        order: polyOrder
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setResult({ error: data.error || 'Calculation failed on server.' });
-      } else {
-        setResult(data);
-      }
+      setResult(data);
     } catch (e) {
       console.error(e);
-      setResult({ error: 'Failed to connect to the analytics server.' });
+      setResult({ error: e.message || 'Failed to connect to the analytics server.' });
     } finally {
       setIsLoading(false);
     }

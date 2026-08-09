@@ -33,15 +33,31 @@ export default function ShortcutsHelp({ showRuler = false }) {
     platform === "mac" ? "Cmd + Shift + Z (or Cmd + Y)" : "Ctrl + Y (or Ctrl + Shift + Z)";
 
   const shortcuts = [
-    { keys: "←", action: "Move selected object(s) left" },
-    { keys: "→", action: "Move selected object(s) right" },
-    { keys: "↓", action: "Move selected object(s) down" },
-    { keys: "↑", action: "Move selected object(s) up" },
-    { keys: "Shift + Arrow", action: "Move selected object(s) by 10px" },
-    { keys: `${modifier} + G`, action: "Group / ungroup selected object(s)" },
+    { section: "Tools" },
+    { keys: "V", action: "Select tool" },
+    { keys: "P", action: "Toggle pencil tool" },
+    { keys: "B", action: "Toggle brush tool" },
+    { keys: "T", action: "Toggle text tool" },
+    { section: "Navigation" },
+    { keys: `${modifier} + Scroll`, action: "Zoom in / out" },
+    { keys: "Scroll", action: "Pan canvas" },
+    { section: "Edit" },
     { keys: `${modifier} + Z`, action: "Undo" },
     { keys: redoShortcut, action: "Redo" },
-    { keys: "Esc", action: "Clear selection" },
+    { keys: `${modifier} + G`, action: "Group selected object(s)" },
+    { keys: `${modifier} + Shift + G`, action: "Ungroup selected group" },
+    { keys: `${modifier} + D`, action: "Duplicate selected object(s)" },
+    { keys: "Delete / Backspace", action: "Delete selected object(s)" },
+    { section: "Selection & Movement" },
+    { keys: "←", action: "Move selected object(s) left by 1px" },
+    { keys: "→", action: "Move selected object(s) right by 1px" },
+    { keys: "↑", action: "Move selected object(s) up by 1px" },
+    { keys: "↓", action: "Move selected object(s) down by 1px" },
+    { keys: "Shift + Arrow", action: "Move selected object(s) by 10px" },
+    { section: "Brush" },
+    { keys: "Click", action: "Add brush point" },
+    { keys: "Enter", action: "Finish brush stroke" },
+    { keys: "Esc", action: "Clear selection / exit current mode" },
   ];
 
   return (
@@ -82,7 +98,7 @@ export default function ShortcutsHelp({ showRuler = false }) {
           bottom: toPx(ui.shortcutsFabSize + 10),
           left: "0",
           width: `min(90vw, ${toPx(ui.shortcutsPanelWidth)})`,
-          maxHeight: `min(70vh, ${toPx(ui.shortcutsPanelMaxHeight)})`,
+          maxHeight: `min(80vh, ${toPx(ui.shortcutsPanelMaxHeight)})`,
           border: `1px solid ${ui.shortcutsPanelBorder}`,
           backgroundColor: ui.shortcutsPanelBg,
           boxShadow: `0 18px 36px ${ui.shadowLight}`,
@@ -94,16 +110,33 @@ export default function ShortcutsHelp({ showRuler = false }) {
         >
           Shortcuts
         </div>
-        <ol className="list-decimal list-inside space-y-1.5 text-xs" style={{ color: ui.shortcutsPanelText }}>
-          {shortcuts.map((shortcut) => (
-            <li key={`${shortcut.keys}-${shortcut.action}`} className="leading-5">
-              <span className="font-medium" style={{ color: ui.shortcutsPanelKey }}>
-                {shortcut.keys}
-              </span>{" "}
-              {shortcut.action}
-            </li>
-          ))}
-        </ol>
+        <div className="space-y-1 text-xs" style={{ color: ui.shortcutsPanelText }}>
+          {shortcuts.map((shortcut, i) =>
+            shortcut.section ? (
+              <div
+                key={`section-${shortcut.section}`}
+                className="font-semibold mt-2 mb-0.5 uppercase tracking-wide text-[10px]"
+                style={{ color: ui.shortcutsPanelTitle, opacity: 0.7 }}
+              >
+                {shortcut.section}
+              </div>
+            ) : (
+              <div key={`${shortcut.keys}-${i}`} className="flex items-start gap-2 leading-5 flex-wrap">
+                <span
+                  className="font-medium rounded px-1 py-0.5 text-[10px]"
+                  style={{
+                    color: ui.shortcutsPanelKey,
+                    background: ui.shortcutsPanelBorder,
+                    wordBreak: "break-word",
+                  }}
+                >
+                  {shortcut.keys}
+                </span>
+                <span className="flex-1 min-w-0">{shortcut.action}</span>
+              </div>
+            )
+          )}
+        </div>
       </div>
     </div>
   );

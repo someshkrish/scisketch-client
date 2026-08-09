@@ -5,6 +5,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
 import { brand, tw } from '@/theme/colors';
+import { uploadDatasetFile, createDataset, renameSketch } from '@/services';
 
 const DataProcessingBackground = ({ isUploading }) => {
     const canvasRef = useRef(null);
@@ -199,16 +200,10 @@ const GraphPage = () => {
                 if (uploadedFile) {
                         const fileExtension = uploadedFile.name.split('.').pop().toLowerCase();
                         
-                        const processData = async (data, meta = {}) => {
+                        const processData = async (data, meta = {}, parsedItems = []) => {
                                 // Extract headers to create items (columns) for the sidebar
                                 
-                                const items =[ {
-                                        subdatasetcolumnname: [],
-                                        subdatasetdata: [],
-                                        expanded: false,
-                                        graphs: [],
-                                        analyses: []
-                                }];
+                                const items = parsedItems.length > 0 ? parsedItems : [];
 
                                 // Determine column types based on data
                                 const columns = meta.fields || (data.length > 0 ? Object.keys(data[0]) : []);
@@ -239,14 +234,8 @@ const GraphPage = () => {
                                 try {
                                     const formData = new FormData();
                                     formData.append("file", uploadedFile);
-                                    const uploadRes = await fetch('/api/datasets/upload', {
-                                        method: 'POST',
-                                        body: formData
-                                    });
-                                    if (uploadRes.ok) {
-                                        const uploadData = await uploadRes.json();
-                                        file_s3_key = uploadData.s3_key;
-                                    }
+                                    const uploadData = await uploadDatasetFile(uploadedFile);
+                                    file_s3_key = uploadData.s3_key;
                                 } catch (err) {
                                     console.warn("Failed to upload file to MinIO:", err);
                                 }
@@ -262,40 +251,27 @@ const GraphPage = () => {
                                 };
 
                                 try {
-                                    const response = await fetch('/api/datasets/', {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({
-                                            name: uploadedFile.name,
-                                            data: data,
-                                            project_id: projectId,
-                                            project_metadata: {
-                                                columns,
-                                                columnTypes,
-                                                items,
-                                                file_s3_key
-                                            }
-                                        })
-                                    });
-                                    if (response.ok) {
-                                        const saved = await response.json();
-                                        
-                                        // Auto-rename the project to match the dataset name
-                                        try {
-                                            const baseName = uploadedFile.name.replace(/\.[^/.]+$/, "");
-                                            await fetch(`/api/sketch/v1/${projectId}/rename`, {
-                                                method: 'PUT',
-                                                headers: { 'Content-Type': 'application/json' },
-                                                body: JSON.stringify({ name: baseName })
-                                            });
-                                        } catch (e) {
-                                            console.warn("Could not auto-rename project:", e);
+                                    const saved = await createDataset({
+                                        name: uploadedFile.name,
+                                        data: data,
+                                        project_id: projectId,
+                                        project_metadata: {
+                                            columns,
+                                            columnTypes,
+                                            items,
+                                            file_s3_key
                                         }
+                                    });
 
-                                        navigate(`/analysis?id=${saved.id}&projectId=${projectId}`);
-                                    } else {
-                                        navigate('/analysis', { state: { newDataset } });
+                                    // Auto-rename the project to match the dataset name
+                                    try {
+                                        const baseName = uploadedFile.name.replace(/\.[^/.]+$/, "");
+                                        await renameSketch(projectId, baseName);
+                                    } catch (e) {
+                                        console.warn("Could not auto-rename project:", e);
                                     }
+
+                                    navigate(`/analysis?id=${saved.id}&projectId=${projectId}`);
                                 } catch (err) {
                                     console.error("Failed to save dataset:", err);
                                     navigate('/analysis', { state: { newDataset } });
@@ -315,21 +291,39 @@ const GraphPage = () => {
                                 reader.onload = (e) => {
                                         const data = new Uint8Array(e.target.result);
                                         const workbook = XLSX.read(data, { type: 'array' });
-                                        const firstSheet = workbook.SheetNames[0];
-                                        const worksheet = workbook.Sheets[firstSheet];
-                                        const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 }); // get as array of arrays first to check headers
                                         
-                                        if (jsonData.length > 0) {
-                                            const headers = jsonData[0];
-                                            // Build row objects manually so key insertion order matches header order.
-                                            // Using { header: 0 } lets the JS engine reorder integer-like keys;
-                                            // manual construction guarantees Object.keys(row) === headers order.
-                                            const rows = jsonData.slice(1).map(rowArr => {
-                                                const obj = {};
-                                                headers.forEach((h, i) => { obj[h] = rowArr[i] ?? ''; });
-                                                return obj;
+                                        const parseSheet = (worksheet) => {
+                                            const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                                            if (rawRows.length === 0) return { data: [], headers: [] };
+                                            const headers = rawRows[0].map(String);
+                                            const jsonData = rawRows.slice(1).map(rowArr => {
+                                              const obj = {};
+                                              headers.forEach((h, i) => { obj[h] = rowArr[i] ?? ''; });
+                                              return obj;
                                             });
-                                            processData(rows, { fields: headers });
+                                            return { data: jsonData, headers };
+                                        };
+
+                                        const sheetNames = workbook.SheetNames;
+                                        const mainSheet = parseSheet(workbook.Sheets[sheetNames[0]]);
+                                        
+                                        const parsedItems = [];
+                                        for (let i = 1; i < sheetNames.length; i++) {
+                                            const sheetData = parseSheet(workbook.Sheets[sheetNames[i]]);
+                                            parsedItems.push({
+                                                subdatasetname: sheetNames[i],
+                                                name: sheetNames[i],
+                                                subdatasetdata: sheetData.data,
+                                                subdatasetcolumnname: sheetData.headers,
+                                                data: sheetData.data,
+                                                columns: sheetData.headers,
+                                                graphs: [],
+                                                analyses: []
+                                            });
+                                        }
+                                        
+                                        if (mainSheet.data.length > 0 || parsedItems.length > 0) {
+                                            processData(mainSheet.data, { fields: mainSheet.headers }, parsedItems);
                                         }
                                 };
                                 reader.readAsArrayBuffer(uploadedFile);

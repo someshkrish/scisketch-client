@@ -1,0 +1,142 @@
+import { EDIT_PANEL_REGISTRY } from "./editPanelRegistry";
+import EmptyStatePanel from "./EmptyStatePanel";
+import { useEffect, useRef } from "react";
+
+const panelShellStyle = {
+  position: "absolute",
+  left: 96,
+  top: "50%",
+  transform: "translateY(-50%)",
+  width: 272,
+  maxHeight: "82vh",
+  background: "#FFFFFF",
+  border: "1px solid #E2E8F0",
+  borderRadius: 18,
+  boxShadow: "0 2px 8px rgba(15,23,42,.06)",
+  display: "flex",
+  flexDirection: "column",
+  overflow: "hidden",
+};
+
+const EditorPanel = ({
+  selectedElement,
+  updateTransform,
+  updateProperties,
+  onArrange,
+  onFlip,
+  onDelete,
+  onDuplicate,
+  onClose,
+  isPinned = false,
+  onTogglePin,
+  selectionIds,
+  sceneGraph,
+  onSelectAllSame
+}) => {
+  const panelRef = useRef(null);
+
+  // Always register the wheel handler hook (hooks must be called unconditionally)
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+
+    const handler = (e) => e.stopPropagation();
+
+    el.addEventListener("wheel", handler, { passive: false });
+    return () => el.removeEventListener("wheel", handler);
+  }, []);
+
+  // If nothing is selected, show the empty panel
+  if (!selectedElement) {
+    return (
+      <div
+        ref={panelRef}
+        className="editor-panel"
+        style={panelShellStyle}
+        onWheel={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <EmptyStatePanel />
+      </div>
+    );
+  }
+
+  const transform = selectedElement.transform || {};
+  const properties = selectedElement.properties || {};
+  const normalizedElement = {
+    ...selectedElement,
+    ...properties,
+    ...transform,
+    id: selectedElement.id,
+    type:
+      selectedElement.type ||
+      selectedElement.shape?.type ||
+      properties.type ||
+      selectedElement.metadata?.type ||
+      selectedElement.kind ||
+      selectedElement.elementType ||
+      selectedElement.shapeType ||
+      null,
+    x: transform.x ?? selectedElement.x ?? 0,
+    y: transform.y ?? selectedElement.y ?? 0,
+    rotation: transform.rotation ?? selectedElement.rotation ?? 0,
+    scaleX: transform.scaleX ?? selectedElement.scaleX ?? 1,
+    scaleY: transform.scaleY ?? selectedElement.scaleY ?? 1,
+  };
+
+  // Normalize the element type from a few common locations so we can
+  // match shapes that store their type under nested properties.
+  const elementType =
+    normalizedElement.type ||
+    null;
+
+  // Dev-only debug log to inspect the selected element and resolved type
+  if (process.env.NODE_ENV !== "production") {
+    // eslint-disable-next-line no-console
+    console.log("EditorPanel: resolved elementType ->", elementType, "selectedElement ->", normalizedElement);
+  }
+
+  // Try a direct registry lookup first
+  let PanelComponent = elementType ? EDIT_PANEL_REGISTRY[elementType] : null;
+
+  // If we couldn't find a panel, heuristically detect line-like elements
+  if (!PanelComponent) {
+    const hasPoints = Boolean(normalizedElement.points || (normalizedElement.shape && normalizedElement.shape.points));
+    const hasPointer = Boolean(normalizedElement.pointerLength || normalizedElement.pointerWidth);
+
+    if (hasPoints || hasPointer) {
+      PanelComponent = EDIT_PANEL_REGISTRY["line"] || EDIT_PANEL_REGISTRY["shape"] || EmptyStatePanel;
+    }
+  }
+
+  // Final fallbacks
+  PanelComponent = PanelComponent || EDIT_PANEL_REGISTRY["shape"] || EmptyStatePanel;
+
+  return (
+    <div
+      ref={panelRef}
+      className="editor-panel"
+      style={panelShellStyle}
+      onWheel={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
+      <PanelComponent
+        element={normalizedElement}
+        sceneGraph={sceneGraph}
+        updateTransform={updateTransform}
+        updateProperties={updateProperties}
+        onArrange={onArrange}
+        onFlip={onFlip}
+        onDelete={onDelete}
+        onDuplicate={onDuplicate}
+        onClose={onClose}
+        isPinned={isPinned}
+        onTogglePin={onTogglePin}
+        onSelectAllSame={onSelectAllSame}
+        selectionIds={selectionIds}
+      />
+    </div>
+  );
+};
+
+export default EditorPanel;

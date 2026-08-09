@@ -1,8 +1,9 @@
 import { useState, useRef, useCallback, useEffect, useReducer } from 'react';
 import '../App.css';
-import { TopBar as TopNav, CanvaSlide, SketchActions, slidesReducer, createDefaultIllustrationState } from '@/features/sketch';
+import { TopBar as TopNav, CanvaSlide, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState } from '@/features/sketch';
+import { ExportModal } from '@/features/export';
 import { ShortcutsHelp, MessageBox, ConfirmDialog } from '@/components/ui';
-import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail } from '@/services';
+import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail, syncSceneGraphKeepalive } from '@/services';
 import { posterReducer, createDefaultPosterState } from '@/features/poster';
 
 
@@ -34,11 +35,14 @@ function SketchPage({ mode = 'illustration' }) {
     const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
     const [sketchName, setSketchName]     = useState(DEFAULT_NAME);
     const [syncStatus, setSyncStatus]     = useState('idle');
+    const [showExportModal, setShowExportModal] = useState(false);
+    const [showPublishModal, setShowPublishModal] = useState(false);
 
     // ── Refs ──────────────────────────────────────────────────────────────────
     const initRef      = useRef(false);
     const sketchIdRef  = useRef(null);
     const captureRef   = useRef(null);
+    const stageRef     = useRef(null);
 
     // ── Reducer ───────────────────────────────────────────────────────────────
     // Default state comes from the reducer module; cloud data is pushed in
@@ -199,17 +203,6 @@ function SketchPage({ mode = 'illustration' }) {
             const payload = buildSyncPayload(currentState);
             const uploadPromises = [syncSceneGraph(id, payload, currentState.name)];
 
-            if (captureRef.current) {
-                try {
-                    const dataUrl = await captureRef.current();
-                    if (dataUrl) {
-                        uploadPromises.push(uploadThumbnail(id, b64toBlob(dataUrl, 'image/png')));
-                    }
-                } catch (e) {
-                    console.warn('[SketchPage] Thumbnail capture failed:', e);
-                }
-            }
-
             await Promise.all([
                 Promise.all(uploadPromises),
                 new Promise(r => setTimeout(r, 1000)),
@@ -321,15 +314,7 @@ function SketchPage({ mode = 'illustration' }) {
                 const s  = stateRef.current;
                 if (id && s) {
                     const payload = buildSyncPayload(s);
-                    const url = new URL(`/api/sketch/v1/${id}/scenegraph`, window.location.origin);
-                    if (s.name) url.searchParams.set('name', encodeURIComponent(s.name));
-                    fetch(url.toString(), {
-                        method: 'PUT',
-                        credentials: 'include',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload),
-                        keepalive: true,
-                    }).catch(() => {});
+                    syncSceneGraphKeepalive(id, payload, s.name);
                 }
             }
             return e.returnValue;
@@ -392,6 +377,8 @@ function SketchPage({ mode = 'illustration' }) {
                 )}
                 syncStatus={syncStatus}
                 onSyncClick={runSync}
+                onExportClick={() => setShowExportModal(true)}
+                onPublishClick={() => setShowPublishModal(true)}
             />
 
             <CanvaSlide
@@ -402,6 +389,7 @@ function SketchPage({ mode = 'illustration' }) {
                 dispatch={dispatch}
                 onRegisterCapture={(fn) => { captureRef.current = fn; }}
                 illustrationId={sketchId}
+                stageRef={stageRef}
             />
 
             <ShortcutsHelp showRuler={showRuler} />
@@ -445,6 +433,33 @@ function SketchPage({ mode = 'illustration' }) {
                     { label: 'Stay on page',  variant: 'secondary', onClick: handleLeaveDialogStay },
                     { label: 'Discard & leave', variant: 'danger',  onClick: handleLeaveDialogDiscard },
                 ]}
+            />
+
+            {/* ── Export Modal ── */}
+            <ExportModal
+                isOpen={showExportModal}
+                onClose={() => setShowExportModal(false)}
+                stageRef={stageRef}
+                slides={mode === 'poster' ? [{ id: 'poster-root', title: sketchName }] : state.slides}
+                activeSlideId={mode === 'poster' ? 'poster-root' : state.slides?.find(s => s.active)?.id}
+                illustrationName={sketchName}
+                sketchId={sketchId}
+                sketchMode={mode}
+                onSwitchSlide={mode === 'poster' ? undefined : (id) => dispatch(SketchActions.selectSlide(id))}
+            />
+
+            {/* ── Publish Modal ── */}
+            <PublishModal
+                isOpen={showPublishModal}
+                onClose={() => setShowPublishModal(false)}
+                sketchId={sketchId}
+                mode={mode}
+                sketchName={sketchName}
+                activeSlideIndex={
+                    mode === 'poster' 
+                        ? 0 
+                        : (state.slides?.findIndex(s => s.active) ?? 0)
+                }
             />
         </div>
     );

@@ -1,7 +1,7 @@
 import './App.css'
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { AuthPage, SketchPage, DashboardPage } from '@/pages';
-import { ProtectedAppLayout } from '@/layouts';
+import { AuthPage, SketchPage, DashboardPage, ExportRendererPage, TemplatesPage, LearningHubPage, StoragePage } from '@/pages';
+import { ProtectedAppLayout, DashboardLayout } from '@/layouts';
 import { DatasetUploadPage as GraphPage } from '@/features/graph';
 import { DatasetAndGraphIllustrationPage } from '@/features/dataset';
 
@@ -11,8 +11,15 @@ function App() {
             <Routes>
                 <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 <Route path="/login" element={<AuthPage />} />
+                {/* Headless route for internal export microservice */}
+                <Route path="/export-renderer" element={<ExportRendererPage />} />
                 <Route element={<ProtectedAppLayout />}>
-                    <Route path="/dashboard" element={<DashboardPage />} />
+                    <Route element={<DashboardLayout />}>
+                        <Route path="/dashboard" element={<DashboardPage />} />
+                        <Route path="/dashboard/templates" element={<TemplatesPage />} />
+                        <Route path="/dashboard/learn" element={<LearningHubPage />} />
+                        <Route path="/dashboard/storage" element={<StoragePage />} />
+                    </Route>
                     <Route path="/illustration" element={<SketchPage />} />
                     <Route path="/poster" element={<SketchPage mode="poster" />} />
                     <Route path="/graph" element={<GraphPage />} />

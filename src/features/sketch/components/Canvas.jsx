@@ -21,9 +21,12 @@ export default function Canvas({
   onSetBackgroundImage,
   onRegisterCapture,
   onSelectionChange,
+  onEditorPanelChange,
   isPreviewing,
   setIsPreviewing,
-  isAdjusting
+  isAdjusting,
+  stageRef,
+  isExporting = false
 }) {
   const MIN_SCALE = 0.1;
   const POSTER_INITIAL_ZOOM = 16;
@@ -136,6 +139,7 @@ export default function Canvas({
         onResizeContentLayout={onResizeContentLayout}
         onAttachCaption={onAttachCaption}
         onSelectionChange={onSelectionChange}
+        onEditorPanelChange={onEditorPanelChange}
         setDimensions={setDimensions}
         setZoom={setZoom}
         containerRef={containerRef}
@@ -157,9 +161,11 @@ export default function Canvas({
         stagePosition={stagePosition}
         setCanvaSettingInputState={setCanvaSettingInputState}
         setFigurePositionsOnAllSlides={setFigurePositionsOnAllSlides}
+        stageRef={stageRef}
+        isExporting={isExporting}
       />
       {/* Zoom Slider */}
-      {!isCanvasSizeEditing && (
+      {!isCanvasSizeEditing && !isExporting && (
         <ZoomSlider
           mode={mode}
           zoom={zoom}
@@ -184,19 +190,21 @@ export default function Canvas({
         />
       )}
       {/* Canvas Settings */}
-      <CanvasSettings
-        mode={mode}
-        canvasSize={canvasSize} 
-        setCanvasSize={setCanvasSize}
-        isCanvasSizeEditing={isCanvasSizeEditing}
-        setIsCanvasSizeEditing={setIsCanvasSizeEditing} 
-        canvaSettingInputState={canvaSettingInputState}
-        setDimensions={setDimensions}
-        activeSlide={activeSlide}
-        setColour={setColour}
-        setBackgroundImage={onSetBackgroundImage}
-        setIsPreviewing={setIsPreviewing}
-      />
+      {!isExporting && (
+        <CanvasSettings
+          mode={mode}
+          canvasSize={canvasSize} 
+          setCanvasSize={setCanvasSize}
+          isCanvasSizeEditing={isCanvasSizeEditing}
+          setIsCanvasSizeEditing={setIsCanvasSizeEditing} 
+          canvaSettingInputState={canvaSettingInputState}
+          setDimensions={setDimensions}
+          activeSlide={activeSlide}
+          setColour={setColour}
+          setBackgroundImage={onSetBackgroundImage}
+          setIsPreviewing={setIsPreviewing}
+        />
+      )}
     </>
   );
 }
