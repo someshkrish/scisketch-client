@@ -81,6 +81,9 @@ const INNER_STROKE_WHITE      = C.innerStrokeWhite;
 const ROTATE_CURSOR = "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><path d='M4,20 Q16,6 28,20' fill='none' stroke='black' stroke-width='2'/><path d='M4,20 L8,12 L11,18 Z' fill='black'/><path d='M28,20 L24,12 L21,18 Z' fill='black'/></svg>\") 16 16, auto";
 const DPI = 96;
 const CANVAS_PERF_FLAG = "__SCI_SKETCH_CANVAS_PERF__";
+const EDITOR_FOCUS_SHIFT_X = 100;
+const EDITOR_PANEL_GAP_X = 80;
+const EDITOR_FOCUS_TOTAL_SHIFT_X = EDITOR_FOCUS_SHIFT_X + EDITOR_PANEL_GAP_X;
 
 const getPerfNow = () => {
   if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
@@ -138,6 +141,7 @@ const CanvasArea = ({
   onResizeContentLayout,
   onAttachCaption,
   onSelectionChange,
+  onEditorPanelChange,
   isPreviewing,
   isAdjusting,
   isExporting,
@@ -168,6 +172,9 @@ const CanvasArea = ({
   const [contextMenu, setContextMenu] = useState(null);
   const [showTransformPanel, setShowTransformPanel] = useState(false);
   const [showEditorPanel, setShowEditorPanel] = useState(false);
+  const [isEditorPinned, setIsEditorPinned] = useState(false);
+  const [pinnedEditorShapeId, setPinnedEditorShapeId] = useState(null);
+  const [dismissedEditorShapeId, setDismissedEditorShapeId] = useState(null);
   const [hoveredId, setHoveredId] = useState(null);
   const [hoveredGroupId, setHoveredGroupId] = useState(null);
   const [activeSnapTargets, setActiveSnapTargets] = useState({ x: null, y: null });
@@ -209,6 +216,7 @@ const CanvasArea = ({
   const previewLayoutFrameRef = useRef(null);
   const pendingPreviewLayoutRef = useRef(null);
   const resizePerfSessionRef = useRef(null);
+  const isEditorShiftAppliedRef = useRef(false);
   const committedRootLayoutState = committedRootLayoutRef.current;
 
   useEffect(() => {
@@ -517,6 +525,49 @@ const CanvasArea = ({
     pushSceneGraphUpdate(nextSg);
   }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
 
+  const buildBrushPoints = useCallback((basePoints, brushConfig, livePoint = null) => {
+    const points = [...(basePoints || [])];
+    if (livePoint) {
+      points.push(livePoint.x, livePoint.y);
+    }
+
+    if ((brushConfig?.drawMode || 'freehand') !== 'shape') {
+      return points;
+    }
+
+    if (points.length < 4) {
+      return points;
+    }
+
+    const x1 = points[0];
+    const y1 = points[1];
+    const x2 = points[points.length - 2];
+    const y2 = points[points.length - 1];
+    const shapeType = brushConfig?.shapeType || 'circle';
+
+    if (shapeType === 'line' || shapeType === 'arrow') {
+      return [x1, y1, x2, y2];
+    }
+
+    if (shapeType === 'rect') {
+      return [x1, y1, x2, y1, x2, y2, x1, y2, x1, y1];
+    }
+
+    const cx = (x1 + x2) / 2;
+    const cy = (y1 + y2) / 2;
+    const rx = Math.abs(x2 - x1) / 2;
+    const ry = Math.abs(y2 - y1) / 2;
+    const steps = 24;
+    const circlePts = [];
+
+    for (let i = 0; i <= steps; i += 1) {
+      const t = (i / steps) * Math.PI * 2;
+      circlePts.push(cx + Math.cos(t) * rx, cy + Math.sin(t) * ry);
+    }
+
+    return circlePts;
+  }, []);
+
   const finalizeBrushDrawing = useCallback(() => {
     if (!selectedBrush) {
       setIsDrawingBrush(false);
@@ -525,7 +576,12 @@ const CanvasArea = ({
       return;
     }
 
-    if (drawingPoints.length < 4) {
+    const normalizedPoints = buildBrushPoints(
+      drawingPoints,
+      selectedBrush,
+      previewPoint ? { x: previewPoint.x, y: previewPoint.y } : null,
+    );
+    if (normalizedPoints.length < 4) {
       setIsDrawingBrush(false);
       setDrawingPoints([]);
       setPreviewPoint(null);
@@ -540,21 +596,46 @@ const CanvasArea = ({
       return;
     }
 
-    const newShape = {
-      id: `brush-${Date.now()}`,
-      type: 'pattern-line',
-      points: drawingPoints,
-      spacing: selectedBrush.spacing || 30,
-      iconUrl: selectedBrush.iconUrl,
-      iconWidth: 30,
-      iconHeight: 30,
-      tension: selectedBrush.tension || 0.5,
-      x: 0,
-      y: 0,
-      rotation: 0,
-      scaleX: 1,
-      scaleY: 1,
-    };
+    const variant = selectedBrush.variant || 'brush';
+    const strokeColor = selectedBrush.strokeColor || '#334155';
+    const shapeType = selectedBrush.shapeType || 'circle';
+    const drawMode = selectedBrush.drawMode || 'freehand';
+    const lineStyle = selectedBrush.lineStyle || 'single';
+
+    const newShape = variant === 'pencil'
+      ? {
+          id: `pencil-${Date.now()}`,
+          type: drawMode === 'shape' && shapeType === 'arrow' ? 'arrow' : 'pencil',
+          points: normalizedPoints,
+          stroke: strokeColor,
+          strokeWidth: selectedBrush.strokeWidth || 2,
+          tension: drawMode === 'shape' ? 0 : (selectedBrush.tension || 0.5),
+          lineType: drawMode === 'shape' ? (shapeType === 'line' || shapeType === 'arrow' ? 'straight' : shapeType) : (selectedBrush.lineType || 'straight'),
+          lineStyle,
+          x: 0,
+          y: 0,
+          rotation: 0,
+          scaleX: 1,
+          scaleY: 1,
+        }
+      : {
+          id: `brush-${Date.now()}`,
+          type: 'pattern-line',
+          points: normalizedPoints,
+          spacing: selectedBrush.spacing || 30,
+          iconUrl: selectedBrush.iconUrl,
+          iconWidth: selectedBrush.iconWidth || 30,
+          iconHeight: selectedBrush.iconHeight || 30,
+          tension: drawMode === 'shape' ? 0 : (selectedBrush.tension || 0.5),
+          stroke: strokeColor,
+          drawMode,
+          shapeType,
+          x: 0,
+          y: 0,
+          rotation: 0,
+          scaleX: 1,
+          scaleY: 1,
+        };
 
     const nextSceneGraph = addNodeToSceneGraph(beforeSceneGraph, newShape);
     pushSceneGraphUpdate(nextSceneGraph, {
@@ -567,7 +648,7 @@ const CanvasArea = ({
     setIsDrawingBrush(false);
     setDrawingPoints([]);
     setPreviewPoint(null);
-  }, [activeSlide?.sceneGraph, drawingPoints, onBrushComplete, pushSceneGraphUpdate, selectedBrush]);
+  }, [activeSlide?.sceneGraph, buildBrushPoints, drawingPoints, previewPoint, onBrushComplete, pushSceneGraphUpdate, selectedBrush]);
 
   useCanvasView({
     viewport, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, viewportOffsetRef, canvaDimensionsRef, setStagePosition, stageRef, onCameraWheelActivityChange: setIsCameraPanning
@@ -923,6 +1004,39 @@ const CanvasArea = ({
             updateSelection((s) => s.clear());
           }
         }
+      }
+
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'd') {
+        if (ids.length === 0 || mode === 'poster') return;
+        e.preventDefault();
+
+        let nextSg = slide.sceneGraph;
+        const duplicatedIds = [];
+
+        ids.forEach((id) => {
+          const node = nextSg.nodes[id];
+          if (!node || node.type === 'root' || node.type === 'group') return;
+
+          const duplicateShape = {
+            id: `${node.type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            type: node.type,
+            x: (node.transform?.x || 0) + 24,
+            y: (node.transform?.y || 0) + 24,
+            rotation: node.transform?.rotation || 0,
+            scaleX: node.transform?.scaleX || 1,
+            scaleY: node.transform?.scaleY || 1,
+            ...node.properties,
+          };
+
+          nextSg = addNodeToSceneGraph(nextSg, duplicateShape);
+          duplicatedIds.push(duplicateShape.id);
+        });
+
+        if (!duplicatedIds.length) return;
+
+        pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'duplicate' });
+        updateSelection((selectionState) => selectionState.set(duplicatedIds));
+        return;
       }
 
       if (e.key === 'Escape' && isDrawingBrush) {
@@ -1428,9 +1542,46 @@ const CanvasArea = ({
   };
 
   const shapes = useMemo(() => activeSlide?.sceneGraph ? Object.values(activeSlide.sceneGraph.nodes).filter(n => n.type !== 'group' && n.type !== 'root') : [], [activeSlide?.sceneGraph]);
+  const shapesById = useMemo(() => Object.fromEntries(shapes.map((shape) => [shape.id, shape])), [shapes]);
   const selectedShape = selectedIds.length === 1 ? shapes.find(s => s.id === selectedIds[0]) : null;
+  const editorShape = useMemo(() => {
+    if (!isEditorPinned) return selectedShape;
+    if (selectedShape) return selectedShape;
+    return pinnedEditorShapeId ? (shapesById[pinnedEditorShapeId] || null) : null;
+  }, [isEditorPinned, selectedShape, pinnedEditorShapeId, shapesById]);
   const editablePatternPoints = Array.isArray(selectedShape?.properties?.points) ? selectedShape.properties.points : [];
   const isEditingPatternLine = selectedShape?.type === 'pattern-line' && editingPatternLineId === selectedShape.id && editablePatternPoints.length >= 4;
+
+  useEffect(() => {
+    if (mode === 'poster') {
+      setIsEditorPinned(false);
+      setPinnedEditorShapeId(null);
+      setDismissedEditorShapeId(null);
+      return;
+    }
+
+    if (!isEditorPinned) {
+      setPinnedEditorShapeId(null);
+      return;
+    }
+
+    if (selectedShape?.id) {
+      setPinnedEditorShapeId(selectedShape.id);
+      return;
+    }
+
+    if (pinnedEditorShapeId && !shapesById[pinnedEditorShapeId]) {
+      setPinnedEditorShapeId(null);
+    }
+  }, [mode, isEditorPinned, selectedShape, pinnedEditorShapeId, shapesById]);
+
+  useEffect(() => {
+    if (!selectedShape?.id) {
+      setDismissedEditorShapeId(null);
+      return;
+    }
+    setDismissedEditorShapeId((prev) => (prev && prev !== selectedShape.id ? null : prev));
+  }, [selectedShape]);
 
   useEffect(() => {
     if (!editingPatternLineId) return;
@@ -1439,18 +1590,58 @@ const CanvasArea = ({
     }
   }, [editingPatternLineId, selectedIds]);
 
-  // Open / close EditorPanel based on single-shape selection (illustration mode only)
+  // EditorPanel visibility policy (illustration mode only):
+  // - Open explicitly via context action (editPanel)
+  // - Do not auto-open on single click selection
+  // - Auto-close when selection is invalid for editor
   useEffect(() => {
     if (mode === 'poster') {
+      setIsEditorPinned(false);
+      setPinnedEditorShapeId(null);
+      setDismissedEditorShapeId(null);
       setShowEditorPanel(false);
       return;
     }
-    if (selectedIds.length === 1 && selectedShape) {
-      setShowEditorPanel(true);
-    } else {
+
+    if (isEditorPinned) {
+      setShowEditorPanel(Boolean(editorShape));
+      return;
+    }
+
+    const hasValidSingleSelection =
+      selectedIds.length === 1 && selectedShape && dismissedEditorShapeId !== selectedShape.id;
+
+    if (!hasValidSingleSelection) {
       setShowEditorPanel(false);
     }
-  }, [selectedIds, selectedShape, mode]);
+  }, [selectedIds, selectedShape, editorShape, isEditorPinned, mode, dismissedEditorShapeId]);
+
+  // Notify parent when editor panel visibility changes
+  useEffect(() => {
+    onEditorPanelChange?.(showEditorPanel);
+  }, [showEditorPanel, onEditorPanelChange]);
+
+  // Move the Konva camera instead of CSS wrappers so canvas content truly shifts left.
+  useEffect(() => {
+    if (mode === 'poster') {
+      if (!isEditorShiftAppliedRef.current) return;
+      setStagePosition((prev) => ({ ...prev, x: prev.x - EDITOR_FOCUS_TOTAL_SHIFT_X }));
+      isEditorShiftAppliedRef.current = false;
+      return;
+    }
+
+    if (showEditorPanel && !isEditorShiftAppliedRef.current) {
+      // Add a small extra gap so the panel and canvas do not feel visually cramped.
+      setStagePosition((prev) => ({ ...prev, x: prev.x + EDITOR_FOCUS_TOTAL_SHIFT_X }));
+      isEditorShiftAppliedRef.current = true;
+      return;
+    }
+
+    if (!showEditorPanel && isEditorShiftAppliedRef.current) {
+      setStagePosition((prev) => ({ ...prev, x: prev.x - EDITOR_FOCUS_TOTAL_SHIFT_X }));
+      isEditorShiftAppliedRef.current = false;
+    }
+  }, [showEditorPanel, mode, setStagePosition]);
 
   const handleUpdateShape = (updates) => {
     if (!selectedShape) return;
@@ -1494,24 +1685,91 @@ const CanvasArea = ({
     console.warn('Crop not implemented yet');
   };
 
+  const handleDuplicateSelection = useCallback(() => {
+    if (!selectedIds.length) return;
+
+    const beforeSceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    if (!beforeSceneGraph?.nodes) return;
+
+    let nextSg = beforeSceneGraph;
+    const duplicatedIds = [];
+
+    selectedIds.forEach((id) => {
+      const node = beforeSceneGraph.nodes[id];
+      if (!node || node.type === 'root' || node.type === 'group') return;
+
+      const duplicateShape = {
+        id: `${node.type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        type: node.type,
+        x: (node.transform?.x || 0) + 24,
+        y: (node.transform?.y || 0) + 24,
+        rotation: node.transform?.rotation || 0,
+        scaleX: node.transform?.scaleX || 1,
+        scaleY: node.transform?.scaleY || 1,
+        ...node.properties,
+      };
+
+      nextSg = addNodeToSceneGraph(nextSg, duplicateShape);
+      duplicatedIds.push(duplicateShape.id);
+    });
+
+    if (!duplicatedIds.length) return;
+
+    pushSceneGraphUpdate(nextSg, {
+      trackHistory: true,
+      historyBeforeSceneGraph: beforeSceneGraph,
+      historyLabel: 'duplicate',
+    });
+    updateSelection((selectionState) => selectionState.set(duplicatedIds));
+  }, [selectedIds, activeSlide.sceneGraph, pushSceneGraphUpdate, updateSelection]);
+
+  const handleSelectAllSame = useCallback((matchToken = null) => {
+    const sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    if (!sceneGraph?.nodes || !selectedShape) return;
+
+    const matchingIds = Object.values(sceneGraph.nodes)
+      .filter((node) => node && node.type !== 'root' && node.type !== 'group')
+      .filter((node) => node.type === selectedShape.type)
+      .filter((node) => {
+        if (!matchToken) return true;
+        const candidates = [
+          node.properties?.iconId,
+          node.properties?.url,
+          node.properties?.name,
+          node.properties?.iconName,
+          node.properties?.src,
+        ];
+        return candidates.some((value) => value === matchToken);
+      })
+      .map((node) => node.id);
+
+    if (!matchingIds.length) return;
+    updateSelection((selectionState) => selectionState.set(matchingIds));
+  }, [activeSlide.sceneGraph, selectedShape, updateSelection]);
+
   const handleAction = (action, payload) => {
     if (action === 'delete') {
       const nextSg = selectedIds.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), activeSlide.sceneGraph);
       pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: "delete" });
       updateSelection(s => s.clear());
     } else if (action === 'duplicate') {
-      // Duplication logic can be added here
+      handleDuplicateSelection();
     } else if (action === 'transform') {
       setShowTransformPanel(true);
     } else if (action === 'editPanel') {
-      if (mode !== 'poster') setShowEditorPanel(true);
+      if (mode !== 'poster') {
+        setDismissedEditorShapeId(null);
+        setShowEditorPanel(true);
+      }
     } else if (action === 'lock') {
       handleUpdateShape({ locked: true });
     } else if (action === 'unlock') {
       handleUpdateShape({ locked: false });
     } else if (action === 'lockAll' || action === 'unlockAll' || action === 'lockOthers') {
       console.warn(`Action ${action} not fully implemented yet`);
-    } else if (['selectAll', 'selectSameType', 'favorite', 'cut', 'copy', 'paste', 'ai'].includes(action)) {
+    } else if (action === 'selectSameType') {
+      handleSelectAllSame();
+    } else if (['selectAll', 'favorite', 'cut', 'copy', 'paste', 'ai'].includes(action)) {
       console.warn(`Action ${action} not implemented yet`);
     } else if (action === 'add-layout') {
       // Use onInsertSection with empty insertion so reducer picks default placement
@@ -1918,7 +2176,16 @@ const CanvasArea = ({
   const { MessageBoxPortal } = useMessageBox();
 
   return (
-    <div className="flex-1 flex items-center justify-center h-screen relative" ref={containerRef} style={{ overflow: "hidden" }} onDrop={handleDrop} onDragOver={handleDragOver} onDragLeave={handleDragLeave}>
+    <>
+      {/* Stationary container used only for measurements/clipping. */}
+      <div
+        className="flex-1 flex items-center justify-center h-screen relative"
+        ref={containerRef}
+        style={{ overflow: 'hidden' }}
+        onDrop={handleDrop}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+      >
       {showRuler && containerRef.current && <Ruler stageRef={stageRef} containerRef={containerRef} cameraKey={`${stagePosition.x},${stagePosition.y},${scaleRef.current}`} guides={guides} setGuides={setGuides} unit={canvasSize?.unit || "px"} />}
       {resizeTooltip && <ResizeTooltip data={resizeTooltip} containerRef={containerRef} />}
       {floatingMenu && (() => {
@@ -1949,7 +2216,7 @@ const CanvasArea = ({
         );
       })()}
       
-      <Stage width={viewport.w} height={viewport.h} ref={stageRef} scaleX={scaleRef.current} scaleY={scaleRef.current} x={stagePosition.x} y={stagePosition.y} onMouseDown={handleMouseDown} onMouseMove={handleStageMouseMove} onMouseUp={handleStageMouseUp} onTouchStart={handleMouseDown} onDblClick={handleDblClick}>
+      <Stage width={viewport.w} height={viewport.h} ref={stageRef} scaleX={scaleRef.current} scaleY={scaleRef.current} x={stagePosition.x} y={stagePosition.y} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onTouchStart={handleMouseDown} onDblClick={handleDoubleClick}>
         <Layer>
           <Rect x={0} y={0} width={canvaDimensionsRef?.current.width} height={canvaDimensionsRef?.current.height} fill={canvaColour} ref={canvaRef} name="canvas-background" listening={false} onTransformEnd={handleCanvasTransformEnd} onTransformStart={handleCanvasTransformStart} onTransform={handleCanvasTransform} />
           {mode === 'poster' && activeSlide.backgroundImage && <CanvasBackgroundImage url={activeSlide.backgroundImage} width={canvaDimensionsRef.current.width} height={canvaDimensionsRef.current.height} x={0} y={0} />}
@@ -2216,7 +2483,7 @@ const CanvasArea = ({
             {drawingPoints.length >= 2 && previewPoint && (
               <Line
                 points={[...drawingPoints, previewPoint.x, previewPoint.y]}
-                stroke="#3b82f6"
+                stroke={selectedBrush?.strokeColor || '#3b82f6'}
                 strokeWidth={2}
                 dash={[5, 5]}
                 tension={0.5}
@@ -2225,15 +2492,36 @@ const CanvasArea = ({
             )}
             {drawingPoints.length >= 4 && (
               <KonvaShapeRenderer.render
-                shape={{
-                  type: 'pattern-line',
-                  points: [...drawingPoints, previewPoint?.x, previewPoint?.y].filter((point) => point !== undefined),
-                  spacing: selectedBrush?.spacing || 30,
-                  iconUrl: selectedBrush?.iconUrl,
-                  iconWidth: 30,
-                  iconHeight: 30,
-                  tension: selectedBrush?.tension || 0.5,
-                }}
+                shape={(() => {
+                  const previewPts = buildBrushPoints(
+                    drawingPoints,
+                    selectedBrush,
+                    previewPoint ? { x: previewPoint.x, y: previewPoint.y } : null,
+                  );
+                  const variant = selectedBrush?.variant || 'brush';
+
+                  if (variant === 'pencil') {
+                    return {
+                      type: selectedBrush?.drawMode === 'shape' && selectedBrush?.shapeType === 'arrow' ? 'arrow' : 'pencil',
+                      points: previewPts,
+                      stroke: selectedBrush?.strokeColor || '#334155',
+                      strokeWidth: selectedBrush?.strokeWidth || 2,
+                      tension: selectedBrush?.drawMode === 'shape' ? 0 : (selectedBrush?.tension || 0.5),
+                      lineStyle: selectedBrush?.lineStyle || 'single',
+                    };
+                  }
+
+                  return {
+                    type: 'pattern-line',
+                    points: previewPts,
+                    spacing: selectedBrush?.spacing || 30,
+                    iconUrl: selectedBrush?.iconUrl,
+                    iconWidth: selectedBrush?.iconWidth || 30,
+                    iconHeight: selectedBrush?.iconHeight || 30,
+                    tension: selectedBrush?.drawMode === 'shape' ? 0 : (selectedBrush?.tension || 0.5),
+                    stroke: selectedBrush?.strokeColor || '#334155',
+                  };
+                })()}
                 commonProps={{ opacity: 0.6, listening: false }}
               />
             )}
@@ -2245,32 +2533,47 @@ const CanvasArea = ({
       </Stage>
       {contextMenu && selectedShape && <ShapeContextMenu position={contextMenu} onClose={() => setContextMenu(null)} selectedShape={selectedShape} onUpdateShape={handleUpdateShape} onArrange={handleArrange} onFlip={handleFlip} onCrop={handleCrop} onAction={handleAction} />}
       {showTransformPanel && selectedShape && <TransformPanel shape={selectedShape} position={frozenTransformPosRef.current} onUpdate={handleUpdateShape} onClose={() => setShowTransformPanel(false)} />}
-      {showEditorPanel && selectedShape && (
-        <EditorPanel
-          selectedElement={selectedShape}
-          sceneGraph={activeSlide?.sceneGraph}
-          selectionIds={selectedIds}
-          updateTransform={(id, updates) => {
-            const basesg = latestSceneGraphRef.current || activeSlide.sceneGraph;
-            const nextSg = updateNodeTransform(basesg, id, updates);
-            pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: basesg, historyLabel: 'editor-panel-transform' });
-          }}
-          updateProperties={(id, props) => handleUpdateNodeProperties(id, props)}
-          onArrange={(id, type) => handleArrange(type)}
-          onFlip={(dir) => handleFlip(dir)}
-          onDelete={(id) => {
-            const nextSg = removeNodeFromSceneGraph(activeSlide.sceneGraph, id);
-            pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: 'delete' });
-            updateSelection(s => s.clear());
-            setShowEditorPanel(false);
-          }}
-          onDuplicate={() => {}}
-          onClose={() => setShowEditorPanel(false)}
-          onSelectAllSame={() => {}}
-        />
-      )}
       <MessageBoxPortal />
-    </div>
+      </div>
+
+    {/* EditorPanel stays fixed while Stage camera shifts. */}
+    {showEditorPanel && editorShape && (
+      <EditorPanel
+        selectedElement={editorShape}
+        sceneGraph={activeSlide?.sceneGraph}
+        selectionIds={selectedIds}
+        isPinned={isEditorPinned}
+        onTogglePin={() => setIsEditorPinned((prev) => !prev)}
+        updateTransform={(id, updates) => {
+          const basesg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+          const nextSg = updateNodeTransform(basesg, id, updates);
+          pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: basesg, historyLabel: 'editor-panel-transform' });
+        }}
+        updateProperties={(id, props) => handleUpdateNodeProperties(id, props)}
+        onArrange={(id, type) => handleArrange(type)}
+        onFlip={(dir) => handleFlip(dir)}
+        onDelete={(id) => {
+          const nextSg = removeNodeFromSceneGraph(activeSlide.sceneGraph, id);
+          pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: 'delete' });
+          updateSelection(s => s.clear());
+          if (id === pinnedEditorShapeId) {
+            setPinnedEditorShapeId(null);
+          }
+          if (!isEditorPinned) {
+            setShowEditorPanel(false);
+          }
+        }}
+        onDuplicate={handleDuplicateSelection}
+        onClose={() => {
+          setDismissedEditorShapeId(editorShape?.id || null);
+          setIsEditorPinned(false);
+          setPinnedEditorShapeId(null);
+          setShowEditorPanel(false);
+        }}
+        onSelectAllSame={handleSelectAllSame}
+      />
+    )}
+    </>
   );
 };
 

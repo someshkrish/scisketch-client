@@ -1,5 +1,19 @@
 export const BiologicalBrushes = [
     {
+        id: 'line',
+        name: 'Line',
+        description: 'Draw a simple line',
+        spacing: 30,
+        iconSearch: 'Line',
+        tension: 0.5,
+        isLineFigure: true,
+        drawMode: 'shape',
+        shapeType: 'line',
+        variant: 'pencil',
+        strokeColor: '#334155',
+        lineStyle: 'single',
+    },
+    {
         id: 'actin-filament',
         name: 'Actin Filament',
         description: 'Draw a repeating actin filament along a line',

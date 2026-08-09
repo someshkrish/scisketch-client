@@ -21,6 +21,7 @@ export default function Canvas({
   onSetBackgroundImage,
   onRegisterCapture,
   onSelectionChange,
+  onEditorPanelChange,
   isPreviewing,
   setIsPreviewing,
   isAdjusting,
@@ -138,6 +139,7 @@ export default function Canvas({
         onResizeContentLayout={onResizeContentLayout}
         onAttachCaption={onAttachCaption}
         onSelectionChange={onSelectionChange}
+        onEditorPanelChange={onEditorPanelChange}
         setDimensions={setDimensions}
         setZoom={setZoom}
         containerRef={containerRef}

@@ -84,7 +84,9 @@ const TextEditPanel = ({
   onFlip,
   onDelete,
   onDuplicate,
-  onClose
+  onClose,
+  isPinned,
+  onTogglePin,
 }) => {
   const update = (props) => {
     const fontStyle = [
@@ -144,7 +146,10 @@ const TextEditPanel = ({
   const fieldRow = "grid grid-cols-[110px_1fr] items-center gap-3";
 
   return (
-    <div className="flex flex-col h-full bg-white text-gray-700 text-sm select-none">
+    <div
+      className="flex flex-col h-full select-none"
+      style={{ background: "#FFFFFF", color: "#0F172A", fontSize: 13, fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif" }}
+    >
 
       <SharedHeader
         element={element}
@@ -156,11 +161,13 @@ const TextEditPanel = ({
         onDelete={onDelete}
         onDuplicate={onDuplicate}
         onClose={onClose}
+        isPinned={isPinned}
+        onTogglePin={onTogglePin}
         onReset={resetText}
       />
 
       {/* BODY */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-6">
+      <div className="flex-1 overflow-y-auto px-2 py-2 space-y-5">
 
         {/* STYLE */}
         <section className="space-y-4">

@@ -39,51 +39,44 @@ export const ShapeContextMenu = ({
   onCrop,
   onAction
 }) => {
+  const MENU_WIDTH = 224;
+  const MENU_RADIUS = 14;
+
   const [activeSubmenu, setActiveSubmenu] = useState(null);
   const [adjustedPosition, setAdjustedPosition] = useState(null);
   const [submenuFlipLeft, setSubmenuFlipLeft] = useState(false);
   const [submenuFlipUp, setSubmenuFlipUp] = useState({});
   const menuRef = React.useRef(null);
   const submenuRefs = React.useRef({});
+
   const isFlipEnabled = !['text', 'circle', 'line', 'arrow', 'freehand', 'pencil', 'connector', 'polyline'].includes(selectedShape.type);
   const isCropEnabled = ['image', 'img', 'sprite'].includes(selectedShape.type);
   const isLineType = ['line', 'arrow', 'freehand', 'pencil', 'connector', 'polyline'].includes(selectedShape.type);
 
-  const safeCall = (fn, ...args) => {
-    if (typeof fn === 'function') {
-      fn(...args);
-    }
-  };
+  const safeCall = (fn, ...args) => { if (typeof fn === 'function') fn(...args); };
 
-  // Adjust menu position to stay within viewport
+  // Position adjustment — keep menu inside viewport
   React.useLayoutEffect(() => {
     if (!menuRef.current || !position) return;
-
     const menu = menuRef.current;
     const rect = menu.getBoundingClientRect();
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
-
     let newX = position.x;
     let newY = position.y;
     let flipLeft = false;
-
-    // Flip horizontally if menu goes off right edge
     if (position.x + rect.width > viewportWidth - 10) {
       newX = Math.max(10, position.x - rect.width);
       flipLeft = true;
     }
-
-    // Flip vertically if menu goes off bottom edge
     if (position.y + rect.height > viewportHeight - 10) {
       newY = Math.max(10, viewportHeight - rect.height - 10);
     }
-
     setSubmenuFlipLeft(flipLeft);
     setAdjustedPosition({ x: newX, y: newY });
   }, [position]);
 
-  // Measure each submenu for vertical flip when it opens
+  // Vertical flip detection for submenus
   React.useLayoutEffect(() => {
     if (!activeSubmenu) return;
     const el = submenuRefs.current[activeSubmenu];
@@ -98,199 +91,251 @@ export const ShapeContextMenu = ({
   }, [activeSubmenu]);
 
   if (!position) return null;
-
-  // Use adjusted position if available, otherwise use original
   const menuPos = adjustedPosition || position;
 
-  const menuItems = [
-    {
-      id: 'edit',
-      icon: Palette,
-      label: 'Edit Panel',
-      color: 'text-purple-500',
-      action: () => {
-        safeCall(onAction, 'editPanel');
-      }
-    },
-    {
-      id: 'arrange',
-      icon: Layers,
-      label: 'Arrange',
-      color: 'text-indigo-500',
-      hasSubmenu: true,
-      submenu: [
-        { id: 'bring-front', icon: ChevronsUp, label: 'Bring to Front', action: () => safeCall(onArrange, 'front') },
-        { id: 'bring-forward', icon: ArrowUp, label: 'Bring Forward', action: () => safeCall(onArrange, 'forward') },
-        { id: 'send-backward', icon: ArrowDown, label: 'Send Backward', action: () => safeCall(onArrange, 'backward') },
-        { id: 'send-back', icon: ChevronsDown, label: 'Send to Back', action: () => safeCall(onArrange, 'back') }
-      ]
-    },
-    {
-      id: 'transform',
-      icon: Move,
-      label: 'Transform',
-      color: 'text-blue-500',
-      action: () => safeCall(onAction, 'transform')
-    },
-    !isLineType && {
-      id: 'ai',
-      icon: Sparkles,
-      label: 'AI',
-      color: 'text-teal-500',
-      action: () => safeCall(onAction, 'ai')
-    },
-    isFlipEnabled && {
-      id: 'flip',
-      icon: FlipHorizontal,
-      label: 'Flip',
-      color: 'text-pink-500',
-      hasSubmenu: true,
-      submenu: [
-        { id: 'flip-h', icon: FlipHorizontal, label: 'Flip Horizontal', action: () => safeCall(onFlip, 'horizontal') },
-        { id: 'flip-v', icon: FlipVertical, label: 'Flip Vertical', action: () => safeCall(onFlip, 'vertical') }
-      ]
-    },
-    isCropEnabled && {
-      id: 'crop',
-      icon: Crop,
-      label: 'Crop',
-      color: 'text-orange-500',
-      action: () => safeCall(onCrop, 'shape')
-    },
-    {
-      id: 'lock',
-      icon: selectedShape?.locked ? Lock : Unlock,
-      label: 'Lock',
-      color: 'text-yellow-600',
-      hasSubmenu: true,
-      submenu: [
-        { id: 'lock', label: 'Lock', action: () => safeCall(onAction, 'lock') },
-        { id: 'unlock', label: 'Unlock', action: () => safeCall(onAction, 'unlock') },
-        { id: 'lock-all', label: 'Lock All', action: () => safeCall(onAction, 'lockAll') },
-        { id: 'unlock-all', label: 'Unlock All', action: () => safeCall(onAction, 'unlockAll') },
-        { id: 'lock-others', label: 'Lock Others', action: () => safeCall(onAction, 'lockOthers') }
-      ]
-    },
-    {
-      id: 'more',
-      icon: MoreHorizontal,
-      label: 'More',
-      color: 'text-gray-500',
-      hasSubmenu: true,
-      submenu: [
-        { id: 'select-all', icon: BoxSelect, label: 'Select All', color: 'text-purple-500', action: () => safeCall(onAction, 'selectAll') },
-        { id: 'select-same', icon: MousePointer2, label: 'Select Same Type', color: 'text-purple-400', action: () => safeCall(onAction, 'selectSameType') },
-        { id: 'favorite', icon: Star, label: 'Favorite', color: 'text-yellow-400', action: () => safeCall(onAction, 'favorite') },
-        { id: 'cut', icon: Scissors, label: 'Cut', color: 'text-blue-400', action: () => safeCall(onAction, 'cut') },
-        { id: 'copy', icon: Copy, label: 'Copy', color: 'text-blue-500', action: () => safeCall(onAction, 'copy') },
-        { id: 'duplicate', icon: Files, label: 'Duplicate', color: 'text-indigo-400', action: () => safeCall(onAction, 'duplicate') },
-        { id: 'paste', icon: Clipboard, label: 'Paste', color: 'text-green-500', action: () => safeCall(onAction, 'paste') },
-        { id: 'delete', icon: Trash2, label: 'Delete', action: () => safeCall(onAction, 'delete'), danger: true }
-      ]
-    },
-    selectedShape?.type === 'pattern-line' && {
-      id: 'curve',
-      icon: Activity,
-      label: selectedShape.tension > 0 ? 'Straight Mode' : 'Curve Mode',
-      action: () => onUpdateShape({ tension: selectedShape.tension > 0 ? 0 : 0.5 })
-    },
-    selectedShape?.type === 'pattern-line' && selectedShape?.shapeType === 'circle' && {
-      id: 'edit-radius',
-      icon: Palette,
-      label: 'Edit Radius',
-      action: () => onAction('edit-radius')
-    },
-    selectedShape?.type === 'pattern-line' && selectedShape?.shapeType === 'rect' && {
-      id: 'edit-rect',
-      icon: Palette,
-      label: 'Edit Dimensions',
-      action: () => onAction('edit-rect')
-    }
-  ];
+  // ── Design tokens ───────────────────────────────────────────────────────
+  const menuContainerStyle = {
+    position: 'fixed',
+    left: menuPos.x,
+    top: menuPos.y,
+    width: MENU_WIDTH,
+    padding: 6,
+    background: 'rgba(255,255,255,.98)',
+    border: '1px solid #E2E8F0',
+    borderRadius: MENU_RADIUS,
+    boxShadow: '0 2px 8px rgba(15,23,42,.06), 0 12px 32px -14px rgba(15,23,42,.2)',
+    zIndex: 50,
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif",
+  };
+
+  const itemBase = {
+    width: '100%',
+    height: 32,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    padding: '0 9px',
+    border: 'none',
+    background: 'transparent',
+    borderRadius: 9,
+    cursor: 'pointer',
+    fontSize: 12.5,
+    color: '#0F172A',
+    textAlign: 'left',
+    transition: 'background 0.15s ease',
+    boxSizing: 'border-box',
+    userSelect: 'none',
+  };
+
+  const divider = { height: 1, background: '#F1F5F9', margin: '5px 7px' };
+  const sectionLabel = { padding: '6px 9px 4px', fontSize: 10.5, fontWeight: 620, letterSpacing: '.06em', textTransform: 'uppercase', color: '#94A3B8' };
+
+  const getSubmenuContainerStyle = (flipUp, flipLeft) => ({
+    position: 'absolute',
+    background: 'rgba(255,255,255,.98)',
+    border: '1px solid #E2E8F0',
+    borderRadius: MENU_RADIUS,
+    boxShadow: '0 2px 8px rgba(15,23,42,.06), 0 12px 32px -14px rgba(15,23,42,.2)',
+    padding: 6,
+    minWidth: 200,
+    zIndex: 51,
+    ...(flipLeft ? { right: '100%', marginRight: 6 } : { left: '100%', marginLeft: 6 }),
+    ...(flipUp ? { bottom: 0 } : { top: 0 }),
+  });
+
+  // Reusable menu item with local hover state
+  const MenuItem = ({ icon: Icon, label, shortcut, danger, onClick, hasSubmenu, submenuId, isActive }) => {
+    const [hovered, setHovered] = useState(false);
+    const bg = hovered
+      ? (danger ? '#FEF2F2' : '#F1F5F9')
+      : (isActive ? '#F1F5F9' : 'transparent');
+    return (
+      <button
+        style={{ ...itemBase, background: bg, color: danger ? '#EF4444' : '#0F172A' }}
+        onClick={onClick}
+        onMouseEnter={() => {
+          setHovered(true);
+          if (hasSubmenu) setActiveSubmenu(submenuId);
+          else setActiveSubmenu(null);
+        }}
+        onMouseLeave={() => setHovered(false)}
+      >
+        {Icon && <Icon size={15} style={{ color: danger ? '#EF4444' : '#475569', flexShrink: 0 }} />}
+        <span style={{ flex: 1 }}>{label}</span>
+        {shortcut && (
+          <span style={{ fontSize: 11, color: danger ? '#FCA5A5' : '#94A3B8', flexShrink: 0 }}>
+            {shortcut}
+          </span>
+        )}
+        {hasSubmenu && <ChevronRight size={13} style={{ color: '#94A3B8', flexShrink: 0 }} />}
+      </button>
+    );
+  };
 
   return (
     <>
       {/* Backdrop */}
-      <div
-        className="fixed inset-0 z-40"
-        onClick={onClose}
-      />
+      <div className="fixed inset-0 z-40" onClick={onClose} />
 
-      {/* Main Menu */}
-      <div
-        ref={menuRef}
-        className="fixed bg-white rounded-lg shadow-2xl border border-gray-200 py-1 min-w-[200px] z-50"
-        style={{
-          left: menuPos.x,
-          top: menuPos.y,
-        }}
-      >
-        {menuItems.filter(Boolean).map((item) => {
-          const Icon = item.icon;
-          const flipUp = submenuFlipUp[item.id];
-          return (
-            <div key={item.id} className="relative">
-              <button
-                className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-100 transition-colors flex items-center gap-3 ${item.danger ? 'text-red-600 hover:bg-red-50' : 'text-gray-700'
-                  }`}
-                onClick={() => {
-                  if (item.hasSubmenu) {
-                    setActiveSubmenu(activeSubmenu === item.id ? null : item.id);
-                  } else if (item.action) {
-                    item.action();
-                    onClose();
-                  }
-                }}
-                onMouseEnter={() => {
-                  if (item.hasSubmenu) {
-                    setActiveSubmenu(item.id);
-                  }
-                }}
+      {/* Main menu */}
+      <div ref={menuRef} style={menuContainerStyle}>
+
+        {/* ── Clipboard ── */}
+        <MenuItem
+          icon={Files}
+          label="Duplicate"
+          shortcut="⌘D"
+          onClick={() => { safeCall(onAction, 'duplicate'); onClose(); }}
+        />
+        <MenuItem
+          icon={Copy}
+          label="Copy style"
+          shortcut="⌥⌘C"
+          onClick={() => { safeCall(onAction, 'copy'); onClose(); }}
+        />
+
+        <div style={divider} />
+
+        {/* ── Arrange ── */}
+        <div style={sectionLabel}>Arrange</div>
+        <MenuItem
+          icon={ChevronsUp}
+          label="Bring to front"
+          shortcut="⌘⇧]"
+          onClick={() => { safeCall(onArrange, 'front'); onClose(); }}
+        />
+        <MenuItem
+          icon={ArrowUp}
+          label="Bring forward"
+          shortcut="⌘]"
+          onClick={() => { safeCall(onArrange, 'forward'); onClose(); }}
+        />
+        <MenuItem
+          icon={ArrowDown}
+          label="Send backward"
+          shortcut="⌘["
+          onClick={() => { safeCall(onArrange, 'backward'); onClose(); }}
+        />
+        <MenuItem
+          icon={ChevronsDown}
+          label="Send to back"
+          shortcut="⌘⇧["
+          onClick={() => { safeCall(onArrange, 'back'); onClose(); }}
+        />
+
+        {/* Align submenu (non-line shapes only) */}
+        {!isLineType && (
+          <div style={{ position: 'relative' }}>
+            <MenuItem
+              icon={BoxSelect}
+              label="Align"
+              hasSubmenu
+              submenuId="align"
+              isActive={activeSubmenu === 'align'}
+            />
+            {activeSubmenu === 'align' && (
+              <div
+                ref={el => { submenuRefs.current['align'] = el; }}
+                style={getSubmenuContainerStyle(submenuFlipUp['align'], submenuFlipLeft)}
+                onMouseLeave={() => setActiveSubmenu(null)}
               >
-                <Icon size={16} className={item.color || (item.danger ? "" : "text-gray-500")} />
-                <span className="flex-1">{item.label}</span>
-                {item.hasSubmenu && <ChevronRight size={14} className="text-gray-400" />}
-              </button>
+                {[
+                  { label: 'Align left',   act: 'alignLeft' },
+                  { label: 'Align center', act: 'alignCenter' },
+                  { label: 'Align right',  act: 'alignRight' },
+                  { label: 'Align top',    act: 'alignTop' },
+                  { label: 'Align middle', act: 'alignMiddle' },
+                  { label: 'Align bottom', act: 'alignBottom' },
+                ].map(item => (
+                  <MenuItem
+                    key={item.act}
+                    label={item.label}
+                    onClick={() => { safeCall(onAction, item.act); onClose(); }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
-              {/* Submenu */}
-              {item.hasSubmenu && activeSubmenu === item.id && (
-                <div
-                  ref={el => { submenuRefs.current[item.id] = el; }}
-                  className={`absolute bg-white rounded-lg shadow-2xl border border-gray-200 py-1 min-w-[180px] z-50 ${
-                    submenuFlipLeft ? 'right-full mr-1' : 'left-full ml-1'
-                  } ${flipUp ? 'bottom-0' : 'top-0'}`}
-                  onMouseLeave={() => setActiveSubmenu(null)}
-                >
-                  {item.submenu.map((subItem) => {
-                    const SubIcon = subItem.icon;
-                    return (
-                      <button
-                        key={subItem.id}
-                        className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-100 transition-colors flex items-center gap-3 ${subItem.danger ? 'text-red-600 hover:bg-red-50' : 'text-gray-700'
-                          }`}
-                        onClick={() => {
-                          if (subItem.action) {
-                            subItem.action();
-                            onClose();
-                          }
-                        }}
-                      >
-                        {SubIcon && <SubIcon size={14} className={subItem.color || (subItem.danger ? "" : "text-gray-500")} />}
-                        <span>{subItem.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })}
+        <div style={divider} />
+
+        {/* ── Tools ── */}
+        <MenuItem
+          icon={Palette}
+          label="Edit panel"
+          onClick={() => { safeCall(onAction, 'editPanel'); onClose(); }}
+        />
+        {!isLineType && (
+          <MenuItem
+            icon={Sparkles}
+            label="AI enhance"
+            onClick={() => { safeCall(onAction, 'ai'); onClose(); }}
+          />
+        )}
+
+        {/* Flip submenu */}
+        {isFlipEnabled && (
+          <div style={{ position: 'relative' }}>
+            <MenuItem
+              icon={FlipHorizontal}
+              label="Flip"
+              hasSubmenu
+              submenuId="flip"
+              isActive={activeSubmenu === 'flip'}
+            />
+            {activeSubmenu === 'flip' && (
+              <div
+                ref={el => { submenuRefs.current['flip'] = el; }}
+                style={getSubmenuContainerStyle(submenuFlipUp['flip'], submenuFlipLeft)}
+                onMouseLeave={() => setActiveSubmenu(null)}
+              >
+                <MenuItem icon={FlipHorizontal} label="Flip horizontal" onClick={() => { safeCall(onFlip, 'horizontal'); onClose(); }} />
+                <MenuItem icon={FlipVertical}   label="Flip vertical"   onClick={() => { safeCall(onFlip, 'vertical');   onClose(); }} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Crop */}
+        {isCropEnabled && (
+          <MenuItem
+            icon={Crop}
+            label="Crop"
+            onClick={() => { safeCall(onCrop, 'shape'); onClose(); }}
+          />
+        )}
+
+        {/* Favorite */}
+        <MenuItem
+          icon={Star}
+          label="Add to favorites"
+          onClick={() => { safeCall(onAction, 'favorite'); onClose(); }}
+        />
+
+        <div style={divider} />
+
+
+        {/* ── Lock / Delete ── */}
+        <MenuItem
+          icon={selectedShape?.locked ? Lock : Unlock}
+          label={selectedShape?.locked ? 'Unlock' : 'Lock'}
+          shortcut="⇧⌘L"
+          onClick={() => { safeCall(onAction, selectedShape?.locked ? 'unlock' : 'lock'); onClose(); }}
+        />
+        <MenuItem
+          icon={Trash2}
+          label="Delete"
+          shortcut="⌫"
+          danger
+          onClick={() => { safeCall(onAction, 'delete'); onClose(); }}
+        />
       </div>
     </>
   );
 };
 
-// Edit Panel Component (appears when Edit Panel is clicked)
+// ── Edit Panel (legacy, remains intact) ─────────────────────────────────────
 export const EditPanel = ({ shape, onUpdate, onClose }) => {
   const [color, setColor] = useState(shape?.fill || shapes.defaultFill);
   const [transparency, setTransparency] = useState(shape?.opacity * 100 || 100);
@@ -304,9 +349,7 @@ export const EditPanel = ({ shape, onUpdate, onClose }) => {
           <Palette size={18} />
           Edit Panel
         </h3>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
-          ✕
-        </button>
+        <button onClick={onClose} className="text-gray-400 hover:text-gray-600">✕</button>
       </div>
 
       <div className="space-y-4">
@@ -317,10 +360,7 @@ export const EditPanel = ({ shape, onUpdate, onClose }) => {
             <input
               type="color"
               value={color}
-              onChange={(e) => {
-                setColor(e.target.value);
-                onUpdate({ fill: e.target.value });
-              }}
+              onChange={(e) => { setColor(e.target.value); onUpdate({ fill: e.target.value }); }}
               className="w-12 h-8 rounded border border-gray-300 cursor-pointer"
             />
             <input
@@ -338,14 +378,8 @@ export const EditPanel = ({ shape, onUpdate, onClose }) => {
             Transparency: {transparency}%
           </label>
           <input
-            type="range"
-            min="0"
-            max="100"
-            value={transparency}
-            onChange={(e) => {
-              setTransparency(e.target.value);
-              onUpdate({ opacity: e.target.value / 100 });
-            }}
+            type="range" min="0" max="100" value={transparency}
+            onChange={(e) => { setTransparency(e.target.value); onUpdate({ opacity: e.target.value / 100 }); }}
             className="w-full"
           />
         </div>
@@ -356,10 +390,7 @@ export const EditPanel = ({ shape, onUpdate, onClose }) => {
             Saturation: {saturation}%
           </label>
           <input
-            type="range"
-            min="0"
-            max="200"
-            value={saturation}
+            type="range" min="0" max="200" value={saturation}
             onChange={(e) => setSaturation(e.target.value)}
             className="w-full"
           />
@@ -372,17 +403,8 @@ export const EditPanel = ({ shape, onUpdate, onClose }) => {
             Glow: {glow}px
           </label>
           <input
-            type="range"
-            min="0"
-            max="20"
-            value={glow}
-            onChange={(e) => {
-              setGlow(e.target.value);
-              onUpdate({
-                shadowBlur: e.target.value,
-                shadowColor: color
-              });
-            }}
+            type="range" min="0" max="20" value={glow}
+            onChange={(e) => { setGlow(e.target.value); onUpdate({ shadowBlur: e.target.value, shadowColor: color }); }}
             className="w-full"
           />
         </div>
