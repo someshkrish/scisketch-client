@@ -113,7 +113,11 @@ const useCanvasInteraction = ({
           ...SNAP_CONFIG,
           enableGridSnap: enableSnapping && snapToGrid && showGrid,
           enableRulerSnap: enableSnapping && snapToRuler && showRuler,
-          enableAlignmentSnap: enableSnapping && snapToGuidelines && showGuidelines,
+          // Alignment snap must not require the *visual* guideline layer to be
+          // on — AlignmentGuides already draws its lines during drag
+          // regardless of showGuidelines, so gating snap behind visibility
+          // meant a user could turn snapping on and still get nothing.
+          enableAlignmentSnap: enableSnapping && snapToGuidelines,
           thresholdWorldPx: SNAP_CONFIG.THRESHOLD_SCREEN_PX / scale,
           gridConfig: (enableSnapping && snapToGrid && showGrid)
             ? {
