@@ -1109,9 +1109,17 @@ const CanvasArea = ({
 
   const handleContextMenu = useCallback((e, id, isSelectedInGroup) => {
     e.evt.preventDefault();
-    updateSelection(s => s.set(isSelectedInGroup ? getRootGroup(id, groupIdVsParentMap) : id));
+    const rootId = isSelectedInGroup ? getRootGroup(id, groupIdVsParentMap) : id;
+    // Right-clicking a shape that's already part of the current multi-selection
+    // must preserve that selection -- Align/Group/Arrange should apply to the
+    // whole selection, not collapse it down to just the shape under the
+    // cursor. Only replace the selection when right-clicking something that
+    // wasn't already selected.
+    if (!selectedIds.includes(rootId)) {
+      updateSelection(s => s.set(rootId));
+    }
     setContextMenu({ x: e.evt.clientX, y: e.evt.clientY });
-  }, [updateSelection, groupIdVsParentMap]);
+  }, [updateSelection, groupIdVsParentMap, selectedIds]);
 
   const isSelectionTransformerVisible = useMemo(() => (
     (!isCameraPanning) &&
@@ -1821,6 +1829,27 @@ const CanvasArea = ({
 
       if (nextSg !== baseSceneGraph) {
         pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: 'align' });
+      }
+    } else if (action === 'group') {
+      // Same operation as the Ctrl/Cmd+G shortcut (~line 988) -- kept as a
+      // separate small implementation rather than extracting a shared
+      // function, since that shortcut lives inside a keydown-effect closure
+      // with its own ids/slide variables and refactoring it was not part of
+      // this change.
+      if (selectedTopLevelIds.length >= 2) {
+        const { sceneGraph: nextSg, newGroupId } = groupSelectedNodes(activeSlide.sceneGraph, selectedTopLevelIds);
+        if (nextSg) {
+          pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: 'group' });
+          updateSelection((s) => s.set(newGroupId ? [newGroupId] : []));
+        }
+      }
+    } else if (action === 'ungroup') {
+      if (selectedGroupId) {
+        const result = ungroupOneLevel(activeSlide.sceneGraph, selectedGroupId);
+        if (result?.sceneGraph) {
+          pushSceneGraphUpdate(result.sceneGraph, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: 'ungroup' });
+          updateSelection((s) => s.clear());
+        }
       }
     } else if (['selectAll', 'favorite', 'cut', 'copy', 'paste', 'ai'].includes(action)) {
       console.warn(`Action ${action} not implemented yet`);
@@ -2584,7 +2613,7 @@ const CanvasArea = ({
           <Layer><InPlaceEditor initialText={activeSlide.sceneGraph.nodes[editingNodeId]?.properties?.text || ""} x={editingNodeLayout.x} y={editingNodeLayout.y} width={editingNodeLayout.width} height={editingNodeLayout.height} {...editingNodeProps} onSave={(text) => { handleUpdateNodeProperties(editingNodeId, { text }); setEditingNodeId(null); }} onCancel={() => setEditingNodeId(null)} /></Layer>
         )}
       </Stage>
-      {contextMenu && selectedShape && <ShapeContextMenu position={contextMenu} onClose={() => setContextMenu(null)} selectedShape={selectedShape} onUpdateShape={handleUpdateShape} onArrange={handleArrange} onFlip={handleFlip} onCrop={handleCrop} onAction={handleAction} />}
+      {contextMenu && (selectedShape || selectedIds.length > 1) && <ShapeContextMenu position={contextMenu} onClose={() => setContextMenu(null)} selectedShape={selectedShape} onUpdateShape={handleUpdateShape} onArrange={handleArrange} onFlip={handleFlip} onCrop={handleCrop} onAction={handleAction} />}
       {showTransformPanel && selectedShape && <TransformPanel shape={selectedShape} position={frozenTransformPosRef.current} onUpdate={handleUpdateShape} onClose={() => setShowTransformPanel(false)} />}
       <MessageBoxPortal />
       </div>

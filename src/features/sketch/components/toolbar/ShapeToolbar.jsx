@@ -25,7 +25,8 @@ import {
   X,
   RotateCcw,
   BoxSelect,
-  MousePointer2
+  MousePointer2,
+  Group
 } from 'lucide-react';
 import { shapes } from '@/theme/colors';
 
@@ -49,9 +50,14 @@ export const ShapeContextMenu = ({
   const menuRef = React.useRef(null);
   const submenuRefs = React.useRef({});
 
-  const isFlipEnabled = !['text', 'circle', 'line', 'arrow', 'freehand', 'pencil', 'connector', 'polyline'].includes(selectedShape.type);
-  const isCropEnabled = ['image', 'img', 'sprite'].includes(selectedShape.type);
-  const isLineType = ['line', 'arrow', 'freehand', 'pencil', 'connector', 'polyline'].includes(selectedShape.type);
+  // selectedShape is only ever set for a single-object selection (see
+  // CanvasArea.jsx's `selectedShape` derivation) -- it is null whenever 2+
+  // objects are selected. This menu now also renders in that multi case, so
+  // every selectedShape.* read below has to tolerate null rather than crash.
+  const isMulti = !selectedShape;
+  const isFlipEnabled = !isMulti && !['text', 'circle', 'line', 'arrow', 'freehand', 'pencil', 'connector', 'polyline'].includes(selectedShape.type);
+  const isCropEnabled = !isMulti && ['image', 'img', 'sprite'].includes(selectedShape.type);
+  const isLineType = !isMulti && ['line', 'arrow', 'freehand', 'pencil', 'connector', 'polyline'].includes(selectedShape.type);
 
   const safeCall = (fn, ...args) => { if (typeof fn === 'function') fn(...args); };
 
@@ -180,24 +186,35 @@ export const ShapeContextMenu = ({
       {/* Main menu */}
       <div ref={menuRef} style={menuContainerStyle}>
 
-        {/* ── Clipboard ── */}
-        <MenuItem
-          icon={Files}
-          label="Duplicate"
-          shortcut="⌘D"
-          onClick={() => { safeCall(onAction, 'duplicate'); onClose(); }}
-        />
-        <MenuItem
-          icon={Copy}
-          label="Copy style"
-          shortcut="⌥⌘C"
-          onClick={() => { safeCall(onAction, 'copy'); onClose(); }}
-        />
-
-        <div style={divider} />
+        {/* ── Clipboard (single-object only for now) ── */}
+        {!isMulti && (
+          <>
+            <MenuItem
+              icon={Files}
+              label="Duplicate"
+              shortcut="⌘D"
+              onClick={() => { safeCall(onAction, 'duplicate'); onClose(); }}
+            />
+            <MenuItem
+              icon={Copy}
+              label="Copy style"
+              shortcut="⌥⌘C"
+              onClick={() => { safeCall(onAction, 'copy'); onClose(); }}
+            />
+            <div style={divider} />
+          </>
+        )}
 
         {/* ── Arrange ── */}
         <div style={sectionLabel}>Arrange</div>
+        {isMulti && (
+          <MenuItem
+            icon={Group}
+            label="Group"
+            shortcut="⌘G"
+            onClick={() => { safeCall(onAction, 'group'); onClose(); }}
+          />
+        )}
         <MenuItem
           icon={ChevronsUp}
           label="Bring to front"
@@ -258,20 +275,24 @@ export const ShapeContextMenu = ({
           </div>
         )}
 
-        <div style={divider} />
+        {!isMulti && <div style={divider} />}
 
-        {/* ── Tools ── */}
-        <MenuItem
-          icon={Palette}
-          label="Edit panel"
-          onClick={() => { safeCall(onAction, 'editPanel'); onClose(); }}
-        />
-        {!isLineType && (
-          <MenuItem
-            icon={Sparkles}
-            label="AI enhance"
-            onClick={() => { safeCall(onAction, 'ai'); onClose(); }}
-          />
+        {/* ── Tools (single-object only for now) ── */}
+        {!isMulti && (
+          <>
+            <MenuItem
+              icon={Palette}
+              label="Edit panel"
+              onClick={() => { safeCall(onAction, 'editPanel'); onClose(); }}
+            />
+            {!isLineType && (
+              <MenuItem
+                icon={Sparkles}
+                label="AI enhance"
+                onClick={() => { safeCall(onAction, 'ai'); onClose(); }}
+              />
+            )}
+          </>
         )}
 
         {/* Flip submenu */}
@@ -306,23 +327,27 @@ export const ShapeContextMenu = ({
           />
         )}
 
-        {/* Favorite */}
-        <MenuItem
-          icon={Star}
-          label="Add to favorites"
-          onClick={() => { safeCall(onAction, 'favorite'); onClose(); }}
-        />
+        {/* Favorite (single-object only for now) */}
+        {!isMulti && (
+          <MenuItem
+            icon={Star}
+            label="Add to favorites"
+            onClick={() => { safeCall(onAction, 'favorite'); onClose(); }}
+          />
+        )}
 
         <div style={divider} />
 
-
-        {/* ── Lock / Delete ── */}
-        <MenuItem
-          icon={selectedShape?.locked ? Lock : Unlock}
-          label={selectedShape?.locked ? 'Unlock' : 'Lock'}
-          shortcut="⇧⌘L"
-          onClick={() => { safeCall(onAction, selectedShape?.locked ? 'unlock' : 'lock'); onClose(); }}
-        />
+        {/* ── Lock (single-object only -- handleUpdateShape doesn't support
+             multi yet) / Delete (already multi-safe) ── */}
+        {!isMulti && (
+          <MenuItem
+            icon={selectedShape?.locked ? Lock : Unlock}
+            label={selectedShape?.locked ? 'Unlock' : 'Lock'}
+            shortcut="⇧⌘L"
+            onClick={() => { safeCall(onAction, selectedShape?.locked ? 'unlock' : 'lock'); onClose(); }}
+          />
+        )}
         <MenuItem
           icon={Trash2}
           label="Delete"
