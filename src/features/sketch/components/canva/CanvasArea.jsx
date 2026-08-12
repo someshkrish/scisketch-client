@@ -14,11 +14,13 @@ import {
   addNodeToSceneGraph,
   arrangeNode
 } from '@/utils';
-import { 
+import {
   Selection,
-  Ruler, 
-  Grid, 
-  AlignmentGuides 
+  Ruler,
+  Grid,
+  AlignmentGuides,
+  getShapeWorldBounds,
+  computeSelectionWorldBounds,
 } from './tools';
 import { brand, canvas as C } from '@/theme/colors';
 import {
@@ -1769,6 +1771,57 @@ const CanvasArea = ({
       console.warn(`Action ${action} not fully implemented yet`);
     } else if (action === 'selectSameType') {
       handleSelectAllSame();
+    } else if (['alignLeft', 'alignCenter', 'alignRight', 'alignTop', 'alignMiddle', 'alignBottom'].includes(action)) {
+      // One object selected -> align to canvas bounds. Two or more -> align to
+      // the selection's own bounding box (computeSelectionWorldBounds), same
+      // geometry AlignmentGuides/SnappingHelper already use for drag-time
+      // snapping, so alignment and snapping agree with each other.
+      if (selectedIds.length === 0 || !stageRef.current) return;
+      const stage = stageRef.current;
+
+      const nodesById = new Map(
+        selectedIds
+          .map((id) => [id, stage.findOne(`#${id}`)])
+          .filter(([, node]) => Boolean(node))
+      );
+      if (nodesById.size === 0) return;
+
+      const targetBounds = nodesById.size === 1
+        ? {
+          left: 0,
+          top: 0,
+          right: canvaDimensionsRef.current.width,
+          bottom: canvaDimensionsRef.current.height,
+          centerX: canvaDimensionsRef.current.width / 2,
+          centerY: canvaDimensionsRef.current.height / 2,
+        }
+        : computeSelectionWorldBounds(Array.from(nodesById.values()), stage);
+
+      const baseSceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
+      let nextSg = baseSceneGraph;
+
+      nodesById.forEach((node, id) => {
+        const sceneNode = baseSceneGraph.nodes[id];
+        if (!sceneNode) return;
+        const bounds = getShapeWorldBounds(node, stage);
+        const currentX = sceneNode.transform?.x || 0;
+        const currentY = sceneNode.transform?.y || 0;
+
+        let deltaX = 0;
+        let deltaY = 0;
+        if (action === 'alignLeft') deltaX = targetBounds.left - bounds.left;
+        else if (action === 'alignCenter') deltaX = targetBounds.centerX - bounds.centerX;
+        else if (action === 'alignRight') deltaX = targetBounds.right - bounds.right;
+        else if (action === 'alignTop') deltaY = targetBounds.top - bounds.top;
+        else if (action === 'alignMiddle') deltaY = targetBounds.centerY - bounds.centerY;
+        else if (action === 'alignBottom') deltaY = targetBounds.bottom - bounds.bottom;
+
+        nextSg = updateNodeTransform(nextSg, id, { x: currentX + deltaX, y: currentY + deltaY });
+      });
+
+      if (nextSg !== baseSceneGraph) {
+        pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: 'align' });
+      }
     } else if (['selectAll', 'favorite', 'cut', 'copy', 'paste', 'ai'].includes(action)) {
       console.warn(`Action ${action} not implemented yet`);
     } else if (action === 'add-layout') {
