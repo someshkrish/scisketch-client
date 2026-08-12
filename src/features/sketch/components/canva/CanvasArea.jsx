@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { Stage, Layer, Rect, Transformer, Group, Line, Circle, Text } from "react-konva";
-import { ShapeContextMenu, TransformPanel } from '../toolbar';
+import { ShapeContextMenu, TransformPanel, FloatingToolbar } from '../toolbar';
 import { ResizeTooltip, useMessageBox } from '@/components/ui';
 import { 
   KonvaShapeRenderer, 
@@ -2268,6 +2268,26 @@ const CanvasArea = ({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
       >
+      {/* FloatingToolbar (Phase 6d, audit A4) positions itself via its own
+          fixed CSS (absolute, top-center of this relatively-positioned
+          container) -- it never actually reads position.x/y despite the prop
+          name, so `position` here is only the truthy gate the component
+          checks (`if (!position) return null`). True selection-relative
+          "float above the selection" placement, as the spec described, is
+          NOT implemented -- flagged as a follow-up in handoff.md rather than
+          built speculatively here. */}
+      {(selectedShape || selectedIds.length > 0) && (
+        <FloatingToolbar
+          position={{ x: 0, y: 0 }}
+          selectedShape={selectedShape}
+          selectedIds={selectedIds}
+          onArrange={handleArrange}
+          onFlip={handleFlip}
+          onCrop={handleCrop}
+          onAction={handleAction}
+          onClose={() => {}}
+        />
+      )}
       {showRuler && containerRef.current && <Ruler stageRef={stageRef} containerRef={containerRef} cameraKey={`${stagePosition.x},${stagePosition.y},${scaleRef.current}`} guides={guides} setGuides={setGuides} unit={canvasSize?.unit || "px"} />}
       {resizeTooltip && <ResizeTooltip data={resizeTooltip} containerRef={containerRef} />}
       {floatingMenu && (() => {

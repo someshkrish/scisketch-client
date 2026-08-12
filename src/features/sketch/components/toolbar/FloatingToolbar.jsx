@@ -45,7 +45,14 @@ export const FloatingToolbar = ({
   if (!position) return null;
 
   const isMultiselect = selectedIds && selectedIds.length > 1;
-  const isFlipEnabled = isMultiselect || (selectedShape && !['text', 'circle', 'line'].includes(selectedShape?.type));
+  // handleFlip (CanvasArea.jsx) guards on `if (!selectedShape) return` and
+  // selectedShape is always null when multiselect -- so a Flip button shown
+  // as "enabled" during multiselect would be a silent no-op on click, the
+  // exact dead-button defect this phase exists to remove. Originally this
+  // read `isMultiselect || (...)`, which got that backwards. Exclusion list
+  // unified with ShapeContextMenu.jsx's (isLineType) rather than kept as its
+  // own shorter, inconsistent list.
+  const isFlipEnabled = selectedShape && !['text', 'circle', 'line', 'arrow', 'freehand', 'pencil', 'connector', 'polyline'].includes(selectedShape.type);
   const isGroup = selectedShape?.type === 'group';
   const canGroup = isMultiselect;
 
@@ -59,13 +66,18 @@ export const FloatingToolbar = ({
       icon: AlignLeft,
       label: 'Align',
       hasDropdown: true,
+      // Action strings must match handleAction's branch names exactly
+      // (CanvasArea.jsx, Phase 6b) -- these were originally kebab-case
+      // ('align-left') and matched nothing, so every Align click here was a
+      // silent no-op. Fixed to the camelCase convention ShapeToolbar.jsx and
+      // handleAction both already use.
       dropdown: [
-        { id: 'align-left', icon: AlignLeft, label: 'Align Left', action: () => onAction('align-left') },
-        { id: 'align-center', icon: AlignCenter, label: 'Align Center', action: () => onAction('align-center') },
-        { id: 'align-right', icon: AlignRight, label: 'Align Right', action: () => onAction('align-right') },
-        { id: 'align-top', icon: AlignStartVertical, label: 'Align Top', action: () => onAction('align-top') },
-        { id: 'align-middle', icon: AlignCenterVertical, label: 'Align Middle', action: () => onAction('align-middle') },
-        { id: 'align-bottom', icon: AlignEndVertical, label: 'Align Bottom', action: () => onAction('align-bottom') }
+        { id: 'align-left', icon: AlignLeft, label: 'Align Left', action: () => onAction('alignLeft') },
+        { id: 'align-center', icon: AlignCenter, label: 'Align Center', action: () => onAction('alignCenter') },
+        { id: 'align-right', icon: AlignRight, label: 'Align Right', action: () => onAction('alignRight') },
+        { id: 'align-top', icon: AlignStartVertical, label: 'Align Top', action: () => onAction('alignTop') },
+        { id: 'align-middle', icon: AlignCenterVertical, label: 'Align Middle', action: () => onAction('alignMiddle') },
+        { id: 'align-bottom', icon: AlignEndVertical, label: 'Align Bottom', action: () => onAction('alignBottom') }
       ]
     },
     {
@@ -103,17 +115,21 @@ export const FloatingToolbar = ({
       label: 'Transform',
       action: () => onAction('transform')
     },
-    {
-      id: 'ai',
-      icon: Sparkles,
-      label: 'AI',
-      action: () => onAction('ai')
-    },
-    {
+    // AI enhance is a console.warn stub everywhere else in the app (audit
+    // C2/handleAction's unimplemented-actions list) -- omit rather than ship
+    // a visible dead button, per this phase's own rule against reintroducing
+    // exactly that defect.
+    !isMultiselect && {
+      // Lock is single-object only for now -- handleUpdateShape guards on
+      // selectedShape and doesn't support a multi-object update yet (see
+      // Phase 6c's scoping of the same limitation in ShapeContextMenu; the
+      // action string this used to dispatch for multiselect, 'lockSelected',
+      // doesn't exist in handleAction at all). Extending lock to multi-select
+      // is Phase 6f's job (audit C7), not this one's.
       id: 'lock',
-      icon: (isMultiselect || !selectedShape?.locked) ? Lock : Unlock,
+      icon: selectedShape?.locked ? Lock : Unlock,
       label: 'Lock',
-      action: () => isMultiselect ? onAction('lockSelected') : (selectedShape?.locked ? onAction('unlock') : onAction('lock'))
+      action: () => onAction(selectedShape?.locked ? 'unlock' : 'lock')
     },
     {
       id: 'more',
