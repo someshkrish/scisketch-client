@@ -1107,14 +1107,14 @@ const CanvasArea = ({
     hoverTransformerRef.current?.getLayer()?.batchDraw();
   }, []);
 
+  /**
+   * Right-click handler for a shape. Preserves an existing multi-selection
+   * when the clicked shape is already part of it, so Align/Group/Arrange
+   * apply to the whole selection instead of collapsing to one shape.
+   */
   const handleContextMenu = useCallback((e, id, isSelectedInGroup) => {
     e.evt.preventDefault();
     const rootId = isSelectedInGroup ? getRootGroup(id, groupIdVsParentMap) : id;
-    // Right-clicking a shape that's already part of the current multi-selection
-    // must preserve that selection -- Align/Group/Arrange should apply to the
-    // whole selection, not collapse it down to just the shape under the
-    // cursor. Only replace the selection when right-clicking something that
-    // wasn't already selected.
     if (!selectedIds.includes(rootId)) {
       updateSelection(s => s.set(rootId));
     }
@@ -1780,10 +1780,7 @@ const CanvasArea = ({
     } else if (action === 'selectSameType') {
       handleSelectAllSame();
     } else if (['alignLeft', 'alignCenter', 'alignRight', 'alignTop', 'alignMiddle', 'alignBottom'].includes(action)) {
-      // One object selected -> align to canvas bounds. Two or more -> align to
-      // the selection's own bounding box (computeSelectionWorldBounds), same
-      // geometry AlignmentGuides/SnappingHelper already use for drag-time
-      // snapping, so alignment and snapping agree with each other.
+      // Single selection aligns to canvas bounds; 2+ aligns to their own bounding box.
       if (selectedIds.length === 0 || !stageRef.current) return;
       const stage = stageRef.current;
 
@@ -1831,11 +1828,7 @@ const CanvasArea = ({
         pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: 'align' });
       }
     } else if (action === 'group') {
-      // Same operation as the Ctrl/Cmd+G shortcut (~line 988) -- kept as a
-      // separate small implementation rather than extracting a shared
-      // function, since that shortcut lives inside a keydown-effect closure
-      // with its own ids/slide variables and refactoring it was not part of
-      // this change.
+      // Mirrors the Cmd+G shortcut's inline logic (~line 988), duplicated rather than shared -- see that handler's own closure.
       if (selectedTopLevelIds.length >= 2) {
         const { sceneGraph: nextSg, newGroupId } = groupSelectedNodes(activeSlide.sceneGraph, selectedTopLevelIds);
         if (nextSg) {
@@ -2268,14 +2261,7 @@ const CanvasArea = ({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
       >
-      {/* FloatingToolbar (Phase 6d, audit A4) positions itself via its own
-          fixed CSS (absolute, top-center of this relatively-positioned
-          container) -- it never actually reads position.x/y despite the prop
-          name, so `position` here is only the truthy gate the component
-          checks (`if (!position) return null`). True selection-relative
-          "float above the selection" placement, as the spec described, is
-          NOT implemented -- flagged as a follow-up in handoff.md rather than
-          built speculatively here. */}
+      {/* position is just a truthy gate -- FloatingToolbar CSS-positions itself and ignores x/y, see handoff.md */}
       {(selectedShape || selectedIds.length > 0) && (
         <FloatingToolbar
           position={{ x: 0, y: 0 }}

@@ -30,6 +30,21 @@ import {
   Star
 } from 'lucide-react';
 
+/**
+ * Floating selection toolbar (Phase 6d, audit A4). Notes on fixes made to
+ * the menuItems below, kept here rather than scattered inline:
+ * - Align dropdown action strings were kebab-case ('align-left') against
+ *   handleAction's camelCase branches (Phase 6b) -- every click was a no-op.
+ * - isFlipEnabled used to also enable during multiselect, but handleFlip
+ *   guards on `!selectedShape`, which is always true when multiselect --
+ *   would have been a silent no-op. Now single-selection only, using the
+ *   same exclusion list as ShapeContextMenu's isLineType.
+ * - Lock is single-object only for now (handleUpdateShape doesn't support a
+ *   multi-object update); multiselect lock is Phase 6f's job (audit C7).
+ * - AI enhance is omitted -- it's an unimplemented console.warn stub
+ *   everywhere else in the app, and this phase's whole point is not shipping
+ *   visible dead buttons.
+ */
 export const FloatingToolbar = ({
   position,
   selectedShape,
@@ -45,13 +60,6 @@ export const FloatingToolbar = ({
   if (!position) return null;
 
   const isMultiselect = selectedIds && selectedIds.length > 1;
-  // handleFlip (CanvasArea.jsx) guards on `if (!selectedShape) return` and
-  // selectedShape is always null when multiselect -- so a Flip button shown
-  // as "enabled" during multiselect would be a silent no-op on click, the
-  // exact dead-button defect this phase exists to remove. Originally this
-  // read `isMultiselect || (...)`, which got that backwards. Exclusion list
-  // unified with ShapeContextMenu.jsx's (isLineType) rather than kept as its
-  // own shorter, inconsistent list.
   const isFlipEnabled = selectedShape && !['text', 'circle', 'line', 'arrow', 'freehand', 'pencil', 'connector', 'polyline'].includes(selectedShape.type);
   const isGroup = selectedShape?.type === 'group';
   const canGroup = isMultiselect;
@@ -66,11 +74,6 @@ export const FloatingToolbar = ({
       icon: AlignLeft,
       label: 'Align',
       hasDropdown: true,
-      // Action strings must match handleAction's branch names exactly
-      // (CanvasArea.jsx, Phase 6b) -- these were originally kebab-case
-      // ('align-left') and matched nothing, so every Align click here was a
-      // silent no-op. Fixed to the camelCase convention ShapeToolbar.jsx and
-      // handleAction both already use.
       dropdown: [
         { id: 'align-left', icon: AlignLeft, label: 'Align Left', action: () => onAction('alignLeft') },
         { id: 'align-center', icon: AlignCenter, label: 'Align Center', action: () => onAction('alignCenter') },
@@ -115,17 +118,7 @@ export const FloatingToolbar = ({
       label: 'Transform',
       action: () => onAction('transform')
     },
-    // AI enhance is a console.warn stub everywhere else in the app (audit
-    // C2/handleAction's unimplemented-actions list) -- omit rather than ship
-    // a visible dead button, per this phase's own rule against reintroducing
-    // exactly that defect.
     !isMultiselect && {
-      // Lock is single-object only for now -- handleUpdateShape guards on
-      // selectedShape and doesn't support a multi-object update yet (see
-      // Phase 6c's scoping of the same limitation in ShapeContextMenu; the
-      // action string this used to dispatch for multiselect, 'lockSelected',
-      // doesn't exist in handleAction at all). Extending lock to multi-select
-      // is Phase 6f's job (audit C7), not this one's.
       id: 'lock',
       icon: selectedShape?.locked ? Lock : Unlock,
       label: 'Lock',

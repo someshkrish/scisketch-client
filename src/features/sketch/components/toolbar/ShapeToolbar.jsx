@@ -30,6 +30,12 @@ import {
 } from 'lucide-react';
 import { shapes } from '@/theme/colors';
 
+/**
+ * Right-click menu for the canvas selection (Phase 6c, audit A5). Also
+ * renders for a multi-object selection now, where `selectedShape` is null
+ * (it's only ever set for a single object, see CanvasArea.jsx) -- every
+ * selectedShape.* read below is written to tolerate that.
+ */
 export const ShapeContextMenu = ({
   position,
   onClose,
@@ -50,10 +56,6 @@ export const ShapeContextMenu = ({
   const menuRef = React.useRef(null);
   const submenuRefs = React.useRef({});
 
-  // selectedShape is only ever set for a single-object selection (see
-  // CanvasArea.jsx's `selectedShape` derivation) -- it is null whenever 2+
-  // objects are selected. This menu now also renders in that multi case, so
-  // every selectedShape.* read below has to tolerate null rather than crash.
   const isMulti = !selectedShape;
   const isFlipEnabled = !isMulti && !['text', 'circle', 'line', 'arrow', 'freehand', 'pencil', 'connector', 'polyline'].includes(selectedShape.type);
   const isCropEnabled = !isMulti && ['image', 'img', 'sprite'].includes(selectedShape.type);
