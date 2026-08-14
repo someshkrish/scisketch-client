@@ -134,7 +134,8 @@ export const FloatingToolbar = ({
         { id: 'favorite', icon: Star, label: 'Favorite', action: () => onAction('favorite') },
         { id: 'edit', icon: Palette, label: 'Edit Panel', action: () => onAction('editPanel') },
         { id: 'cut', icon: Scissors, label: 'Cut', action: () => onAction('cut') },
-        { id: 'copy', icon: Copy, label: 'Copy', action: () => onAction('copy') },
+        // 'copyObject', not 'copy' -- ShapeContextMenu's "Copy style" button already dispatches onAction('copy') for a different feature
+        { id: 'copy', icon: Copy, label: 'Copy', action: () => onAction('copyObject') },
         { id: 'duplicate', icon: Files, label: 'Duplicate', action: () => onAction('duplicate') },
         { id: 'paste', icon: Clipboard, label: 'Paste', action: () => onAction('paste') },
         { id: 'delete', icon: Trash2, label: 'Delete', action: () => onAction('delete'), danger: true }

@@ -104,6 +104,9 @@ const emitCanvasPerf = (eventName, payload) => {
   console.debug(`[CanvasPerf] ${eventName}`, payload);
 };
 
+/** Module-scoped internal clipboard for copy/cut/paste (Phase 6e, audit C2). Not the system clipboard. */
+let internalClipboard = null;
+
 const CanvasArea = ({
   selectedBrush,
   onBrushComplete,
@@ -1041,6 +1044,56 @@ const CanvasArea = ({
         return;
       }
 
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'x')) {
+        if (ids.length === 0 || mode === 'poster') return;
+        e.preventDefault();
+        const isCut = e.key.toLowerCase() === 'x';
+
+        const copiedNodes = ids
+          .map((id) => slide.sceneGraph.nodes[id])
+          .filter((node) => node && node.type !== 'root' && node.type !== 'group');
+        if (!copiedNodes.length) return;
+        internalClipboard = copiedNodes.map((node) => ({
+          type: node.type,
+          transform: { ...node.transform },
+          properties: { ...node.properties },
+        }));
+
+        if (isCut) {
+          const nextSg = ids.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), slide.sceneGraph);
+          pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'cut' });
+          updateSelection((s) => s.clear());
+        }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'v') {
+        if (!internalClipboard?.length || mode === 'poster') return;
+        e.preventDefault();
+
+        let nextSg = slide.sceneGraph;
+        const pastedIds = [];
+        internalClipboard.forEach((clip) => {
+          const pastedShape = {
+            id: `${clip.type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            type: clip.type,
+            x: (clip.transform?.x || 0) + 24,
+            y: (clip.transform?.y || 0) + 24,
+            rotation: clip.transform?.rotation || 0,
+            scaleX: clip.transform?.scaleX || 1,
+            scaleY: clip.transform?.scaleY || 1,
+            ...clip.properties,
+          };
+          nextSg = addNodeToSceneGraph(nextSg, pastedShape);
+          pastedIds.push(pastedShape.id);
+        });
+
+        if (!pastedIds.length) return;
+        pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'paste' });
+        updateSelection((selectionState) => selectionState.set(pastedIds));
+        return;
+      }
+
       if (e.key === 'Escape' && isDrawingBrush) {
         setIsDrawingBrush(false);
         setDrawingPoints([]);
@@ -1844,7 +1897,48 @@ const CanvasArea = ({
           updateSelection((s) => s.clear());
         }
       }
-    } else if (['selectAll', 'favorite', 'cut', 'copy', 'paste', 'ai'].includes(action)) {
+    } else if (action === 'cut' || action === 'copyObject') {
+      if (selectedIds.length === 0) return;
+      const baseSceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
+      const copiedNodes = selectedIds
+        .map((id) => baseSceneGraph.nodes[id])
+        .filter((node) => node && node.type !== 'root' && node.type !== 'group');
+      if (!copiedNodes.length) return;
+      internalClipboard = copiedNodes.map((node) => ({
+        type: node.type,
+        transform: { ...node.transform },
+        properties: { ...node.properties },
+      }));
+
+      if (action === 'cut') {
+        const nextSg = selectedIds.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), baseSceneGraph);
+        pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: 'cut' });
+        updateSelection((s) => s.clear());
+      }
+    } else if (action === 'paste') {
+      if (!internalClipboard?.length) return;
+      const baseSceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
+      let nextSg = baseSceneGraph;
+      const pastedIds = [];
+      internalClipboard.forEach((clip) => {
+        const pastedShape = {
+          id: `${clip.type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          type: clip.type,
+          x: (clip.transform?.x || 0) + 24,
+          y: (clip.transform?.y || 0) + 24,
+          rotation: clip.transform?.rotation || 0,
+          scaleX: clip.transform?.scaleX || 1,
+          scaleY: clip.transform?.scaleY || 1,
+          ...clip.properties,
+        };
+        nextSg = addNodeToSceneGraph(nextSg, pastedShape);
+        pastedIds.push(pastedShape.id);
+      });
+
+      if (!pastedIds.length) return;
+      pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: 'paste' });
+      updateSelection((selectionState) => selectionState.set(pastedIds));
+    } else if (['selectAll', 'favorite', 'copy', 'ai'].includes(action)) {
       console.warn(`Action ${action} not implemented yet`);
     } else if (action === 'add-layout') {
       // Use onInsertSection with empty insertion so reducer picks default placement
