@@ -196,6 +196,8 @@ const CanvasArea = ({
   const [editingNodeLayout, setEditingNodeLayout] = useState(null);
   const [editingNodeProps, setEditingNodeProps] = useState(null);
   const [editingPatternLineId, setEditingPatternLineId] = useState(null);
+  const [editingTextId, setEditingTextId] = useState(null);
+  const [editingTextLayout, setEditingTextLayout] = useState(null);
   const [previewLayoutState, setPreviewLayoutState] = useState(null);
   const [isCameraPanning, setIsCameraPanning] = useState(false);
   const [aspectRatio, setAspectRatio] = useState(10 / 7);
@@ -1163,7 +1165,10 @@ const CanvasArea = ({
 
   const handleUnhover = useCallback(() => {
     setHoveredId(null); setHoveredGroupId(null);
-    document.body.style.cursor = "default";
+    const stage = stageRef.current;
+    if (stage) {
+      stage.container().style.cursor = "default";
+    }
     hoverTransformerRef.current?.nodes([]);
     hoverTransformerRef.current?.getLayer()?.batchDraw();
   }, []);
@@ -1207,22 +1212,25 @@ const CanvasArea = ({
     hoverTransformerRef.current?.getLayer()?.batchDraw();
   }, [isEditingPatternLine, isSelectionTransformerVisible]);
 
-  const renderShape = useCallback((shape, parentGroupId = null) => (
-    <RenderShape
-      key={shape.id}
-      shape={shape}
-      isSelected={selectedIds.includes(shape.id)}
-      isDragging={isDragging}
-      isSelectedInGroup={!!parentGroupId}
-      handlers={interactionHandlers}
-      onHover={handleHover}
-      onUnhover={handleUnhover}
-      onContextMenu={handleContextMenu}
-      updateSelection={updateSelection}
-      groupIdVsParentMap={groupIdVsParentMap}
-      KonvaShapeRenderer={KonvaShapeRenderer}
-    />
-  ), [selectedIds, isDragging, interactionHandlers, handleHover, handleUnhover, handleContextMenu, updateSelection, groupIdVsParentMap]);
+  const renderShape = useCallback((shape, parentGroupId = null) => {
+    if (shape.id === editingTextId) return null; // hidden behind the InPlaceEditor overlay while its text is being edited
+    return (
+      <RenderShape
+        key={shape.id}
+        shape={shape}
+        isSelected={selectedIds.includes(shape.id)}
+        isDragging={isDragging}
+        isSelectedInGroup={!!parentGroupId}
+        handlers={interactionHandlers}
+        onHover={handleHover}
+        onUnhover={handleUnhover}
+        onContextMenu={handleContextMenu}
+        updateSelection={updateSelection}
+        groupIdVsParentMap={groupIdVsParentMap}
+        KonvaShapeRenderer={KonvaShapeRenderer}
+      />
+    );
+  }, [selectedIds, isDragging, interactionHandlers, handleHover, handleUnhover, handleContextMenu, updateSelection, groupIdVsParentMap, editingTextId]);
 
   const renderTree = useMemo(() => activeSlide?.sceneGraph ? sceneGraphToRenderTree(activeSlide.sceneGraph) : [], [activeSlide?.sceneGraph]);
   const getPosterCanvasSize = useCallback(() => ({
@@ -1716,7 +1724,34 @@ const CanvasArea = ({
 
   const handleUpdateShape = (updates) => {
     if (!selectedShape) return;
-    const nextSg = updateNodeProperties(activeSlide.sceneGraph, selectedShape.id, updates);
+    const transformKeys = ['x', 'y', 'rotation', 'scaleX', 'scaleY', 'skewX', 'skewY'];
+    const transformUpdates = {};
+    const propertyUpdates = {};
+    Object.entries(updates).forEach(([key, value]) => {
+      (transformKeys.includes(key) ? transformUpdates : propertyUpdates)[key] = value;
+    });
+
+    let nextSg = activeSlide.sceneGraph;
+    if (Object.keys(transformUpdates).length) {
+      nextSg = updateNodeTransform(nextSg, selectedShape.id, transformUpdates);
+      // Self-heal: earlier bug wrote scaleX/scaleY/rotation into .properties via
+      // updateNodeProperties, which wins over .transform in the render-tree
+      // flatten (SceneGraphUtils.js spreads .properties last) and never gets
+      // cleared again -- any node touched by that bug stays corrupted forever
+      // unless these stale keys are stripped the next time it's edited here.
+      const node = nextSg.nodes[selectedShape.id];
+      if (transformKeys.some((key) => key in (node.properties || {}))) {
+        const cleanedProperties = { ...node.properties };
+        transformKeys.forEach((key) => delete cleanedProperties[key]);
+        nextSg = {
+          ...nextSg,
+          nodes: { ...nextSg.nodes, [selectedShape.id]: { ...node, properties: cleanedProperties } },
+        };
+      }
+    }
+    if (Object.keys(propertyUpdates).length) {
+      nextSg = updateNodeProperties(nextSg, selectedShape.id, propertyUpdates);
+    }
     pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: "update-properties" });
   };
 
@@ -1826,6 +1861,9 @@ const CanvasArea = ({
     } else if (action === 'duplicate') {
       handleDuplicateSelection();
     } else if (action === 'transform') {
+      if (payload?.clientX != null) {
+        frozenTransformPosRef.current = { x: payload.clientX, y: payload.clientY + 12 };
+      }
       setShowTransformPanel(true);
     } else if (action === 'editPanel') {
       if (mode !== 'poster') {
@@ -2071,6 +2109,25 @@ const CanvasArea = ({
       if (targetNode?.type === 'pattern-line') {
         updateSelection((selectionState) => selectionState.set(targetId));
         setEditingPatternLineId(targetId);
+        setShowTransformPanel(false);
+        return;
+      }
+
+      if (targetNode?.type === 'text' || targetNode?.type === 'label') {
+        // Read the live Konva node's own layout (handles auto-width text
+        // correctly) before it unmounts -- renderShape hides it once
+        // editingTextId is set, so this has to happen now, not at render time.
+        const konvaNode = selectableTarget?.getClassName?.() === 'Text' ? selectableTarget : selectableTarget?.findOne?.('Text');
+        const width = targetNode.properties?.width || konvaNode?.width?.() || 200;
+        const height = konvaNode?.height?.() || (targetNode.properties?.fontSize || 16) * (targetNode.properties?.lineSpacing || 1.2) * 1.4;
+        updateSelection((selectionState) => selectionState.set(targetId));
+        setEditingTextLayout({
+          x: targetNode.transform?.x || 0,
+          y: targetNode.transform?.y || 0,
+          width,
+          height,
+        });
+        setEditingTextId(targetId);
         setShowTransformPanel(false);
         return;
       }
@@ -2406,7 +2463,7 @@ const CanvasArea = ({
         );
       })()}
       
-      <Stage width={viewport.w} height={viewport.h} ref={stageRef} scaleX={scaleRef.current} scaleY={scaleRef.current} x={stagePosition.x} y={stagePosition.y} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onTouchStart={handleMouseDown} onDblClick={handleDoubleClick}>
+      <Stage width={viewport.w} height={viewport.h} ref={stageRef} scaleX={scaleRef.current} scaleY={scaleRef.current} x={stagePosition.x} y={stagePosition.y} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onTouchStart={handleMouseDown} onDblClick={handleDblClick}>
         <Layer>
           <Rect x={0} y={0} width={canvaDimensionsRef?.current.width} height={canvaDimensionsRef?.current.height} fill={canvaColour} ref={canvaRef} name="canvas-background" listening={false} onTransformEnd={handleCanvasTransformEnd} onTransformStart={handleCanvasTransformStart} onTransform={handleCanvasTransform} />
           {mode === 'poster' && activeSlide.backgroundImage && <CanvasBackgroundImage url={activeSlide.backgroundImage} width={canvaDimensionsRef.current.width} height={canvaDimensionsRef.current.height} x={0} y={0} />}
@@ -2729,6 +2786,40 @@ const CanvasArea = ({
         {editingNodeId && editingNodeLayout && (
           <Layer><InPlaceEditor initialText={activeSlide.sceneGraph.nodes[editingNodeId]?.properties?.text || ""} x={editingNodeLayout.x} y={editingNodeLayout.y} width={editingNodeLayout.width} height={editingNodeLayout.height} {...editingNodeProps} onSave={(text) => { handleUpdateNodeProperties(editingNodeId, { text }); setEditingNodeId(null); }} onCancel={() => setEditingNodeId(null)} /></Layer>
         )}
+        {editingTextId && editingTextLayout && (() => {
+          const textNode = activeSlide?.sceneGraph?.nodes?.[editingTextId];
+          if (!textNode) return null;
+          const props = textNode.properties || {};
+          return (
+            <Layer>
+              <InPlaceEditor
+                initialText={props.text || ""}
+                x={editingTextLayout.x}
+                y={editingTextLayout.y}
+                width={editingTextLayout.width}
+                height={editingTextLayout.height}
+                fontSize={props.fontSize || 16}
+                fontFamily={props.fontFamily || 'Arial'}
+                fontWeight={props.fontWeight}
+                fontStyle={props.fontStyle}
+                textDecoration={props.textDecoration}
+                textAlign={props.align || 'left'}
+                verticalAlign={props.vAlign || 'top'}
+                lineHeight={props.lineSpacing || 1}
+                textColor={typeof props.fill === 'string' ? props.fill : '#000000'}
+                backgroundFill="transparent"
+                onSave={(text) => {
+                  const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+                  const nextSg = updateNodeProperties(baseSg, editingTextId, { text });
+                  pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'edit-text' });
+                  setEditingTextId(null);
+                  setEditingTextLayout(null);
+                }}
+                onCancel={() => { setEditingTextId(null); setEditingTextLayout(null); }}
+              />
+            </Layer>
+          );
+        })()}
       </Stage>
       {contextMenu && (selectedShape || selectedIds.length > 1) && <ShapeContextMenu position={contextMenu} onClose={() => setContextMenu(null)} selectedShape={selectedShape} onUpdateShape={handleUpdateShape} onArrange={handleArrange} onFlip={handleFlip} onCrop={handleCrop} onAction={handleAction} />}
       {showTransformPanel && selectedShape && <TransformPanel shape={selectedShape} position={frozenTransformPosRef.current} onUpdate={handleUpdateShape} onClose={() => setShowTransformPanel(false)} />}

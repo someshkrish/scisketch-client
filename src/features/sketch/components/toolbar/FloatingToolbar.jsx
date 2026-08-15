@@ -120,7 +120,7 @@ export const FloatingToolbar = ({
       id: 'transform',
       icon: Move,
       label: 'Transform',
-      action: () => onAction('transform')
+      action: (e) => onAction('transform', e)
     },
     !isMultiselect && {
       id: 'lock',
@@ -161,12 +161,12 @@ export const FloatingToolbar = ({
               <button
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm font-medium transition-colors
                   ${item.disabled ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 hover:bg-gray-100'}`}
-                onClick={() => {
+                onClick={(e) => {
                   if (item.disabled) return;
                   if (item.hasDropdown) {
                     toggleDropdown(item.id);
                   } else if (item.action) {
-                    item.action();
+                    item.action(e);
                     setActiveDropdown(null);
                   }
                 }}

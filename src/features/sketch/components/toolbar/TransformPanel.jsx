@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Lock, Unlock, RotateCcw } from "lucide-react";
+import { Lock, Unlock, RotateCcw, X } from "lucide-react";
 
 const inputClass =
   "text-sm px-3 py-1.5 rounded-md border border-gray-300 " +
@@ -9,7 +9,7 @@ const buttonClass =
   "text-sm px-3 py-1.5 rounded-md border border-gray-300 " +
   "hover:bg-gray-100 transition font-medium";
 
-const TransformPanel = ({ shape, position, onUpdate }) => {
+const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
   const isCircle = shape?.type === "circle";
   const supportsDimensions =
     shape &&
@@ -34,8 +34,8 @@ const TransformPanel = ({ shape, position, onUpdate }) => {
     if (!shape) return;
 
     originalRef.current = {
-      width: shape.width,
-      height: shape.height
+      width: shape.properties?.width,
+      height: shape.properties?.height
     };
   }, [shape.id]);
 
@@ -50,23 +50,23 @@ const TransformPanel = ({ shape, position, onUpdate }) => {
       // text / arrow → DO NOT touch width/height inputs
       setWidth("");
       setHeight("");
-      setRotation(Math.round(shape.rotation || 0));
+      setRotation(Math.round(shape.transform?.rotation || 0));
       return;
     }
 
-    let rawW = shape.width;
-    let rawH = shape.height;
+    let rawW = shape.properties?.width;
+    let rawH = shape.properties?.height;
     if (isCircle) {
-      rawW = shape.radius ? shape.radius * 2 : 100;
-      rawH = shape.radius ? shape.radius * 2 : 100;
+      rawW = shape.properties?.radius ? shape.properties.radius * 2 : 100;
+      rawH = shape.properties?.radius ? shape.properties.radius * 2 : 100;
     }
 
-    const w = Number(rawW) * (shape.scaleX || 1);
-    const h = Number(rawH) * (shape.scaleY || 1);
+    const w = Number(rawW) * (shape.transform?.scaleX || 1);
+    const h = Number(rawH) * (shape.transform?.scaleY || 1);
 
     setWidth(w.toFixed(2));
     setHeight(h.toFixed(2));
-    setRotation(Math.round(shape.rotation || 0));
+    setRotation(Math.round(shape.transform?.rotation || 0));
   }, [shape, supportsDimensions, isCircle]);
 
   const applyDimensions = (w, h) => {
@@ -122,8 +122,8 @@ const TransformPanel = ({ shape, position, onUpdate }) => {
 
     if (locked) {
       const h = Number(height);
-      const originalW = Number(originalRef.current?.width || shape.width || 100);
-      const originalH = Number(originalRef.current?.height || shape.height || 100);
+      const originalW = Number(originalRef.current?.width || shape.properties?.width || 100);
+      const originalH = Number(originalRef.current?.height || shape.properties?.height || 100);
       if (!Number.isNaN(h) && h !== 0 && originalW !== 0) {
         const ratio = originalH / originalW;
         const newHeight = Number((w * ratio).toFixed(2));
@@ -149,8 +149,8 @@ const TransformPanel = ({ shape, position, onUpdate }) => {
 
     if (locked) {
       const w = Number(width);
-      const originalW = Number(originalRef.current?.width || shape.width || 100);
-      const originalH = Number(originalRef.current?.height || shape.height || 100);
+      const originalW = Number(originalRef.current?.width || shape.properties?.width || 100);
+      const originalH = Number(originalRef.current?.height || shape.properties?.height || 100);
       if (!Number.isNaN(w) && w !== 0 && originalH !== 0) {
         const ratio = originalW / originalH;
         const newWidth = Number((h * ratio).toFixed(2));
@@ -215,6 +215,17 @@ const TransformPanel = ({ shape, position, onUpdate }) => {
       }}
     >
       <div className="w-[320px] bg-white rounded-xl border border-gray-300 shadow-xl p-4 space-y-4">
+
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-semibold text-gray-800">Transform</span>
+          <button
+            onClick={onClose}
+            className="p-1 rounded-md text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition"
+            title="Close"
+          >
+            <X size={16} />
+          </button>
+        </div>
 
         {/* Rotation */}
         {!isCircle && (

@@ -15,7 +15,8 @@ const panelShellStyle = {
   boxShadow: "0 2px 8px rgba(15,23,42,.06)",
   display: "flex",
   flexDirection: "column",
-  overflow: "hidden",
+  overflowY: "auto",
+  overflowX: "hidden",
 };
 
 const EditorPanel = ({
