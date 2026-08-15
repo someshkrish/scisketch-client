@@ -44,6 +44,10 @@ import {
  * - AI enhance is omitted -- it's an unimplemented console.warn stub
  *   everywhere else in the app, and this phase's whole point is not shipping
  *   visible dead buttons.
+ * - (Phase 6f) Lock read `selectedShape.locked`, but selectedShape is a raw
+ *   scene-graph node where it's nested at `.properties.locked` -- always
+ *   false, so this button only ever dispatched 'lock', never 'unlock'. There
+ *   was no way to unlock an object from the UI. Fixed.
  */
 export const FloatingToolbar = ({
   position,
@@ -120,9 +124,9 @@ export const FloatingToolbar = ({
     },
     !isMultiselect && {
       id: 'lock',
-      icon: selectedShape?.locked ? Lock : Unlock,
-      label: 'Lock',
-      action: () => onAction(selectedShape?.locked ? 'unlock' : 'lock')
+      icon: selectedShape?.properties?.locked ? Lock : Unlock,
+      label: selectedShape?.properties?.locked ? 'Unlock' : 'Lock',
+      action: () => onAction(selectedShape?.properties?.locked ? 'unlock' : 'lock')
     },
     {
       id: 'more',

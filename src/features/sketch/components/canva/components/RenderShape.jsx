@@ -30,7 +30,7 @@ const RenderShape = React.memo(({
     objectName: name,
     ...shapeWithoutFill,
     ...(typeof fill === 'string' && { fill }),
-    draggable: !shape.properties?.locked && !isSelectedInGroup,
+    draggable: !shape.locked && !isSelectedInGroup,
     shadowForStrokeEnabled: false,
     onDragStart: (event) => !isSelectedInGroup && handleDragStart(event, shape.id),
     onDragMove: (event) => !isSelectedInGroup && handleDragMove(event, shape.id),

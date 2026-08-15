@@ -35,6 +35,9 @@ import { shapes } from '@/theme/colors';
  * renders for a multi-object selection now, where `selectedShape` is null
  * (it's only ever set for a single object, see CanvasArea.jsx) -- every
  * selectedShape.* read below is written to tolerate that.
+ * - (Phase 6f) Lock read `selectedShape.locked`, but `.locked` lives at
+ *   `.properties.locked` on a raw scene-graph node -- always false, so this
+ *   button only ever dispatched 'lock', never 'unlock'. Fixed.
  */
 export const ShapeContextMenu = ({
   position,
@@ -344,10 +347,10 @@ export const ShapeContextMenu = ({
              multi yet) / Delete (already multi-safe) ── */}
         {!isMulti && (
           <MenuItem
-            icon={selectedShape?.locked ? Lock : Unlock}
-            label={selectedShape?.locked ? 'Unlock' : 'Lock'}
+            icon={selectedShape?.properties?.locked ? Lock : Unlock}
+            label={selectedShape?.properties?.locked ? 'Unlock' : 'Lock'}
             shortcut="⇧⌘L"
-            onClick={() => { safeCall(onAction, selectedShape?.locked ? 'unlock' : 'lock'); onClose(); }}
+            onClick={() => { safeCall(onAction, selectedShape?.properties?.locked ? 'unlock' : 'lock'); onClose(); }}
           />
         )}
         <MenuItem

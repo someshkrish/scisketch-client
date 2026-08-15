@@ -369,7 +369,12 @@ const CanvasArea = ({
         .map((id) => getTopLevelGroup(activeSlide.sceneGraph, id) || id)
     ));
   }, [mode, selectedIds, activeSlide?.sceneGraph]);
-  
+
+  /** True if any currently-selected top-level object is locked (Phase 6f, audit C7) -- disables resize/rotate for the whole selection. */
+  const isSelectionLocked = useMemo(() => (
+    selectedTopLevelIds.some((id) => activeSlide?.sceneGraph?.nodes?.[id]?.properties?.locked)
+  ), [selectedTopLevelIds, activeSlide?.sceneGraph]);
+
   const updateSelection = useCallback((callback) => {
     if (mode === 'poster') {
       const currentIds = [...selectedIds];
@@ -966,15 +971,18 @@ const CanvasArea = ({
         const dy = e.key === 'ArrowUp' ? -nudge : e.key === 'ArrowDown' ? nudge : 0;
 
         let nextSg = slide.sceneGraph;
+        let moved = false;
         ids.forEach((id) => {
           const node = nextSg.nodes[id];
-          if (node) {
+          if (node && !node.properties?.locked) {
             nextSg = updateNodeTransform(nextSg, id, {
               x: node.transform.x + dx,
               y: node.transform.y + dy,
             });
+            moved = true;
           }
         });
+        if (!moved) return;
         pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'nudge' });
         return;
       }
@@ -2529,8 +2537,8 @@ const CanvasArea = ({
           <Transformer 
             ref={transformerRef} 
             visible={isSelectionTransformerVisible}
-            rotateEnabled={mode !== 'poster'}
-            enabledAnchors={mode === 'poster' ? [] : undefined}
+            rotateEnabled={mode !== 'poster' && !isSelectionLocked}
+            enabledAnchors={(mode === 'poster' || isSelectionLocked) ? [] : undefined}
             borderEnabled={true}
             rotationSnaps={[0, 90, 180, 270, 360, -90, -180, -270, -360]}
             rotationSnapTolerance={5}
@@ -2544,10 +2552,19 @@ const CanvasArea = ({
             anchorStrokeWidth={1}
             anchorCornerRadius={4}
             innerStroke={INNER_STROKE_WHITE}
-            rotateAnchorOffset={18}
-            rotateAnchorStroke={selectedGroupId ? TRANSFORMER_GROUP_DARK : ANCHOR_GREEN}
-            rotateAnchorFill={selectedGroupId ? TRANSFORMER_GROUP_DARK : ANCHOR_GREEN}
+            rotateAnchorOffset={28}
             anchorStyleFunc={(anchor) => {
+              if (anchor.hasName("rotater")) {
+                anchor.width(20);
+                anchor.height(20);
+                anchor.offsetX(10);
+                anchor.offsetY(10);
+                anchor.cornerRadius(10);
+                anchor.fill(selectedGroupId ? TRANSFORMER_GROUP_DARK : ANCHOR_GREEN);
+                anchor.stroke(ANCHOR_WHITE);
+                anchor.strokeWidth(2);
+                return;
+              }
               if (anchor.hasName("top-center") || anchor.hasName("bottom-center")) {
                 anchor.width(16);
                 anchor.height(4);
