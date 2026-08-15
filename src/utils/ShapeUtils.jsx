@@ -88,9 +88,13 @@ export const GradientUtils = {
         stops.push(0, "#ffffff", 1, "#000000");
       }
 
-      // Center point: circles draw from (0,0), rects from top-left
-      const originX = isCircle ? 0 : extentW / 2;
-      const originY = isCircle ? 0 : extentH / 2;
+      // Center point: only rect/rectangle draws from a top-left origin — circles and every
+      // other shape type (star, diamond, bio* primitives, etc.) draw centered at local (0,0).
+      // Treating all of them as rect-origin (as this used to) puts a radial gradient's center
+      // outside the shape's visible bounds, so most of the shape falls in the outer stop.
+      const isTopLeftOrigin = shape.type === 'rect' || shape.type === 'rectangle';
+      const originX = isTopLeftOrigin ? extentW / 2 : 0;
+      const originY = isTopLeftOrigin ? extentH / 2 : 0;
 
       if ((cfg.type || '').toLowerCase() === 'radial') {
         const gradRadius = isCircle ? radius : extent / 2;
@@ -1200,7 +1204,17 @@ export const KonvaShapeRenderer = {
       // We will default to a slightly modified drop shadow if true inner is unavailable.
     }
 
-    const commonProps = { ...customCommonProps, ...isEditingModeProperties };
+    // Gradient fill: computed here (not per-component) so every shape type gets it, not
+    // just rect/circle. Without this, ShapeEditPanel's bogus `fill: "url(#dynamic-grad)"`
+    // string reaches Konva unresolved on ~35 shape types and renders solid black.
+    const fillProps = GradientUtils.getKonvaGradientProps(shape);
+
+    const commonProps = { ...customCommonProps, ...isEditingModeProperties, ...fillProps };
+
+    // The compound shapes below (diamond..storedData, bio*) build their own Path/Circle/Rect
+    // primitives inside a plain Group instead of spreading commonProps onto the filled element,
+    // so they need the same gradient-vs-solid choice applied to each one's own `fill` explicitly.
+    const bodyFillProps = (fallback) => (shape.fillConfig ? fillProps : { fill: shape.fill || fallback });
 
     switch (shape.type) {
       case "rect":
@@ -1423,7 +1437,7 @@ export const KonvaShapeRenderer = {
           <Group {...commonProps} key={shape.id}>
             <Path
               data={`M ${-w/2} 0 a ${w/2} ${h/2} 0 1 1 ${w} 0 a ${w/2} ${h/2} 0 1 1 ${-w} 0`}
-              fill={shape.fill || '#c8c8e8'}
+              {...bodyFillProps('#c8c8e8')}
               stroke={shape.stroke || '#a0a0c8'}
               strokeWidth={shape.strokeWidth || 2}
               opacity={shape.opacity || 1}
@@ -1446,7 +1460,7 @@ export const KonvaShapeRenderer = {
           <Group {...commonProps} key={shape.id}>
             <Path
               data={`M ${-rx} 0 a ${rx} ${ry} 0 1 1 ${rx*2} 0 a ${rx} ${ry} 0 1 1 ${-rx*2} 0`}
-              fill={shape.fill || '#c8c8e8'}
+              {...bodyFillProps('#c8c8e8')}
               stroke={shape.stroke || '#a0a0c8'}
               strokeWidth={shape.strokeWidth || 2}
               opacity={shape.opacity || 1}
@@ -1475,7 +1489,7 @@ export const KonvaShapeRenderer = {
           <Group {...commonProps} key={shape.id}>
             <Path
               data={`M ${-w/2} 0 Q ${-w*0.4} ${-h*0.5} 0 ${-h*0.25} Q ${w*0.4} 0 ${w/2} ${-h*0.25} Q ${w*0.6} ${h*0.5} ${w*0.3} ${h/2} Q 0 ${h*0.3} ${-w*0.4} ${h/2} Q ${-w*0.6} ${h*0.2} ${-w/2} 0 Z`}
-              fill={shape.fill || '#c8c8e8'}
+              {...bodyFillProps('#c8c8e8')}
               stroke={shape.stroke || '#a0a0c8'}
               strokeWidth={shape.strokeWidth || 2}
               opacity={shape.opacity || 1}
@@ -1495,7 +1509,7 @@ export const KonvaShapeRenderer = {
               x={-r2 * 0.3}
               y={r2 * 0.2}
               radius={r1}
-              fill={shape.fill || '#c8c8e8'}
+              {...bodyFillProps('#c8c8e8')}
               stroke={shape.stroke || '#a0a0c8'}
               strokeWidth={shape.strokeWidth || 2}
               opacity={shape.opacity || 1}
@@ -1504,7 +1518,7 @@ export const KonvaShapeRenderer = {
               x={r1 * 0.5}
               y={-r1 * 0.4}
               radius={r2}
-              fill={shape.fill || '#c8c8e8'}
+              {...bodyFillProps('#c8c8e8')}
               stroke={shape.stroke || '#a0a0c8'}
               strokeWidth={shape.strokeWidth || 2}
               opacity={shape.opacity || 1}
@@ -1530,7 +1544,7 @@ export const KonvaShapeRenderer = {
         return (
           <Group {...commonProps} key={shape.id}>
             <Path data={`M 0 ${-h/2} L ${w/2} 0 L 0 ${h/2} L ${-w/2} 0 Z`}
-              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+              {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1539,7 +1553,7 @@ export const KonvaShapeRenderer = {
         return (
           <Group {...commonProps} key={shape.id}>
             <Path data={`M ${-w/2+sk} ${-h/2} L ${w/2} ${-h/2} L ${w/2-sk} ${h/2} L ${-w/2} ${h/2} Z`}
-              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+              {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1548,7 +1562,7 @@ export const KonvaShapeRenderer = {
         return (
           <Group {...commonProps} key={shape.id}>
             <Path data={`M ${-tw/2} ${-h/2} L ${tw/2} ${-h/2} L ${w/2} ${h/2} L ${-w/2} ${h/2} Z`}
-              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+              {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1558,7 +1572,7 @@ export const KonvaShapeRenderer = {
         return (
           <Group {...commonProps} key={shape.id}>
             <Path data={`M 0 ${hh*0.5} C ${-hw*1.5} ${-hh*0.3} ${-hw*1.8} ${-hh*1.2} ${-hw} ${-hh*0.8} C ${-hw*0.3} ${-hh*1.3} 0 ${-hh*0.6} 0 ${-hh*0.4} C 0 ${-hh*0.6} ${hw*0.3} ${-hh*1.3} ${hw} ${-hh*0.8} C ${hw*1.8} ${-hh*1.2} ${hw*1.5} ${-hh*0.3} 0 ${hh*0.5} Z`}
-              fill={shape.fill||'#e8c8c8'} stroke={shape.stroke||'#c8a0a0'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+              {...bodyFillProps('#e8c8c8')} stroke={shape.stroke||'#c8a0a0'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1569,7 +1583,7 @@ export const KonvaShapeRenderer = {
         return (
           <Group {...commonProps} key={shape.id}>
             <Path data={`M ${-w/2+r3} ${h/4} A${r3} ${r3} 0 0 1 ${-w/2+r3} ${h/4-r3*2} A${r2} ${r2} 0 0 1 ${cx} ${-h/2+r1} A${r1} ${r1} 0 0 1 ${w*0.15} ${-h/4} A${r2} ${r2} 0 0 1 ${w/2-r3} ${h/4-r3*2} A${r3} ${r3} 0 0 1 ${w/2-r3} ${h/4} Z`}
-              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+              {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1579,7 +1593,7 @@ export const KonvaShapeRenderer = {
         return (
           <Group {...commonProps} key={shape.id}>
             <Path data={`M ${-ax} ${-h/2} H ${ax} V ${-ay} H ${w/2} V ${ay} H ${ax} V ${h/2} H ${-ax} V ${ay} H ${-w/2} V ${-ay} H ${-ax} Z`}
-              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+              {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1589,7 +1603,7 @@ export const KonvaShapeRenderer = {
         return (
           <Group {...commonProps} key={shape.id}>
             <Path data={`M ${-w/2} ${-neck/2} H ${tip-w/2} V ${-h/2} L ${w/2} 0 L ${tip-w/2} ${h/2} V ${neck/2} H ${-w/2} Z`}
-              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+              {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1598,7 +1612,7 @@ export const KonvaShapeRenderer = {
         return (
           <Group {...commonProps} key={shape.id}>
             <Path data={`M ${-w/2} ${-h/2+ry} A ${w/2} ${ry} 0 0 0 ${w/2} ${-h/2+ry} L ${w/2} ${h/2-ry} A ${w/2} ${ry} 0 0 1 ${-w/2} ${h/2-ry} Z`}
-              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+              {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
             <Path data={`M ${-w/2} ${-h/2+ry} A ${w/2} ${ry} 0 0 1 ${w/2} ${-h/2+ry}`}
               fill="none" stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
           </Group>
@@ -1609,7 +1623,7 @@ export const KonvaShapeRenderer = {
         return (
           <Group {...commonProps} key={shape.id}>
             <Path data={`M ${-w/2} ${-h/2} H ${w/2} V ${h/2-h*0.2} Q ${w*0.2} ${h/2+h*0.1} 0 ${h/2-h*0.1} Q ${-w*0.2} ${h/2-h*0.3} ${-w/2} ${h/2-h*0.1} Z`}
-              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+              {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1618,7 +1632,7 @@ export const KonvaShapeRenderer = {
         return (
           <Group {...commonProps} key={shape.id}>
             <Path data={`M ${-w/2} ${-h/2} H ${w/2-rr} A ${rr} ${rr} 0 0 1 ${w/2-rr} ${h/2} H ${-w/2} Z`}
-              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+              {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1627,7 +1641,7 @@ export const KonvaShapeRenderer = {
         return (
           <Group {...commonProps} key={shape.id}>
             <Path data={`M ${-w/2+rr} ${-h/2} H ${w/2} A ${rr} ${rr} 0 0 1 ${w/2} ${h/2} H ${-w/2+rr} A ${rr} ${rr} 0 0 0 ${-w/2+rr} ${-h/2} Z`}
-              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+              {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1635,7 +1649,7 @@ export const KonvaShapeRenderer = {
         const r = Math.min(shape.width||80, shape.height||80)/2;
         return (
           <Group {...commonProps} key={shape.id}>
-            <Circle radius={r} fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+            <Circle radius={r} {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
             <Line points={[-r,0,r,0]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={(shape.strokeWidth||2)*0.7}/>
             <Line points={[0,-r,0,r]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={(shape.strokeWidth||2)*0.7}/>
           </Group>
@@ -1667,7 +1681,7 @@ export const KonvaShapeRenderer = {
         return (
           <Group {...commonProps} key={shape.id}>
             <Path data={`M ${-arm} ${-hh} A ${arm} ${arm} 0 0 0 ${arm} ${-hh} V ${-armH} A ${hw} ${hw} 0 0 1 ${arm} ${armH} V ${hh} A ${arm} ${arm} 0 0 1 ${-arm} ${hh} V ${armH} A ${hw} ${hw} 0 0 0 ${-arm} ${-armH} Z`}
-              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+              {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
             <Ellipse radiusX={hw*0.8} radiusY={hh*0.06} fill={shape.stroke||'#a0a0c8'} opacity={0.5}/>
           </Group>
         );
@@ -1683,7 +1697,7 @@ export const KonvaShapeRenderer = {
               <Line key={i} points={[0,0,dx*dLen,dy*dLen]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw*0.8} opacity={shape.opacity||1}/>
             ))}
             <Line points={[0,0,0,h*0.45]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw*1.4} opacity={shape.opacity||1}/>
-            <Circle radius={r} fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
+            <Circle radius={r} {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1698,7 +1712,7 @@ export const KonvaShapeRenderer = {
               return <Line key={i} points={[Math.cos(a)*r,Math.sin(a)*r,Math.cos(a)*(r+spikeLen),Math.sin(a)*(r+spikeLen)]}
                 stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} lineCap="round"/>;
             })}
-            <Circle radius={r} fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
+            <Circle radius={r} {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1710,8 +1724,8 @@ export const KonvaShapeRenderer = {
             <Line points={[0,h/2,0,ah-h/2+stemH*0.1]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw*1.2} lineCap="round" opacity={shape.opacity||1}/>
             <Line points={[0,stemH*0.1-h/2,aw,-h/2+ah*0.3]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} lineCap="round" opacity={shape.opacity||1}/>
             <Line points={[0,stemH*0.1-h/2,-aw,-h/2+ah*0.3]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} lineCap="round" opacity={shape.opacity||1}/>
-            <Circle x={aw} y={-h/2+ah*0.3} radius={er} fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
-            <Circle x={-aw} y={-h/2+ah*0.3} radius={er} fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
+            <Circle x={aw} y={-h/2+ah*0.3} radius={er} {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
+            <Circle x={-aw} y={-h/2+ah*0.3} radius={er} {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1721,7 +1735,7 @@ export const KonvaShapeRenderer = {
         return (
           <Group {...commonProps} key={shape.id}>
             <Path data={`M ${-hw} 0 Q ${-hw*0.8} ${-hh*1.4} 0 ${-hh*0.7} Q ${hw*0.8} ${-hh*0.3} ${hw*0.6} ${-hh*1.1} Q ${hw*1.4} ${-hh*0.4} ${hw} 0 Q ${hw*1.4} ${hh*0.4} ${hw*0.6} ${hh*1.1} Q 0 ${hh*0.5} ${-hw*0.5} ${hh*1.0} Q ${-hw*1.2} ${hh*0.3} ${-hw} 0 Z`}
-              fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
+              {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} opacity={shape.opacity||1}/>
           </Group>
         );
       }
@@ -1729,7 +1743,7 @@ export const KonvaShapeRenderer = {
         const w = shape.width||140, h = shape.height||140, r = Math.min(w,h)/2;
         return (
           <Group {...commonProps} key={shape.id}>
-            <Circle radius={r} fill={shape.fill||'#d8d8f0'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
+            <Circle radius={r} {...bodyFillProps('#d8d8f0')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={shape.strokeWidth||2} opacity={shape.opacity||1}/>
             <Circle radius={r*0.22} fill={shape.stroke||'#a0a0c8'} opacity={0.45}/>
             <Circle x={r*0.4} y={-r*0.4} radius={r*0.12} fill={shape.stroke||'#a0a0c8'} opacity={0.3}/>
             <Circle x={-r*0.35} y={r*0.4} radius={r*0.08} fill={shape.stroke||'#a0a0c8'} opacity={0.3}/>
@@ -1741,7 +1755,7 @@ export const KonvaShapeRenderer = {
         const hw = w/2, hh = h/2;
         return (
           <Group {...commonProps} key={shape.id}>
-            <Rect width={w} height={h} x={-hw} y={-hh} cornerRadius={6} fill={shape.fill||'#c8e8c8'} stroke={shape.stroke||'#80a880'} strokeWidth={sw} opacity={shape.opacity||1}/>
+            <Rect width={w} height={h} x={-hw} y={-hh} cornerRadius={6} {...bodyFillProps('#c8e8c8')} stroke={shape.stroke||'#80a880'} strokeWidth={sw} opacity={shape.opacity||1}/>
             <Rect width={w*0.85} height={h*0.85} x={-hw*0.85} y={-hh*0.85} cornerRadius={4} fill="none" stroke={shape.stroke||'#80a880'} strokeWidth={sw*0.6} opacity={0.5}/>
             <Circle radius={Math.min(w,h)*0.18} fill={shape.stroke||'#80a880'} opacity={0.4}/>
           </Group>
@@ -1752,8 +1766,8 @@ export const KonvaShapeRenderer = {
         const bw = w*0.38, bh = h*0.7, gap = w*0.08;
         return (
           <Group {...commonProps} key={shape.id}>
-            <Rect x={-w/2} y={-bh/2} width={bw} height={bh} cornerRadius={3} fill={shape.fill||'#c8c8e8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw}/>
-            <Rect x={w/2-bw} y={-bh/2} width={bw} height={bh} cornerRadius={3} fill={shape.fill||'#c8e8c8'} stroke={shape.stroke||'#80a880'} strokeWidth={sw}/>
+            <Rect x={-w/2} y={-bh/2} width={bw} height={bh} cornerRadius={3} {...bodyFillProps('#c8c8e8')} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw}/>
+            <Rect x={w/2-bw} y={-bh/2} width={bw} height={bh} cornerRadius={3} {...bodyFillProps('#c8e8c8')} stroke={shape.stroke||'#80a880'} strokeWidth={sw}/>
             <Line points={[-w/2+bw,0,w/2-bw,0]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} dash={[4,3]}/>
           </Group>
         );
@@ -1768,7 +1782,7 @@ export const KonvaShapeRenderer = {
               <Line key={i} points={[p.x,p.y,pts[i+1].x,pts[i+1].y]} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw} lineCap="round"/>
             ))}
             {pts.map((p,i)=>(
-              <Circle key={i} x={p.x} y={p.y} radius={r} fill={i%2===0?(shape.fill||'#c8c8e8'):'#c8e8c8'} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw}/>
+              <Circle key={i} x={p.x} y={p.y} radius={r} {...(i%2===0 ? bodyFillProps('#c8c8e8') : { fill: '#c8e8c8' })} stroke={shape.stroke||'#a0a0c8'} strokeWidth={sw}/>
             ))}
           </Group>
         );
