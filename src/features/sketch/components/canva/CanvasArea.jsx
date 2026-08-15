@@ -2,17 +2,20 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { Stage, Layer, Rect, Transformer, Group, Line, Circle, Text } from "react-konva";
 import { ShapeContextMenu, TransformPanel, FloatingToolbar } from '../toolbar';
 import { ResizeTooltip, useMessageBox } from '@/components/ui';
-import { 
-  KonvaShapeRenderer, 
-  sceneGraphToRenderTree, 
-  getTopLevelGroup, 
+import {
+  KonvaShapeRenderer,
+  sceneGraphToRenderTree,
+  getTopLevelGroup,
   updateNodeTransform,
-  removeNodeFromSceneGraph, 
-  updateNodeProperties, 
-  groupSelectedNodes, 
-  ungroupOneLevel, 
+  removeNodeFromSceneGraph,
+  updateNodeProperties,
+  groupSelectedNodes,
+  ungroupOneLevel,
   addNodeToSceneGraph,
-  arrangeNode
+  arrangeNode,
+  shapeToSegments,
+  segmentsToPathData,
+  CONVERTIBLE_SHAPE_TYPES
 } from '@/utils';
 import {
   Selection,
@@ -1829,6 +1832,142 @@ const CanvasArea = ({
     updateSelection((selectionState) => selectionState.set(duplicatedIds));
   }, [selectedIds, activeSlide.sceneGraph, pushSceneGraphUpdate, updateSelection]);
 
+  // Phase 8a: replace convertible primitives (or the primitives inside a compound
+  // shape's Group, one path per visually distinct sub-element) with real editable
+  // path nodes carrying properties.segments/closed/pathData, via PathGeometry.js.
+  // Same node id is kept for single-descriptor conversions (and for the wrapping
+  // Group in the compound case) so selection and position survive untouched, and
+  // the whole batch is one pushSceneGraphUpdate -- one history entry, one undo.
+  const handleConvertToPath = useCallback(() => {
+    const beforeSceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    if (!beforeSceneGraph?.nodes) return;
+
+    const targetIds = selectedIds.length ? selectedIds : (selectedShape ? [selectedShape.id] : []);
+    if (!targetIds.length) return;
+
+    let nextNodes = beforeSceneGraph.nodes;
+    let changed = false;
+    const timestamp = new Date().toISOString();
+
+    targetIds.forEach((id) => {
+      const node = nextNodes[id];
+      if (!node || !CONVERTIBLE_SHAPE_TYPES.has(node.type)) return;
+
+      const flatShape = {
+        id: node.id,
+        type: node.type,
+        x: node.transform?.x || 0,
+        y: node.transform?.y || 0,
+        rotation: node.transform?.rotation || 0,
+        scaleX: node.transform?.scaleX || 1,
+        scaleY: node.transform?.scaleY || 1,
+        ...node.properties,
+      };
+
+      const descriptors = shapeToSegments(flatShape);
+      if (!descriptors || descriptors.length === 0) return;
+
+      // Bounding box across every descriptor's anchors -- becomes the converted
+      // node's width/height. GradientUtils.getKonvaGradientProps falls back to
+      // shape.width/shape.radius for its extent, keyed generically (not by the
+      // original type), so a converted node needs those set or a gradient's
+      // radius/length silently reverts to GradientUtils' own 50px default.
+      const allPoints = descriptors.flatMap((d) => d.segments);
+      const minX = Math.min(...allPoints.map((p) => p.x));
+      const maxX = Math.max(...allPoints.map((p) => p.x));
+      const minY = Math.min(...allPoints.map((p) => p.y));
+      const maxY = Math.max(...allPoints.map((p) => p.y));
+      const bbox = { width: maxX - minX, height: maxY - minY };
+
+      if (descriptors.length === 1) {
+        const { segments, closed, fill, stroke, strokeWidth, opacity, dash } = descriptors[0];
+        nextNodes = {
+          ...nextNodes,
+          [id]: {
+            ...node,
+            type: 'path',
+            properties: {
+              ...node.properties,
+              ...bbox,
+              segments,
+              closed,
+              pathData: segmentsToPathData(segments, closed),
+              fill,
+              stroke,
+              strokeWidth,
+              opacity: opacity ?? node.properties?.opacity ?? 1,
+              dash,
+            },
+            metadata: { ...node.metadata, modifiedAt: timestamp },
+          },
+        };
+      } else {
+        // Compound shape (different sub-elements need different fills) -- becomes
+        // a Group of path children. dropShadow/innerShadow/glowEffect/blendMode
+        // stay on the Group's own properties, unchanged, matching how the
+        // renderer already applies those at the Group level for bio*/diagram
+        // compound shapes (see ShapeUtils.jsx's `bodyFillProps` comment) rather
+        // than per child -- only the geometry-only props (radius, numPoints, …)
+        // are meaningless on a group and are dropped by not carrying them over.
+        const childIds = descriptors.map((_, i) => `${id}-path-${i}`);
+        const childNodes = {};
+        descriptors.forEach((desc, i) => {
+          const { segments, closed, fill, stroke, strokeWidth, opacity, dash } = desc;
+          childNodes[childIds[i]] = {
+            id: childIds[i],
+            type: 'path',
+            parent: id,
+            children: [],
+            transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 },
+            properties: {
+              visible: true,
+              draggable: true,
+              locked: false,
+              segments,
+              closed,
+              pathData: segmentsToPathData(segments, closed),
+              fill,
+              stroke,
+              strokeWidth,
+              opacity: opacity ?? 1,
+              dash,
+            },
+            metadata: { createdAt: timestamp, modifiedAt: timestamp },
+          };
+        });
+
+        nextNodes = {
+          ...nextNodes,
+          [id]: {
+            ...node,
+            type: 'group',
+            children: childIds,
+            properties: {
+              ...node.properties,
+              ...bbox,
+              visible: node.properties?.visible ?? true,
+              draggable: node.properties?.draggable ?? true,
+              locked: node.properties?.locked ?? false,
+            },
+            metadata: { ...node.metadata, modifiedAt: timestamp },
+          },
+          ...childNodes,
+        };
+      }
+
+      changed = true;
+    });
+
+    if (!changed) return;
+
+    const nextSg = { ...beforeSceneGraph, nodes: nextNodes };
+    pushSceneGraphUpdate(nextSg, {
+      trackHistory: true,
+      historyBeforeSceneGraph: beforeSceneGraph,
+      historyLabel: 'convert-to-path',
+    });
+  }, [selectedIds, selectedShape, activeSlide.sceneGraph, pushSceneGraphUpdate]);
+
   const handleSelectAllSame = useCallback((matchToken = null) => {
     const sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
     if (!sceneGraph?.nodes || !selectedShape) return;
@@ -1860,6 +1999,8 @@ const CanvasArea = ({
       updateSelection(s => s.clear());
     } else if (action === 'duplicate') {
       handleDuplicateSelection();
+    } else if (action === 'convertToPath') {
+      handleConvertToPath();
     } else if (action === 'transform') {
       if (payload?.clientX != null) {
         frozenTransformPosRef.current = { x: payload.clientX, y: payload.clientY + 12 };

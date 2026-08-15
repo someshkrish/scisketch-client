@@ -1,0 +1,603 @@
+import svgpath from "svgpath";
+
+// Bezier circle/ellipse approximation constant: 4*(sqrt(2)-1)/3
+const KAPPA = 0.5522847498307936;
+
+const fmt = (n) => (Math.round(n * 1e6) / 1e6);
+
+// ============================================================================
+// segments <-> pathData
+//
+// properties.segments : [{ x, y, inX, inY, outX, outY }]  handles RELATIVE to anchor
+// properties.closed   : boolean
+// properties.pathData : string — DERIVED from segments, never hand-edited
+// ============================================================================
+
+/**
+ * Serialize a segment list into an SVG path `d` string. Emits `L` for anchor
+ * pairs with no handles (both zero) so straight edges stay simple, `C` otherwise.
+ */
+export function segmentsToPathData(segments, closed) {
+  if (!Array.isArray(segments) || segments.length === 0) return "";
+  const n = segments.length;
+  let d = `M ${fmt(segments[0].x)} ${fmt(segments[0].y)}`;
+  const steps = closed ? n : n - 1;
+
+  for (let i = 0; i < steps; i++) {
+    const cur = segments[i];
+    const next = segments[(i + 1) % n];
+    const outX = cur.outX || 0, outY = cur.outY || 0;
+    const inX = next.inX || 0, inY = next.inY || 0;
+
+    if (!outX && !outY && !inX && !inY) {
+      d += ` L ${fmt(next.x)} ${fmt(next.y)}`;
+    } else {
+      const c1x = cur.x + outX, c1y = cur.y + outY;
+      const c2x = next.x + inX, c2y = next.y + inY;
+      d += ` C ${fmt(c1x)} ${fmt(c1y)} ${fmt(c2x)} ${fmt(c2y)} ${fmt(next.x)} ${fmt(next.y)}`;
+    }
+  }
+
+  if (closed) d += " Z";
+  return d;
+}
+
+/**
+ * Parse an SVG path `d` string into { segments, closed }. Uses svgpath to
+ * normalize arcs/shorthand/relative commands to absolute M/L/H/V/C/Q/Z first,
+ * so this only ever has to walk that reduced command set. Quadratic (Q) is
+ * elevated to cubic. A path that ends where it started (common for shapes
+ * built from two half-arcs with no explicit Z, e.g. bioCell) is treated as
+ * closed even without an explicit Z.
+ */
+export function pathDataToSegments(pathData) {
+  if (!pathData || !pathData.trim()) return { segments: [], closed: false };
+
+  const normalized = new svgpath(pathData).abs().unarc().unshort();
+  const commands = normalized.segments;
+
+  const segments = [];
+  let closed = false;
+  let cur = { x: 0, y: 0 };
+  let start = { x: 0, y: 0 };
+
+  const pushAnchor = (x, y) => {
+    const seg = { x, y, inX: 0, inY: 0, outX: 0, outY: 0 };
+    segments.push(seg);
+    return seg;
+  };
+
+  for (const seg of commands) {
+    const [cmd, ...args] = seg;
+    switch (cmd) {
+      case "M": {
+        const [x, y] = args;
+        pushAnchor(x, y);
+        cur = { x, y };
+        start = { x, y };
+        break;
+      }
+      case "L": {
+        const [x, y] = args;
+        pushAnchor(x, y);
+        cur = { x, y };
+        break;
+      }
+      case "H": {
+        const [x] = args;
+        pushAnchor(x, cur.y);
+        cur = { x, y: cur.y };
+        break;
+      }
+      case "V": {
+        const [y] = args;
+        pushAnchor(cur.x, y);
+        cur = { x: cur.x, y };
+        break;
+      }
+      case "C": {
+        const [c1x, c1y, c2x, c2y, x, y] = args;
+        const prev = segments[segments.length - 1];
+        prev.outX = c1x - prev.x;
+        prev.outY = c1y - prev.y;
+        const next = pushAnchor(x, y);
+        next.inX = c2x - x;
+        next.inY = c2y - y;
+        cur = { x, y };
+        break;
+      }
+      case "Q": {
+        // Elevate quadratic control point to the equivalent cubic pair.
+        const [qx, qy, x, y] = args;
+        const prev = segments[segments.length - 1];
+        const c1x = prev.x + (2 / 3) * (qx - prev.x);
+        const c1y = prev.y + (2 / 3) * (qy - prev.y);
+        const c2x = x + (2 / 3) * (qx - x);
+        const c2y = y + (2 / 3) * (qy - y);
+        prev.outX = c1x - prev.x;
+        prev.outY = c1y - prev.y;
+        const next = pushAnchor(x, y);
+        next.inX = c2x - x;
+        next.inY = c2y - y;
+        cur = { x, y };
+        break;
+      }
+      case "Z":
+      case "z": {
+        closed = true;
+        cur = start;
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  // Shapes like bioCell's two-half-arc ellipse end exactly where they started
+  // with no explicit Z — fold the duplicate closing anchor into the first one.
+  if (segments.length > 1) {
+    const last = segments[segments.length - 1];
+    const first = segments[0];
+    if (Math.abs(last.x - first.x) < 1e-6 && Math.abs(last.y - first.y) < 1e-6) {
+      first.inX = last.inX;
+      first.inY = last.inY;
+      segments.pop();
+      closed = true;
+    }
+  }
+
+  return { segments, closed };
+}
+
+// ============================================================================
+// shape -> path descriptors
+//
+// A shape becomes one or more path descriptors — one per visually distinct
+// sub-element (fill/stroke/opacity all belong to a single Path in this
+// renderer, so a compound shape like bioCell, whose body and nucleus have
+// different fills, becomes two descriptors, not one). Coordinates are baked
+// relative to the shape's own local origin (its node position), matching how
+// ShapeUtils.jsx already draws each primitive — verified against ShapeUtils.jsx's
+// actual JSX (`rect`/`rectangle` draws top-left-anchored per its own commonProps
+// comment; every other type is centered at local (0,0)) rather than assumed.
+// ============================================================================
+
+const ellipseD = (rx, ry, cx = 0, cy = 0) => {
+  const k = KAPPA;
+  return [
+    `M ${fmt(cx - rx)} ${fmt(cy)}`,
+    `C ${fmt(cx - rx)} ${fmt(cy - k * ry)} ${fmt(cx - k * rx)} ${fmt(cy - ry)} ${fmt(cx)} ${fmt(cy - ry)}`,
+    `C ${fmt(cx + k * rx)} ${fmt(cy - ry)} ${fmt(cx + rx)} ${fmt(cy - k * ry)} ${fmt(cx + rx)} ${fmt(cy)}`,
+    `C ${fmt(cx + rx)} ${fmt(cy + k * ry)} ${fmt(cx + k * rx)} ${fmt(cy + ry)} ${fmt(cx)} ${fmt(cy + ry)}`,
+    `C ${fmt(cx - k * rx)} ${fmt(cy + ry)} ${fmt(cx - rx)} ${fmt(cy + k * ry)} ${fmt(cx - rx)} ${fmt(cy)}`,
+    "Z",
+  ].join(" ");
+};
+
+const rectD = (w, h, cornerRadius = 0, ox = 0, oy = 0) => {
+  if (!cornerRadius) {
+    return `M ${fmt(ox)} ${fmt(oy)} L ${fmt(ox + w)} ${fmt(oy)} L ${fmt(ox + w)} ${fmt(oy + h)} L ${fmt(ox)} ${fmt(oy + h)} Z`;
+  }
+  const r = Math.min(cornerRadius, w / 2, h / 2);
+  const k = KAPPA;
+  const x0 = ox, y0 = oy;
+  return [
+    `M ${fmt(x0 + r)} ${fmt(y0)}`,
+    `L ${fmt(x0 + w - r)} ${fmt(y0)}`,
+    `C ${fmt(x0 + w - r + k * r)} ${fmt(y0)} ${fmt(x0 + w)} ${fmt(y0 + r - k * r)} ${fmt(x0 + w)} ${fmt(y0 + r)}`,
+    `L ${fmt(x0 + w)} ${fmt(y0 + h - r)}`,
+    `C ${fmt(x0 + w)} ${fmt(y0 + h - r + k * r)} ${fmt(x0 + w - r + k * r)} ${fmt(y0 + h)} ${fmt(x0 + w - r)} ${fmt(y0 + h)}`,
+    `L ${fmt(x0 + r)} ${fmt(y0 + h)}`,
+    `C ${fmt(x0 + r - k * r)} ${fmt(y0 + h)} ${fmt(x0)} ${fmt(y0 + h - r + k * r)} ${fmt(x0)} ${fmt(y0 + h - r)}`,
+    `L ${fmt(x0)} ${fmt(y0 + r)}`,
+    `C ${fmt(x0)} ${fmt(y0 + r - k * r)} ${fmt(x0 + r - k * r)} ${fmt(y0)} ${fmt(x0 + r)} ${fmt(y0)}`,
+    "Z",
+  ].join(" ");
+};
+
+// Matches Konva.RegularPolygon._getPoints() exactly: x = r*sin(n*2pi/sides), y = -r*cos(n*2pi/sides)
+const regularPolygonD = (sides, radius) => {
+  const pts = [];
+  for (let n = 0; n < sides; n++) {
+    const a = (n * 2 * Math.PI) / sides;
+    pts.push([radius * Math.sin(a), -radius * Math.cos(a)]);
+  }
+  return `M ${fmt(pts[0][0])} ${fmt(pts[0][1])} ` +
+    pts.slice(1).map((p) => `L ${fmt(p[0])} ${fmt(p[1])}`).join(" ") + " Z";
+};
+
+// Matches Konva.Star._sceneFunc() exactly: moveTo(0,-outerRadius), then alternating radii
+const starD = (numPoints, innerRadius, outerRadius) => {
+  const pts = [[0, -outerRadius]];
+  for (let n = 1; n < numPoints * 2; n++) {
+    const r = n % 2 === 0 ? outerRadius : innerRadius;
+    const a = (n * Math.PI) / numPoints;
+    pts.push([r * Math.sin(a), -r * Math.cos(a)]);
+  }
+  return `M ${fmt(pts[0][0])} ${fmt(pts[0][1])} ` +
+    pts.slice(1).map((p) => `L ${fmt(p[0])} ${fmt(p[1])}`).join(" ") + " Z";
+};
+
+// Matches Konva.Wedge._sceneFunc(): arc(0,0,radius,0,angleRad,clockwise) then lineTo(0,0)
+const wedgeD = (radius, angleDeg, clockwise = false) => {
+  const angleRad = (angleDeg * Math.PI) / 180;
+  const x2 = radius * Math.cos(angleRad);
+  const y2 = radius * Math.sin(angleRad);
+  const largeArc = Math.abs(angleDeg) > 180 ? 1 : 0;
+  const sweep = clockwise ? 0 : 1; // canvas ccw=false (clockwise sweep) == SVG sweep-flag 1
+  return `M 0 0 L ${fmt(radius)} 0 A ${fmt(radius)} ${fmt(radius)} 0 ${largeArc} ${sweep} ${fmt(x2)} ${fmt(y2)} Z`;
+};
+
+const lineD = (pts) => {
+  if (!pts || pts.length < 4) return null;
+  let d = `M ${fmt(pts[0])} ${fmt(pts[1])}`;
+  for (let i = 2; i < pts.length; i += 2) d += ` L ${fmt(pts[i])} ${fmt(pts[i + 1])}`;
+  return d;
+};
+
+const style = (shape, overrides = {}) => ({
+  fill: shape.fillConfig ? undefined : (overrides.fill ?? shape.fill ?? "#c8c8e8"),
+  stroke: overrides.stroke ?? shape.stroke ?? "#a0a0c8",
+  strokeWidth: overrides.strokeWidth ?? shape.strokeWidth ?? 2,
+  opacity: overrides.opacity ?? shape.opacity ?? 1,
+  ...overrides,
+});
+
+const strokeOnly = (shape, overrides = {}) => ({
+  fill: "none",
+  stroke: overrides.stroke ?? shape.stroke ?? "#a0a0c8",
+  strokeWidth: overrides.strokeWidth ?? shape.strokeWidth ?? 2,
+  opacity: overrides.opacity ?? shape.opacity ?? 1,
+  ...overrides,
+});
+
+/** Shape types shapeToSegments() can convert. Kept in sync with the switch below. */
+export const CONVERTIBLE_SHAPE_TYPES = new Set([
+  "rect", "rectangle", "circle",
+  "regularPolygon", "triangle", "pentagon", "hexagon",
+  "star", "wedge",
+  "diamond", "parallelogram", "trapezoid", "heart", "cloud", "cross",
+  "arrowShape", "database", "document", "delay", "storedData", "flowOr",
+  "path", "bioPath",
+  "bioCell", "bioMitochondria", "bioProtein", "bioRibosome", "bioDNA",
+  "bioChromosome", "bioNeuron", "bioVirus", "bioAntibody", "bioEnzyme",
+  "bioAnimalCell", "bioPlantCell", "bioBasePair", "bioProteinChain",
+]);
+
+/**
+ * Convert a shape (scene-graph flat node) into one or more path descriptors:
+ * { d, closed, fill, stroke, strokeWidth, opacity }. Multiple descriptors
+ * mean the shape is compound (different sub-elements need different fills) —
+ * "Convert to path" turns those into a Group of path nodes, one per descriptor,
+ * to stay pixel-identical rather than collapsing distinct colors into one.
+ *
+ * Geometry mirrors ShapeUtils.jsx's renderer formulas exactly (same constants,
+ * same origin convention) so the result renders identically to the primitive
+ * it replaces. Not every renderer type is covered — see the module doc at the
+ * bottom of this file for what's deliberately out of scope and why.
+ */
+export function shapeToPathDescriptors(shape) {
+  const type = shape.type;
+
+  switch (type) {
+    case "rect":
+    case "rectangle": {
+      const w = shape.width || 0, h = shape.height || 0;
+      return [{ d: rectD(w, h, shape.cornerRadius || 0), closed: true, ...style(shape) }];
+    }
+
+    case "circle": {
+      const r = Number(shape.radius) || 0;
+      return [{ d: ellipseD(r, r), closed: true, ...style(shape) }];
+    }
+
+    case "regularPolygon":
+    case "triangle":
+    case "pentagon":
+    case "hexagon": {
+      const sidesDefault = type === "triangle" ? 3 : type === "pentagon" ? 5 : type === "hexagon" ? 6 : 3;
+      const sides = shape.sides || sidesDefault;
+      const radius = shape.radius || 50;
+      return [{ d: regularPolygonD(sides, radius), closed: true, ...style(shape) }];
+    }
+
+    case "star": {
+      const numPoints = shape.numPoints || 5;
+      const innerRadius = shape.innerRadius || 20;
+      const outerRadius = shape.outerRadius || 50;
+      return [{ d: starD(numPoints, innerRadius, outerRadius), closed: true, ...style(shape) }];
+    }
+
+    case "wedge": {
+      const radius = shape.radius || 50;
+      const angle = shape.angle || 60;
+      return [{ d: wedgeD(radius, angle, !!shape.clockwise), closed: true, ...style(shape) }];
+    }
+
+    case "diamond": {
+      const w = shape.width || 100, h = shape.height || 100;
+      const d = `M 0 ${fmt(-h / 2)} L ${fmt(w / 2)} 0 L 0 ${fmt(h / 2)} L ${fmt(-w / 2)} 0 Z`;
+      return [{ d, closed: true, ...style(shape, { fill: shape.fill || "#c8c8e8" }) }];
+    }
+
+    case "parallelogram": {
+      const w = shape.width || 120, h = shape.height || 80, sk = shape.skewX || 20;
+      const d = `M ${fmt(-w / 2 + sk)} ${fmt(-h / 2)} L ${fmt(w / 2)} ${fmt(-h / 2)} L ${fmt(w / 2 - sk)} ${fmt(h / 2)} L ${fmt(-w / 2)} ${fmt(h / 2)} Z`;
+      return [{ d, closed: true, ...style(shape) }];
+    }
+
+    case "trapezoid": {
+      const w = shape.width || 140, h = shape.height || 80, tw = shape.topWidth || 80;
+      const d = `M ${fmt(-tw / 2)} ${fmt(-h / 2)} L ${fmt(tw / 2)} ${fmt(-h / 2)} L ${fmt(w / 2)} ${fmt(h / 2)} L ${fmt(-w / 2)} ${fmt(h / 2)} Z`;
+      return [{ d, closed: true, ...style(shape) }];
+    }
+
+    case "heart": {
+      const w = shape.width || 100, h = shape.height || 90;
+      const hw = w / 2, hh = h / 2;
+      const d = `M 0 ${fmt(hh * 0.5)} C ${fmt(-hw * 1.5)} ${fmt(-hh * 0.3)} ${fmt(-hw * 1.8)} ${fmt(-hh * 1.2)} ${fmt(-hw)} ${fmt(-hh * 0.8)} C ${fmt(-hw * 0.3)} ${fmt(-hh * 1.3)} 0 ${fmt(-hh * 0.6)} 0 ${fmt(-hh * 0.4)} C 0 ${fmt(-hh * 0.6)} ${fmt(hw * 0.3)} ${fmt(-hh * 1.3)} ${fmt(hw)} ${fmt(-hh * 0.8)} C ${fmt(hw * 1.8)} ${fmt(-hh * 1.2)} ${fmt(hw * 1.5)} ${fmt(-hh * 0.3)} 0 ${fmt(hh * 0.5)} Z`;
+      return [{ d, closed: true, ...style(shape, { fill: shape.fill || "#e8c8c8", stroke: shape.stroke || "#c8a0a0" }) }];
+    }
+
+    case "cloud": {
+      const w = shape.width || 140, h = shape.height || 90;
+      const r1 = h * 0.35, r2 = h * 0.28, r3 = h * 0.22;
+      const cx = -w * 0.2, cy = h * 0.05;
+      const d = `M ${fmt(-w / 2 + r3)} ${fmt(h / 4)} A${fmt(r3)} ${fmt(r3)} 0 0 1 ${fmt(-w / 2 + r3)} ${fmt(h / 4 - r3 * 2)} A${fmt(r2)} ${fmt(r2)} 0 0 1 ${fmt(cx)} ${fmt(-h / 2 + r1)} A${fmt(r1)} ${fmt(r1)} 0 0 1 ${fmt(w * 0.15)} ${fmt(-h / 4)} A${fmt(r2)} ${fmt(r2)} 0 0 1 ${fmt(w / 2 - r3)} ${fmt(h / 4 - r3 * 2)} A${fmt(r3)} ${fmt(r3)} 0 0 1 ${fmt(w / 2 - r3)} ${fmt(h / 4)} Z`;
+      return [{ d, closed: true, ...style(shape) }];
+    }
+
+    case "cross": {
+      const w = shape.width || 100, h = shape.height || 100, aw = shape.armWidth || 30;
+      const ax = aw / 2, ay = aw / 2;
+      const d = `M ${fmt(-ax)} ${fmt(-h / 2)} H ${fmt(ax)} V ${fmt(-ay)} H ${fmt(w / 2)} V ${fmt(ay)} H ${fmt(ax)} V ${fmt(h / 2)} H ${fmt(-ax)} V ${fmt(ay)} H ${fmt(-w / 2)} V ${fmt(-ay)} H ${fmt(-ax)} Z`;
+      return [{ d, closed: true, ...style(shape) }];
+    }
+
+    case "arrowShape": {
+      const w = shape.width || 120, h = shape.height || 80;
+      const neck = h * 0.55, tip = w * 0.6;
+      const d = `M ${fmt(-w / 2)} ${fmt(-neck / 2)} H ${fmt(tip - w / 2)} V ${fmt(-h / 2)} L ${fmt(w / 2)} 0 L ${fmt(tip - w / 2)} ${fmt(h / 2)} V ${fmt(neck / 2)} H ${fmt(-w / 2)} Z`;
+      return [{ d, closed: true, ...style(shape) }];
+    }
+
+    case "database": {
+      const w = shape.width || 100, h = shape.height || 120, ry = h * 0.1;
+      const bodyD = `M ${fmt(-w / 2)} ${fmt(-h / 2 + ry)} A ${fmt(w / 2)} ${fmt(ry)} 0 0 0 ${fmt(w / 2)} ${fmt(-h / 2 + ry)} L ${fmt(w / 2)} ${fmt(h / 2 - ry)} A ${fmt(w / 2)} ${fmt(ry)} 0 0 1 ${fmt(-w / 2)} ${fmt(h / 2 - ry)} Z`;
+      const lidD = `M ${fmt(-w / 2)} ${fmt(-h / 2 + ry)} A ${fmt(w / 2)} ${fmt(ry)} 0 0 1 ${fmt(w / 2)} ${fmt(-h / 2 + ry)}`;
+      return [
+        { d: bodyD, closed: true, ...style(shape) },
+        { d: lidD, closed: false, ...strokeOnly(shape) },
+      ];
+    }
+
+    case "document": {
+      const w = shape.width || 140, h = shape.height || 90;
+      const d = `M ${fmt(-w / 2)} ${fmt(-h / 2)} H ${fmt(w / 2)} V ${fmt(h / 2 - h * 0.2)} Q ${fmt(w * 0.2)} ${fmt(h / 2 + h * 0.1)} 0 ${fmt(h / 2 - h * 0.1)} Q ${fmt(-w * 0.2)} ${fmt(h / 2 - h * 0.3)} ${fmt(-w / 2)} ${fmt(h / 2 - h * 0.1)} Z`;
+      return [{ d, closed: true, ...style(shape) }];
+    }
+
+    case "delay": {
+      const w = shape.width || 140, h = shape.height || 80, rr = h / 2;
+      const d = `M ${fmt(-w / 2)} ${fmt(-h / 2)} H ${fmt(w / 2 - rr)} A ${fmt(rr)} ${fmt(rr)} 0 0 1 ${fmt(w / 2 - rr)} ${fmt(h / 2)} H ${fmt(-w / 2)} Z`;
+      return [{ d, closed: true, ...style(shape) }];
+    }
+
+    case "storedData": {
+      const w = shape.width || 140, h = shape.height || 80, rr = h / 4;
+      const d = `M ${fmt(-w / 2 + rr)} ${fmt(-h / 2)} H ${fmt(w / 2)} A ${fmt(rr)} ${fmt(rr)} 0 0 1 ${fmt(w / 2)} ${fmt(h / 2)} H ${fmt(-w / 2 + rr)} A ${fmt(rr)} ${fmt(rr)} 0 0 0 ${fmt(-w / 2 + rr)} ${fmt(-h / 2)} Z`;
+      return [{ d, closed: true, ...style(shape) }];
+    }
+
+    case "flowOr": {
+      const r = Math.min(shape.width || 80, shape.height || 80) / 2;
+      const sw = (shape.strokeWidth || 2) * 0.7;
+      return [
+        { d: ellipseD(r, r), closed: true, ...style(shape) },
+        { d: lineD([-r, 0, r, 0]), closed: false, ...strokeOnly(shape, { strokeWidth: sw }) },
+        { d: lineD([0, -r, 0, r]), closed: false, ...strokeOnly(shape, { strokeWidth: sw }) },
+      ];
+    }
+
+    // Generic path type — already has real segment-capable geometry, passthrough.
+    case "path":
+    case "bioPath": {
+      const d = shape.pathData || shape.data || "";
+      return [{ d, closed: /z\s*$/i.test(d.trim()), ...style(shape, { fill: shape.fill }) }];
+    }
+
+    case "bioCell": {
+      const w = shape.width || 140, h = shape.height || 100;
+      const nrx = w * (shape.nucleusRx || 0.3), nry = h * (shape.nucleusRy || 0.3);
+      return [
+        { d: ellipseD(w / 2, h / 2), closed: true, ...style(shape, { fill: shape.fillConfig ? undefined : (shape.fill || "#c8c8e8") }) },
+        { d: ellipseD(nrx, nry), closed: true, fill: shape.nucleusFill || "#8080c8", stroke: undefined, strokeWidth: 0, opacity: 0.5 },
+      ];
+    }
+
+    case "bioMitochondria": {
+      const w = shape.width || 130, h = shape.height || 70;
+      const rx = w / 2, ry = h / 2, sw = shape.strokeWidth || 2;
+      const descriptors = [{ d: ellipseD(rx, ry), closed: true, ...style(shape) }];
+      [-rx * 0.3, 0, rx * 0.3].forEach((cx) => {
+        const d = `M ${fmt(cx)} ${fmt(-ry * 0.6)} Q ${fmt(cx + rx * 0.2)} 0 ${fmt(cx)} ${fmt(ry * 0.6)}`;
+        descriptors.push({ d, closed: false, ...strokeOnly(shape, { strokeWidth: sw * 0.7, opacity: 0.6 }) });
+      });
+      return descriptors;
+    }
+
+    case "bioProtein": {
+      const w = shape.width || 100, h = shape.height || 80;
+      const d = `M ${fmt(-w / 2)} 0 Q ${fmt(-w * 0.4)} ${fmt(-h * 0.5)} 0 ${fmt(-h * 0.25)} Q ${fmt(w * 0.4)} 0 ${fmt(w / 2)} ${fmt(-h * 0.25)} Q ${fmt(w * 0.6)} ${fmt(h * 0.5)} ${fmt(w * 0.3)} ${fmt(h / 2)} Q 0 ${fmt(h * 0.3)} ${fmt(-w * 0.4)} ${fmt(h / 2)} Q ${fmt(-w * 0.6)} ${fmt(h * 0.2)} ${fmt(-w / 2)} 0 Z`;
+      return [{ d, closed: true, ...style(shape) }];
+    }
+
+    case "bioRibosome": {
+      const w = shape.width || 80, h = shape.height || 70;
+      const r1 = Math.min(w, h) * 0.35, r2 = r1 * 0.65;
+      return [
+        { d: ellipseD(r1, r1, -r2 * 0.3, r2 * 0.2), closed: true, ...style(shape) },
+        { d: ellipseD(r2, r2, r1 * 0.5, -r1 * 0.4), closed: true, ...style(shape) },
+      ];
+    }
+
+    case "bioDNA": {
+      const w = shape.width || 80, h = shape.height || 160;
+      const steps = 4, sw = shape.strokeWidth || 2;
+      const pts = Array.from({ length: steps + 1 }, (_, i) => i / steps);
+      const strandD = (sign) => pts.reduce((d, t, i) => {
+        const y = -h / 2 + t * h;
+        const x = sign * w * 0.3 * Math.sin(t * Math.PI * 2);
+        return i === 0 ? `M ${fmt(x)} ${fmt(y)}` : `${d} Q ${fmt(x + sign * w * 0.4)} ${fmt(y - h / (steps * 2))} ${fmt(x)} ${fmt(y)}`;
+      }, "");
+      const descriptors = [
+        { d: strandD(1), closed: false, ...strokeOnly(shape, { strokeWidth: sw }) },
+        { d: strandD(-1), closed: false, ...strokeOnly(shape, { strokeWidth: sw }) },
+      ];
+      pts.filter((_, i) => i > 0 && i < pts.length - 1).forEach((t) => {
+        const y = -h / 2 + t * h;
+        const x1 = w * 0.3 * Math.sin(t * Math.PI * 2), x2 = -w * 0.3 * Math.sin(t * Math.PI * 2);
+        descriptors.push({ d: lineD([x1, y, x2, y]), closed: false, ...strokeOnly(shape, { stroke: shape.fill || "#c8c8e8", strokeWidth: sw * 1.5 }) });
+      });
+      return descriptors;
+    }
+
+    case "bioChromosome": {
+      const w = shape.width || 60, h = shape.height || 140, hw = w / 2, hh = h / 2;
+      const armH = hh * 0.45, arm = hw * 0.45;
+      const bodyD = `M ${fmt(-arm)} ${fmt(-hh)} A ${fmt(arm)} ${fmt(arm)} 0 0 0 ${fmt(arm)} ${fmt(-hh)} V ${fmt(-armH)} A ${fmt(hw)} ${fmt(hw)} 0 0 1 ${fmt(arm)} ${fmt(armH)} V ${fmt(hh)} A ${fmt(arm)} ${fmt(arm)} 0 0 1 ${fmt(-arm)} ${fmt(hh)} V ${fmt(armH)} A ${fmt(hw)} ${fmt(hw)} 0 0 0 ${fmt(-arm)} ${fmt(-armH)} Z`;
+      return [
+        { d: bodyD, closed: true, ...style(shape) },
+        { d: ellipseD(hw * 0.8, hh * 0.06), closed: true, fill: shape.stroke || "#a0a0c8", stroke: undefined, strokeWidth: 0, opacity: 0.5 },
+      ];
+    }
+
+    case "bioNeuron": {
+      const w = shape.width || 140, h = shape.height || 140;
+      const r = Math.min(w, h) * 0.12, sw = shape.strokeWidth || 2;
+      const dendrites = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0]];
+      const dLen = Math.min(w, h) * 0.34;
+      const descriptors = dendrites.map(([dx, dy]) => ({
+        d: lineD([0, 0, dx * dLen, dy * dLen]), closed: false, ...strokeOnly(shape, { strokeWidth: sw * 0.8 }),
+      }));
+      descriptors.push({ d: lineD([0, 0, 0, h * 0.45]), closed: false, ...strokeOnly(shape, { strokeWidth: sw * 1.4 }) });
+      descriptors.push({ d: ellipseD(r, r), closed: true, ...style(shape, { strokeWidth: sw }) });
+      return descriptors;
+    }
+
+    case "bioVirus": {
+      const r = Math.min(shape.width || 120, shape.height || 120) / 2;
+      const spikes = shape.spikes || 8, sw = shape.strokeWidth || 2;
+      const spikeLen = r * 0.45;
+      const descriptors = Array.from({ length: spikes }, (_, i) => {
+        const a = (i / spikes) * Math.PI * 2;
+        return {
+          d: lineD([Math.cos(a) * r, Math.sin(a) * r, Math.cos(a) * (r + spikeLen), Math.sin(a) * (r + spikeLen)]),
+          closed: false, ...strokeOnly(shape, { strokeWidth: sw }),
+        };
+      });
+      descriptors.push({ d: ellipseD(r, r), closed: true, ...style(shape, { strokeWidth: sw }) });
+      return descriptors;
+    }
+
+    case "bioAntibody": {
+      const w = shape.width || 100, h = shape.height || 120, sw = shape.strokeWidth || 2;
+      const aw = w * 0.4, ah = h * 0.35, stemH = h * 0.45, er = w * 0.16;
+      return [
+        { d: lineD([0, h / 2, 0, ah - h / 2 + stemH * 0.1]), closed: false, ...strokeOnly(shape, { strokeWidth: sw * 1.2 }) },
+        { d: lineD([0, stemH * 0.1 - h / 2, aw, -h / 2 + ah * 0.3]), closed: false, ...strokeOnly(shape, { strokeWidth: sw }) },
+        { d: lineD([0, stemH * 0.1 - h / 2, -aw, -h / 2 + ah * 0.3]), closed: false, ...strokeOnly(shape, { strokeWidth: sw }) },
+        { d: ellipseD(er, er, aw, -h / 2 + ah * 0.3), closed: true, ...style(shape, { strokeWidth: sw }) },
+        { d: ellipseD(er, er, -aw, -h / 2 + ah * 0.3), closed: true, ...style(shape, { strokeWidth: sw }) },
+      ];
+    }
+
+    case "bioEnzyme": {
+      const w = shape.width || 100, h = shape.height || 90, sw = shape.strokeWidth || 2;
+      const hw = w / 2, hh = h / 2;
+      const d = `M ${fmt(-hw)} 0 Q ${fmt(-hw * 0.8)} ${fmt(-hh * 1.4)} 0 ${fmt(-hh * 0.7)} Q ${fmt(hw * 0.8)} ${fmt(-hh * 0.3)} ${fmt(hw * 0.6)} ${fmt(-hh * 1.1)} Q ${fmt(hw * 1.4)} ${fmt(-hh * 0.4)} ${fmt(hw)} 0 Q ${fmt(hw * 1.4)} ${fmt(hh * 0.4)} ${fmt(hw * 0.6)} ${fmt(hh * 1.1)} Q 0 ${fmt(hh * 0.5)} ${fmt(-hw * 0.5)} ${fmt(hh * 1.0)} Q ${fmt(-hw * 1.2)} ${fmt(hh * 0.3)} ${fmt(-hw)} 0 Z`;
+      return [{ d, closed: true, ...style(shape, { strokeWidth: sw }) }];
+    }
+
+    case "bioAnimalCell": {
+      const w = shape.width || 140, h = shape.height || 140, r = Math.min(w, h) / 2;
+      return [
+        { d: ellipseD(r, r), closed: true, ...style(shape, { fill: shape.fillConfig ? undefined : (shape.fill || "#d8d8f0") }) },
+        { d: ellipseD(r * 0.22, r * 0.22), closed: true, fill: shape.stroke || "#a0a0c8", stroke: undefined, strokeWidth: 0, opacity: 0.45 },
+        { d: ellipseD(r * 0.12, r * 0.12, r * 0.4, -r * 0.4), closed: true, fill: shape.stroke || "#a0a0c8", stroke: undefined, strokeWidth: 0, opacity: 0.3 },
+        { d: ellipseD(r * 0.08, r * 0.08, -r * 0.35, r * 0.4), closed: true, fill: shape.stroke || "#a0a0c8", stroke: undefined, strokeWidth: 0, opacity: 0.3 },
+      ];
+    }
+
+    case "bioPlantCell": {
+      const w = shape.width || 140, h = shape.height || 140, sw = shape.strokeWidth || 2;
+      const hw = w / 2, hh = h / 2;
+      return [
+        { d: rectD(w, h, 6, -hw, -hh), closed: true, ...style(shape, { fill: shape.fillConfig ? undefined : (shape.fill || "#c8e8c8"), stroke: shape.stroke || "#80a880", strokeWidth: sw }) },
+        { d: rectD(w * 0.85, h * 0.85, 4, -hw * 0.85, -hh * 0.85), closed: true, ...strokeOnly(shape, { stroke: shape.stroke || "#80a880", strokeWidth: sw * 0.6, opacity: 0.5 }) },
+        { d: ellipseD(Math.min(w, h) * 0.18, Math.min(w, h) * 0.18), closed: true, fill: shape.stroke || "#80a880", stroke: undefined, strokeWidth: 0, opacity: 0.4 },
+      ];
+    }
+
+    case "bioBasePair": {
+      const w = shape.width || 140, h = shape.height || 40, sw = shape.strokeWidth || 2;
+      const bw = w * 0.38, bh = h * 0.7;
+      return [
+        { d: rectD(bw, bh, 3, -w / 2, -bh / 2), closed: true, ...style(shape, { strokeWidth: sw }) },
+        { d: rectD(bw, bh, 3, w / 2 - bw, -bh / 2), closed: true, ...style(shape, { fill: shape.fillConfig ? undefined : (shape.fill || "#c8e8c8"), stroke: shape.stroke || "#80a880", strokeWidth: sw }) },
+        { d: lineD([-w / 2 + bw, 0, w / 2 - bw, 0]), closed: false, ...strokeOnly(shape, { strokeWidth: sw, dash: [4, 3] }) },
+      ];
+    }
+
+    case "bioProteinChain": {
+      const w = shape.width || 180, h = shape.height || 60, sw = shape.strokeWidth || 2;
+      const n = shape.nodes || 6, step = w / (n - 1), r = Math.min(h * 0.3, step * 0.35);
+      const pts = Array.from({ length: n }, (_, i) => ({ x: -w / 2 + i * step, y: Math.sin(i * 1.2) * h * 0.2 }));
+      const descriptors = pts.slice(0, -1).map((p, i) => ({
+        d: lineD([p.x, p.y, pts[i + 1].x, pts[i + 1].y]), closed: false, ...strokeOnly(shape, { strokeWidth: sw }),
+      }));
+      pts.forEach((p, i) => {
+        descriptors.push({
+          d: ellipseD(r, r, p.x, p.y), closed: true,
+          ...style(shape, { fill: i % 2 === 0 ? (shape.fillConfig ? undefined : (shape.fill || "#c8c8e8")) : "#c8e8c8", strokeWidth: sw }),
+        });
+      });
+      return descriptors;
+    }
+
+    default:
+      return null;
+  }
+}
+
+/**
+ * shapeToSegments(shape) — the primary entry point for "Convert to path".
+ * Returns an array of { segments, closed, fill, stroke, strokeWidth, opacity, dash }
+ * or null if `shape.type` isn't convertible (see CONVERTIBLE_SHAPE_TYPES).
+ */
+export function shapeToSegments(shape) {
+  const descriptors = shapeToPathDescriptors(shape);
+  if (!descriptors) return null;
+
+  return descriptors
+    .filter((desc) => desc.d)
+    .map(({ d, closed: hintClosed, ...rest }) => {
+      const { segments, closed } = pathDataToSegments(d);
+      return { segments, closed: closed || !!hintClosed, ...rest };
+    });
+}
+
+// ============================================================================
+// Deliberately NOT covered by shapeToSegments (documented, not silently
+// dropped — see handoff.md Phase 8a log for the reasoning):
+//   - ring, arc: the annulus/donut hole needs a fill-rule or multi-subpath
+//     winding trick this data model doesn't support yet.
+//   - text, label: converting to path means extracting font outlines, a
+//     different problem (no font-outline library chosen) from shape geometry.
+//   - image, img, sprite: raster content, not vector.
+//   - line, polyline, connector, arrow: arrowhead decorations plus
+//     curve/elbow/wavy/zigzag routing modes are a genuinely separate
+//     conversion problem from filled-shape geometry.
+//   - pattern-line, freehand, pencil: stroke-effect variants (double/dashed
+//     line styles, brush patterns) layered on top of raw point arrays.
+// ============================================================================

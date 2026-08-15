@@ -645,14 +645,15 @@ const KonvaImageComponent = ({ shape, commonProps }) => {
 
   React.useEffect(() => {
     let active = true;
+    const targetSize = { width: shape.width, height: shape.height };
     if (shape.url?.endsWith('.svg') && shape.colorOverrides && Object.keys(shape.colorOverrides).length > 0) {
       if (shape.svgSource) {
-         setSvgDataUrl(overrideSVGColorsToDataUrl(shape.svgSource, shape.colorOverrides));
+         setSvgDataUrl(overrideSVGColorsToDataUrl(shape.svgSource, shape.colorOverrides, undefined, targetSize));
       } else {
          fetch(shape.url)
            .then(r => r.text())
            .then(text => {
-             if (active) setSvgDataUrl(overrideSVGColorsToDataUrl(text, shape.colorOverrides));
+             if (active) setSvgDataUrl(overrideSVGColorsToDataUrl(text, shape.colorOverrides, undefined, targetSize));
            })
            .catch(err => console.error("Failed to fetch SVG for overrides", err));
       }
@@ -660,7 +661,7 @@ const KonvaImageComponent = ({ shape, commonProps }) => {
       setSvgDataUrl(shape.url);
     }
     return () => { active = false; };
-  }, [shape.url, shape.svgSource, shape.colorOverrides]);
+  }, [shape.url, shape.svgSource, shape.colorOverrides, shape.width, shape.height]);
 
   const [img] = useImage(svgDataUrl, "anonymous");
 

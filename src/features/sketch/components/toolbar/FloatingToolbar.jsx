@@ -27,8 +27,10 @@ import {
   AlignEndVertical,
   AlignCenterVertical,
   Palette,
-  Star
+  Star,
+  PenTool
 } from 'lucide-react';
+import { CONVERTIBLE_SHAPE_TYPES } from '@/utils';
 
 /**
  * Floating selection toolbar (Phase 6d, audit A4). Notes on fixes made to
@@ -137,13 +139,15 @@ export const FloatingToolbar = ({
       dropdown: [
         { id: 'favorite', icon: Star, label: 'Favorite', action: () => onAction('favorite') },
         { id: 'edit', icon: Palette, label: 'Edit Panel', action: () => onAction('editPanel') },
+        !isMultiselect && selectedShape && CONVERTIBLE_SHAPE_TYPES.has(selectedShape.type) &&
+          { id: 'convertToPath', icon: PenTool, label: 'Convert to Path', action: () => onAction('convertToPath') },
         { id: 'cut', icon: Scissors, label: 'Cut', action: () => onAction('cut') },
         // 'copyObject', not 'copy' -- ShapeContextMenu's "Copy style" button already dispatches onAction('copy') for a different feature
         { id: 'copy', icon: Copy, label: 'Copy', action: () => onAction('copyObject') },
         { id: 'duplicate', icon: Files, label: 'Duplicate', action: () => onAction('duplicate') },
         { id: 'paste', icon: Clipboard, label: 'Paste', action: () => onAction('paste') },
         { id: 'delete', icon: Trash2, label: 'Delete', action: () => onAction('delete'), danger: true }
-      ]
+      ].filter(Boolean)
     }
   ].filter(Boolean);
 

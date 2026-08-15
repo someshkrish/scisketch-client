@@ -270,12 +270,16 @@ const rewriteStyleBlocks = (doc, colorOverrides, currentColorFallback) => {
  * @param {string} svgText  Raw SVG markup
  * @param {Object} colorOverrides  { "#originalHex": "#newHex" | { fill, stroke, strokeWidth, opacity } }
  * @param {string} currentColorFallback  What currentColor resolves to (default black)
+ * @param {{width: number, height: number}} [targetSize]  Render size in canvas units; sets explicit
+ *   root width/height (× devicePixelRatio) so the browser rasterizes sharp instead of at intrinsic
+ *   size for Konva to upscale
  * @returns {string} data:image/svg+xml;base64,...
  */
 export const overrideSVGColorsToDataUrl = (
     svgText,
     colorOverrides,
-    currentColorFallback = "#000000"
+    currentColorFallback = "#000000",
+    targetSize = null
 ) => {
     const parser = new DOMParser();
     const doc = parser.parseFromString(svgText, "image/svg+xml");
@@ -376,6 +380,13 @@ export const overrideSVGColorsToDataUrl = (
                 }
             }
         });
+    }
+
+    if (targetSize && targetSize.width > 0 && targetSize.height > 0) {
+        const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+        const root = doc.documentElement;
+        root.setAttribute("width", String(targetSize.width * dpr));
+        root.setAttribute("height", String(targetSize.height * dpr));
     }
 
     const serializer = new XMLSerializer();

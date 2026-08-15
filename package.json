@@ -28,6 +28,7 @@
     "react-router-dom": "^6.28.0",
     "react-virtualized": "^9.22.5",
     "react-window": "^1.8.10",
+    "svgpath": "^2.6.0",
     "use-image": "^1.1.1",
     "xlsx": "^0.18.5"
   },

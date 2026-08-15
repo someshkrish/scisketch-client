@@ -26,9 +26,11 @@ import {
   RotateCcw,
   BoxSelect,
   MousePointer2,
-  Group
+  Group,
+  PenTool
 } from 'lucide-react';
 import { shapes } from '@/theme/colors';
+import { CONVERTIBLE_SHAPE_TYPES } from '@/utils';
 
 /**
  * Right-click menu for the canvas selection (Phase 6c, audit A5). Also
@@ -206,6 +208,13 @@ export const ShapeContextMenu = ({
               shortcut="⌥⌘C"
               onClick={() => { safeCall(onAction, 'copy'); onClose(); }}
             />
+            {selectedShape && CONVERTIBLE_SHAPE_TYPES.has(selectedShape.type) && (
+              <MenuItem
+                icon={PenTool}
+                label="Convert to path"
+                onClick={() => { safeCall(onAction, 'convertToPath'); onClose(); }}
+              />
+            )}
             <div style={divider} />
           </>
         )}

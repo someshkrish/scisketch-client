@@ -1,3 +1,4 @@
+export * from './PathGeometry';
 export * from './PathUtils';
 export * from './SVGSceneRenderer';
 export * from './SceneGraph';
