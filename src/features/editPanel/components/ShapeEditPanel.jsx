@@ -223,6 +223,50 @@ const OpacitySlider = ({ value, onChange }) => {
   );
 };
 
+// Blend mode row: label + native select. Values are Konva/canvas globalCompositeOperation
+// strings directly -- no translation layer needed between panel and renderer.
+const BLEND_MODES = [
+  { label: "Normal", value: "source-over" },
+  { label: "Multiply", value: "multiply" },
+  { label: "Screen", value: "screen" },
+  { label: "Overlay", value: "overlay" },
+  { label: "Darken", value: "darken" },
+  { label: "Lighten", value: "lighten" },
+  { label: "Color Dodge", value: "color-dodge" },
+  { label: "Color Burn", value: "color-burn" },
+  { label: "Hard Light", value: "hard-light" },
+  { label: "Soft Light", value: "soft-light" },
+  { label: "Difference", value: "difference" },
+  { label: "Exclusion", value: "exclusion" },
+  { label: "Hue", value: "hue" },
+  { label: "Saturation", value: "saturation" },
+  { label: "Color", value: "color" },
+  { label: "Luminosity", value: "luminosity" },
+];
+
+const BlendModeRow = ({ value, onChange }) => (
+  <div style={{
+    borderRadius: 12,
+    background: "#F8FAFC",
+    border: "1px solid #F1F5F9",
+    marginBottom: 6,
+    padding: 10,
+    display: "flex", alignItems: "center", justifyContent: "space-between",
+  }}>
+    <span style={sectionLabelStyle}>Blend Mode</span>
+    <select
+      value={value || "source-over"}
+      onChange={e => onChange(e.target.value)}
+      style={{
+        height: 28, fontSize: 12, border: "1px solid #E2E8F0", borderRadius: 7,
+        padding: "0 8px", background: "#FFFFFF", color: "#0F172A", cursor: "pointer",
+      }}
+    >
+      {BLEND_MODES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+    </select>
+  </div>
+);
+
 // Toggle switch
 const Toggle = ({ checked, onChange }) => (
   <div
@@ -464,6 +508,12 @@ const ShapeEditPanel = ({
         <OpacitySlider
           value={opacity}
           onChange={v => updateProperties(element.id, { opacity: v })}
+        />
+
+        {/* ── Blend mode (Phase 7c) ── */}
+        <BlendModeRow
+          value={element.blendMode}
+          onChange={v => updateProperties(element.id, { blendMode: v })}
         />
 
         {/* ── Corner Radius (rect / polygon only) ── */}

@@ -1232,6 +1232,9 @@ export const KonvaShapeRenderer = {
       scaleX: shape.scaleX ?? shape.scale ?? 1,
       scaleY: shape.scaleY ?? shape.scale ?? 1,
       strokeScaleEnabled: false,
+      // Phase 7c: applied here (not per-shape-type) so every shape gets it uniformly --
+      // a plain Konva/canvas compositing property, universally supported, no Tier A/B split.
+      globalCompositeOperation: shape.blendMode || 'source-over',
       // Additional properties handled specific to components
     };
 
