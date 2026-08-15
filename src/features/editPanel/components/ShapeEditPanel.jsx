@@ -441,16 +441,23 @@ const ShapeEditPanel = ({
             onChange={v => updateProperties(element.id, { strokeWidth: v })}
           />
 
-          {/* Stroke position */}
-          <SegmentPill
-            options={[
-              { label: "Inside", value: "inside" },
-              { label: "Center", value: "center" },
-              { label: "Outside", value: "outside" },
-            ]}
-            value={element.strokePosition || "center"}
-            onChange={v => updateProperties(element.id, { strokePosition: v })}
-          />
+          {/* Stroke position -- only rect/circle implement true inside/outside offset
+              (by shrinking/growing width/height, an approximation that only makes sense
+              for those two types). True inside/outside on a star or an arbitrary path is
+              an offset-curve geometry problem that belongs to Phase 8, not here -- so the
+              control is hidden rather than shown and silently doing nothing. See handoff.md,
+              Phase 7 build spec. */}
+          {["rect", "rectangle", "circle", "ellipse"].includes(element.type) && (
+            <SegmentPill
+              options={[
+                { label: "Inside", value: "inside" },
+                { label: "Center", value: "center" },
+                { label: "Outside", value: "outside" },
+              ]}
+              value={element.strokePosition || "center"}
+              onChange={v => updateProperties(element.id, { strokePosition: v })}
+            />
+          )}
         </SectionCard>
 
         {/* ── Opacity slider ── */}

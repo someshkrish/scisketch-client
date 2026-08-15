@@ -1154,6 +1154,61 @@ const createTextPathData = (shape, width, height) => {
 };
 
 // ============================================================================
+// GENERIC INNER SHADOW SUPPORT (Phase 7b)
+// ============================================================================
+
+// Every ShapeEditPanel-routed type except rect/rectangle/circle/ellipse, which already
+// cache + filter internally in KonvaRectComponent/KonvaCircleComponent. Mirrors
+// editPanelRegistry.js's ShapeEditPanel entries -- text/image/line-family types have
+// their own panels and never offer this control.
+const INNER_SHADOW_WRAPPABLE_TYPES = new Set([
+  'polygon', 'regularPolygon', 'path', 'star', 'wedge', 'ring', 'arc',
+  'triangle', 'pentagon', 'hexagon',
+  'bioCell', 'bioMitochondria', 'bioProtein', 'bioRibosome', 'bioPath', 'bioDNA',
+  'bioChromosome', 'bioNeuron', 'bioVirus', 'bioAntibody', 'bioEnzyme',
+  'bioAnimalCell', 'bioPlantCell', 'bioBasePair', 'bioProteinChain',
+  'diamond', 'parallelogram', 'trapezoid', 'heart', 'cloud', 'cross', 'arrowShape',
+  'database', 'document', 'delay', 'flowOr', 'storedData',
+]);
+
+// Wraps whatever a switch case rendered (a single Konva primitive or a Group of several)
+// with the same cache-then-filter dance KonvaRectComponent/KonvaCircleComponent do inline.
+// Works uniformly on both because Konva's .cache() rasterizes any node -- including a
+// Group -- into one bitmap before InnerShadowFilter ever runs, so the filter (which only
+// reads pixels) doesn't need to know what's inside.
+const InnerShadowWrapper = ({ shape, children }) => {
+  const nodeRef = React.useRef(null);
+  const hasInnerShadow = shape.innerShadow?.enabled;
+  const is = shape.innerShadow || {};
+
+  React.useEffect(() => {
+    const node = nodeRef.current;
+    if (!node) return;
+    if (hasInnerShadow) {
+      const pad = Math.max(Math.abs(is.x || 0), Math.abs(is.y || 0)) + (is.blur || 0) + 20;
+      node.cache({ pixelRatio: 2, padding: pad });
+      node.filters([InnerShadowFilter]);
+    } else {
+      node.clearCache();
+      node.filters(null);
+    }
+  }, [
+    hasInnerShadow, is.x, is.y, is.blur, is.color, is.opacity,
+    shape.width, shape.height, shape.fill, shape.fillConfig,
+    shape.stroke, shape.strokeWidth, shape.opacity,
+  ]);
+
+  return React.cloneElement(children, {
+    ref: nodeRef,
+    innerShadowColor: is.color || '#000000',
+    innerShadowBlur: is.blur || 0,
+    innerShadowOffsetX: is.x || 0,
+    innerShadowOffsetY: is.y || 0,
+    innerShadowOpacity: is.opacity || 0,
+  });
+};
+
+// ============================================================================
 // KONVA SHAPE CONFIGURATION
 // ============================================================================
 
@@ -1216,6 +1271,7 @@ export const KonvaShapeRenderer = {
     // so they need the same gradient-vs-solid choice applied to each one's own `fill` explicitly.
     const bodyFillProps = (fallback) => (shape.fillConfig ? fillProps : { fill: shape.fill || fallback });
 
+    const renderedShapeElement = (() => {
     switch (shape.type) {
       case "rect":
       case "rectangle": {
@@ -1910,6 +1966,17 @@ export const KonvaShapeRenderer = {
          );
        }
     }
+    })();
+
+    // Inner shadow needs its node cached + filtered (see InnerShadowFilter above), which
+    // Tier A (rect/circle) already does internally in KonvaRectComponent/KonvaCircleComponent
+    // -- skip those here to avoid caching twice. Every other ShapeEditPanel-routed type
+    // (the same Tier B list the gradient fix above covers) gets it generically instead of
+    // needing its own copy of the useRef/useEffect/.cache() dance.
+    if (renderedShapeElement && shape.innerShadow?.enabled && INNER_SHADOW_WRAPPABLE_TYPES.has(shape.type)) {
+      return <InnerShadowWrapper key={shape.id} shape={shape}>{renderedShapeElement}</InnerShadowWrapper>;
+    }
+    return renderedShapeElement;
   }
 };
 
