@@ -17,6 +17,11 @@ const panelShellStyle = {
   flexDirection: "column",
   overflowY: "auto",
   overflowX: "hidden",
+  // FloatingToolbar (same relative-positioned CanvasArea container) is a sibling
+  // absolute element with an explicit z-40. Without an explicit zIndex here this
+  // panel stacks below it regardless of DOM order, so the toolbar intercepts
+  // clicks on whatever panel content it happens to overlap.
+  zIndex: 50,
 };
 
 const EditorPanel = ({
