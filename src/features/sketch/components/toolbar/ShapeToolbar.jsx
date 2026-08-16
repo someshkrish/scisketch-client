@@ -60,6 +60,30 @@ export const ShapeContextMenu = ({
   const [submenuFlipUp, setSubmenuFlipUp] = useState({});
   const menuRef = React.useRef(null);
   const submenuRefs = React.useRef({});
+  const closeSubmenuTimerRef = React.useRef(null);
+
+  // A diagonal mouse move from a submenu-triggering item toward its submenu
+  // panel (e.g. "Boolean" -> "Union") briefly crosses whatever row sits
+  // between them, and that row's own onMouseEnter used to close the submenu
+  // immediately -- the classic nested-menu "safe triangle" problem. Closing
+  // on a short delay instead (cancelled if the submenu or its trigger is
+  // re-entered in time) is the standard fix every OS/UI-library context menu
+  // uses. Shared here so it fixes every submenu (Align, Flip, Boolean), not
+  // just the one that got reported.
+  const cancelSubmenuClose = () => {
+    if (closeSubmenuTimerRef.current) {
+      clearTimeout(closeSubmenuTimerRef.current);
+      closeSubmenuTimerRef.current = null;
+    }
+  };
+  const scheduleSubmenuClose = () => {
+    cancelSubmenuClose();
+    closeSubmenuTimerRef.current = setTimeout(() => {
+      setActiveSubmenu(null);
+      closeSubmenuTimerRef.current = null;
+    }, 200);
+  };
+  React.useEffect(() => () => cancelSubmenuClose(), []);
 
   const isMulti = !selectedShape;
   const isFlipEnabled = !isMulti && !['text', 'circle', 'line', 'arrow', 'freehand', 'pencil', 'connector', 'polyline'].includes(selectedShape.type);
@@ -156,8 +180,11 @@ export const ShapeContextMenu = ({
     ...(flipUp ? { bottom: 0 } : { top: 0 }),
   });
 
-  // Reusable menu item with local hover state
-  const MenuItem = ({ icon: Icon, label, shortcut, danger, onClick, hasSubmenu, submenuId, isActive }) => {
+  // Reusable menu item with local hover state. isSubmenuItem marks an item
+  // rendered *inside* a submenu panel (e.g. Union/Subtract) -- entering one
+  // must cancel any pending close, not schedule one, or the submenu closes
+  // out from under the cursor the moment the user stops moving on it.
+  const MenuItem = ({ icon: Icon, label, shortcut, danger, onClick, hasSubmenu, submenuId, isActive, isSubmenuItem = false }) => {
     const [hovered, setHovered] = useState(false);
     const bg = hovered
       ? (danger ? '#FEF2F2' : '#F1F5F9')
@@ -168,8 +195,14 @@ export const ShapeContextMenu = ({
         onClick={onClick}
         onMouseEnter={() => {
           setHovered(true);
-          if (hasSubmenu) setActiveSubmenu(submenuId);
-          else setActiveSubmenu(null);
+          if (hasSubmenu) {
+            cancelSubmenuClose();
+            setActiveSubmenu(submenuId);
+          } else if (isSubmenuItem) {
+            cancelSubmenuClose();
+          } else {
+            scheduleSubmenuClose();
+          }
         }}
         onMouseLeave={() => setHovered(false)}
       >
@@ -229,6 +262,38 @@ export const ShapeContextMenu = ({
             onClick={() => { safeCall(onAction, 'group'); onClose(); }}
           />
         )}
+        {isMulti && (
+          <div style={{ position: 'relative' }}>
+            <MenuItem
+              label="Boolean"
+              hasSubmenu
+              submenuId="boolean"
+              isActive={activeSubmenu === 'boolean'}
+            />
+            {activeSubmenu === 'boolean' && (
+              <div
+                ref={el => { submenuRefs.current['boolean'] = el; }}
+                style={getSubmenuContainerStyle(submenuFlipUp['boolean'], submenuFlipLeft)}
+                onMouseEnter={cancelSubmenuClose}
+                onMouseLeave={scheduleSubmenuClose}
+              >
+                {[
+                  { label: 'Union',     act: 'booleanUnite' },
+                  { label: 'Subtract',  act: 'booleanSubtract' },
+                  { label: 'Intersect', act: 'booleanIntersect' },
+                  { label: 'Exclude',   act: 'booleanExclude' },
+                ].map(item => (
+                  <MenuItem
+                    key={item.act}
+                    label={item.label}
+                    isSubmenuItem
+                    onClick={() => { safeCall(onAction, item.act); onClose(); }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <MenuItem
           icon={ChevronsUp}
           label="Bring to front"
@@ -268,7 +333,8 @@ export const ShapeContextMenu = ({
               <div
                 ref={el => { submenuRefs.current['align'] = el; }}
                 style={getSubmenuContainerStyle(submenuFlipUp['align'], submenuFlipLeft)}
-                onMouseLeave={() => setActiveSubmenu(null)}
+                onMouseEnter={cancelSubmenuClose}
+                onMouseLeave={scheduleSubmenuClose}
               >
                 {[
                   { label: 'Align left',   act: 'alignLeft' },
@@ -281,6 +347,7 @@ export const ShapeContextMenu = ({
                   <MenuItem
                     key={item.act}
                     label={item.label}
+                    isSubmenuItem
                     onClick={() => { safeCall(onAction, item.act); onClose(); }}
                   />
                 ))}
@@ -323,10 +390,11 @@ export const ShapeContextMenu = ({
               <div
                 ref={el => { submenuRefs.current['flip'] = el; }}
                 style={getSubmenuContainerStyle(submenuFlipUp['flip'], submenuFlipLeft)}
-                onMouseLeave={() => setActiveSubmenu(null)}
+                onMouseEnter={cancelSubmenuClose}
+                onMouseLeave={scheduleSubmenuClose}
               >
-                <MenuItem icon={FlipHorizontal} label="Flip horizontal" onClick={() => { safeCall(onFlip, 'horizontal'); onClose(); }} />
-                <MenuItem icon={FlipVertical}   label="Flip vertical"   onClick={() => { safeCall(onFlip, 'vertical');   onClose(); }} />
+                <MenuItem icon={FlipHorizontal} label="Flip horizontal" isSubmenuItem onClick={() => { safeCall(onFlip, 'horizontal'); onClose(); }} />
+                <MenuItem icon={FlipVertical}   label="Flip vertical"   isSubmenuItem onClick={() => { safeCall(onFlip, 'vertical');   onClose(); }} />
               </div>
             )}
           </div>

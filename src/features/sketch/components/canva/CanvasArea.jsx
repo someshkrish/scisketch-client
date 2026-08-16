@@ -17,7 +17,11 @@ import {
   segmentsToPathData,
   CONVERTIBLE_SHAPE_TYPES,
   findClosestPointOnPath,
-  splitCubicBezierAt
+  splitCubicBezierAt,
+  transformSegments,
+  pathDataToSegmentGroups,
+  segmentGroupsToPathData,
+  booleanOpReduce
 } from '@/utils';
 import {
   Selection,
@@ -2226,6 +2230,128 @@ const CanvasArea = ({
     });
   }, [selectedIds, selectedShape, activeSlide.sceneGraph, pushSceneGraphUpdate]);
 
+  // Phase 8d -- boolean ops on a 2+ selection. Each input's segments live in
+  // its OWN local space (relative to its own transform), but paper.js has no
+  // notion of that -- combining raw local pathData would ignore each shape's
+  // actual position/rotation/scale. transformSegments bakes each shape's
+  // full transform into its pathData first so the op runs in one shared
+  // (world) space, matching what the user visually sees overlapping.
+  const handleBooleanOp = useCallback(async (opType) => {
+    const beforeSceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    if (!beforeSceneGraph?.nodes) return;
+
+    const targetIds = selectedTopLevelIds;
+    if (targetIds.length < 2) return;
+
+    const worldPathDatas = [];
+    targetIds.forEach((id) => {
+      const node = beforeSceneGraph.nodes[id];
+      if (!node) return;
+      const transform = node.transform || {};
+
+      let localSegments;
+      let closed;
+      if ((node.type === 'path' || node.type === 'bioPath') && Array.isArray(node.properties?.segments)) {
+        localSegments = node.properties.segments;
+        closed = node.properties.closed || false;
+      } else if (CONVERTIBLE_SHAPE_TYPES.has(node.type)) {
+        const flatShape = {
+          id: node.id,
+          type: node.type,
+          x: transform.x || 0,
+          y: transform.y || 0,
+          rotation: transform.rotation || 0,
+          scaleX: transform.scaleX || 1,
+          scaleY: transform.scaleY || 1,
+          ...node.properties,
+        };
+        const descriptors = shapeToSegments(flatShape);
+        if (!descriptors?.length) return;
+        // A compound shape's own separate-fill sub-elements (e.g. bioCell's
+        // body+nucleus) aren't a single boolean-op input -- take only the
+        // first (outermost/body) descriptor rather than silently combining
+        // sub-elements that were never meant to merge.
+        localSegments = descriptors[0].segments;
+        closed = descriptors[0].closed;
+      } else {
+        return;
+      }
+
+      const worldSegments = transformSegments(localSegments, transform);
+      worldPathDatas.push(segmentsToPathData(worldSegments, closed));
+    });
+
+    if (worldPathDatas.length < 2) return;
+
+    const resultPathData = await booleanOpReduce(worldPathDatas, opType);
+    const groups = pathDataToSegmentGroups(resultPathData);
+    if (!groups.length) return;
+
+    const allPoints = groups.flatMap((g) => g.segments);
+    const minX = Math.min(...allPoints.map((p) => p.x));
+    const minY = Math.min(...allPoints.map((p) => p.y));
+    const maxX = Math.max(...allPoints.map((p) => p.x));
+    const maxY = Math.max(...allPoints.map((p) => p.y));
+
+    const localGroups = groups.map((g) => ({
+      closed: g.closed,
+      segments: g.segments.map((s) => ({ ...s, x: s.x - minX, y: s.y - minY })),
+    }));
+
+    // A single-boundary result (the common case, and the accept-criteria
+    // example) is fully re-editable via 8c: segments/pathData both derive
+    // from the same data, per the "pathData is derived, never hand-edited"
+    // rule. A compound result (the op produced a hole) renders correctly
+    // either way, but 8c's overlay only understands one flat segment list --
+    // documented limitation, not a silent one: segments/closed reflect only
+    // the outer boundary, while pathData keeps every subpath so the hole
+    // still displays right.
+    const primary = localGroups[0];
+    const finalPathData = localGroups.length > 1
+      ? segmentGroupsToPathData(localGroups)
+      : segmentsToPathData(primary.segments, primary.closed);
+
+    const timestamp = new Date().toISOString();
+    const newId = `path-${Date.now()}`;
+    const rootId = beforeSceneGraph.root;
+    let nextNodes = { ...beforeSceneGraph.nodes };
+    targetIds.forEach((id) => { delete nextNodes[id]; });
+    nextNodes[rootId] = {
+      ...nextNodes[rootId],
+      children: nextNodes[rootId].children.filter((id) => !targetIds.includes(id)).concat(newId),
+    };
+    nextNodes[newId] = {
+      id: newId,
+      type: 'path',
+      parent: rootId,
+      children: [],
+      transform: { x: minX, y: minY, rotation: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 },
+      properties: {
+        visible: true,
+        draggable: true,
+        locked: false,
+        segments: primary.segments,
+        closed: primary.closed,
+        pathData: finalPathData,
+        width: maxX - minX,
+        height: maxY - minY,
+        fill: '#c8c8e8',
+        stroke: '#334155',
+        strokeWidth: 2,
+        opacity: 1,
+      },
+      metadata: { createdAt: timestamp, modifiedAt: timestamp },
+    };
+
+    const nextSg = { ...beforeSceneGraph, nodes: nextNodes };
+    pushSceneGraphUpdate(nextSg, {
+      trackHistory: true,
+      historyBeforeSceneGraph: beforeSceneGraph,
+      historyLabel: `boolean-${opType}`,
+    });
+    updateSelection((s) => s.set(newId));
+  }, [selectedTopLevelIds, activeSlide.sceneGraph, pushSceneGraphUpdate, updateSelection]);
+
   const handleSelectAllSame = useCallback((matchToken = null) => {
     const sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
     if (!sceneGraph?.nodes || !selectedShape) return;
@@ -2334,6 +2460,9 @@ const CanvasArea = ({
           updateSelection((s) => s.set(newGroupId ? [newGroupId] : []));
         }
       }
+    } else if (['booleanUnite', 'booleanSubtract', 'booleanIntersect', 'booleanExclude'].includes(action)) {
+      const opType = { booleanUnite: 'unite', booleanSubtract: 'subtract', booleanIntersect: 'intersect', booleanExclude: 'exclude' }[action];
+      handleBooleanOp(opType);
     } else if (action === 'ungroup') {
       if (selectedGroupId) {
         const result = ungroupOneLevel(activeSlide.sceneGraph, selectedGroupId);

@@ -15,13 +15,28 @@ const fmt = (n) => (Math.round(n * 1e6) / 1e6);
 
 /**
  * Serialize a segment list into an SVG path `d` string. Emits `L` for anchor
- * pairs with no handles (both zero) so straight edges stay simple, `C` otherwise.
+ * pairs with no handles (both zero) so straight edges stay simple, `C`
+ * otherwise.
+ *
+ * Closing edge, deliberately not uniform: a straight closing edge is left
+ * to the trailing `Z` (`closePath()` also gives stroked shapes a proper
+ * corner join at the seam, not just two overlapping line caps — a bare
+ * duplicate "L back to start" loses that). A *curved* closing edge can't be
+ * expressed by `Z` at all, so it's drawn explicitly as `C` — but then no
+ * trailing `Z` follows, because re-closing an already-explicitly-closed
+ * curve creates a zero-length duplicate anchor at the start point that
+ * confuses external path parsers (paper.js's boolean ops, Phase 8d,
+ * produced degenerate slivers from exactly this on a converted circle,
+ * until this was found). Round-trip safety either way:
+ * pathDataToSegments already treats a path that ends exactly where it
+ * started as closed even with no `Z` present.
  */
 export function segmentsToPathData(segments, closed) {
   if (!Array.isArray(segments) || segments.length === 0) return "";
   const n = segments.length;
   let d = `M ${fmt(segments[0].x)} ${fmt(segments[0].y)}`;
-  const steps = closed ? n : n - 1;
+  const steps = n - 1; // the closing edge (last -> first), only when closed, is handled separately below
+  let closingEdgeIsCurve = false;
 
   for (let i = 0; i < steps; i++) {
     const cur = segments[i];
@@ -38,7 +53,20 @@ export function segmentsToPathData(segments, closed) {
     }
   }
 
-  if (closed) d += " Z";
+  if (closed && n > 1) {
+    const last = segments[n - 1];
+    const first = segments[0];
+    const outX = last.outX || 0, outY = last.outY || 0;
+    const inX = first.inX || 0, inY = first.inY || 0;
+    closingEdgeIsCurve = Boolean(outX || outY || inX || inY);
+    if (closingEdgeIsCurve) {
+      const c1x = last.x + outX, c1y = last.y + outY;
+      const c2x = first.x + inX, c2y = first.y + inY;
+      d += ` C ${fmt(c1x)} ${fmt(c1y)} ${fmt(c2x)} ${fmt(c2y)} ${fmt(first.x)} ${fmt(first.y)}`;
+    }
+  }
+
+  if (closed && !closingEdgeIsCurve) d += " Z";
   return d;
 }
 
@@ -147,6 +175,224 @@ export function pathDataToSegments(pathData) {
   }
 
   return { segments, closed };
+}
+
+/**
+ * Like pathDataToSegments, but correctly splits a *compound* path (multiple
+ * M...Z subpaths, e.g. a shape with a hole) into one {segments, closed} group
+ * per subpath instead of silently merging them into one corrupted segment
+ * list. pathDataToSegments only ever sees single-subpath data from 8a/8b/8c
+ * (the pen tool and shape converter never produce holes), so it stays as the
+ * single-subpath API everything else already depends on; this is the one
+ * Phase 8d needs for boolean-op results, which paper.js can legitimately
+ * return as compound.
+ */
+export function pathDataToSegmentGroups(pathData) {
+  if (!pathData || !pathData.trim()) return [];
+  const normalized = new svgpath(pathData).abs().unarc().unshort();
+  const commands = normalized.segments;
+
+  const groups = [];
+  let segments = null;
+  let closed = false;
+  let cur = { x: 0, y: 0 };
+  let start = { x: 0, y: 0 };
+
+  const flush = () => {
+    if (!segments || segments.length === 0) return;
+    if (segments.length > 1) {
+      const last = segments[segments.length - 1];
+      const first = segments[0];
+      if (Math.abs(last.x - first.x) < 1e-6 && Math.abs(last.y - first.y) < 1e-6) {
+        first.inX = last.inX;
+        first.inY = last.inY;
+        segments.pop();
+        closed = true;
+      }
+    }
+    groups.push({ segments, closed });
+  };
+
+  const pushAnchor = (x, y) => {
+    const seg = { x, y, inX: 0, inY: 0, outX: 0, outY: 0 };
+    segments.push(seg);
+    return seg;
+  };
+
+  for (const seg of commands) {
+    const [cmd, ...args] = seg;
+    switch (cmd) {
+      case "M": {
+        flush();
+        segments = [];
+        closed = false;
+        const [x, y] = args;
+        pushAnchor(x, y);
+        cur = { x, y };
+        start = { x, y };
+        break;
+      }
+      case "L": {
+        const [x, y] = args;
+        pushAnchor(x, y);
+        cur = { x, y };
+        break;
+      }
+      case "H": {
+        const [x] = args;
+        pushAnchor(x, cur.y);
+        cur = { x, y: cur.y };
+        break;
+      }
+      case "V": {
+        const [y] = args;
+        pushAnchor(cur.x, y);
+        cur = { x: cur.x, y };
+        break;
+      }
+      case "C": {
+        const [c1x, c1y, c2x, c2y, x, y] = args;
+        const prev = segments[segments.length - 1];
+        prev.outX = c1x - prev.x;
+        prev.outY = c1y - prev.y;
+        const next = pushAnchor(x, y);
+        next.inX = c2x - x;
+        next.inY = c2y - y;
+        cur = { x, y };
+        break;
+      }
+      case "Q": {
+        const [qx, qy, x, y] = args;
+        const prev = segments[segments.length - 1];
+        const c1x = prev.x + (2 / 3) * (qx - prev.x);
+        const c1y = prev.y + (2 / 3) * (qy - prev.y);
+        const c2x = x + (2 / 3) * (qx - x);
+        const c2y = y + (2 / 3) * (qy - y);
+        prev.outX = c1x - prev.x;
+        prev.outY = c1y - prev.y;
+        const next = pushAnchor(x, y);
+        next.inX = c2x - x;
+        next.inY = c2y - y;
+        cur = { x, y };
+        break;
+      }
+      case "Z":
+      case "z": {
+        closed = true;
+        cur = start;
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  flush();
+
+  return groups;
+}
+
+/** Inverse of pathDataToSegmentGroups — joins each group's own pathData with a space, which is valid SVG/Konva `d` syntax for a compound (multi-subpath) path. */
+export function segmentGroupsToPathData(groups) {
+  return groups.map((g) => segmentsToPathData(g.segments, g.closed)).join(" ");
+}
+
+/** Local (node-relative) segments -> world-space segments, given the node's own transform. Handles are deltas, so they only need rotation+scale, not translation. */
+export function transformSegments(segments, transform) {
+  const rotation = transform?.rotation || 0;
+  const scaleX = transform?.scaleX ?? 1;
+  const scaleY = transform?.scaleY ?? 1;
+  const tx = transform?.x || 0;
+  const ty = transform?.y || 0;
+  const rad = (rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+
+  const transformDelta = (dx, dy) => {
+    const sx = dx * scaleX;
+    const sy = dy * scaleY;
+    return { x: sx * cos - sy * sin, y: sx * sin + sy * cos };
+  };
+
+  return segments.map((s) => {
+    const anchorDelta = transformDelta(s.x, s.y);
+    const outD = transformDelta(s.outX || 0, s.outY || 0);
+    const inD = transformDelta(s.inX || 0, s.inY || 0);
+    return {
+      x: tx + anchorDelta.x,
+      y: ty + anchorDelta.y,
+      outX: outD.x,
+      outY: outD.y,
+      inX: inD.x,
+      inY: inD.y,
+    };
+  });
+}
+
+// ============================================================================
+// Boolean operations (Phase 8d) — headless paper.js, dynamic-imported only
+// inside this function so no user who never runs a boolean op downloads it.
+// paper.js is the only mature JS library doing boolean ops on real bezier
+// geometry (PathItem.unite/subtract/intersect/exclude) rather than flattening
+// curves to polylines first — see handoff.md's Phase 8 spec for the full
+// comparison against polygon-clipping/martinez (rejected: straight-line only).
+// ============================================================================
+
+/**
+ * Runs one boolean op between two SVG path-data strings, both assumed to
+ * already be in the same coordinate space (world space — see
+ * transformSegments; paper.js has no notion of each input's own local
+ * transform). Returns the result as a path-data string, which may be
+ * compound (has a hole) — see pathDataToSegmentGroups for parsing that back.
+ */
+export async function booleanOpPathData(dataA, dataB, opType) {
+  const paperModule = await import("paper");
+  const paper = paperModule.default || paperModule;
+  const project = new paper.Project();
+  try {
+    const pathA = paper.Path.create(dataA);
+    const pathB = paper.Path.create(dataB);
+    // paper.js's own SVG parser only calls closePath() on an explicit `Z`
+    // command (verified in its source) -- it does NOT infer closure just
+    // because the last drawn point coincides with the first. segmentsToPathData
+    // deliberately omits the trailing `Z` when a path's closing edge is a
+    // curve (needed to avoid feeding paper.js a duplicate zero-length anchor,
+    // which produced degenerate slivers -- see the Phase 8d log), so a
+    // circle/ellipse/smooth-closed shape's pathData string alone leaves
+    // paper.js treating it as *open*, and boolean ops on an open path replace
+    // the missing final edge with a straight chord instead of the real curve
+    // -- the "cut" bug. closePath() (not just setting .closed = true) is the
+    // fix: it's paper.js's own mechanism for exactly this "ends where it
+    // started, now merge and close" case, matching what its SVG parser does
+    // for `Z`. Boolean ops only make sense on closed/fillable shapes anyway,
+    // so this is safe unconditionally, not just for the curved-closing case.
+    pathA.closePath();
+    pathB.closePath();
+    let result;
+    switch (opType) {
+      case "unite": result = pathA.unite(pathB); break;
+      case "subtract": result = pathA.subtract(pathB); break;
+      case "intersect": result = pathA.intersect(pathB); break;
+      case "exclude": result = pathA.exclude(pathB); break;
+      default: throw new Error(`Unknown boolean op: ${opType}`);
+    }
+    const resultPathData = result.pathData;
+    result.remove();
+    pathA.remove();
+    pathB.remove();
+    return resultPathData;
+  } finally {
+    project.remove();
+  }
+}
+
+/** Folds a boolean op left across 2+ path-data strings (all in the same coordinate space): op(op(op(a, b), c), d)... */
+export async function booleanOpReduce(pathDataList, opType) {
+  if (!pathDataList || pathDataList.length < 2) return pathDataList?.[0] || "";
+  let result = pathDataList[0];
+  for (let i = 1; i < pathDataList.length; i++) {
+    result = await booleanOpPathData(result, pathDataList[i], opType);
+  }
+  return result;
 }
 
 // ============================================================================
