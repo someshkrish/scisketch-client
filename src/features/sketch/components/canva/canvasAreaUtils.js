@@ -15,10 +15,19 @@ export const pointerToWorld = (stage, pointer) => {
   };
 };
 
-export const getRootGroup = (groupID, groupIdVsParentMap) => {
+// Phase 9b -- `stopAtParentId`, when given, halts the climb at the node
+// whose *parent* is `stopAtParentId` instead of climbing all the way to the
+// outermost group. That's the isolation-mode boundary: while isolated,
+// clicking anything under the isolation root should resolve to "the direct
+// child of the isolation root that contains this," not the true top-level
+// group above it. Omitted (the default), this is the original unconditional
+// full climb every pre-9b call site still relies on.
+export const getRootGroup = (groupID, groupIdVsParentMap, stopAtParentId = null) => {
   let current = groupID;
   while (groupIdVsParentMap[current] != null) {
-    current = groupIdVsParentMap[current];
+    const parent = groupIdVsParentMap[current];
+    if (stopAtParentId != null && parent === stopAtParentId) break;
+    current = parent;
   }
   return current;
 };

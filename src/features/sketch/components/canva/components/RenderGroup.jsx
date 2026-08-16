@@ -11,6 +11,7 @@ const RenderGroup = React.memo(({
   isDragging,
   handlers,
   groupIdVsParentMap,
+  isolationRootId = null,
   onHover,
   onUnhover,
   onContextMenu,
@@ -26,7 +27,10 @@ const RenderGroup = React.memo(({
     handleTransformEnd,
   } = handlers;
 
-  const isNestedGroup = parentGroupId != null;
+  // Phase 9b -- a direct child of the isolation root behaves like a
+  // top-level group (draggable, selects itself) even though it's still
+  // structurally nested; anything deeper stays governed normally.
+  const isNestedGroup = parentGroupId != null && parentGroupId !== isolationRootId;
 
   return (
     <Group
@@ -54,16 +58,26 @@ const RenderGroup = React.memo(({
       onTransform={(event) => handleTransform(event, group.id, 'group')}
       onTransformEnd={() => handleTransformEnd()}
       onClick={(event) => {
+        // Phase 9b -- see RenderShape's identical comment: stops this
+        // group's own resolution from being overwritten by an ancestor
+        // Group's onClick also firing via bubbling.
+        event.cancelBubble = true;
         const isMulti = event.evt.shiftKey || event.evt.ctrlKey || event.evt.metaKey;
         updateSelection((selectionState) => {
-          const rootId = getRootGroup(group.id, groupIdVsParentMap);
+          const rootId = getRootGroup(group.id, groupIdVsParentMap, isolationRootId);
           if (!isMulti) selectionState.set(rootId);
           else selectionState.toggle(rootId);
         });
       }}
       onMouseEnter={(event) => onHover(group, false, event.target, true)}
       onMouseLeave={onUnhover}
-      onContextMenu={(event) => onContextMenu(event, group.id, false)}
+      onContextMenu={(event) => {
+        // Phase 9b -- see onClick above: stops this group's own
+        // resolution from being overwritten by an ancestor's onContextMenu
+        // also firing via bubbling.
+        event.cancelBubble = true;
+        onContextMenu(event, group.id, false);
+      }}
     >
       {group.children.map((child) => {
         if (child.type === 'group') {
@@ -78,6 +92,7 @@ const RenderGroup = React.memo(({
               isDragging={isDragging}
               handlers={handlers}
               groupIdVsParentMap={groupIdVsParentMap}
+              isolationRootId={isolationRootId}
               onHover={onHover}
               onUnhover={onUnhover}
               onContextMenu={onContextMenu}

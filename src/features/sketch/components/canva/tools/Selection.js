@@ -9,8 +9,14 @@ import { useRef, useEffect } from 'react';
 import { getTopLevelGroup, getGroupNodes } from '@/utils';
 
 export class Selection {
-  constructor(sceneGraph) {
+  // Phase 9b -- `isolationRootId`, when set, is the boundary add()/remove()'s
+  // own climb-to-group stops at, so add()ing a node deep inside an isolated
+  // group expands only to the direct child of the isolation root, not the
+  // true outermost group. See getTopLevelGroup's own doc for why this needs
+  // to be a stop-at-parent walk, not a different climb entirely.
+  constructor(sceneGraph, isolationRootId = null) {
     this.sceneGraph = sceneGraph;
+    this.isolationRootId = isolationRootId;
     this._selectedNodeIds = new Set(); // Individual node IDs
     this._selectedGroupIds = new Set(); // Group IDs
   }
@@ -45,7 +51,7 @@ export class Selection {
       return this;
     }
 
-    const groupId = getTopLevelGroup(this.sceneGraph, nodeId);
+    const groupId = getTopLevelGroup(this.sceneGraph, nodeId, this.isolationRootId);
 
     if (groupId) {
       // Node belongs to a group - select entire group
@@ -85,7 +91,7 @@ export class Selection {
       return this;
     }
 
-    const groupId = getTopLevelGroup(this.sceneGraph, nodeId);
+    const groupId = getTopLevelGroup(this.sceneGraph, nodeId, this.isolationRootId);
 
     if (groupId && this._selectedGroupIds.has(groupId)) {
       // Remove entire group

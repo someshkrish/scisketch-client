@@ -352,8 +352,17 @@ export function reorderChildren(sceneGraph, parentId, fromIndex, toIndex) {
 /**
  * Get the top-level group ID for a node (for selection)
  * Returns null if node is not in a group
+ *
+ * Phase 9b -- `stopAtParentId`, when given, halts the climb at the node
+ * whose *parent* is `stopAtParentId` instead of climbing to the true
+ * outermost group -- the isolation-mode boundary, mirroring
+ * canvasAreaUtils.js's getRootGroup (a different, render-time-map-based
+ * climb used for click/hover resolution; this one walks the scene graph's
+ * own `parent` references and is what selectedTopLevelIds and the
+ * Selection class's add()/remove() use). Omitted, this is the original
+ * unconditional full climb every pre-9b call site still relies on.
  */
-export function getTopLevelGroup(sceneGraph, nodeId) {
+export function getTopLevelGroup(sceneGraph, nodeId, stopAtParentId = null) {
   const node = sceneGraph.nodes[nodeId];
   if (!node) return null;
 
@@ -362,11 +371,24 @@ export function getTopLevelGroup(sceneGraph, nodeId) {
     return null;
   }
 
+  // A node that is *itself* already a direct child of the isolation root
+  // has no group to expand within the current scope -- same as a true
+  // top-level node above (mirrors that check, at the isolation boundary
+  // instead of the scene root). Returning nodeId here (an earlier version
+  // of this fix did) is wrong: callers treat a truthy return as "expand
+  // this as a group," and nodeId is a leaf, not a group.
+  if (stopAtParentId != null && node.parent === stopAtParentId) {
+    return null;
+  }
+
   // Walk up to find top-level group
   let currentId = node.parent;
   let current = sceneGraph.nodes[currentId];
 
   while (current && current.parent !== sceneGraph.root) {
+    if (stopAtParentId != null && current.parent === stopAtParentId) {
+      return currentId;
+    }
     currentId = current.parent;
     current = sceneGraph.nodes[currentId];
   }

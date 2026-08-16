@@ -41,6 +41,8 @@ const useCanvasSelection = ({
   setPenDraftHandle,
   penAnchorDragRef,
   finalizePenDrawing,
+  isolationRootId = null,
+  onExitIsolation,
 }) => {
   const handleMouseDown = useCallback((event) => {
     setContextMenu(null);
@@ -52,6 +54,7 @@ const useCanvasSelection = ({
     if (!(event.evt.shiftKey || event.evt.ctrlKey || event.evt.metaKey)) {
       updateSelection((selectionState) => selectionState.clear());
       setShowTransformPanel(false);
+      onExitIsolation?.();
     }
 
     const pointer = stage.getPointerPosition();
@@ -103,7 +106,7 @@ const useCanvasSelection = ({
       rect.setAttrs({ x: world.x, y: world.y, width: 0, height: 0 });
       rect.getLayer()?.batchDraw();
     }
-  }, [stageRef, selectedBrush, isDrawingBrush, drawingPoints, isCanvasSizeEditing, mode, updateSelection, setShowTransformPanel, setContextMenu, setIsSelecting, setDrawingPoints, selectionAreaRef, selectionRectRef, setIsDrawingBrush, setPreviewPoint, isDrawingPen, penAnchors, setIsDrawingPen, setPenPreviewPoint, penAnchorDragRef, finalizePenDrawing]);
+  }, [stageRef, selectedBrush, isDrawingBrush, drawingPoints, isCanvasSizeEditing, mode, updateSelection, setShowTransformPanel, setContextMenu, setIsSelecting, setDrawingPoints, selectionAreaRef, selectionRectRef, setIsDrawingBrush, setPreviewPoint, isDrawingPen, penAnchors, setIsDrawingPen, setPenPreviewPoint, penAnchorDragRef, finalizePenDrawing, onExitIsolation]);
 
   const handleMouseMove = useCallback(() => {
     const stage = stageRef.current;
@@ -156,11 +159,11 @@ const useCanvasSelection = ({
     const individualNodesToSelect = new Set();
 
     intersectedNodeIds.forEach((nodeId) => {
-      const rootId = getRootGroup(nodeId, groupIdVsParentMap);
+      const rootId = getRootGroup(nodeId, groupIdVsParentMap, isolationRootId);
       if (rootId !== nodeId) {
         rootGroupsToSelect.add(rootId);
       } else {
-        const topLevel = getTopLevelGroup(activeSlide.sceneGraph, nodeId);
+        const topLevel = getTopLevelGroup(activeSlide.sceneGraph, nodeId, isolationRootId);
         if (topLevel) rootGroupsToSelect.add(topLevel);
         else individualNodesToSelect.add(nodeId);
       }
@@ -174,7 +177,7 @@ const useCanvasSelection = ({
     rect.visible(false);
     rect.setAttrs({ x: 0, y: 0, width: 0, height: 0 });
     rect.getLayer()?.batchDraw();
-  }, [isDrawingBrush, selectionRectRef, stageRef, groupIdVsParentMap, activeSlide?.sceneGraph, updateSelection, isDrawingPen, penAnchorDragRef, setPenAnchors, setPenDraftHandle]);
+  }, [isDrawingBrush, selectionRectRef, stageRef, groupIdVsParentMap, activeSlide?.sceneGraph, updateSelection, isDrawingPen, penAnchorDragRef, setPenAnchors, setPenDraftHandle, isolationRootId]);
 
   const handleDoubleClick = useCallback(() => {
     if (isDrawingBrush) {

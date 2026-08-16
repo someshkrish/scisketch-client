@@ -34,6 +34,7 @@ import {
 import { brand, canvas as C } from '@/theme/colors';
 import {
   CanvasBackgroundImage,
+  IsolationBreadcrumb,
   LayersPanel,
   RenderEmptyCanvas,
   RenderGroup,
@@ -192,6 +193,13 @@ const CanvasArea = ({
   // what canvas clicks need for reasonable group-drag ergonomics but a
   // layers panel explicitly should not do.
   const [directSelectId, setDirectSelectId] = useState(null);
+  // Phase 9b -- isolation stack, outermost-first. Empty = normal top-level
+  // view. `isolationRootId` (its top) is the boundary every click/hover/
+  // context-menu group-climb (getRootGroup) stops at instead of climbing to
+  // the true outermost group, and the boundary isSelectedInGroup/
+  // isNestedGroup treat as "top-level" for drag/click purposes.
+  const [isolationStack, setIsolationStack] = useState([]);
+  const isolationRootId = isolationStack.length ? isolationStack[isolationStack.length - 1] : null;
   const [isSelecting, setIsSelecting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
@@ -285,6 +293,14 @@ const CanvasArea = ({
 
   useEffect(() => {
     committedRootLayoutRef.current = null;
+  }, [activeSlide?.id]);
+
+  // Phase 9b -- isolation is inherently slide-scoped (each slide has its
+  // own scene graph); switching slides with a stale isolation stack would
+  // otherwise silently no-op (nothing on the new slide has those ids as a
+  // parent) rather than visibly resetting to the new slide's top level.
+  useEffect(() => {
+    setIsolationStack([]);
   }, [activeSlide?.id]);
 
   useEffect(() => {
@@ -384,16 +400,18 @@ const CanvasArea = ({
     return map;
   }, [activeSlide?.sceneGraph]);
 
-  const selection = useMemo(() => new Selection(activeSlide?.sceneGraph), [activeSlide?.sceneGraph]);
+  // Phase 9b: recreated (not mutated) when isolationRootId changes, so its
+  // internal add()/remove() climbing immediately picks up the new boundary.
+  const selection = useMemo(() => new Selection(activeSlide?.sceneGraph, isolationRootId), [activeSlide?.sceneGraph, isolationRootId]);
 
   const selectedGroupId = useMemo(() => {
     if (mode === 'poster') return null;
     if (!selectedIds.length || !activeSlide?.sceneGraph?.nodes) return null;
     const groupIds = new Set(
-      selectedIds.map(id => getTopLevelGroup(activeSlide.sceneGraph, id)).filter(Boolean)
+      selectedIds.map(id => getTopLevelGroup(activeSlide.sceneGraph, id, isolationRootId)).filter(Boolean)
     );
     return groupIds.size === 1 ? Array.from(groupIds)[0] : null;
-  }, [mode, selectedIds, activeSlide?.sceneGraph]);
+  }, [mode, selectedIds, activeSlide?.sceneGraph, isolationRootId]);
 
   const selectedTopLevelIds = useMemo(() => {
     if (mode === 'poster') return selectedIds;
@@ -405,12 +423,14 @@ const CanvasArea = ({
       return [directSelectId];
     }
 
+    // Phase 9b: while isolated, climb only up to the direct child of the
+    // isolation root, not the true outermost group.
     return Array.from(new Set(
       selectedIds
         .filter((id) => activeSlide.sceneGraph.nodes[id])
-        .map((id) => getTopLevelGroup(activeSlide.sceneGraph, id) || id)
+        .map((id) => getTopLevelGroup(activeSlide.sceneGraph, id, isolationRootId) || id)
     ));
-  }, [mode, selectedIds, activeSlide?.sceneGraph, directSelectId]);
+  }, [mode, selectedIds, activeSlide?.sceneGraph, directSelectId, isolationRootId]);
 
   /** True if any currently-selected top-level object is locked (Phase 6f, audit C7) -- disables resize/rotate for the whole selection. */
   const isSelectionLocked = useMemo(() => (
@@ -801,7 +821,13 @@ const CanvasArea = ({
 
   const { handleMouseDown, handleMouseMove, handleMouseUp, handleDoubleClick } = useCanvasSelection({
     activeSlide, stageRef, selectionRectRef, selectionAreaRef, selectedBrush, isDrawingBrush, isCanvasSizeEditing, mode, updateSelection, setShowTransformPanel, setContextMenu, setIsSelecting, setDrawingPoints, drawingPoints, setPreviewPoint, groupIdVsParentMap, setIsDrawingBrush, finalizeBrushDrawing,
-    isDrawingPen, penAnchors, setIsDrawingPen, setPenAnchors, setPenPreviewPoint, setPenDraftHandle, penAnchorDragRef, finalizePenDrawing
+    isDrawingPen, penAnchors, setIsDrawingPen, setPenAnchors, setPenPreviewPoint, setPenDraftHandle, penAnchorDragRef, finalizePenDrawing,
+    // Phase 9b -- a plain click on empty canvas exits isolation entirely
+    // (not one level -- that's what Escape is for), and marquee-select
+    // needs the same isolation boundary click-select already respects, or
+    // dragging a box while isolated would pick up the true outermost
+    // groups instead of resolving to direct children of the isolation root.
+    isolationRootId, onExitIsolation: () => setIsolationStack([]),
   });
 
   const interactionHandlers = useCanvasInteraction({
@@ -1260,6 +1286,14 @@ const CanvasArea = ({
         return;
       }
 
+      // Phase 9b -- Escape exits isolation one level at a time, after
+      // path-edit and pattern-line (which take priority since they can be
+      // entered from inside an isolated group and should close first).
+      if (e.key === 'Escape' && isolationStack.length) {
+        setIsolationStack((stack) => stack.slice(0, -1));
+        return;
+      }
+
       if (e.key === 'Enter' && isDrawingBrush) {
         e.preventDefault();
         finalizeBrushDrawing();
@@ -1279,7 +1313,7 @@ const CanvasArea = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [editingPatternLineId, finalizeBrushDrawing, isDrawingBrush, mode, pushSceneGraphUpdate, selectedGroupId, selectedTopLevelIds, updateSelection, isDrawingPen, finalizePenDrawing, editingPathId, selectedAnchorIndex, handleDeleteAnchor]);
+  }, [editingPatternLineId, finalizeBrushDrawing, isDrawingBrush, mode, pushSceneGraphUpdate, selectedGroupId, selectedTopLevelIds, updateSelection, isDrawingPen, finalizePenDrawing, editingPathId, selectedAnchorIndex, handleDeleteAnchor, isolationStack]);
 
   const handleHover = useCallback((node, isSelectedInGroup, konvaNode, isGroup = false) => {
     if (isDragging || isEditingPatternLine || isEditingPath || !konvaNode) return;
@@ -1299,8 +1333,8 @@ const CanvasArea = ({
       return;
     }
 
-    if (isSelectedInGroup && (!selectedIds.includes(getRootGroup(node.id, groupIdVsParentMap)) || selectedIds.length > 1)) {
-      const groupNode = stageRef.current?.findOne(`#${getRootGroup(node.id, groupIdVsParentMap)}`);
+    if (isSelectedInGroup && (!selectedIds.includes(getRootGroup(node.id, groupIdVsParentMap, isolationRootId)) || selectedIds.length > 1)) {
+      const groupNode = stageRef.current?.findOne(`#${getRootGroup(node.id, groupIdVsParentMap, isolationRootId)}`);
       if (groupNode && hoverTransformerRef.current) {
         hoverTransformerRef.current.nodes([groupNode]);
         hoverTransformerRef.current.getLayer()?.batchDraw();
@@ -1315,7 +1349,7 @@ const CanvasArea = ({
         hoverTransformerRef.current.getLayer()?.batchDraw();
       }
     }
-  }, [isDragging, isEditingPatternLine, isEditingPath, selectedIds, groupIdVsParentMap]);
+  }, [isDragging, isEditingPatternLine, isEditingPath, selectedIds, groupIdVsParentMap, isolationRootId]);
 
   const handleUnhover = useCallback(() => {
     setHoveredId(null); setHoveredGroupId(null);
@@ -1334,12 +1368,12 @@ const CanvasArea = ({
    */
   const handleContextMenu = useCallback((e, id, isSelectedInGroup) => {
     e.evt.preventDefault();
-    const rootId = isSelectedInGroup ? getRootGroup(id, groupIdVsParentMap) : id;
+    const rootId = isSelectedInGroup ? getRootGroup(id, groupIdVsParentMap, isolationRootId) : id;
     if (!selectedIds.includes(rootId)) {
       updateSelection(s => s.set(rootId));
     }
     setContextMenu({ x: e.evt.clientX, y: e.evt.clientY });
-  }, [updateSelection, groupIdVsParentMap, selectedIds]);
+  }, [updateSelection, groupIdVsParentMap, selectedIds, isolationRootId]);
 
   const isSelectionTransformerVisible = useMemo(() => (
     (!isCameraPanning) &&
@@ -1376,17 +1410,21 @@ const CanvasArea = ({
         shape={shape}
         isSelected={selectedIds.includes(shape.id)}
         isDragging={isDragging}
-        isSelectedInGroup={!!parentGroupId}
+        // Phase 9b -- a direct child of the isolation root behaves like a
+        // top-level shape (draggable, selects itself) even though it's
+        // still structurally nested.
+        isSelectedInGroup={!!parentGroupId && parentGroupId !== isolationRootId}
         handlers={interactionHandlers}
         onHover={handleHover}
         onUnhover={handleUnhover}
         onContextMenu={handleContextMenu}
         updateSelection={updateSelection}
         groupIdVsParentMap={groupIdVsParentMap}
+        isolationRootId={isolationRootId}
         KonvaShapeRenderer={KonvaShapeRenderer}
       />
     );
-  }, [selectedIds, isDragging, interactionHandlers, handleHover, handleUnhover, handleContextMenu, updateSelection, groupIdVsParentMap, editingTextId]);
+  }, [selectedIds, isDragging, interactionHandlers, handleHover, handleUnhover, handleContextMenu, updateSelection, groupIdVsParentMap, editingTextId, isolationRootId]);
 
   const renderTree = useMemo(() => activeSlide?.sceneGraph ? sceneGraphToRenderTree(activeSlide.sceneGraph) : [], [activeSlide?.sceneGraph]);
   const getPosterCanvasSize = useCallback(() => ({
@@ -1766,9 +1804,9 @@ const CanvasArea = ({
     return renderTree.map((item) => {
       if (item.type === 'group') {
         groupIdVsParentMap[item.id] = null;
-        return <RenderGroup 
-          key={item.id} group={item} selectedIds={selectedIds} selectedGroupId={selectedGroupId} isDragging={isDragging} 
-          handlers={interactionHandlers} groupIdVsParentMap={groupIdVsParentMap} onHover={handleHover} 
+        return <RenderGroup
+          key={item.id} group={item} selectedIds={selectedIds} selectedGroupId={selectedGroupId} isDragging={isDragging}
+          handlers={interactionHandlers} groupIdVsParentMap={groupIdVsParentMap} isolationRootId={isolationRootId} onHover={handleHover}
           onUnhover={handleUnhover} onContextMenu={handleContextMenu} updateSelection={updateSelection} renderShape={renderShape}
         />;
       }
@@ -2699,6 +2737,25 @@ const CanvasArea = ({
         setShowTransformPanel(false);
         return;
       }
+
+      // Phase 9b -- drill one level into whatever group contains the
+      // double-clicked target, relative to wherever isolation currently
+      // sits. getRootGroup's stop-at-parent walk finds exactly "the direct
+      // child of the current isolation position that contains targetId" --
+      // one level closer to the target, not all the way to it. Requiring
+      // that node's own parent to equal the current isolation root (not
+      // just checking it resolved to *some* group) rejects double-clicking
+      // an unrelated group while already isolated elsewhere -- that's not
+      // "one level deeper," it's a different subtree entirely.
+      if (targetId) {
+        const drillId = getRootGroup(targetId, groupIdVsParentMap, isolationRootId);
+        const drillNode = activeSlide?.sceneGraph?.nodes?.[drillId];
+        const drillParent = groupIdVsParentMap[drillId] ?? null;
+        if (drillNode?.type === 'group' && drillParent === isolationRootId) {
+          setIsolationStack((stack) => [...stack, drillId]);
+          return;
+        }
+      }
     }
 
     if (mode === 'poster') {
@@ -3553,6 +3610,18 @@ const CanvasArea = ({
         onUpdateNodeProperties={handleUpdateNodeProperties}
         onReorder={handleReorderLayer}
         showRuler={showRuler}
+      />
+    )}
+
+    {/* Phase 9b -- isolation breadcrumb, illustration mode only. */}
+    {mode !== 'poster' && (
+      <IsolationBreadcrumb
+        sceneGraph={activeSlide?.sceneGraph}
+        isolationStack={isolationStack}
+        onJumpTo={(index) => {
+          setIsolationStack((stack) => (index < 0 ? [] : stack.slice(0, index + 1)));
+          updateSelection((s) => s.clear());
+        }}
       />
     )}
 
