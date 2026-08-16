@@ -27,7 +27,9 @@ import {
   BoxSelect,
   MousePointer2,
   Group,
-  PenTool
+  PenTool,
+  Component,
+  Ungroup
 } from 'lucide-react';
 import { shapes } from '@/theme/colors';
 import { CONVERTIBLE_SHAPE_TYPES } from '@/utils';
@@ -45,6 +47,7 @@ export const ShapeContextMenu = ({
   position,
   onClose,
   selectedShape,
+  isInstanceSelected = false,
   onUpdateShape,
   onArrange,
   onFlip,
@@ -260,6 +263,20 @@ export const ShapeContextMenu = ({
             label="Group"
             shortcut="⌘G"
             onClick={() => { safeCall(onAction, 'group'); onClose(); }}
+          />
+        )}
+        {isMulti && !isInstanceSelected && (
+          <MenuItem
+            icon={Component}
+            label="Create symbol"
+            onClick={() => { safeCall(onAction, 'createSymbol'); onClose(); }}
+          />
+        )}
+        {isInstanceSelected && (
+          <MenuItem
+            icon={Ungroup}
+            label="Detach instance"
+            onClick={() => { safeCall(onAction, 'detachInstance'); onClose(); }}
           />
         )}
         {isMulti && (

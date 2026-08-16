@@ -21,7 +21,10 @@ import {
   transformSegments,
   pathDataToSegmentGroups,
   segmentGroupsToPathData,
-  booleanOpReduce
+  booleanOpReduce,
+  createSymbolFromNodes,
+  placeInstance,
+  detachInstance
 } from '@/utils';
 import {
   Selection,
@@ -40,6 +43,7 @@ import {
   RenderGroup,
   RenderPosterLayoutBlock,
   RenderShape,
+  SymbolsPanel,
 } from './components';
 import {
   useCanvasInteraction,
@@ -611,6 +615,18 @@ const CanvasArea = ({
     if (nextSg === baseSg) return;
     pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'reorder' });
   }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
+
+  // Phase 9c -- Symbols panel click-to-place. Same "100 + jitter" default
+  // position IconsTemplatesPanel's handleItemClick already uses for a new
+  // icon, so a placed instance lands in the same kind of spot a user
+  // already expects a freshly-added object to appear.
+  const handlePlaceInstance = useCallback((symbolId) => {
+    const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    const result = placeInstance(baseSg, symbolId, 100 + Math.random() * 50, 100 + Math.random() * 50);
+    if (!result) return;
+    pushSceneGraphUpdate(result.sceneGraph, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'place-instance' });
+    updateSelection((s) => s.set(result.instanceId));
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate, updateSelection]);
 
   const buildBrushPoints = useCallback((basePoints, brushConfig, livePoint = null) => {
     const points = [...(basePoints || [])];
@@ -2533,6 +2549,32 @@ const CanvasArea = ({
     } else if (['booleanUnite', 'booleanSubtract', 'booleanIntersect', 'booleanExclude'].includes(action)) {
       const opType = { booleanUnite: 'unite', booleanSubtract: 'subtract', booleanIntersect: 'intersect', booleanExclude: 'exclude' }[action];
       handleBooleanOp(opType);
+    } else if (action === 'createSymbol') {
+      // Phase 9c -- mirrors the 'group' case above: same selection input
+      // (selectedTopLevelIds), same history/selection pattern, different
+      // scene-graph transform (createSymbolFromNodes lifts the subtree into
+      // sceneGraph.symbols and replaces it in place with an instance,
+      // rather than just wrapping it in a plain group).
+      if (selectedTopLevelIds.length >= 1) {
+        const result = createSymbolFromNodes(activeSlide.sceneGraph, selectedTopLevelIds);
+        if (result?.sceneGraph) {
+          pushSceneGraphUpdate(result.sceneGraph, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: 'create-symbol' });
+          updateSelection((s) => s.set(result.instanceId));
+        }
+      }
+    } else if (action === 'detachInstance') {
+      // Phase 9c -- selectedIds is NOT the instance id here: Selection.add()
+      // expands any group selection (an instance included) to its full set
+      // of leaf descendant ids, same as it does for an ordinary group.
+      // selectedTopLevelIds is what collapses that back to the one group id
+      // (see isInstanceSelected's own computation at the ShapeContextMenu
+      // call site, which already relies on this same collapse).
+      if (selectedTopLevelIds.length === 1) {
+        const nextSg = detachInstance(activeSlide.sceneGraph, selectedTopLevelIds[0]);
+        if (nextSg !== activeSlide.sceneGraph) {
+          pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: 'detach-instance' });
+        }
+      }
     } else if (action === 'ungroup') {
       if (selectedGroupId) {
         const result = ungroupOneLevel(activeSlide.sceneGraph, selectedGroupId);
@@ -3596,7 +3638,7 @@ const CanvasArea = ({
           );
         })()}
       </Stage>
-      {contextMenu && (selectedShape || selectedIds.length > 1) && <ShapeContextMenu position={contextMenu} onClose={() => setContextMenu(null)} selectedShape={selectedShape} onUpdateShape={handleUpdateShape} onArrange={handleArrange} onFlip={handleFlip} onCrop={handleCrop} onAction={handleAction} />}
+      {contextMenu && (selectedShape || selectedIds.length > 1) && <ShapeContextMenu position={contextMenu} onClose={() => setContextMenu(null)} selectedShape={selectedShape} isInstanceSelected={selectedTopLevelIds.length === 1 && !!activeSlide.sceneGraph?.nodes?.[selectedTopLevelIds[0]]?.properties?.symbolId} onUpdateShape={handleUpdateShape} onArrange={handleArrange} onFlip={handleFlip} onCrop={handleCrop} onAction={handleAction} />}
       {showTransformPanel && selectedShape && <TransformPanel shape={selectedShape} position={frozenTransformPosRef.current} onUpdate={handleUpdateShape} onClose={() => setShowTransformPanel(false)} />}
       <MessageBoxPortal />
       </div>
@@ -3622,6 +3664,14 @@ const CanvasArea = ({
           setIsolationStack((stack) => (index < 0 ? [] : stack.slice(0, index + 1)));
           updateSelection((s) => s.clear());
         }}
+      />
+    )}
+
+    {/* Phase 9c -- symbols library panel, illustration mode only. */}
+    {mode !== 'poster' && (
+      <SymbolsPanel
+        symbols={activeSlide?.sceneGraph?.symbols}
+        onPlaceInstance={handlePlaceInstance}
       />
     )}
 
