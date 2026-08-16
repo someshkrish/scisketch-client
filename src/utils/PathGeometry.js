@@ -150,6 +150,83 @@ export function pathDataToSegments(pathData) {
 }
 
 // ============================================================================
+// Bezier editing helpers (Phase 8c — direct-selection anchor/handle editing)
+// ============================================================================
+
+/** Point on the cubic bezier between two adjacent segments at parameter t (0..1). */
+function cubicPointAt(a, b, t) {
+  const p0x = a.x, p0y = a.y;
+  const p1x = a.x + (a.outX || 0), p1y = a.y + (a.outY || 0);
+  const p2x = b.x + (b.inX || 0), p2y = b.y + (b.inY || 0);
+  const p3x = b.x, p3y = b.y;
+  const mt = 1 - t;
+  const mt2 = mt * mt, t2 = t * t;
+  return {
+    x: mt2 * mt * p0x + 3 * mt2 * t * p1x + 3 * mt * t2 * p2x + t2 * t * p3x,
+    y: mt2 * mt * p0y + 3 * mt2 * t * p1y + 3 * mt * t2 * p2y + t2 * t * p3y,
+  };
+}
+
+/**
+ * Nearest point on the whole path (all segments, sampled) to a given local-space
+ * point. Used to turn a click on a path's stroke into "insert an anchor here" —
+ * returns which segment (the pair ending at segments[(segmentIndex+1)%n]) and the
+ * bezier parameter t within it, so the caller can De Casteljau-split exactly there.
+ */
+export function findClosestPointOnPath(segments, closed, point, samplesPerSegment = 24) {
+  if (!Array.isArray(segments) || segments.length < 2) return null;
+  const n = segments.length;
+  const count = closed ? n : n - 1;
+  let best = null;
+
+  for (let i = 0; i < count; i++) {
+    const a = segments[i];
+    const b = segments[(i + 1) % n];
+    for (let s = 0; s <= samplesPerSegment; s++) {
+      const t = s / samplesPerSegment;
+      const p = cubicPointAt(a, b, t);
+      const distance = Math.hypot(p.x - point.x, p.y - point.y);
+      if (!best || distance < best.distance) best = { segmentIndex: i, t, distance, point: p };
+    }
+  }
+
+  return best;
+}
+
+/**
+ * De Casteljau split of the cubic bezier between segments[segmentIndex] and its
+ * neighbor at parameter t. Returns the three pieces of an "insert anchor" edit:
+ * the updated out-handle of the start anchor, the brand-new anchor (with its own
+ * in/out handles), and the updated in-handle of the end anchor. Degenerates
+ * correctly for a straight (no-handle) segment — De Casteljau needs no special
+ * case for a "flat" cubic where p1==p0 and p2==p3.
+ */
+export function splitCubicBezierAt(a, b, t) {
+  const p0 = { x: a.x, y: a.y };
+  const p1 = { x: a.x + (a.outX || 0), y: a.y + (a.outY || 0) };
+  const p2 = { x: b.x + (b.inX || 0), y: b.y + (b.inY || 0) };
+  const p3 = { x: b.x, y: b.y };
+  const lerp = (u, v) => ({ x: u.x + (v.x - u.x) * t, y: u.y + (v.y - u.y) * t });
+
+  const p01 = lerp(p0, p1);
+  const p12 = lerp(p1, p2);
+  const p23 = lerp(p2, p3);
+  const p012 = lerp(p01, p12);
+  const p123 = lerp(p12, p23);
+  const mid = lerp(p012, p123);
+
+  return {
+    updatedA: { ...a, outX: p01.x - a.x, outY: p01.y - a.y },
+    newAnchor: {
+      x: mid.x, y: mid.y,
+      inX: p012.x - mid.x, inY: p012.y - mid.y,
+      outX: p123.x - mid.x, outY: p123.y - mid.y,
+    },
+    updatedB: { ...b, inX: p23.x - b.x, inY: p23.y - b.y },
+  };
+}
+
+// ============================================================================
 // shape -> path descriptors
 //
 // A shape becomes one or more path descriptors — one per visually distinct

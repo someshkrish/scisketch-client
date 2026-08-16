@@ -15,7 +15,9 @@ import {
   arrangeNode,
   shapeToSegments,
   segmentsToPathData,
-  CONVERTIBLE_SHAPE_TYPES
+  CONVERTIBLE_SHAPE_TYPES,
+  findClosestPointOnPath,
+  splitCubicBezierAt
 } from '@/utils';
 import {
   Selection,
@@ -207,6 +209,11 @@ const CanvasArea = ({
   const [editingNodeLayout, setEditingNodeLayout] = useState(null);
   const [editingNodeProps, setEditingNodeProps] = useState(null);
   const [editingPatternLineId, setEditingPatternLineId] = useState(null);
+  // Phase 8c -- direct-selection anchor/handle editing for path nodes,
+  // mirroring the editingPatternLineId mode exactly (same entry/exit and
+  // Transformer-suppression pattern, different overlay).
+  const [editingPathId, setEditingPathId] = useState(null);
+  const [selectedAnchorIndex, setSelectedAnchorIndex] = useState(null);
   const [editingTextId, setEditingTextId] = useState(null);
   const [editingTextLayout, setEditingTextLayout] = useState(null);
   const [previewLayoutState, setPreviewLayoutState] = useState(null);
@@ -821,7 +828,7 @@ const CanvasArea = ({
   useEffect(() => {
     if (!stageRef.current || !transformerRef.current) return;
 
-    if (isEditingPatternLine) {
+    if (isEditingPatternLine || isEditingPath) {
       transformerRef.current.nodes([]);
       transformerRef.current.getLayer()?.batchDraw();
       return;
@@ -831,7 +838,7 @@ const CanvasArea = ({
     const selectedNodes = selectedTopLevelIds.map(id => stage.findOne(`#${id}`)).filter(Boolean);
     transformerRef.current.nodes(selectedNodes);
     transformerRef.current.getLayer()?.batchDraw();
-  }, [selectedTopLevelIds, isDragging, isEditingPatternLine]);
+  }, [selectedTopLevelIds, isDragging, isEditingPatternLine, isEditingPath]);
 
   // Sync canvaDimensionsRef with canvasSize changes (ref-only — CanvasSettings owns setDimensions calls)
   useEffect(() => {
@@ -1081,6 +1088,10 @@ const CanvasArea = ({
       }
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (editingPathId && selectedAnchorIndex != null) {
+          handleDeleteAnchor(selectedAnchorIndex);
+          return;
+        }
         if (ids.length > 0 && mode !== 'poster') {
           const nextSg = ids.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), slide.sceneGraph);
           pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'delete' });
@@ -1207,6 +1218,12 @@ const CanvasArea = ({
         return;
       }
 
+      if (e.key === 'Escape' && editingPathId) {
+        setEditingPathId(null);
+        setSelectedAnchorIndex(null);
+        return;
+      }
+
       if (e.key === 'Enter' && isDrawingBrush) {
         e.preventDefault();
         finalizeBrushDrawing();
@@ -1226,10 +1243,10 @@ const CanvasArea = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [editingPatternLineId, finalizeBrushDrawing, isDrawingBrush, mode, pushSceneGraphUpdate, selectedGroupId, selectedTopLevelIds, updateSelection, isDrawingPen, finalizePenDrawing]);
+  }, [editingPatternLineId, finalizeBrushDrawing, isDrawingBrush, mode, pushSceneGraphUpdate, selectedGroupId, selectedTopLevelIds, updateSelection, isDrawingPen, finalizePenDrawing, editingPathId, selectedAnchorIndex, handleDeleteAnchor]);
 
   const handleHover = useCallback((node, isSelectedInGroup, konvaNode, isGroup = false) => {
-    if (isDragging || isEditingPatternLine || !konvaNode) return;
+    if (isDragging || isEditingPatternLine || isEditingPath || !konvaNode) return;
 
     setHoveredId(node.id);
     const stage = stageRef.current;
@@ -1262,7 +1279,7 @@ const CanvasArea = ({
         hoverTransformerRef.current.getLayer()?.batchDraw();
       }
     }
-  }, [isDragging, isEditingPatternLine, selectedIds, groupIdVsParentMap]);
+  }, [isDragging, isEditingPatternLine, isEditingPath, selectedIds, groupIdVsParentMap]);
 
   const handleUnhover = useCallback(() => {
     setHoveredId(null); setHoveredGroupId(null);
@@ -1293,25 +1310,27 @@ const CanvasArea = ({
     (!isDragging) &&
     (selectedIds.length > 0) &&
     (!isEditingPatternLine) &&
+    (!isEditingPath) &&
     (!isPreviewing) &&
     (!isAdjusting) &&
     (!isExporting)
-  ), [isAdjusting, isCameraPanning, isDragging, isEditingPatternLine, isPreviewing, isExporting, selectedIds.length]);
+  ), [isAdjusting, isCameraPanning, isDragging, isEditingPatternLine, isEditingPath, isPreviewing, isExporting, selectedIds.length]);
 
   const isHoverTransformerVisible = useMemo(() => (
     (!isCameraPanning) &&
     (!isEditingPatternLine) &&
+    (!isEditingPath) &&
     (!isSelectionTransformerVisible) &&
     Boolean(hoveredId || hoveredGroupId)
-  ), [hoveredGroupId, hoveredId, isCameraPanning, isEditingPatternLine, isSelectionTransformerVisible]);
+  ), [hoveredGroupId, hoveredId, isCameraPanning, isEditingPatternLine, isEditingPath, isSelectionTransformerVisible]);
 
   useEffect(() => {
-    if (!isSelectionTransformerVisible && !isEditingPatternLine) return;
+    if (!isSelectionTransformerVisible && !isEditingPatternLine && !isEditingPath) return;
     setHoveredId(null);
     setHoveredGroupId(null);
     hoverTransformerRef.current?.nodes([]);
     hoverTransformerRef.current?.getLayer()?.batchDraw();
-  }, [isEditingPatternLine, isSelectionTransformerVisible]);
+  }, [isEditingPatternLine, isEditingPath, isSelectionTransformerVisible]);
 
   const renderShape = useCallback((shape, parentGroupId = null) => {
     if (shape.id === editingTextId) return null; // hidden behind the InPlaceEditor overlay while its text is being edited
@@ -1732,6 +1751,27 @@ const CanvasArea = ({
   const editablePatternPoints = Array.isArray(selectedShape?.properties?.points) ? selectedShape.properties.points : [];
   const isEditingPatternLine = selectedShape?.type === 'pattern-line' && editingPatternLineId === selectedShape.id && editablePatternPoints.length >= 4;
 
+  const editableSegments = Array.isArray(selectedShape?.properties?.segments) ? selectedShape.properties.segments : [];
+  const isEditingPath = (selectedShape?.type === 'path' || selectedShape?.type === 'bioPath') && editingPathId === selectedShape.id && editableSegments.length >= 2;
+
+  // The "sync transformer nodes" effect above reads isEditingPath in its own
+  // dependency array, but that effect is declared textually before
+  // isEditingPath's assignment here -- its dep-array read is therefore always
+  // one render stale (this file transpiles const to var-like semantics; see
+  // the pre-existing isEditingPatternLine pattern used the same way above).
+  // Exiting path-edit mode via Escape needs the Transformer to reattach on
+  // the SAME render, not one render late, so this second effect -- declared
+  // after isEditingPath is actually assigned -- handles that transition
+  // correctly instead of reordering the working pattern-line code above.
+  useEffect(() => {
+    if (isEditingPath || isEditingPatternLine) return;
+    if (!stageRef.current || !transformerRef.current) return;
+    const stage = stageRef.current;
+    const selectedNodes = selectedTopLevelIds.map((id) => stage.findOne(`#${id}`)).filter(Boolean);
+    transformerRef.current.nodes(selectedNodes);
+    transformerRef.current.getLayer()?.batchDraw();
+  }, [isEditingPath, isEditingPatternLine, selectedTopLevelIds]);
+
   useEffect(() => {
     if (mode === 'poster') {
       setIsEditorPinned(false);
@@ -1769,6 +1809,14 @@ const CanvasArea = ({
       setEditingPatternLineId(null);
     }
   }, [editingPatternLineId, selectedIds]);
+
+  useEffect(() => {
+    if (!editingPathId) return;
+    if (selectedIds.length !== 1 || selectedIds[0] !== editingPathId) {
+      setEditingPathId(null);
+      setSelectedAnchorIndex(null);
+    }
+  }, [editingPathId, selectedIds]);
 
   // EditorPanel visibility policy (illustration mode only):
   // - Open explicitly via context action (editPanel)
@@ -1863,6 +1911,118 @@ const CanvasArea = ({
     const nextSg = updateNodeProperties(baseSceneGraph, shapeId, updates);
     pushSceneGraphUpdate(nextSg, { trackHistory: false });
   }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
+
+  // ── Phase 8c: direct-selection anchor/handle editing ──────────────────────
+  // segments is always the source of truth; pathData is regenerated on every
+  // edit here, same rule 8a's data model spec states. bbox width/height are
+  // recomputed too so gradient-extent fallbacks (GradientUtils) don't go
+  // stale after a reshape.
+
+  const segmentsBBox = (segments) => {
+    const xs = segments.map((s) => s.x);
+    const ys = segments.map((s) => s.y);
+    return { width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+  };
+
+  const commitPathSegments = (segments, withHistory) => {
+    if (!selectedShape) return;
+    const closed = selectedShape.properties?.closed || false;
+    const updates = {
+      segments,
+      pathData: segmentsToPathData(segments, closed),
+      ...segmentsBBox(segments),
+    };
+    if (withHistory) handleUpdateShape(updates);
+    else handleUpdateShapeNoHistory(selectedShape.id, updates);
+  };
+
+  const handleAnchorDragMove = useCallback((index, localX, localY) => {
+    const segments = editableSegments.map((s, i) => (i === index ? { ...s, x: localX, y: localY } : s));
+    commitPathSegments(segments, false);
+  }, [editableSegments, selectedShape]);
+
+  const handleAnchorDragEnd = useCallback((index, localX, localY) => {
+    const segments = editableSegments.map((s, i) => (i === index ? { ...s, x: localX, y: localY } : s));
+    commitPathSegments(segments, true);
+  }, [editableSegments, selectedShape]);
+
+  // `which` is 'in' or 'out'. A smooth anchor mirrors the opposite handle so
+  // the curve stays tangent-continuous through the anchor; a corner anchor
+  // moves independently.
+  const handleHandleDragMove = useCallback((index, which, dx, dy) => {
+    const segments = editableSegments.map((s, i) => {
+      if (i !== index) return s;
+      const next = { ...s, [`${which}X`]: dx, [`${which}Y`]: dy };
+      if (s.smooth) {
+        const other = which === 'out' ? 'in' : 'out';
+        next[`${other}X`] = -dx;
+        next[`${other}Y`] = -dy;
+      }
+      return next;
+    });
+    commitPathSegments(segments, false);
+  }, [editableSegments, selectedShape]);
+
+  const handleHandleDragEnd = useCallback((index, which, dx, dy) => {
+    const segments = editableSegments.map((s, i) => {
+      if (i !== index) return s;
+      const next = { ...s, [`${which}X`]: dx, [`${which}Y`]: dy };
+      if (s.smooth) {
+        const other = which === 'out' ? 'in' : 'out';
+        next[`${other}X`] = -dx;
+        next[`${other}Y`] = -dy;
+      }
+      return next;
+    });
+    commitPathSegments(segments, true);
+  }, [editableSegments, selectedShape]);
+
+  // Double-click an anchor to toggle corner<->smooth. Turning smooth on
+  // mirrors whichever handle is already pulled out (or the out-handle by
+  // default if both are zero) so the toggle itself is one undo entry, not a
+  // silent no-op the user then has to drag to see.
+  const handleToggleAnchorSmooth = useCallback((index) => {
+    const segments = editableSegments.map((s, i) => {
+      if (i !== index) return s;
+      const turningOn = !s.smooth;
+      const next = { ...s, smooth: turningOn };
+      if (turningOn) {
+        const hasOut = next.outX || next.outY;
+        const hasIn = next.inX || next.inY;
+        if (hasOut) { next.inX = -next.outX; next.inY = -next.outY; }
+        else if (hasIn) { next.outX = -next.inX; next.outY = -next.inY; }
+      }
+      return next;
+    });
+    commitPathSegments(segments, true);
+  }, [editableSegments, selectedShape]);
+
+  // Removing an anchor reconnects its neighbors using their existing
+  // handles as-is -- a simple, predictable result, not a curve refit.
+  const handleDeleteAnchor = useCallback((index) => {
+    if (editableSegments.length <= 2) return;
+    const segments = editableSegments.filter((_, i) => i !== index);
+    setSelectedAnchorIndex(null);
+    commitPathSegments(segments, true);
+  }, [editableSegments, selectedShape]);
+
+  // Clicking the path's own stroke (not an anchor) inserts a new anchor
+  // exactly on the curve via De Casteljau subdivision, so the shape doesn't
+  // kink at the insertion point.
+  const handlePathStrokeClick = useCallback((localPoint) => {
+    const closed = selectedShape?.properties?.closed || false;
+    const hit = findClosestPointOnPath(editableSegments, closed, localPoint);
+    if (!hit) return;
+    const n = editableSegments.length;
+    const a = editableSegments[hit.segmentIndex];
+    const b = editableSegments[(hit.segmentIndex + 1) % n];
+    const { updatedA, newAnchor, updatedB } = splitCubicBezierAt(a, b, hit.t);
+    const segments = [...editableSegments];
+    segments[hit.segmentIndex] = updatedA;
+    segments[(hit.segmentIndex + 1) % n] = updatedB;
+    segments.splice(hit.segmentIndex + 1, 0, newAnchor);
+    commitPathSegments(segments, true);
+  }, [editableSegments, selectedShape]);
 
   const handleArrange = (type) => {
     if (selectedIds.length === 0) return;
@@ -2348,6 +2508,14 @@ const CanvasArea = ({
       if (targetNode?.type === 'pattern-line') {
         updateSelection((selectionState) => selectionState.set(targetId));
         setEditingPatternLineId(targetId);
+        setShowTransformPanel(false);
+        return;
+      }
+
+      if ((targetNode?.type === 'path' || targetNode?.type === 'bioPath') && Array.isArray(targetNode?.properties?.segments) && targetNode.properties.segments.length >= 2) {
+        updateSelection((selectionState) => selectionState.set(targetId));
+        setEditingPathId(targetId);
+        setSelectedAnchorIndex(null);
         setShowTransformPanel(false);
         return;
       }
@@ -2967,6 +3135,100 @@ const CanvasArea = ({
                   />
                 );
               })}
+            </Group>
+          )}
+          {isEditingPath && !isDrawingBrush && (
+            // Nested inside a Group carrying the node's own full transform
+            // (x/y/rotation/scaleX/scaleY) so Konva's own transform chain
+            // does the local<->world conversion -- draggable anchors/handles
+            // report their position via event.target.x()/y() already in the
+            // path's own local segment space, no manual affine math needed.
+            <Group
+              x={selectedShape.transform?.x || 0}
+              y={selectedShape.transform?.y || 0}
+              rotation={selectedShape.transform?.rotation || 0}
+              scaleX={selectedShape.transform?.scaleX || 1}
+              scaleY={selectedShape.transform?.scaleY || 1}
+            >
+              <Path
+                data={selectedShape.properties?.pathData || ''}
+                stroke="transparent"
+                strokeWidth={10}
+                listening={true}
+                onClick={(event) => {
+                  event.cancelBubble = true;
+                  const localPoint = event.target.getRelativePointerPosition();
+                  if (localPoint) handlePathStrokeClick(localPoint);
+                }}
+                onMouseEnter={(event) => {
+                  const container = event.target.getStage()?.container();
+                  if (container) container.style.cursor = 'copy';
+                }}
+                onMouseLeave={(event) => {
+                  const container = event.target.getStage()?.container();
+                  if (container) container.style.cursor = 'default';
+                }}
+              />
+              {editableSegments.map((seg, i) => {
+                const hasOut = Boolean(seg.outX || seg.outY);
+                const hasIn = Boolean(seg.inX || seg.inY);
+                return (
+                  <Group key={`handles-${selectedShape.id}-${i}`}>
+                    {hasOut && (
+                      <Line points={[seg.x, seg.y, seg.x + seg.outX, seg.y + seg.outY]} stroke="#3b82f6" strokeWidth={1} listening={false} />
+                    )}
+                    {hasOut && (
+                      <Circle
+                        x={seg.x + seg.outX}
+                        y={seg.y + seg.outY}
+                        radius={3.5}
+                        fill="#3b82f6"
+                        draggable
+                        onDragMove={(event) => handleHandleDragMove(i, 'out', event.target.x() - seg.x, event.target.y() - seg.y)}
+                        onDragEnd={(event) => handleHandleDragEnd(i, 'out', event.target.x() - seg.x, event.target.y() - seg.y)}
+                      />
+                    )}
+                    {hasIn && (
+                      <Line points={[seg.x, seg.y, seg.x + seg.inX, seg.y + seg.inY]} stroke="#3b82f6" strokeWidth={1} listening={false} />
+                    )}
+                    {hasIn && (
+                      <Circle
+                        x={seg.x + seg.inX}
+                        y={seg.y + seg.inY}
+                        radius={3.5}
+                        fill="#3b82f6"
+                        draggable
+                        onDragMove={(event) => handleHandleDragMove(i, 'in', event.target.x() - seg.x, event.target.y() - seg.y)}
+                        onDragEnd={(event) => handleHandleDragEnd(i, 'in', event.target.x() - seg.x, event.target.y() - seg.y)}
+                      />
+                    )}
+                  </Group>
+                );
+              })}
+              {editableSegments.map((seg, i) => (
+                <Circle
+                  key={`anchor-${selectedShape.id}-${i}`}
+                  x={seg.x}
+                  y={seg.y}
+                  radius={i === selectedAnchorIndex ? 6 : 5}
+                  fill={i === selectedAnchorIndex ? '#3b82f6' : '#ffffff'}
+                  stroke="#3b82f6"
+                  strokeWidth={1.5}
+                  draggable
+                  onClick={(event) => { event.cancelBubble = true; setSelectedAnchorIndex(i); }}
+                  onDblClick={(event) => { event.cancelBubble = true; handleToggleAnchorSmooth(i); }}
+                  onDragMove={(event) => handleAnchorDragMove(i, event.target.x(), event.target.y())}
+                  onDragEnd={(event) => handleAnchorDragEnd(i, event.target.x(), event.target.y())}
+                  onMouseEnter={(event) => {
+                    const container = event.target.getStage()?.container();
+                    if (container) container.style.cursor = 'pointer';
+                  }}
+                  onMouseLeave={(event) => {
+                    const container = event.target.getStage()?.container();
+                    if (container) container.style.cursor = 'default';
+                  }}
+                />
+              ))}
             </Group>
           )}
         </Layer>
