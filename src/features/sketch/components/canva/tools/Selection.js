@@ -129,6 +129,19 @@ export class Selection {
   }
 
   /**
+   * Phase 9a -- select exactly this one node, however deeply nested, with no
+   * group-climb. add()/set() intentionally expand to the whole top-level
+   * group -- correct for a canvas click (you clicked *through* the group),
+   * wrong for a layers-panel row click (you named one specific node).
+   */
+  setDirect(nodeId) {
+    this.clear();
+    if (nodeId) this._selectedNodeIds.add(nodeId);
+    this._debug('set-direct', { nodeId });
+    return this;
+  }
+
+  /**
    * Clear all selections
    */
   clear() {

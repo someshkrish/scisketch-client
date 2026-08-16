@@ -38,6 +38,8 @@ const RenderGroup = React.memo(({
       rotation={group.transform?.rotation || 0}
       scaleX={group.transform?.scaleX || 1}
       scaleY={group.transform?.scaleY || 1}
+      visible={group.properties?.visible !== false}
+      opacity={group.properties?.opacity ?? 1}
       draggable={!group.properties?.locked && !isNestedGroup}
       onDragStart={(event) => {
         if (!isNestedGroup) handleDragStart(event, group.id, 'group');

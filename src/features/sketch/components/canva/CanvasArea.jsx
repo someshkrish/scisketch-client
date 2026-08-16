@@ -34,6 +34,7 @@ import {
 import { brand, canvas as C } from '@/theme/colors';
 import {
   CanvasBackgroundImage,
+  LayersPanel,
   RenderEmptyCanvas,
   RenderGroup,
   RenderPosterLayoutBlock,
@@ -181,6 +182,16 @@ const CanvasArea = ({
   });
   
   const [selectedIds, setSelectedIds] = useState([]);
+  // Phase 9a -- set only by the layers panel's row click (updateSelection's
+  // `direct` option). Every other selection origin (canvas click, marquee,
+  // context menu, keyboard) leaves it null, which is what makes
+  // selectedTopLevelIds fall back to its normal climb-to-top-level-group
+  // behaviour below -- this is purely additive, existing selection paths are
+  // unchanged. Lets a layers-panel row target one exact node (however deeply
+  // nested) instead of always resolving to its outermost group, which is
+  // what canvas clicks need for reasonable group-drag ergonomics but a
+  // layers panel explicitly should not do.
+  const [directSelectId, setDirectSelectId] = useState(null);
   const [isSelecting, setIsSelecting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
@@ -388,20 +399,27 @@ const CanvasArea = ({
     if (mode === 'poster') return selectedIds;
     if (!selectedIds.length || !activeSlide?.sceneGraph?.nodes) return [];
 
+    // Phase 9a: a layers-panel direct-select targets exactly one node,
+    // however deeply nested, instead of climbing to its outermost group.
+    if (directSelectId && selectedIds.length === 1 && selectedIds[0] === directSelectId) {
+      return [directSelectId];
+    }
+
     return Array.from(new Set(
       selectedIds
         .filter((id) => activeSlide.sceneGraph.nodes[id])
         .map((id) => getTopLevelGroup(activeSlide.sceneGraph, id) || id)
     ));
-  }, [mode, selectedIds, activeSlide?.sceneGraph]);
+  }, [mode, selectedIds, activeSlide?.sceneGraph, directSelectId]);
 
   /** True if any currently-selected top-level object is locked (Phase 6f, audit C7) -- disables resize/rotate for the whole selection. */
   const isSelectionLocked = useMemo(() => (
     selectedTopLevelIds.some((id) => activeSlide?.sceneGraph?.nodes?.[id]?.properties?.locked)
   ), [selectedTopLevelIds, activeSlide?.sceneGraph]);
 
-  const updateSelection = useCallback((callback) => {
+  const updateSelection = useCallback((callback, options = {}) => {
     if (mode === 'poster') {
+      setDirectSelectId(null);
       const currentIds = [...selectedIds];
       const currentSet = new Set(currentIds);
       const posterSelectionApi = {
@@ -452,6 +470,7 @@ const CanvasArea = ({
     callback(selection);
     const nextIds = selection.getNodeIds();
     setSelectedIds(nextIds);
+    setDirectSelectId(options.direct && nextIds.length === 1 ? nextIds[0] : null);
     onSelectionChange?.(nextIds);
     setSelectionTick((tick) => tick + 1);
   }, [mode, selectedIds, selection, onSelectionChange]);
@@ -558,6 +577,19 @@ const CanvasArea = ({
   const handleUpdateNodeProperties = useCallback((id, props) => {
     const nextSg = updateNodeProperties(latestSceneGraphRef.current || activeSlide.sceneGraph, id, props);
     pushSceneGraphUpdate(nextSg);
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
+
+  // Phase 9a -- layers-panel move up/down. Reuses arrangeNode's existing
+  // 'forward'/'backward' ops (already wired to the right-click "Bring
+  // forward"/"Send backward" menu items) rather than a new reorder
+  // primitive; 'forward' moves one step toward the end of the parent's
+  // children array, which is toward the front visually and toward the top
+  // of the layers list, since the panel displays front-most first.
+  const handleReorderLayer = useCallback((nodeId, direction) => {
+    const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    const nextSg = arrangeNode(baseSg, nodeId, direction);
+    if (nextSg === baseSg) return;
+    pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'reorder' });
   }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
 
   const buildBrushPoints = useCallback((basePoints, brushConfig, livePoint = null) => {
@@ -3511,6 +3543,18 @@ const CanvasArea = ({
       {showTransformPanel && selectedShape && <TransformPanel shape={selectedShape} position={frozenTransformPosRef.current} onUpdate={handleUpdateShape} onClose={() => setShowTransformPanel(false)} />}
       <MessageBoxPortal />
       </div>
+
+    {/* Phase 9a -- persistent right-side layers dock, illustration mode only (poster mode has its own layout/section model). Fixed like SlidesConsole, anchored to the bottom instead of the top so it never overlaps that panel regardless of its expand state. */}
+    {mode !== 'poster' && (
+      <LayersPanel
+        sceneGraph={activeSlide?.sceneGraph}
+        selectedIds={selectedIds}
+        updateSelection={updateSelection}
+        onUpdateNodeProperties={handleUpdateNodeProperties}
+        onReorder={handleReorderLayer}
+        showRuler={showRuler}
+      />
+    )}
 
     {/* EditorPanel stays fixed while Stage camera shifts. */}
     {showEditorPanel && editorShape && (
