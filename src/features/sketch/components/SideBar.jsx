@@ -7,6 +7,7 @@ import {
     Brush,
     MoreHorizontal,
     Dna,
+    PenTool,
 } from "lucide-react";
 import { LuShapes } from "react-icons/lu";
 import IconsTemplatesPanel from "./IconsTemplatesPanel";
@@ -84,6 +85,7 @@ const Sidebar = ({
         { icon: Type, label: "Text", id: "text" },
         { icon: ArrowRight, label: "Lines", id: "lines" },
         { icon: Brush, label: "Brush", id: "brush" },
+        { icon: PenTool, label: "Pen", id: "pen" },
         { icon: LuShapes, label: "Shapes", id: "shapes" },
         { icon: Dna, label: "Protein", id: "pdb" },
         { icon: MoreHorizontal, label: "More", id: "more" },
@@ -101,13 +103,25 @@ const Sidebar = ({
                 flex flex-col items-center
                 py-2 gap-5
             ">
-                {sidebarItems.map((item, index) => (
+                {sidebarItems.map((item, index) => {
+                    const isPenActive = item.id === "pen" && selectedBrush?.variant === "pen";
+                    const isActive = item.id === "pen" ? isPenActive : activePanel === item.id;
+                    return (
                     <div
                         key={index}
                         className={`flex flex-col items-center justify-center cursor-pointer group w-full ${item.color || "text-gray-900"}`}
-                        onClick={() => handlePanelToggle(item.id)}
+                        onClick={() => {
+                            if (item.id === "pen") {
+                                // Pen tool is a one-click toggle, not a panel -- mirrors the
+                                // Brush tool's own selectedBrush activation, just without a
+                                // config sub-panel (see CanvasArea's pen-tool handlers).
+                                onSelectBrush(isPenActive ? null : { variant: "pen", strokeColor: "#334155", strokeWidth: 2, fill: "#c8c8e8" });
+                                return;
+                            }
+                            handlePanelToggle(item.id);
+                        }}
                     >
-                        <div className={`p-2.5 rounded-xl transition-all duration-200 ease-out ${tw.groupHoverBgPrimary} ${tw.groupHoverTextSecondary} group-hover:scale-105 ${activePanel === item.id ? `${tw.bgPrimary} ${tw.textSecondary} shadow-sm ring-1 ${tw.ringPrimary}` : 'hover:shadow-sm'}`}>
+                        <div className={`p-2.5 rounded-xl transition-all duration-200 ease-out ${tw.groupHoverBgPrimary} ${tw.groupHoverTextSecondary} group-hover:scale-105 ${isActive ? `${tw.bgPrimary} ${tw.textSecondary} shadow-sm ring-1 ${tw.ringPrimary}` : 'hover:shadow-sm'}`}>
                             <item.icon
                                 size={20}
                                 strokeWidth={1.5}
@@ -118,7 +132,8 @@ const Sidebar = ({
                             {item.label}
                         </span>
                     </div>
-                ))}
+                    );
+                })}
             </div>
 
             {/* Toolbar panel area */}

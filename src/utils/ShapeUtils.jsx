@@ -123,6 +123,10 @@ export const GradientUtils = {
     }
 
     if (!GradientUtils.isGradient(shape.fill)) {
+      // fill === null is a deliberate "no fill" (e.g. an open pen-drawn path,
+      // Phase 8b) -- distinct from undefined/unset, which still falls back to
+      // fallbackFill so every other shape type keeps its existing default.
+      if (shape.fill === null) return { fill: undefined };
       return {
         fill: typeof shape.fill === 'string' ? shape.fill : shapeColors.fallbackFill
       };

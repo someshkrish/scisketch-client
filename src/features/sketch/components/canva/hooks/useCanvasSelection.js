@@ -5,6 +5,15 @@ import { getTopLevelGroup } from '@/utils';
 
 import { getRootGroup, pointerToWorld } from '../canvasAreaUtils';
 
+// Phase 8b -- clicking within this many *screen* pixels of the pen path's
+// first anchor closes the path instead of placing a new one, converted to
+// world units per-call since the canvas can be zoomed.
+const PEN_CLOSE_THRESHOLD_SCREEN_PX = 8;
+// Drags shorter than this (world units) are corner clicks, not a deliberate
+// handle pull -- avoids every click producing a near-zero-length handle from
+// mouse jitter.
+const PEN_DRAG_THRESHOLD = 3;
+
 const useCanvasSelection = ({
   activeSlide,
   stageRef,
@@ -24,6 +33,14 @@ const useCanvasSelection = ({
   groupIdVsParentMap,
   setIsDrawingBrush,
   finalizeBrushDrawing,
+  isDrawingPen,
+  penAnchors,
+  setIsDrawingPen,
+  setPenAnchors,
+  setPenPreviewPoint,
+  setPenDraftHandle,
+  penAnchorDragRef,
+  finalizePenDrawing,
 }) => {
   const handleMouseDown = useCallback((event) => {
     setContextMenu(null);
@@ -40,6 +57,23 @@ const useCanvasSelection = ({
     const pointer = stage.getPointerPosition();
     const world = pointerToWorld(stage, pointer);
     if (!world) return;
+
+    if (selectedBrush?.variant === 'pen') {
+      if (isDrawingPen && penAnchors.length >= 2) {
+        const scale = stage.scaleX() || 1;
+        const threshold = PEN_CLOSE_THRESHOLD_SCREEN_PX / scale;
+        const first = penAnchors[0];
+        const dist = Math.hypot(world.x - first.x, world.y - first.y);
+        if (dist <= threshold) {
+          finalizePenDrawing(true);
+          return;
+        }
+      }
+      penAnchorDragRef.current = { startX: world.x, startY: world.y };
+      if (!isDrawingPen) setIsDrawingPen(true);
+      setPenPreviewPoint({ x: world.x, y: world.y });
+      return;
+    }
 
     if (selectedBrush) {
       if (isDrawingBrush) {
@@ -69,7 +103,7 @@ const useCanvasSelection = ({
       rect.setAttrs({ x: world.x, y: world.y, width: 0, height: 0 });
       rect.getLayer()?.batchDraw();
     }
-  }, [stageRef, selectedBrush, isDrawingBrush, drawingPoints, isCanvasSizeEditing, mode, updateSelection, setShowTransformPanel, setContextMenu, setIsSelecting, setDrawingPoints, selectionAreaRef, selectionRectRef, setIsDrawingBrush, setPreviewPoint]);
+  }, [stageRef, selectedBrush, isDrawingBrush, drawingPoints, isCanvasSizeEditing, mode, updateSelection, setShowTransformPanel, setContextMenu, setIsSelecting, setDrawingPoints, selectionAreaRef, selectionRectRef, setIsDrawingBrush, setPreviewPoint, isDrawingPen, penAnchors, setIsDrawingPen, setPenPreviewPoint, penAnchorDragRef, finalizePenDrawing]);
 
   const handleMouseMove = useCallback(() => {
     const stage = stageRef.current;
@@ -78,9 +112,31 @@ const useCanvasSelection = ({
     const world = pointerToWorld(stage, pointer);
     if (!world) return;
     if (isDrawingBrush) setPreviewPoint({ x: world.x, y: world.y });
-  }, [stageRef, isDrawingBrush, setPreviewPoint]);
+    if (isDrawingPen) {
+      setPenPreviewPoint({ x: world.x, y: world.y });
+      if (penAnchorDragRef.current) setPenDraftHandle({ x: world.x, y: world.y });
+    }
+  }, [stageRef, isDrawingBrush, setPreviewPoint, isDrawingPen, setPenPreviewPoint, penAnchorDragRef, setPenDraftHandle]);
 
   const handleMouseUp = useCallback((event, isSelectingLocal) => {
+    if (isDrawingPen) {
+      const penStage = stageRef.current;
+      const pointer = penStage?.getPointerPosition();
+      const world = pointerToWorld(penStage, pointer);
+      if (world && penAnchorDragRef.current) {
+        const { startX, startY } = penAnchorDragRef.current;
+        const dx = world.x - startX;
+        const dy = world.y - startY;
+        const dragDist = Math.hypot(dx, dy);
+        const anchor = dragDist > PEN_DRAG_THRESHOLD
+          ? { x: startX, y: startY, outX: dx, outY: dy, inX: -dx, inY: -dy }
+          : { x: startX, y: startY, inX: 0, inY: 0, outX: 0, outY: 0 };
+        setPenAnchors((prev) => [...prev, anchor]);
+      }
+      penAnchorDragRef.current = null;
+      setPenDraftHandle(null);
+      return;
+    }
     if (isDrawingBrush) return;
     if (!isSelectingLocal) return;
 
@@ -118,7 +174,7 @@ const useCanvasSelection = ({
     rect.visible(false);
     rect.setAttrs({ x: 0, y: 0, width: 0, height: 0 });
     rect.getLayer()?.batchDraw();
-  }, [isDrawingBrush, selectionRectRef, stageRef, groupIdVsParentMap, activeSlide?.sceneGraph, updateSelection]);
+  }, [isDrawingBrush, selectionRectRef, stageRef, groupIdVsParentMap, activeSlide?.sceneGraph, updateSelection, isDrawingPen, penAnchorDragRef, setPenAnchors, setPenDraftHandle]);
 
   const handleDoubleClick = useCallback(() => {
     if (isDrawingBrush) {

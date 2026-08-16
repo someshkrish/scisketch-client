@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { Stage, Layer, Rect, Transformer, Group, Line, Circle, Text } from "react-konva";
+import { Stage, Layer, Rect, Transformer, Group, Line, Circle, Text, Path } from "react-konva";
 import { ShapeContextMenu, TransformPanel, FloatingToolbar } from '../toolbar';
 import { ResizeTooltip, useMessageBox } from '@/components/ui';
 import {
@@ -193,6 +193,14 @@ const CanvasArea = ({
   const [isDrawingBrush, setIsDrawingBrush] = useState(false);
   const [drawingPoints, setDrawingPoints] = useState([]);
   const [previewPoint, setPreviewPoint] = useState(null);
+  // Phase 8b pen tool -- separate from the brush's drawingPoints/previewPoint
+  // because a pen anchor is a {x,y,inX,inY,outX,outY} bezier segment, not a
+  // flat [x,y] pair, and placing one needs mousedown-drag-mouseup (corner vs
+  // smooth), not a single click.
+  const [isDrawingPen, setIsDrawingPen] = useState(false);
+  const [penAnchors, setPenAnchors] = useState([]);
+  const [penPreviewPoint, setPenPreviewPoint] = useState(null);
+  const [penDraftHandle, setPenDraftHandle] = useState(null);
   const [posterInsertionPreview, setPosterInsertionPreview] = useState(null);
   const [floatingMenu, setFloatingMenu] = useState(null);
   const [editingNodeId, setEditingNodeId] = useState(null);
@@ -214,6 +222,7 @@ const CanvasArea = ({
   const transformChangedRef = useRef(false);
   const activeTransformerRef = useRef(null);
   const frozenTransformPosRef = useRef({ x: 0, y: 0 });
+  const penAnchorDragRef = useRef(null);
   const pendingTransformPanelRef = useRef(false);
   const resizeDragRef = useRef(null);
   const previewLayoutStateRef = useRef(previewLayoutState);
@@ -665,12 +674,91 @@ const CanvasArea = ({
     setPreviewPoint(null);
   }, [activeSlide?.sceneGraph, buildBrushPoints, drawingPoints, previewPoint, onBrushComplete, pushSceneGraphUpdate, selectedBrush]);
 
+  const resetPenDrawing = useCallback(() => {
+    setIsDrawingPen(false);
+    setPenAnchors([]);
+    setPenPreviewPoint(null);
+    setPenDraftHandle(null);
+    penAnchorDragRef.current = null;
+  }, []);
+
+  // Phase 8b -- commits the anchors placed so far into a real "path" scene-graph
+  // node, the same shape→addNodeToSceneGraph→pushSceneGraphUpdate(trackHistory)
+  // flow finalizeBrushDrawing uses, so it's one undo entry like every other
+  // shape creation. `closed` distinguishes "clicked the first anchor" from
+  // "Enter/Esc to finish open" -- the caller decides which happened.
+  const finalizePenDrawing = useCallback((closed = false) => {
+    if (penAnchors.length < 2) {
+      resetPenDrawing();
+      return;
+    }
+
+    const beforeSceneGraph = latestSceneGraphRef.current || activeSlide?.sceneGraph;
+    if (!beforeSceneGraph) {
+      resetPenDrawing();
+      return;
+    }
+
+    const xs = penAnchors.map((a) => a.x);
+    const ys = penAnchors.map((a) => a.y);
+    const minX = Math.min(...xs);
+    const minY = Math.min(...ys);
+    const maxX = Math.max(...xs);
+    const maxY = Math.max(...ys);
+
+    // Segments are stored relative to the node's own transform position (the
+    // same local-coordinate convention 8a's "Convert to path" uses), anchored
+    // at the drawing's bounding-box top-left rather than world (0,0).
+    const segments = penAnchors.map((a) => ({
+      x: a.x - minX,
+      y: a.y - minY,
+      inX: a.inX || 0,
+      inY: a.inY || 0,
+      outX: a.outX || 0,
+      outY: a.outY || 0,
+    }));
+
+    const newShape = {
+      id: `path-${Date.now()}`,
+      type: 'path',
+      x: minX,
+      y: minY,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      segments,
+      closed,
+      pathData: segmentsToPathData(segments, closed),
+      width: maxX - minX,
+      height: maxY - minY,
+      // null (not undefined) -- GradientUtils.getKonvaGradientProps treats
+      // null as a deliberate "no fill" and undefined as "use the fallback
+      // color," so an open path would otherwise silently gain an implicit
+      // fill (canvas closes an open fill path back to its start point).
+      fill: closed ? '#c8c8e8' : null,
+      stroke: '#334155',
+      strokeWidth: 2,
+      opacity: 1,
+    };
+
+    const nextSceneGraph = addNodeToSceneGraph(beforeSceneGraph, newShape);
+    pushSceneGraphUpdate(nextSceneGraph, {
+      trackHistory: true,
+      historyBeforeSceneGraph: beforeSceneGraph,
+      historyLabel: 'add-pen-path',
+    });
+
+    onBrushComplete?.();
+    resetPenDrawing();
+  }, [penAnchors, activeSlide?.sceneGraph, pushSceneGraphUpdate, onBrushComplete, resetPenDrawing]);
+
   useCanvasView({
     viewport, zoom, setZoom, containerRef, scaleRef, pivotWorldRef, viewportOffsetRef, canvaDimensionsRef, setStagePosition, stageRef, onCameraWheelActivityChange: setIsCameraPanning
   });
 
   const { handleMouseDown, handleMouseMove, handleMouseUp, handleDoubleClick } = useCanvasSelection({
-    activeSlide, stageRef, selectionRectRef, selectionAreaRef, selectedBrush, isDrawingBrush, isCanvasSizeEditing, mode, updateSelection, setShowTransformPanel, setContextMenu, setIsSelecting, setDrawingPoints, drawingPoints, setPreviewPoint, groupIdVsParentMap, setIsDrawingBrush, finalizeBrushDrawing
+    activeSlide, stageRef, selectionRectRef, selectionAreaRef, selectedBrush, isDrawingBrush, isCanvasSizeEditing, mode, updateSelection, setShowTransformPanel, setContextMenu, setIsSelecting, setDrawingPoints, drawingPoints, setPreviewPoint, groupIdVsParentMap, setIsDrawingBrush, finalizeBrushDrawing,
+    isDrawingPen, penAnchors, setIsDrawingPen, setPenAnchors, setPenPreviewPoint, setPenDraftHandle, penAnchorDragRef, finalizePenDrawing
   });
 
   const interactionHandlers = useCanvasInteraction({
@@ -1124,11 +1212,21 @@ const CanvasArea = ({
         finalizeBrushDrawing();
         return;
       }
+
+      // Phase 8b spec: "Enter/Esc to finish open" -- both keys commit the
+      // in-progress pen path as open, distinct from clicking the first
+      // anchor (which closes it). Unlike the brush's Escape, this doesn't
+      // discard -- it's the written accept path for an open path.
+      if ((e.key === 'Escape' || e.key === 'Enter') && isDrawingPen) {
+        e.preventDefault();
+        finalizePenDrawing(false);
+        return;
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [editingPatternLineId, finalizeBrushDrawing, isDrawingBrush, mode, pushSceneGraphUpdate, selectedGroupId, selectedTopLevelIds, updateSelection]);
+  }, [editingPatternLineId, finalizeBrushDrawing, isDrawingBrush, mode, pushSceneGraphUpdate, selectedGroupId, selectedTopLevelIds, updateSelection, isDrawingPen, finalizePenDrawing]);
 
   const handleHover = useCallback((node, isSelectedInGroup, konvaNode, isGroup = false) => {
     if (isDragging || isEditingPatternLine || !konvaNode) return;
@@ -2924,6 +3022,62 @@ const CanvasArea = ({
             )}
           </Layer>
         )}
+        {isDrawingPen && (() => {
+          // Live-preview anchors: committed penAnchors plus, while a
+          // mousedown-drag is in progress, a draft anchor at the drag's
+          // start point with its handle following the current drag delta --
+          // this is what makes the curve preview update as you pull a
+          // smooth-anchor handle out, before it's committed on mouseup.
+          const dragStart = penAnchorDragRef.current;
+          const previewAnchors = dragStart
+            ? [...penAnchors, {
+                x: dragStart.startX,
+                y: dragStart.startY,
+                outX: penDraftHandle ? penDraftHandle.x - dragStart.startX : 0,
+                outY: penDraftHandle ? penDraftHandle.y - dragStart.startY : 0,
+                inX: penDraftHandle ? -(penDraftHandle.x - dragStart.startX) : 0,
+                inY: penDraftHandle ? -(penDraftHandle.y - dragStart.startY) : 0,
+              }]
+            : penAnchors;
+          const previewPathData = previewAnchors.length >= 2 ? segmentsToPathData(previewAnchors, false) : '';
+          const lastAnchor = penAnchors[penAnchors.length - 1];
+          return (
+            <Layer listening={false}>
+              {previewPathData && (
+                <Path data={previewPathData} stroke="#3b82f6" strokeWidth={1.5} />
+              )}
+              {!dragStart && lastAnchor && penPreviewPoint && (
+                <Line
+                  points={[lastAnchor.x, lastAnchor.y, penPreviewPoint.x, penPreviewPoint.y]}
+                  stroke="#94a3b8"
+                  strokeWidth={1}
+                  dash={[4, 4]}
+                />
+              )}
+              {dragStart && penDraftHandle && (
+                <Line
+                  points={[
+                    2 * dragStart.startX - penDraftHandle.x, 2 * dragStart.startY - penDraftHandle.y,
+                    penDraftHandle.x, penDraftHandle.y,
+                  ]}
+                  stroke="#3b82f6"
+                  strokeWidth={1}
+                />
+              )}
+              {penAnchors.map((a, i) => (
+                <Circle
+                  key={i}
+                  x={a.x}
+                  y={a.y}
+                  radius={i === 0 ? 5 : 4}
+                  fill={i === 0 ? '#3b82f6' : '#ffffff'}
+                  stroke="#3b82f6"
+                  strokeWidth={1.5}
+                />
+              ))}
+            </Layer>
+          );
+        })()}
         {editingNodeId && editingNodeLayout && (
           <Layer><InPlaceEditor initialText={activeSlide.sceneGraph.nodes[editingNodeId]?.properties?.text || ""} x={editingNodeLayout.x} y={editingNodeLayout.y} width={editingNodeLayout.width} height={editingNodeLayout.height} {...editingNodeProps} onSave={(text) => { handleUpdateNodeProperties(editingNodeId, { text }); setEditingNodeId(null); }} onCancel={() => setEditingNodeId(null)} /></Layer>
         )}

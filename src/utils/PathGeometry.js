@@ -244,7 +244,11 @@ const style = (shape, overrides = {}) => ({
 });
 
 const strokeOnly = (shape, overrides = {}) => ({
-  fill: "none",
+  // null, not "none" -- Konva's fillStyle setter silently no-ops on an
+  // unparseable CSS color string, leaving whatever fillStyle the canvas had
+  // left over (often solid black), rather than skipping the fill. null is
+  // GradientUtils.getKonvaGradientProps's signal for "genuinely no fill."
+  fill: null,
   stroke: overrides.stroke ?? shape.stroke ?? "#a0a0c8",
   strokeWidth: overrides.strokeWidth ?? shape.strokeWidth ?? 2,
   opacity: overrides.opacity ?? shape.opacity ?? 1,
