@@ -915,6 +915,260 @@ export function shapeToSegments(shape) {
 }
 
 // ============================================================================
+// SVG import (Phase 8e) — parse an arbitrary imported SVG document into real
+// path descriptors instead of rasterizing it. This is the correct fix for
+// C9 (asset blur): the icon library's SVGs (require.context'd from
+// Assets/Assets, exported from Affinity Designer per their xmlns:serif
+// marker) are the actual "Affinity->product pipeline" the accept criterion
+// refers to — there is no separate user-file-upload entry point in this
+// codebase, so this is the one.
+//
+// One descriptor per top-level drawable element (path/rect/circle/ellipse/
+// line/polyline/polygon), each becoming its own scene-graph path node (via
+// the same Group-of-paths pattern shapeToPathDescriptors already uses for
+// compound shapes) — so each region of an icon is individually selectable
+// and editable, matching the accept criterion, and superseding the old
+// colorOverrides/layers raster-recolor hack for anything imported this way
+// (still left untouched for backward compat with already-saved sketches).
+//
+// A <path> with multiple M...Z subpaths (a donut/ring) follows the exact
+// convention Phase 8d already shipped for compound boolean-op results:
+// `segments`/`closed` (the editable anchors) reflect only the first
+// subpath, but `pathData` (what actually renders) is the full compound
+// string via segmentGroupsToPathData — so holes render correctly even
+// though direct-selection editing only reaches the outer subpath. This is
+// a deliberate, already-accepted trade-off, not a new one.
+// ============================================================================
+
+/** 2D affine transform helpers — SVG `transform` attribute -> [a,b,c,d,e,f] matrix (same layout as CSS/Canvas matrix()). */
+const MATRIX_IDENTITY = [1, 0, 0, 1, 0, 0];
+function matrixMultiply(m1, m2) {
+  return [
+    m1[0] * m2[0] + m1[2] * m2[1], m1[1] * m2[0] + m1[3] * m2[1],
+    m1[0] * m2[2] + m1[2] * m2[3], m1[1] * m2[2] + m1[3] * m2[3],
+    m1[0] * m2[4] + m1[2] * m2[5] + m1[4], m1[1] * m2[4] + m1[3] * m2[5] + m1[5],
+  ];
+}
+function parseSvgTransform(str) {
+  if (!str) return MATRIX_IDENTITY;
+  let m = MATRIX_IDENTITY;
+  const re = /(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)/g;
+  let match;
+  while ((match = re.exec(str))) {
+    const fn = match[1];
+    const args = match[2].trim().split(/[\s,]+/).filter(Boolean).map(Number);
+    let mm = MATRIX_IDENTITY;
+    if (fn === "matrix" && args.length === 6) mm = args;
+    else if (fn === "translate") mm = [1, 0, 0, 1, args[0] || 0, args[1] || 0];
+    else if (fn === "scale") mm = [args[0] ?? 1, 0, 0, args.length > 1 ? args[1] : (args[0] ?? 1), 0, 0];
+    else if (fn === "rotate") {
+      const rad = ((args[0] || 0) * Math.PI) / 180;
+      const cos = Math.cos(rad), sin = Math.sin(rad);
+      const rot = [cos, sin, -sin, cos, 0, 0];
+      mm = args.length === 3
+        ? matrixMultiply(matrixMultiply([1, 0, 0, 1, args[1], args[2]], rot), [1, 0, 0, 1, -args[1], -args[2]])
+        : rot;
+    } else if (fn === "skewX") mm = [1, 0, Math.tan(((args[0] || 0) * Math.PI) / 180), 1, 0, 0];
+    else if (fn === "skewY") mm = [1, Math.tan(((args[0] || 0) * Math.PI) / 180), 0, 1, 0, 0];
+    m = matrixMultiply(m, mm);
+  }
+  return m;
+}
+const applyMatrixPoint = (m, x, y) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
+const applyMatrixVector = (m, x, y) => ({ x: m[0] * x + m[2] * y, y: m[1] * x + m[3] * y });
+
+function parseSvgStyleAttr(str) {
+  const out = {};
+  if (!str) return out;
+  str.split(";").forEach((decl) => {
+    const idx = decl.indexOf(":");
+    if (idx === -1) return;
+    const key = decl.slice(0, idx).trim();
+    const val = decl.slice(idx + 1).trim();
+    if (key) out[key] = val;
+  });
+  return out;
+}
+function svgNumeric(v, fallback) {
+  if (v == null || v === "") return fallback;
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+const svgEllipseD = (rx, ry, cx, cy) => {
+  const k = KAPPA;
+  return [
+    `M ${fmt(cx - rx)} ${fmt(cy)}`,
+    `C ${fmt(cx - rx)} ${fmt(cy - k * ry)} ${fmt(cx - k * rx)} ${fmt(cy - ry)} ${fmt(cx)} ${fmt(cy - ry)}`,
+    `C ${fmt(cx + k * rx)} ${fmt(cy - ry)} ${fmt(cx + rx)} ${fmt(cy - k * ry)} ${fmt(cx + rx)} ${fmt(cy)}`,
+    `C ${fmt(cx + rx)} ${fmt(cy + k * ry)} ${fmt(cx + k * rx)} ${fmt(cy + ry)} ${fmt(cx)} ${fmt(cy + ry)}`,
+    `C ${fmt(cx - k * rx)} ${fmt(cy + ry)} ${fmt(cx - rx)} ${fmt(cy + k * ry)} ${fmt(cx - rx)} ${fmt(cy)}`,
+    "Z",
+  ].join(" ");
+};
+
+const SVG_SKIP_TAGS = new Set(["defs", "clippath", "mask", "symbol", "pattern", "marker", "style", "title", "desc", "metadata"]);
+const SVG_CONTAINER_TAGS = new Set(["g", "svg", "a"]);
+const SVG_DRAWABLE_TAGS = new Set(["path", "rect", "circle", "ellipse", "line", "polyline", "polygon"]);
+
+/**
+ * Parse a full SVG document (not just a `d` string) into path descriptors,
+ * fitted to a target size. Walks <g> nesting composing `transform` matrices,
+ * resolves fill/stroke/stroke-width/opacity with basic inheritance (element's
+ * own `style="..."` wins over presentation attributes, which win over the
+ * inherited value), and bakes every element's full transform directly into
+ * its segment coordinates (points and handle deltas) rather than trying to
+ * decompose an arbitrary matrix into this codebase's transform model
+ * (x/y/rotation/scaleX/scaleY/skewX/skewY) — a general SVG transform
+ * (nested rotate+non-uniform-scale, etc.) doesn't always decompose cleanly
+ * into that shape, but segments are just points, so baking works unconditionally.
+ *
+ * Sizing deliberately ignores the SVG's own declared viewBox/width/height
+ * (Affinity exports like the Growth cone icon use `width="100%"`, which is
+ * meaningless as a pixel size) and instead fits the actual drawn content's
+ * bounding box to `maxDimension` on its longer axis, preserving aspect ratio.
+ */
+export function svgStringToPathDescriptors(svgText, options = {}) {
+  const { maxDimension = 120 } = options;
+  if (typeof DOMParser === "undefined" || !svgText) return { descriptors: [], width: 0, height: 0 };
+
+  const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
+  const svgEl = doc.documentElement;
+  if (!svgEl || svgEl.nodeName.toLowerCase() !== "svg" || doc.querySelector("parsererror")) {
+    return { descriptors: [], width: 0, height: 0 };
+  }
+
+  const resolveSvgStyle = (el, inherited) => {
+    const styleDecl = parseSvgStyleAttr(el.getAttribute("style"));
+    const pick = (name) => (styleDecl[name] != null ? styleDecl[name] : el.getAttribute(name));
+    const fillRaw = pick("fill");
+    const strokeRaw = pick("stroke");
+    const strokeWidthRaw = pick("stroke-width");
+    const opacityRaw = pick("opacity");
+    return {
+      fill: fillRaw === "none" ? null : (fillRaw != null ? fillRaw : inherited.fill),
+      stroke: strokeRaw === "none" ? undefined : (strokeRaw != null ? strokeRaw : inherited.stroke),
+      strokeWidth: strokeWidthRaw != null ? svgNumeric(strokeWidthRaw, inherited.strokeWidth) : inherited.strokeWidth,
+      opacity: (opacityRaw != null ? svgNumeric(opacityRaw, 1) : 1) * inherited.opacity,
+      displayNone: pick("display") === "none",
+    };
+  };
+
+  const rawEntries = [];
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const trackPoint = (x, y) => {
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+  };
+
+  const walk = (el, parentMatrix, inheritedStyle) => {
+    const tag = el.nodeName.toLowerCase();
+    if (SVG_SKIP_TAGS.has(tag)) return;
+    const localMatrix = matrixMultiply(parentMatrix, parseSvgTransform(el.getAttribute("transform")));
+    const resolved = resolveSvgStyle(el, inheritedStyle);
+    if (resolved.displayNone) return;
+
+    if (SVG_CONTAINER_TAGS.has(tag)) {
+      Array.from(el.children || []).forEach((child) => walk(child, localMatrix, resolved));
+      return;
+    }
+    if (!SVG_DRAWABLE_TAGS.has(tag)) return;
+
+    let d = null;
+    if (tag === "path") {
+      d = el.getAttribute("d") || "";
+    } else if (tag === "rect") {
+      const x = svgNumeric(el.getAttribute("x"), 0), y = svgNumeric(el.getAttribute("y"), 0);
+      const w = svgNumeric(el.getAttribute("width"), 0), h = svgNumeric(el.getAttribute("height"), 0);
+      if (w <= 0 || h <= 0) return;
+      d = `M ${x} ${y} L ${x + w} ${y} L ${x + w} ${y + h} L ${x} ${y + h} Z`;
+    } else if (tag === "circle") {
+      const cx = svgNumeric(el.getAttribute("cx"), 0), cy = svgNumeric(el.getAttribute("cy"), 0);
+      const r = svgNumeric(el.getAttribute("r"), 0);
+      if (r <= 0) return;
+      d = svgEllipseD(r, r, cx, cy);
+    } else if (tag === "ellipse") {
+      const cx = svgNumeric(el.getAttribute("cx"), 0), cy = svgNumeric(el.getAttribute("cy"), 0);
+      const rx = svgNumeric(el.getAttribute("rx"), 0), ry = svgNumeric(el.getAttribute("ry"), 0);
+      if (rx <= 0 || ry <= 0) return;
+      d = svgEllipseD(rx, ry, cx, cy);
+    } else if (tag === "line") {
+      const x1 = svgNumeric(el.getAttribute("x1"), 0), y1 = svgNumeric(el.getAttribute("y1"), 0);
+      const x2 = svgNumeric(el.getAttribute("x2"), 0), y2 = svgNumeric(el.getAttribute("y2"), 0);
+      d = `M ${x1} ${y1} L ${x2} ${y2}`;
+    } else if (tag === "polyline" || tag === "polygon") {
+      const pts = (el.getAttribute("points") || "").trim().split(/[\s,]+/).filter(Boolean).map(Number);
+      if (pts.length < 4) return;
+      let pd = `M ${pts[0]} ${pts[1]}`;
+      for (let i = 2; i < pts.length; i += 2) pd += ` L ${pts[i]} ${pts[i + 1]}`;
+      if (tag === "polygon") pd += " Z";
+      d = pd;
+    }
+    if (!d || !d.trim()) return;
+
+    const groups = pathDataToSegmentGroups(d);
+    if (!groups.length) return;
+
+    const transformedGroups = groups.map((g) => ({
+      closed: g.closed,
+      segments: g.segments.map((s) => {
+        const p = applyMatrixPoint(localMatrix, s.x, s.y);
+        const out = applyMatrixVector(localMatrix, s.outX || 0, s.outY || 0);
+        const inV = applyMatrixVector(localMatrix, s.inX || 0, s.inY || 0);
+        trackPoint(p.x, p.y);
+        return { x: p.x, y: p.y, outX: out.x, outY: out.y, inX: inV.x, inY: inV.y };
+      }),
+    }));
+
+    rawEntries.push({
+      transformedGroups,
+      fill: resolved.fill,
+      stroke: resolved.stroke,
+      strokeWidth: resolved.strokeWidth,
+      opacity: resolved.opacity,
+    });
+  };
+
+  walk(svgEl, MATRIX_IDENTITY, { fill: "#000000", stroke: undefined, strokeWidth: 1, opacity: 1 });
+
+  if (!rawEntries.length || !Number.isFinite(minX)) return { descriptors: [], width: 0, height: 0 };
+
+  const contentW = Math.max(maxX - minX, 1e-6);
+  const contentH = Math.max(maxY - minY, 1e-6);
+  const scale = maxDimension / Math.max(contentW, contentH);
+  const width = fmt(contentW * scale);
+  const height = fmt(contentH * scale);
+
+  const fitPoint = (x, y) => ({ x: (x - minX) * scale, y: (y - minY) * scale });
+  const fitVector = (x, y) => ({ x: x * scale, y: y * scale });
+
+  const descriptors = rawEntries.map(({ transformedGroups, fill, stroke, strokeWidth, opacity }) => {
+    const fittedGroups = transformedGroups.map((g) => ({
+      closed: g.closed,
+      segments: g.segments.map((s) => {
+        const p = fitPoint(s.x, s.y);
+        const out = fitVector(s.outX, s.outY);
+        const inV = fitVector(s.inX, s.inY);
+        return { x: p.x, y: p.y, outX: out.x, outY: out.y, inX: inV.x, inY: inV.y };
+      }),
+    }));
+    const primary = fittedGroups[0];
+    return {
+      segments: primary.segments,
+      closed: primary.closed,
+      pathData: fittedGroups.length > 1
+        ? segmentGroupsToPathData(fittedGroups)
+        : segmentsToPathData(primary.segments, primary.closed),
+      fill,
+      stroke,
+      strokeWidth,
+      opacity,
+    };
+  });
+
+  return { descriptors, width, height };
+}
+
+// ============================================================================
 // Deliberately NOT covered by shapeToSegments (documented, not silently
 // dropped — see handoff.md Phase 8a log for the reasoning):
 //   - ring, arc: the annulus/donut hole needs a fill-rule or multi-subpath

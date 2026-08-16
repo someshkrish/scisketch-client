@@ -3,6 +3,44 @@ import { Search, X, Star, Loader2 } from "lucide-react";
 import { SHAPES_DATA, LINES_DATA } from "@/data/shapesAndLines";
 import { tw } from '@/theme/colors';
 import { useFavorites } from '@/utils/useFavorites';
+import { svgStringToPathDescriptors } from '@/utils/PathGeometry';
+
+// Phase 8e -- turn a parsed SVG import ({ descriptors, width, height } from
+// svgStringToPathDescriptors) into the shape object addNodeToSceneGraph
+// expects: a single 'path' shape when the source has one drawable element,
+// or a 'group' shape with 'path' children (addNodeToSceneGraph's new
+// children-array support) when it has several -- one real scene-graph node
+// per icon region, individually selectable/editable, rendered as vectors
+// instead of the old rasterize-to-data-URL path (the C9 blur bug).
+const buildSvgImportShape = (baseShape, svgImport) => {
+  const { descriptors, width, height } = svgImport;
+  if (!descriptors || !descriptors.length) return null;
+
+  if (descriptors.length === 1) {
+    const { segments, closed, pathData, fill, stroke, strokeWidth, opacity } = descriptors[0];
+    return { ...baseShape, type: 'path', width, height, segments, closed, pathData, fill, stroke, strokeWidth, opacity };
+  }
+
+  return {
+    ...baseShape,
+    type: 'group',
+    width,
+    height,
+    children: descriptors.map((desc, i) => ({
+      id: `${baseShape.id}-path-${i}`,
+      type: 'path',
+      x: 0,
+      y: 0,
+      segments: desc.segments,
+      closed: desc.closed,
+      pathData: desc.pathData,
+      fill: desc.fill,
+      stroke: desc.stroke,
+      strokeWidth: desc.strokeWidth,
+      opacity: desc.opacity,
+    })),
+  };
+};
 
 // Load all SVGs using Webpack's require.context (replaces Vite's import.meta.glob)
 const svgContext = require.context('./Assets/Assets', true, /\.svg$/);
@@ -35,6 +73,7 @@ const getFavoritePreview = (config) => {
 const AssetItem = ({ item, onClick, onDragStart }) => {
     const [src, setSrc] = useState(item.url || null);
     const [isVisible, setIsVisible] = useState(false);
+    const [svgImport, setSvgImport] = useState(null);
     const elementRef = useRef(null);
 
     // Only set up observer if we need to load something
@@ -81,10 +120,30 @@ const AssetItem = ({ item, onClick, onDragStart }) => {
         }
     }, [item.url, item.loader]);
 
+    // Phase 8e -- icon-library items (item.loader) are all SVGs (require.context's
+    // own regex only matches .svg). Eagerly fetch+parse into path descriptors
+    // once loaded, so drag (which can't await mid-dragstart) has real geometry
+    // ready synchronously; handleItemClick still has its own on-demand fallback
+    // for the rare case a click lands before this finishes.
+    useEffect(() => {
+        let mounted = true;
+        if (item.loader && src && !svgImport) {
+            fetch(src)
+                .then((r) => r.text())
+                .then((svgText) => {
+                    if (!mounted) return;
+                    const parsed = svgStringToPathDescriptors(svgText);
+                    if (parsed.descriptors.length) setSvgImport(parsed);
+                })
+                .catch((err) => console.error("Failed to parse SVG import", item.name, err));
+        }
+        return () => { mounted = false; };
+    }, [item, src, svgImport]);
+
     const handleDragStart = (e) => {
         // Prepare the payload (either loaded src for icons, or config for shapes)
         if (item.loader) {
-            if (src) onDragStart(e, { ...item, url: src });
+            if (src) onDragStart(e, { ...item, url: src, svgImport });
         } else {
             onDragStart(e, item);
         }
@@ -92,7 +151,7 @@ const AssetItem = ({ item, onClick, onDragStart }) => {
 
     const handleClick = () => {
         if (item.loader) {
-            if (src) onClick({ ...item, url: src });
+            if (src) onClick({ ...item, url: src, svgImport });
         } else {
             onClick(item);
         }
@@ -243,22 +302,21 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
         if (itemPayload.config) {
             shape = { ...shape, ...itemPayload.config };
         } else if (itemPayload.url) {
-            shape = { ...shape, type: 'image', width: 100, height: 100, url: itemPayload.url };
-            if (itemPayload.url.endsWith('.svg')) {
+            // Phase 8e -- parse into real vector path/group nodes instead of
+            // rasterizing (the C9 blur fix). AssetItem pre-parses on load, so
+            // this only re-fetches if a click lands before that finishes.
+            let svgImport = itemPayload.svgImport;
+            if (!svgImport && itemPayload.url.endsWith('.svg')) {
                 try {
                     const response = await fetch(itemPayload.url);
                     const svgText = await response.text();
-                    const { extractSVGLayers } = await import('@/utils/svgColors');
-                    const layers = extractSVGLayers(svgText);
-                    if (layers && layers.length > 0) {
-                        shape.layers = layers;
-                        shape.colorOverrides = {};
-                        shape.svgSource = svgText;
-                    }
+                    svgImport = svgStringToPathDescriptors(svgText);
                 } catch (e) {
-                    console.error('Failed to parse SVG layers', e);
+                    console.error('Failed to parse SVG import', e);
                 }
             }
+            const svgShape = svgImport && buildSvgImportShape(shape, svgImport);
+            shape = svgShape || { ...shape, type: 'image', width: 100, height: 100, url: itemPayload.url };
         }
         onAddShape(shape);
         onClose();
@@ -275,7 +333,11 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
         if (itemPayload.config) {
             shape = { ...shape, ...itemPayload.config };
         } else if (itemPayload.url) {
-            shape = {
+            // Phase 8e -- use AssetItem's eagerly-parsed vector import if it's
+            // ready (dragstart can't await); rare pre-parse race falls back to
+            // the old raster path rather than dropping the drag entirely.
+            const svgShape = itemPayload.svgImport && buildSvgImportShape(shape, itemPayload.svgImport);
+            shape = svgShape || {
                 ...shape,
                 type: 'image',
                 width: 100,

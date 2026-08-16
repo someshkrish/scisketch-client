@@ -211,17 +211,56 @@ export function updateNodeProperties(sceneGraph, nodeId, propertyUpdates) {
 }
 
 /**
- * Add a new node to sceneGraph
+ * Add a new node to sceneGraph. `shape.children`, if present, is an array of
+ * child shape descriptors (own id/type/properties, no x/y needed -- they sit
+ * at the new node's local origin) that become real child nodes parented to
+ * the new node in the same call -- e.g. a multi-path SVG import (Phase 8e)
+ * landing as one `group` node with several `path` children, the same shape
+ * handleConvertToPath already builds manually for compound shapes. Ordinary
+ * single-node callers never pass `children`, so this is purely additive.
  */
 export function addNodeToSceneGraph(sceneGraph, shape) {
-  const { id, type, x, y, rotation, scaleX, scaleY, ...properties } = shape;
+  const { id, type, x, y, rotation, scaleX, scaleY, children: childShapes, ...properties } = shape;
   const rootId = sceneGraph.root;
+  const timestamp = new Date().toISOString();
+
+  const childIds = [];
+  const childNodes = {};
+  if (Array.isArray(childShapes)) {
+    childShapes.forEach((child) => {
+      const { id: childId, type: childType, x: cx, y: cy, rotation: cr, scaleX: csx, scaleY: csy, ...childProperties } = child;
+      childIds.push(childId);
+      childNodes[childId] = {
+        id: childId,
+        type: childType,
+        parent: id,
+        children: [],
+        transform: {
+          x: cx || 0,
+          y: cy || 0,
+          rotation: cr || 0,
+          scaleX: csx || 1,
+          scaleY: csy || 1,
+          skewX: 0,
+          skewY: 0
+        },
+        properties: {
+          ...childProperties,
+          opacity: childProperties.opacity ?? 1,
+          visible: childProperties.visible ?? true,
+          draggable: childProperties.draggable ?? true,
+          locked: childProperties.locked ?? false
+        },
+        metadata: { createdAt: timestamp, modifiedAt: timestamp }
+      };
+    });
+  }
 
   const newNode = {
     id,
     type,
     parent: rootId,
-    children: [],
+    children: childIds,
     transform: {
       x: x || 0,
       y: y || 0,
@@ -239,8 +278,8 @@ export function addNodeToSceneGraph(sceneGraph, shape) {
       locked: properties.locked ?? false
     },
     metadata: {
-      createdAt: new Date().toISOString(),
-      modifiedAt: new Date().toISOString()
+      createdAt: timestamp,
+      modifiedAt: timestamp
     }
   };
 
@@ -248,6 +287,7 @@ export function addNodeToSceneGraph(sceneGraph, shape) {
     ...sceneGraph,
     nodes: {
       ...sceneGraph.nodes,
+      ...childNodes,
       [id]: newNode,
       [rootId]: {
         ...sceneGraph.nodes[rootId],
