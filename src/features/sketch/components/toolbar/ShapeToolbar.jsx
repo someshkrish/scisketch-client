@@ -274,6 +274,13 @@ export const ShapeContextMenu = ({
         )}
         {isInstanceSelected && (
           <MenuItem
+            icon={PenTool}
+            label="Edit master"
+            onClick={() => { safeCall(onAction, 'editMaster'); onClose(); }}
+          />
+        )}
+        {isInstanceSelected && (
+          <MenuItem
             icon={Ungroup}
             label="Detach instance"
             onClick={() => { safeCall(onAction, 'detachInstance'); onClose(); }}

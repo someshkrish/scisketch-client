@@ -24,7 +24,8 @@ import {
   booleanOpReduce,
   createSymbolFromNodes,
   placeInstance,
-  detachInstance
+  detachInstance,
+  commitMasterEdit
 } from '@/utils';
 import {
   Selection,
@@ -204,6 +205,14 @@ const CanvasArea = ({
   // isNestedGroup treat as "top-level" for drag/click purposes.
   const [isolationStack, setIsolationStack] = useState([]);
   const isolationRootId = isolationStack.length ? isolationStack[isolationStack.length - 1] : null;
+  // Phase 9d -- set only while isolated into an instance via "Edit master"; always sits at isolationStack[0]. Snapshot for the whole session's single undo entry lives in editMasterHistoryStartRef.
+  const [editingMasterInstanceId, setEditingMasterInstanceId] = useState(null);
+  // pushSceneGraphUpdate's interception reads this ref, not the state above --
+  // state updates aren't visible synchronously to a closure created before the
+  // setState call, which matters because handleExitEditMaster clears editing
+  // state and then immediately calls pushSceneGraphUpdate in the same tick.
+  const editingMasterInstanceIdRef = useRef(null);
+  const editMasterHistoryStartRef = useRef(null);
   const [isSelecting, setIsSelecting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
@@ -499,9 +508,20 @@ const CanvasArea = ({
     setSelectionTick((tick) => tick + 1);
   }, [mode, selectedIds, selection, onSelectionChange]);
 
+  /**
+   * Phase 9d -- while `editingMasterInstanceId` is set, every edit funnels
+   * through here and gets its own trackHistory forced off, regardless of
+   * what the caller passed. That's what turns a whole "Edit master" session
+   * (drag a child, recolor another, ...) into zero history entries during
+   * editing; handleExitEditMaster pushes exactly one at the end, covering
+   * the full session in a single undo step. One interception point instead
+   * of touching every edit call site (drag, transform, panel updates, 8c
+   * anchor edits, ...) individually.
+   */
   const pushSceneGraphUpdate = useCallback((newSg, options = {}) => {
     latestSceneGraphRef.current = newSg;
-    setSceneGraph(activeSlide?.id, newSg, options);
+    const effectiveOptions = editingMasterInstanceIdRef.current ? { ...options, trackHistory: false } : options;
+    setSceneGraph(activeSlide?.id, newSg, effectiveOptions);
   }, [setSceneGraph, activeSlide?.id]);
 
   useEffect(() => {
@@ -627,6 +647,66 @@ const CanvasArea = ({
     pushSceneGraphUpdate(result.sceneGraph, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'place-instance' });
     updateSelection((s) => s.set(result.instanceId));
   }, [activeSlide.sceneGraph, pushSceneGraphUpdate, updateSelection]);
+
+  /**
+   * Phase 9d -- enter "Edit master" on an instance: isolate into it (reusing
+   * 9b's mechanism unchanged) and temporarily unlock its whole subtree
+   * (materialized children are locked by default, see SymbolUtils.js) so
+   * the existing drag/transform/panel/8c-anchor tools can edit them without
+   * any new editing machinery. The snapshot taken here, not the unlock
+   * itself, is what handleExitEditMaster diffs against for the session's
+   * one undo entry -- the unlock is passed trackHistory:false directly
+   * rather than relying on the pushSceneGraphUpdate interception, since
+   * editingMasterInstanceId hasn't actually been set in this closure yet.
+   */
+  const handleEnterEditMaster = useCallback((instanceId) => {
+    const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    const instanceNode = baseSg.nodes[instanceId];
+    if (!instanceNode?.properties?.symbolId) return;
+
+    const nextNodes = { ...baseSg.nodes };
+    const unlock = (id) => {
+      const node = nextNodes[id];
+      if (!node) return;
+      nextNodes[id] = { ...node, properties: { ...node.properties, locked: false } };
+      (node.children || []).forEach(unlock);
+    };
+    (instanceNode.children || []).forEach(unlock);
+
+    editMasterHistoryStartRef.current = baseSg;
+    editingMasterInstanceIdRef.current = instanceId;
+    setEditingMasterInstanceId(instanceId);
+    setIsolationStack([instanceId]);
+    updateSelection((s) => s.clear());
+    pushSceneGraphUpdate({ ...baseSg, nodes: nextNodes }, { trackHistory: false });
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate, updateSelection]);
+
+  /**
+   * Phase 9d -- exit "Edit master": write the instance's current (edited)
+   * children back into the symbol master, bump its rev, re-materialize
+   * every instance of it (locking their children again in the process),
+   * and push the whole result as one history entry against the snapshot
+   * taken at entry -- every intermediate edit during the session was
+   * pushed with trackHistory forced off, so this is the session's only
+   * undo step.
+   */
+  const handleExitEditMaster = useCallback(() => {
+    const currentSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    const instanceId = editingMasterInstanceId;
+    const instanceNode = currentSg.nodes[instanceId];
+    const symbolId = instanceNode?.properties?.symbolId;
+    const result = symbolId ? commitMasterEdit(currentSg, instanceId, symbolId) : null;
+
+    editingMasterInstanceIdRef.current = null;
+    setEditingMasterInstanceId(null);
+    setIsolationStack([]);
+    updateSelection((s) => s.clear());
+
+    if (result) {
+      pushSceneGraphUpdate(result, { trackHistory: true, historyBeforeSceneGraph: editMasterHistoryStartRef.current, historyLabel: 'edit-symbol' });
+    }
+    editMasterHistoryStartRef.current = null;
+  }, [activeSlide.sceneGraph, editingMasterInstanceId, pushSceneGraphUpdate, updateSelection]);
 
   const buildBrushPoints = useCallback((basePoints, brushConfig, livePoint = null) => {
     const points = [...(basePoints || [])];
@@ -843,7 +923,8 @@ const CanvasArea = ({
     // needs the same isolation boundary click-select already respects, or
     // dragging a box while isolated would pick up the true outermost
     // groups instead of resolving to direct children of the isolation root.
-    isolationRootId, onExitIsolation: () => setIsolationStack([]),
+    // Phase 9d -- an empty-canvas click while "Edit master" is active commits the session instead of a plain isolation clear.
+    isolationRootId, onExitIsolation: () => (editingMasterInstanceId ? handleExitEditMaster() : setIsolationStack([])),
   });
 
   const interactionHandlers = useCanvasInteraction({
@@ -1305,8 +1386,14 @@ const CanvasArea = ({
       // Phase 9b -- Escape exits isolation one level at a time, after
       // path-edit and pattern-line (which take priority since they can be
       // entered from inside an isolated group and should close first).
+      // Phase 9d -- the last pop out of an "Edit master" session commits it
+      // (write-back + propagate) instead of a plain isolation pop.
       if (e.key === 'Escape' && isolationStack.length) {
-        setIsolationStack((stack) => stack.slice(0, -1));
+        if (isolationStack.length === 1 && editingMasterInstanceId) {
+          handleExitEditMaster();
+        } else {
+          setIsolationStack((stack) => stack.slice(0, -1));
+        }
         return;
       }
 
@@ -1329,7 +1416,7 @@ const CanvasArea = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [editingPatternLineId, finalizeBrushDrawing, isDrawingBrush, mode, pushSceneGraphUpdate, selectedGroupId, selectedTopLevelIds, updateSelection, isDrawingPen, finalizePenDrawing, editingPathId, selectedAnchorIndex, handleDeleteAnchor, isolationStack]);
+  }, [editingPatternLineId, finalizeBrushDrawing, isDrawingBrush, mode, pushSceneGraphUpdate, selectedGroupId, selectedTopLevelIds, updateSelection, isDrawingPen, finalizePenDrawing, editingPathId, selectedAnchorIndex, handleDeleteAnchor, isolationStack, editingMasterInstanceId, handleExitEditMaster]);
 
   const handleHover = useCallback((node, isSelectedInGroup, konvaNode, isGroup = false) => {
     if (isDragging || isEditingPatternLine || isEditingPath || !konvaNode) return;
@@ -2562,6 +2649,8 @@ const CanvasArea = ({
           updateSelection((s) => s.set(result.instanceId));
         }
       }
+    } else if (action === 'editMaster') {
+      if (selectedTopLevelIds.length === 1) handleEnterEditMaster(selectedTopLevelIds[0]);
     } else if (action === 'detachInstance') {
       // Phase 9c -- selectedIds is NOT the instance id here: Selection.add()
       // expands any group selection (an instance included) to its full set
@@ -3661,6 +3750,11 @@ const CanvasArea = ({
         sceneGraph={activeSlide?.sceneGraph}
         isolationStack={isolationStack}
         onJumpTo={(index) => {
+          // Phase 9d -- editingMasterInstanceId always sits at index 0, so jumping to any index >= 0 never exits it; only "Slide" (-1) can, and that commits the session instead of a plain jump.
+          if (index < 0 && editingMasterInstanceId) {
+            handleExitEditMaster();
+            return;
+          }
           setIsolationStack((stack) => (index < 0 ? [] : stack.slice(0, index + 1)));
           updateSelection((s) => s.clear());
         }}

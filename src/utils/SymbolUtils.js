@@ -66,12 +66,11 @@ function buildMaterializedInstance(sceneGraph, symbolId, instanceId, { x = 0, y 
       children: (masterNode.children || []).map((cid) => deriveId(cid)),
       properties: {
         ...masterNode.properties,
-        // A slotted child's stored fill/stroke IS the master's own resolved
-        // default -- an override replaces it, matching 9e's data model
-        // (documented ahead of 9e actually building the UI for it, since
-        // materialization has to honor overrides from day one regardless).
+        // Slot markers resolve here (a slotted child's default fill/stroke IS the master's own; an override replaces it), ahead of 9e's own UI since materialization has to honor overrides regardless of when they're set.
         ...(fillSlot && slotOverrides[fillSlot] ? { fill: slotOverrides[fillSlot] } : {}),
         ...(strokeSlot && slotOverrides[strokeSlot] ? { stroke: slotOverrides[strokeSlot] } : {}),
+        // Materialized children are never directly editable -- only via "Edit master" (Phase 9d), which unlocks them for the duration of that session and re-locks by re-materializing on exit.
+        locked: true,
         symbolChildOf: instanceId,
       },
       metadata: { createdAt: timestamp, modifiedAt: timestamp },
@@ -242,4 +241,74 @@ export function detachInstance(sceneGraph, instanceId) {
   (node.children || []).forEach(stripDescendants);
 
   return { ...sceneGraph, nodes: nextNodes };
+}
+
+/**
+ * Commit an "Edit master" session on `instanceId`: read its current
+ * (edited) child subtree back into `sceneGraph.symbols[symbolId].nodes`,
+ * bump `rev`, and re-materialize every instance of that symbol (the
+ * just-edited one included) from the updated master, each keeping its own
+ * transform/slotOverrides. Master node ids are recovered by reversing
+ * buildMaterializedInstance's own `${instanceId}-s-${masterId}` convention
+ * rather than tracking a parallel id map. Returns the fully-updated scene
+ * graph, or null if `instanceId` isn't a real instance.
+ *
+ * The trap this exists to avoid: an edited child's *resolved* fill/stroke
+ * (if it came from a slot) must not be written back as a fixed color --
+ * that would silently turn the slot into a constant for every future
+ * instance. Not yet reachable in practice (9e hasn't shipped slot markers
+ * on any real symbol), but the strip below is unconditional so it's
+ * correct the moment 9e does.
+ */
+export function commitMasterEdit(sceneGraph, instanceId, symbolId) {
+  const symbol = sceneGraph.symbols?.[symbolId];
+  const instanceNode = sceneGraph.nodes[instanceId];
+  if (!symbol || !instanceNode) return null;
+
+  const prefix = `${instanceId}-s-`;
+  const idBack = (id) => (id.startsWith(prefix) ? id.slice(prefix.length) : id);
+
+  const newMasterNodes = {};
+  const walk = (derivedId) => {
+    const node = sceneGraph.nodes[derivedId];
+    if (!node) return;
+    const { symbolChildOf, fillSlot, strokeSlot, fill, stroke, ...restProps } = node.properties || {};
+    newMasterNodes[idBack(derivedId)] = {
+      ...node,
+      id: idBack(derivedId),
+      children: (node.children || []).map(idBack),
+      properties: {
+        ...restProps,
+        ...(fillSlot ? { fillSlot } : { fill }),
+        ...(strokeSlot ? { strokeSlot } : { stroke }),
+        locked: true,
+      },
+    };
+    (node.children || []).forEach(walk);
+  };
+  (instanceNode.children || []).forEach(walk);
+
+  const updatedSymbol = { ...symbol, rev: symbol.rev + 1, rootIds: instanceNode.children.map(idBack), nodes: newMasterNodes };
+  const symbolsWithUpdate = { ...sceneGraph.symbols, [symbolId]: updatedSymbol };
+
+  let nextNodes = { ...sceneGraph.nodes };
+  const removeSubtree = (id) => {
+    (nextNodes[id]?.children || []).forEach(removeSubtree);
+    delete nextNodes[id];
+  };
+
+  Object.values(sceneGraph.nodes).forEach((node) => {
+    if (node.properties?.symbolId !== symbolId) return;
+    (node.children || []).forEach(removeSubtree);
+    const materialized = buildMaterializedInstance({ ...sceneGraph, symbols: symbolsWithUpdate }, symbolId, node.id, {
+      x: node.transform?.x, y: node.transform?.y, rotation: node.transform?.rotation,
+      scaleX: node.transform?.scaleX, scaleY: node.transform?.scaleY,
+      slotOverrides: node.properties?.slotOverrides || {},
+    });
+    if (!materialized) return;
+    materialized[node.id] = { ...materialized[node.id], parent: node.parent };
+    nextNodes = { ...nextNodes, ...materialized };
+  });
+
+  return { ...sceneGraph, nodes: nextNodes, symbols: symbolsWithUpdate };
 }
