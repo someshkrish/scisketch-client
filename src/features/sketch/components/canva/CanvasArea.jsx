@@ -28,7 +28,10 @@ import {
   commitMasterEdit,
   applyInstanceSlotOverrides,
   renameSymbolSlot,
-  unassignSlotFromNode
+  unassignSlotFromNode,
+  buildIconArtifact,
+  importIconArtifact,
+  iconArtifactToSvgString
 } from '@/utils';
 import {
   Selection,
@@ -648,6 +651,42 @@ const CanvasArea = ({
     const result = placeInstance(baseSg, symbolId, 100 + Math.random() * 50, 100 + Math.random() * 50);
     if (!result) return;
     pushSceneGraphUpdate(result.sceneGraph, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'place-instance' });
+    updateSelection((s) => s.set(result.instanceId));
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate, updateSelection]);
+
+  // Phase 9f -- "Publish as icon": a pure read + browser download, no scene
+  // graph mutation, so no history entry. Triggers the JSON artifact and its
+  // SVG rendering as two separate same-tab downloads (one per format the
+  // spec calls for), not a zip -- keeps this a client-only feature with no
+  // new dependency.
+  const handlePublishIcon = useCallback((symbolId) => {
+    const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    const symbol = baseSg.symbols?.[symbolId];
+    if (!symbol) return;
+
+    const artifact = buildIconArtifact(symbol);
+    const safeName = (symbol.name || 'icon').replace(/[^a-z0-9-_]+/gi, '-');
+    const downloads = [
+      [JSON.stringify(artifact, null, 2), 'application/json', `${safeName}.scisketch-icon.json`],
+      [iconArtifactToSvgString(artifact), 'image/svg+xml', `${safeName}.svg`],
+    ];
+    downloads.forEach(([content, type, filename]) => {
+      const blobUrl = URL.createObjectURL(new Blob([content], { type }));
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+    });
+  }, [activeSlide.sceneGraph]);
+
+  const handleImportIcon = useCallback((artifact) => {
+    const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    const result = importIconArtifact(baseSg, artifact, { x: 100 + Math.random() * 50, y: 100 + Math.random() * 50 });
+    if (!result) return;
+    pushSceneGraphUpdate(result.sceneGraph, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'import-icon' });
     updateSelection((s) => s.set(result.instanceId));
   }, [activeSlide.sceneGraph, pushSceneGraphUpdate, updateSelection]);
 
@@ -3808,6 +3847,8 @@ const CanvasArea = ({
       <SymbolsPanel
         symbols={activeSlide?.sceneGraph?.symbols}
         onPlaceInstance={handlePlaceInstance}
+        onPublishIcon={handlePublishIcon}
+        onImportIcon={handleImportIcon}
       />
     )}
 

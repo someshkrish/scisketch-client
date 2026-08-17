@@ -460,3 +460,56 @@ export function commitMasterEdit(sceneGraph, instanceId, symbolId) {
 
   return { ...sceneGraph, nodes: nextNodes, symbols: symbolsWithUpdate };
 }
+
+export const ICON_ARTIFACT_FORMAT = 'scisketch-icon@1';
+
+/**
+ * Build a self-contained icon artifact from a symbol -- verbatim the fields
+ * the spec calls out (format, name, slots, width, height, rootIds, nodes),
+ * deliberately dropping `id`/`rev`: an import creates its own id and starts
+ * rev fresh, so carrying the source symbol's would be misleading, not useful.
+ */
+export function buildIconArtifact(symbol) {
+  if (!symbol) return null;
+  return {
+    format: ICON_ARTIFACT_FORMAT,
+    name: symbol.name,
+    slots: symbol.slots,
+    width: symbol.width,
+    height: symbol.height,
+    rootIds: symbol.rootIds,
+    nodes: symbol.nodes,
+  };
+}
+
+/**
+ * Import an icon artifact into `sceneGraph`: register it as a new symbol
+ * (fresh id, rev 1) and place one instance of it, reusing placeInstance --
+ * the same "create symbol, then place" shape createSymbolFromNodes already
+ * produces. Each symbol's `nodes` map is its own isolated namespace (never
+ * merged into the live document's `sceneGraph.nodes`), so copying an
+ * artifact's `nodes` verbatim under a new symbolId can't collide with
+ * anything already in the target document, regardless of which document
+ * the artifact came from.
+ */
+export function importIconArtifact(sceneGraph, artifact, options = {}) {
+  if (!sceneGraph?.nodes || artifact?.format !== ICON_ARTIFACT_FORMAT) return null;
+
+  const symbolId = genId('sym');
+  const symbol = {
+    id: symbolId,
+    name: artifact.name || 'Imported icon',
+    rev: 1,
+    slots: artifact.slots || [],
+    width: artifact.width || 0,
+    height: artifact.height || 0,
+    rootIds: artifact.rootIds || [],
+    nodes: artifact.nodes || {},
+  };
+
+  const withSymbol = { ...sceneGraph, symbols: { ...(sceneGraph.symbols || {}), [symbolId]: symbol } };
+  const placed = placeInstance(withSymbol, symbolId, options.x ?? 100, options.y ?? 100);
+  if (!placed) return null;
+
+  return { sceneGraph: placed.sceneGraph, symbolId, instanceId: placed.instanceId };
+}
