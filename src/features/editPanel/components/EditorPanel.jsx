@@ -1,5 +1,6 @@
 import { EDIT_PANEL_REGISTRY } from "./editPanelRegistry";
 import EmptyStatePanel from "./EmptyStatePanel";
+import SymbolSlotsPanel from "./SymbolSlotsPanel";
 import { useEffect, useRef } from "react";
 
 const panelShellStyle = {
@@ -37,7 +38,10 @@ const EditorPanel = ({
   onTogglePin,
   selectionIds,
   sceneGraph,
-  onSelectAllSame
+  onSelectAllSame,
+  onApplySlotOverride,
+  onRenameSlot,
+  onUnassignSlot,
 }) => {
   const panelRef = useRef(null);
 
@@ -102,8 +106,15 @@ const EditorPanel = ({
     console.log("EditorPanel: resolved elementType ->", elementType, "selectedElement ->", normalizedElement);
   }
 
+  // Phase 9e -- a symbol instance is `type: 'group'`, which has no entry in
+  // EDIT_PANEL_REGISTRY (a plain group has no fill/appearance of its own),
+  // so it's checked ahead of the type-based lookup rather than added as a
+  // registry entry keyed on `type` -- the panel choice here depends on a
+  // property (symbolId), not the node's structural type.
+  let PanelComponent = normalizedElement.symbolId ? SymbolSlotsPanel : null;
+
   // Try a direct registry lookup first
-  let PanelComponent = elementType ? EDIT_PANEL_REGISTRY[elementType] : null;
+  if (!PanelComponent) PanelComponent = elementType ? EDIT_PANEL_REGISTRY[elementType] : null;
 
   // If we couldn't find a panel, heuristically detect line-like elements
   if (!PanelComponent) {
@@ -140,6 +151,9 @@ const EditorPanel = ({
         onTogglePin={onTogglePin}
         onSelectAllSame={onSelectAllSame}
         selectionIds={selectionIds}
+        onApplySlotOverride={onApplySlotOverride}
+        onRenameSlot={onRenameSlot}
+        onUnassignSlot={onUnassignSlot}
       />
     </div>
   );

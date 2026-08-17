@@ -25,7 +25,10 @@ import {
   createSymbolFromNodes,
   placeInstance,
   detachInstance,
-  commitMasterEdit
+  commitMasterEdit,
+  applyInstanceSlotOverrides,
+  renameSymbolSlot,
+  unassignSlotFromNode
 } from '@/utils';
 import {
   Selection,
@@ -707,6 +710,31 @@ const CanvasArea = ({
     }
     editMasterHistoryStartRef.current = null;
   }, [activeSlide.sceneGraph, editingMasterInstanceId, pushSceneGraphUpdate, updateSelection]);
+
+  // Phase 9e -- recolour one instance. Each call replaces slotOverrides
+  // wholesale (the panel always passes the full merged map) and tracks its
+  // own history entry -- unlike edit-master, this isn't a multi-step
+  // session, so there's no batching to do.
+  const handleApplyInstanceSlotOverride = useCallback((instanceId, slotOverrides) => {
+    const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    const nextSg = applyInstanceSlotOverrides(baseSg, instanceId, slotOverrides);
+    if (!nextSg) return;
+    pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'recolor-instance' });
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
+
+  const handleRenameSymbolSlot = useCallback((symbolId, slotId, name) => {
+    const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    const nextSg = renameSymbolSlot(baseSg, symbolId, slotId, name);
+    if (!nextSg) return;
+    pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'rename-slot' });
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
+
+  const handleUnassignSymbolSlot = useCallback((symbolId, masterNodeId) => {
+    const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    const nextSg = unassignSlotFromNode(baseSg, symbolId, masterNodeId);
+    if (!nextSg) return;
+    pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'unassign-slot' });
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
 
   const buildBrushPoints = useCallback((basePoints, brushConfig, livePoint = null) => {
     const points = [...(basePoints || [])];
@@ -1920,11 +1948,24 @@ const CanvasArea = ({
   const shapes = useMemo(() => activeSlide?.sceneGraph ? Object.values(activeSlide.sceneGraph.nodes).filter(n => n.type !== 'group' && n.type !== 'root') : [], [activeSlide?.sceneGraph]);
   const shapesById = useMemo(() => Object.fromEntries(shapes.map((shape) => [shape.id, shape])), [shapes]);
   const selectedShape = selectedIds.length === 1 ? shapes.find(s => s.id === selectedIds[0]) : null;
+  // Phase 9e -- a selected symbol instance is `type: 'group'`, so it's never
+  // in `shapes` (that list explicitly excludes groups) and its own click
+  // expands `selectedIds` to its leaf descendants, never `[instanceId]`
+  // itself -- `selectedShape` alone can never resolve to it. Falls back to
+  // it only when no individual leaf/shape is separately selected, so
+  // clicking a specific child (e.g. inside an edit-master session) still
+  // takes priority, unchanged.
+  const selectedInstanceShape = selectedTopLevelIds.length === 1
+    ? (() => {
+        const node = activeSlide?.sceneGraph?.nodes?.[selectedTopLevelIds[0]];
+        return node?.properties?.symbolId ? node : null;
+      })()
+    : null;
   const editorShape = useMemo(() => {
-    if (!isEditorPinned) return selectedShape;
-    if (selectedShape) return selectedShape;
+    if (!isEditorPinned) return selectedShape || selectedInstanceShape;
+    if (selectedShape || selectedInstanceShape) return selectedShape || selectedInstanceShape;
     return pinnedEditorShapeId ? (shapesById[pinnedEditorShapeId] || null) : null;
-  }, [isEditorPinned, selectedShape, pinnedEditorShapeId, shapesById]);
+  }, [isEditorPinned, selectedShape, selectedInstanceShape, pinnedEditorShapeId, shapesById]);
   const editablePatternPoints = Array.isArray(selectedShape?.properties?.points) ? selectedShape.properties.points : [];
   const isEditingPatternLine = selectedShape?.type === 'pattern-line' && editingPatternLineId === selectedShape.id && editablePatternPoints.length >= 4;
 
@@ -2014,12 +2055,13 @@ const CanvasArea = ({
     }
 
     const hasValidSingleSelection =
-      selectedIds.length === 1 && selectedShape && dismissedEditorShapeId !== selectedShape.id;
+      (selectedIds.length === 1 && selectedShape && dismissedEditorShapeId !== selectedShape.id) ||
+      (selectedInstanceShape && dismissedEditorShapeId !== selectedInstanceShape.id);
 
     if (!hasValidSingleSelection) {
       setShowEditorPanel(false);
     }
-  }, [selectedIds, selectedShape, editorShape, isEditorPinned, mode, dismissedEditorShapeId]);
+  }, [selectedIds, selectedShape, selectedInstanceShape, editorShape, isEditorPinned, mode, dismissedEditorShapeId]);
 
   // Notify parent when editor panel visibility changes
   useEffect(() => {
@@ -3804,6 +3846,9 @@ const CanvasArea = ({
           setShowEditorPanel(false);
         }}
         onSelectAllSame={handleSelectAllSame}
+        onApplySlotOverride={handleApplyInstanceSlotOverride}
+        onRenameSlot={handleRenameSymbolSlot}
+        onUnassignSlot={handleUnassignSymbolSlot}
       />
     )}
     </>

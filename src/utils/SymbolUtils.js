@@ -1,11 +1,11 @@
 /**
- * Symbol / instance utilities (Phase 9c)
+ * Symbol / instance utilities (Phase 9c, extended 9d/9e)
  *
  * Data model (see handoff.md's Phase 9 spec for the full reasoning):
  *
  *   sceneGraph.symbols[symbolId] = {
  *     id, name, rev,
- *     slots: [{ id, name, defaultColor }],   // empty until 9e derives them
+ *     slots: [{ id, name, defaultColor }],   // auto-derived at creation (9e)
  *     width, height,                          // master bounds, for placement sizing
  *     rootIds: ['n1', 'n2'],                  // top-level ids inside `nodes` below
  *     nodes: { n1: {...}, n2: {...} }         // self-contained mini scene graph,
@@ -23,6 +23,55 @@
 import { groupSelectedNodes } from './SceneGraphUtils';
 
 const genId = (prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+const SLOT_NAMES = ['Primary', 'Secondary', 'Accent'];
+
+function estimateNodeArea(node) {
+  const props = node.properties || {};
+  const t = node.transform || {};
+  const scale = Math.abs((t.scaleX ?? 1) * (t.scaleY ?? 1));
+  if (props.width != null && props.height != null) return Math.abs(props.width * props.height) * scale;
+  if (props.radius != null) return Math.PI * props.radius * props.radius * scale;
+  if (props.radiusX != null && props.radiusY != null) return Math.PI * props.radiusX * props.radiusY * scale;
+  return 1;
+}
+
+/**
+ * Group a master's nodes by distinct fill colour, ranked by total rendered
+ * area (largest first), and mark each participating node with the derived
+ * slot's id. Gradient/pattern fills (non-string `fill`) and fill-less nodes
+ * (groups, transparent shapes) are left alone -- 9e's automatic derivation
+ * is solid-colour-only per the spec; a gradient slot would need its own,
+ * separate mechanism.
+ */
+function deriveSlots(nodes) {
+  const byColor = new Map();
+  Object.values(nodes).forEach((node) => {
+    const fill = node.properties?.fill;
+    if (typeof fill !== 'string' || !fill || fill === 'transparent' || fill === 'none') return;
+    const entry = byColor.get(fill) || { color: fill, area: 0, nodeIds: [] };
+    entry.area += estimateNodeArea(node);
+    entry.nodeIds.push(node.id);
+    byColor.set(fill, entry);
+  });
+
+  const ranked = [...byColor.values()].sort((a, b) => b.area - a.area);
+  const slots = ranked.map((entry, i) => ({
+    id: genId('slot'),
+    name: SLOT_NAMES[i] || `Colour ${i + 1}`,
+    defaultColor: entry.color,
+  }));
+
+  const nextNodes = { ...nodes };
+  ranked.forEach((entry, i) => {
+    const slotId = slots[i].id;
+    entry.nodeIds.forEach((nodeId) => {
+      nextNodes[nodeId] = { ...nextNodes[nodeId], properties: { ...nextNodes[nodeId].properties, fillSlot: slotId } };
+    });
+  });
+
+  return { slots, nodes: nextNodes };
+}
 
 /** Deep-collect a node and every descendant into a flat { id: node } map. */
 function collectSubtree(sceneGraph, rootIds, out = {}) {
@@ -164,7 +213,8 @@ export function createSymbolFromNodes(sceneGraph, nodeIds, options = {}) {
   const groupNode = working.nodes[groupId];
   if (!groupNode || !(groupNode.children || []).length) return null;
 
-  const subtreeNodes = collectSubtree(working, groupNode.children);
+  const collectedNodes = collectSubtree(working, groupNode.children);
+  const { slots, nodes: subtreeNodes } = deriveSlots(collectedNodes);
   const childTransforms = groupNode.children.map((id) => working.nodes[id]?.transform).filter(Boolean);
   const xs = childTransforms.map((t) => t.x || 0);
   const ys = childTransforms.map((t) => t.y || 0);
@@ -176,7 +226,7 @@ export function createSymbolFromNodes(sceneGraph, nodeIds, options = {}) {
     id: symbolId,
     name: options.name || 'Symbol',
     rev: 1,
-    slots: [],
+    slots,
     width,
     height,
     rootIds: [...groupNode.children],
@@ -243,6 +293,97 @@ export function detachInstance(sceneGraph, instanceId) {
   return { ...sceneGraph, nodes: nextNodes };
 }
 
+/** Rebuild one instance's materialized children in place, keeping its own transform/slotOverrides. Returns a node-id map to merge in, or null if `node` isn't a real instance. */
+function rematerializeInstance(sceneGraph, node, symbolsOverride) {
+  const symbolId = node.properties?.symbolId;
+  if (!symbolId) return null;
+  const sg = symbolsOverride ? { ...sceneGraph, symbols: symbolsOverride } : sceneGraph;
+  const materialized = buildMaterializedInstance(sg, symbolId, node.id, {
+    x: node.transform?.x, y: node.transform?.y, rotation: node.transform?.rotation,
+    scaleX: node.transform?.scaleX, scaleY: node.transform?.scaleY,
+    slotOverrides: node.properties?.slotOverrides || {},
+  });
+  if (!materialized) return null;
+  materialized[node.id] = { ...materialized[node.id], parent: node.parent };
+  return materialized;
+}
+
+/** Re-materialize every instance of `symbolId` against `symbolsWithUpdate`, replacing each one's children in `nodes`. */
+function rematerializeAllInstances(sceneGraph, symbolId, symbolsWithUpdate, nodes) {
+  let nextNodes = nodes;
+  const removeSubtree = (id) => {
+    (nextNodes[id]?.children || []).forEach(removeSubtree);
+    delete nextNodes[id];
+  };
+  Object.values(sceneGraph.nodes).forEach((node) => {
+    if (node.properties?.symbolId !== symbolId) return;
+    (node.children || []).forEach(removeSubtree);
+    const materialized = rematerializeInstance(sceneGraph, node, symbolsWithUpdate);
+    if (materialized) nextNodes = { ...nextNodes, ...materialized };
+  });
+  return nextNodes;
+}
+
+/**
+ * Rename a symbol slot. Metadata-only -- no node stores the slot's name
+ * (only its id, via fillSlot), so nothing needs re-materializing.
+ */
+export function renameSymbolSlot(sceneGraph, symbolId, slotId, name) {
+  const symbol = sceneGraph.symbols?.[symbolId];
+  if (!symbol) return null;
+  const slots = symbol.slots.map((s) => (s.id === slotId ? { ...s, name } : s));
+  return { ...sceneGraph, symbols: { ...sceneGraph.symbols, [symbolId]: { ...symbol, slots } } };
+}
+
+/**
+ * Unassign a slot from one master node: the node keeps its current resolved
+ * colour (already stored as a concrete `fill` alongside `fillSlot`, per
+ * buildMaterializedInstance's convention) but stops tracking the slot, so
+ * future recolours of that slot no longer touch it. Bumps rev and
+ * re-materializes every instance, same as a master geometry edit, since
+ * existing instances' materialized copies still carry the old `fillSlot`.
+ */
+export function unassignSlotFromNode(sceneGraph, symbolId, masterNodeId) {
+  const symbol = sceneGraph.symbols?.[symbolId];
+  const masterNode = symbol?.nodes?.[masterNodeId];
+  if (!masterNode?.properties?.fillSlot) return null;
+
+  const { fillSlot, ...restProps } = masterNode.properties;
+  const updatedSymbol = {
+    ...symbol,
+    rev: symbol.rev + 1,
+    nodes: { ...symbol.nodes, [masterNodeId]: { ...masterNode, properties: restProps } },
+  };
+  const symbolsWithUpdate = { ...sceneGraph.symbols, [symbolId]: updatedSymbol };
+  const nextNodes = rematerializeAllInstances(sceneGraph, symbolId, symbolsWithUpdate, { ...sceneGraph.nodes });
+
+  return { ...sceneGraph, nodes: nextNodes, symbols: symbolsWithUpdate };
+}
+
+/**
+ * Recolour one instance: replace its `slotOverrides` wholesale and
+ * re-materialize *only that instance* -- the master and every sibling
+ * instance are untouched, matching the spec's "no effect on the master or
+ * its siblings."
+ */
+export function applyInstanceSlotOverrides(sceneGraph, instanceId, slotOverrides) {
+  const instanceNode = sceneGraph.nodes[instanceId];
+  if (!instanceNode?.properties?.symbolId) return null;
+
+  const nextNodes = { ...sceneGraph.nodes };
+  const removeSubtree = (id) => {
+    (nextNodes[id]?.children || []).forEach(removeSubtree);
+    delete nextNodes[id];
+  };
+  (instanceNode.children || []).forEach(removeSubtree);
+
+  const updatedInstanceNode = { ...instanceNode, properties: { ...instanceNode.properties, slotOverrides } };
+  const materialized = rematerializeInstance(sceneGraph, updatedInstanceNode);
+  if (!materialized) return null;
+
+  return { ...sceneGraph, nodes: { ...nextNodes, ...materialized } };
+}
+
 /**
  * Commit an "Edit master" session on `instanceId`: read its current
  * (edited) child subtree back into `sceneGraph.symbols[symbolId].nodes`,
@@ -253,18 +394,24 @@ export function detachInstance(sceneGraph, instanceId) {
  * rather than tracking a parallel id map. Returns the fully-updated scene
  * graph, or null if `instanceId` isn't a real instance.
  *
- * The trap this exists to avoid: an edited child's *resolved* fill/stroke
- * (if it came from a slot) must not be written back as a fixed color --
- * that would silently turn the slot into a constant for every future
- * instance. Not yet reachable in practice (9e hasn't shipped slot markers
- * on any real symbol), but the strip below is unconditional so it's
- * correct the moment 9e does.
+ * The trap this exists to avoid: a slotted child's *resolved* colour must
+ * not be written back as the master's new default when that resolution
+ * came from *this instance's own* `slotOverrides` -- that would silently
+ * leak one instance's personal recolour into every other instance sharing
+ * the slot. It's told apart from a genuine master-level edit (made
+ * directly on the child, e.g. via the Edit Panel while unlocked, which
+ * *should* propagate, per 9d) by checking whether the editing instance
+ * itself carried an override for that slot: no override means the read
+ * value is the master's own (unchanged or freshly edited) and is safe to
+ * keep; an override means it must fall back to the old master value
+ * instead.
  */
 export function commitMasterEdit(sceneGraph, instanceId, symbolId) {
   const symbol = sceneGraph.symbols?.[symbolId];
   const instanceNode = sceneGraph.nodes[instanceId];
   if (!symbol || !instanceNode) return null;
 
+  const editingOverrides = instanceNode.properties?.slotOverrides || {};
   const prefix = `${instanceId}-s-`;
   const idBack = (id) => (id.startsWith(prefix) ? id.slice(prefix.length) : id);
 
@@ -272,15 +419,19 @@ export function commitMasterEdit(sceneGraph, instanceId, symbolId) {
   const walk = (derivedId) => {
     const node = sceneGraph.nodes[derivedId];
     if (!node) return;
+    const masterId = idBack(derivedId);
+    const oldMasterNode = symbol.nodes[masterId];
     const { symbolChildOf, fillSlot, strokeSlot, fill, stroke, ...restProps } = node.properties || {};
-    newMasterNodes[idBack(derivedId)] = {
+    const resolvedFill = fillSlot && editingOverrides[fillSlot] !== undefined ? oldMasterNode?.properties?.fill : fill;
+    const resolvedStroke = strokeSlot && editingOverrides[strokeSlot] !== undefined ? oldMasterNode?.properties?.stroke : stroke;
+    newMasterNodes[masterId] = {
       ...node,
-      id: idBack(derivedId),
+      id: masterId,
       children: (node.children || []).map(idBack),
       properties: {
         ...restProps,
-        ...(fillSlot ? { fillSlot } : { fill }),
-        ...(strokeSlot ? { strokeSlot } : { stroke }),
+        ...(fillSlot ? { fillSlot, fill: resolvedFill } : { fill }),
+        ...(strokeSlot ? { strokeSlot, stroke: resolvedStroke } : { stroke }),
         locked: true,
       },
     };
@@ -288,27 +439,24 @@ export function commitMasterEdit(sceneGraph, instanceId, symbolId) {
   };
   (instanceNode.children || []).forEach(walk);
 
-  const updatedSymbol = { ...symbol, rev: symbol.rev + 1, rootIds: instanceNode.children.map(idBack), nodes: newMasterNodes };
-  const symbolsWithUpdate = { ...sceneGraph.symbols, [symbolId]: updatedSymbol };
-
-  let nextNodes = { ...sceneGraph.nodes };
-  const removeSubtree = (id) => {
-    (nextNodes[id]?.children || []).forEach(removeSubtree);
-    delete nextNodes[id];
-  };
-
-  Object.values(sceneGraph.nodes).forEach((node) => {
-    if (node.properties?.symbolId !== symbolId) return;
-    (node.children || []).forEach(removeSubtree);
-    const materialized = buildMaterializedInstance({ ...sceneGraph, symbols: symbolsWithUpdate }, symbolId, node.id, {
-      x: node.transform?.x, y: node.transform?.y, rotation: node.transform?.rotation,
-      scaleX: node.transform?.scaleX, scaleY: node.transform?.scaleY,
-      slotOverrides: node.properties?.slotOverrides || {},
-    });
-    if (!materialized) return;
-    materialized[node.id] = { ...materialized[node.id], parent: node.parent };
-    nextNodes = { ...nextNodes, ...materialized };
+  // A slot's own defaultColor is a cache of its assigned node(s)' fill, set
+  // once at symbol-creation time -- a genuine master edit (the branch above
+  // that keeps a non-overridden fill) can change that fill, so the cache
+  // needs refreshing here or every OTHER instance's slot panel would show
+  // the old colour while every instance's actual materialized render (which
+  // reads the node fill directly, not the slot cache) shows the new one.
+  const defaultColorBySlot = {};
+  Object.values(newMasterNodes).forEach((node) => {
+    const slotId = node.properties?.fillSlot;
+    if (slotId && defaultColorBySlot[slotId] === undefined) defaultColorBySlot[slotId] = node.properties.fill;
   });
+  const refreshedSlots = symbol.slots.map((slot) => (
+    defaultColorBySlot[slot.id] !== undefined ? { ...slot, defaultColor: defaultColorBySlot[slot.id] } : slot
+  ));
+
+  const updatedSymbol = { ...symbol, rev: symbol.rev + 1, rootIds: instanceNode.children.map(idBack), nodes: newMasterNodes, slots: refreshedSlots };
+  const symbolsWithUpdate = { ...sceneGraph.symbols, [symbolId]: updatedSymbol };
+  const nextNodes = rematerializeAllInstances(sceneGraph, symbolId, symbolsWithUpdate, { ...sceneGraph.nodes });
 
   return { ...sceneGraph, nodes: nextNodes, symbols: symbolsWithUpdate };
 }
