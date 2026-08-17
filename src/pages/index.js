@@ -5,3 +5,4 @@ export { ExportRendererPage } from './ExportRendererPage';
 export { default as TemplatesPage } from './TemplatesPage';
 export { default as LearningHubPage } from './LearningHubPage';
 export { default as StoragePage } from './StoragePage';
+export { default as AdminIconsPage } from './AdminIconsPage';

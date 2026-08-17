@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import {
-    FolderOpen, Users, Clock, Archive, HelpCircle, Database,
+    FolderOpen, Users, Clock, Archive, HelpCircle, Database, ShieldCheck,
     Plus, PenTool, Image, BarChart2, Folder, ChevronRight, ChevronLeft, ChevronDown,
     MoreVertical, Edit2, Trash2
 } from 'lucide-react';
@@ -8,14 +8,19 @@ import { brand, dashboard } from '@/theme/colors';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { createSketch, listFolders, createFolder, renameFolder, deleteFolder } from '@/services';
 import { ConfirmDialog } from '@/components/ui';
+import { useAuth } from '@/features/auth';
 
 import { createPortal } from 'react-dom';
 
 
 const FOOTER_ITEMS = [
     { id: 'help',    icon: HelpCircle, label: 'Help Center' },
-    { id: 'storage', icon: Database,   label: 'Storage' },
+    { id: 'storage', icon: Database,   label: 'Storage', path: '/dashboard/storage' },
 ];
+
+// Visible only to ADMIN — appended to FOOTER_ITEMS at render time, never in the
+// base list, so a non-admin never even has the entry in the DOM to inspect.
+const ADMIN_FOOTER_ITEM = { id: 'admin', icon: ShieldCheck, label: 'Published Icons', path: '/dashboard/admin/icons' };
 
 const CREATE_MENU = [
     { id: 'illustration', icon: PenTool,   label: 'Illustration',  path: '/illustration' },
@@ -26,6 +31,8 @@ const CREATE_MENU = [
 export default function SideNavBar() {
     const navigate = useNavigate();
     const location = useLocation();
+    const { profile } = useAuth();
+    const footerItems = profile?.role === 'ADMIN' ? [...FOOTER_ITEMS, ADMIN_FOOTER_ITEM] : FOOTER_ITEMS;
     const [searchParams, setSearchParams] = useSearchParams();
     const [createOpen, setCreateOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
@@ -620,37 +627,37 @@ export default function SideNavBar() {
 
             {/* Footer */}
             <div style={{ borderTop: `1px solid rgba(209, 213, 208, 0.5)`, paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                {FOOTER_ITEMS.map(item => {
-                    const isStorageActive = item.id === 'storage' && location.pathname === '/dashboard/storage';
+                {footerItems.map(item => {
+                    const isItemActive = !!item.path && location.pathname === item.path;
                     return (
                         <button
                             key={item.id}
                             id={`sidebar-footer-${item.id}`}
                             title={item.label}
-                            onClick={item.id === 'storage' ? () => navigate('/dashboard/storage') : undefined}
+                            onClick={item.path ? () => navigate(item.path) : undefined}
                             style={{
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '10px',
                                 width: '100%',
-                                background: isStorageActive ? dashboard.sidebarActiveBg : 'none',
+                                background: isItemActive ? dashboard.sidebarActiveBg : 'none',
                                 border: 'none',
                                 cursor: 'pointer',
                                 borderRadius: '8px',
                                 padding: '9px 10px',
                                 fontFamily: 'Inter, sans-serif',
                                 fontSize: '13px',
-                                fontWeight: isStorageActive ? 600 : 400,
-                                color: isStorageActive ? dashboard.sidebarActiveText : dashboard.sidebarInactiveText,
+                                fontWeight: isItemActive ? 600 : 400,
+                                color: isItemActive ? dashboard.sidebarActiveText : dashboard.sidebarInactiveText,
                                 justifyContent: collapsed ? 'center' : 'flex-start',
                                 whiteSpace: 'nowrap',
                                 overflow: 'hidden',
                                 transition: 'background 0.12s',
                             }}
-                            onMouseEnter={e => { if (!isStorageActive) e.currentTarget.style.background = dashboard.sidebarActiveBg; }}
-                            onMouseLeave={e => { if (!isStorageActive) e.currentTarget.style.background = 'none'; }}
+                            onMouseEnter={e => { if (!isItemActive) e.currentTarget.style.background = dashboard.sidebarActiveBg; }}
+                            onMouseLeave={e => { if (!isItemActive) e.currentTarget.style.background = 'none'; }}
                         >
-                            <item.icon size={15} color={isStorageActive ? dashboard.sidebarActiveText : dashboard.sidebarInactiveText} strokeWidth={isStorageActive ? 2.5 : 1.75} style={{ flexShrink: 0 }} />
+                            <item.icon size={15} color={isItemActive ? dashboard.sidebarActiveText : dashboard.sidebarInactiveText} strokeWidth={isItemActive ? 2.5 : 1.75} style={{ flexShrink: 0 }} />
                             {!collapsed && item.label}
                         </button>
                     );
