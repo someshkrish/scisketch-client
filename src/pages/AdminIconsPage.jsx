@@ -6,6 +6,7 @@ import { dashboard, brand } from '@/theme/colors';
 import { SideNavBar } from '@/features/dashboard';
 import { ConfirmDialog, IconTaxonomyFields } from '@/components/ui';
 import { listPublishedIcons, publishIcon, renameIcon, deleteIcon, fetchIconTaxonomy } from '@/services';
+import { parseConventionalFilename } from '@/utils/iconNaming';
 
 const SIDEBAR_WIDTH = '232px';
 const SIDEBAR_LEFT = '16px';
@@ -79,16 +80,24 @@ export default function AdminIconsPage() {
         loadIcons();
     }, []);
 
+    // Phase 11d -- if the file's name follows the old designer convention
+    // (category.asset.type[.variant]), best-effort pre-fill from it. Parse
+    // to pre-fill only, never to store: a malformed or unrecognized name
+    // just falls back to the plain filename-as-name behavior below, same
+    // as before 11d -- nothing blocks, nothing is inferred silently into a
+    // hidden field.
     const handleFileChosen = (e) => {
         const file = e.target.files?.[0];
         e.target.value = '';
         if (!file) return;
         setUploadError(null);
         setPendingFile(file);
-        setPendingName(baseNameOf(file.name));
-        setPendingCategorySlug('');
+
+        const parsed = parseConventionalFilename(file.name, taxonomy);
+        setPendingName(parsed ? parsed.name : baseNameOf(file.name));
+        setPendingCategorySlug(parsed ? parsed.categorySlug : '');
         setPendingSubcategorySlug('');
-        setPendingVariant('');
+        setPendingVariant(parsed ? parsed.variant : '');
         setPendingTags([]);
     };
 
