@@ -714,7 +714,7 @@ const CanvasArea = ({
   const [editingIcon, setEditingIcon] = useState(null); // { fileId, symbolId }
   const isRepublish = pendingPublishSymbolId && editingIcon?.symbolId === pendingPublishSymbolId;
 
-  const handlePublishIconConfirm = useCallback(async (name, category) => {
+  const handlePublishIconConfirm = useCallback(async (name, category, subcategory, variant, tags) => {
     if (!pendingPublishSymbol) return;
     setPublishingIcon(true);
     setPublishIconError(null);
@@ -725,7 +725,7 @@ const CanvasArea = ({
         await replaceIcon(editingIcon.fileId, file);
         showMessage({ type: 'success', message: `Republished — the update is now live.` });
       } else {
-        await publishIcon(file, name, category);
+        await publishIcon(file, name, category, subcategory, variant, tags);
         showMessage({ type: 'success', message: `Published "${name}" — visible to every user.` });
       }
       setPendingPublishSymbolId(null);

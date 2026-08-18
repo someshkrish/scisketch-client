@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { UploadCloud, Image as ImageIcon, ShieldCheck, PenTool, Pencil, Trash2 } from 'lucide-react';
 import { dashboard, brand } from '@/theme/colors';
 import { SideNavBar } from '@/features/dashboard';
-import { ConfirmDialog } from '@/components/ui';
+import { ConfirmDialog, IconTaxonomyFields } from '@/components/ui';
 import { listPublishedIcons, publishIcon, renameIcon, deleteIcon, fetchIconTaxonomy } from '@/services';
 
 const SIDEBAR_WIDTH = '232px';
@@ -34,24 +34,27 @@ export default function AdminIconsPage() {
     const [pendingName, setPendingName] = useState('');
     const [pendingCategorySlug, setPendingCategorySlug] = useState('');
     const [pendingSubcategorySlug, setPendingSubcategorySlug] = useState('');
+    const [pendingVariant, setPendingVariant] = useState('');
+    const [pendingTags, setPendingTags] = useState([]);
     const fileInputRef = useRef(null);
 
     // Phase 11a -- backend-served taxonomy (14 categories, each with its own
-    // subcategories), replacing the free-text category field from 3f. Only
-    // category is sent to the existing publish API for now -- subcategory
-    // has nowhere to persist until 11b's icons table lands; 11c wires it up
-    // and adds the rest of the field set (asset name, variant, secondary
-    // tags, canonical name).
+    // subcategories), replacing the free-text category field from 3f.
+    // Phase 11c -- the full field set (subcategory, variant, secondary
+    // tags, computed canonical name) via the shared IconTaxonomyFields.
     const [taxonomy, setTaxonomy] = useState([]);
     useEffect(() => {
         fetchIconTaxonomy().then(setTaxonomy).catch(err => console.error('Failed to load icon taxonomy', err));
     }, []);
-    const selectedCategory = taxonomy.find(c => c.slug === pendingCategorySlug);
 
-    // Phase 3g -- rename/recategorise
+    // Phase 3g -- rename/recategorise. Phase 11c -- full field set, same
+    // shared component as the publish form.
     const [renamingIcon, setRenamingIcon] = useState(null);
     const [renameName, setRenameName] = useState('');
-    const [renameCategory, setRenameCategory] = useState('');
+    const [renameCategorySlug, setRenameCategorySlug] = useState('');
+    const [renameSubcategorySlug, setRenameSubcategorySlug] = useState('');
+    const [renameVariant, setRenameVariant] = useState('');
+    const [renameTags, setRenameTags] = useState([]);
     const [renaming, setRenaming] = useState(false);
     const [renameError, setRenameError] = useState(null);
 
@@ -85,6 +88,8 @@ export default function AdminIconsPage() {
         setPendingName(baseNameOf(file.name));
         setPendingCategorySlug('');
         setPendingSubcategorySlug('');
+        setPendingVariant('');
+        setPendingTags([]);
     };
 
     const cancelPending = () => {
@@ -92,6 +97,8 @@ export default function AdminIconsPage() {
         setPendingName('');
         setPendingCategorySlug('');
         setPendingSubcategorySlug('');
+        setPendingVariant('');
+        setPendingTags([]);
     };
 
     const submitPending = async () => {
@@ -99,7 +106,8 @@ export default function AdminIconsPage() {
         setUploading(true);
         setUploadError(null);
         try {
-            await publishIcon(pendingFile, pendingName.trim(), pendingCategorySlug);
+            await publishIcon(pendingFile, pendingName.trim(), pendingCategorySlug,
+                pendingSubcategorySlug, pendingVariant.trim(), pendingTags);
             cancelPending();
             await loadIcons();
         } catch (err) {
@@ -112,16 +120,20 @@ export default function AdminIconsPage() {
     const openRename = (icon) => {
         setRenamingIcon(icon);
         setRenameName(icon.name);
-        setRenameCategory(icon.category || '');
+        setRenameCategorySlug(icon.category || '');
+        setRenameSubcategorySlug(icon.subcategory || '');
+        setRenameVariant(icon.variant || '');
+        setRenameTags(icon.tags || []);
         setRenameError(null);
     };
 
     const submitRename = async () => {
-        if (!renamingIcon || !renameName.trim() || !renameCategory.trim()) return;
+        if (!renamingIcon || !renameName.trim() || !renameCategorySlug) return;
         setRenaming(true);
         setRenameError(null);
         try {
-            await renameIcon(renamingIcon.fileId, renameName.trim(), renameCategory.trim());
+            await renameIcon(renamingIcon.fileId, renameName.trim(), renameCategorySlug,
+                renameSubcategorySlug, renameVariant.trim(), renameTags);
             setRenamingIcon(null);
             await loadIcons();
         } catch (err) {
@@ -258,29 +270,18 @@ export default function AdminIconsPage() {
                                     onChange={e => setPendingName(e.target.value)}
                                     style={inputStyle}
                                 />
-                                <select
-                                    id="admin-icon-category-select"
-                                    value={pendingCategorySlug}
-                                    onChange={e => { setPendingCategorySlug(e.target.value); setPendingSubcategorySlug(''); }}
-                                    style={inputStyle}
-                                >
-                                    <option value="">Category…</option>
-                                    {taxonomy.map(c => (
-                                        <option key={c.slug} value={c.slug}>{c.name}</option>
-                                    ))}
-                                </select>
-                                <select
-                                    id="admin-icon-subcategory-select"
-                                    value={pendingSubcategorySlug}
-                                    onChange={e => setPendingSubcategorySlug(e.target.value)}
-                                    disabled={!selectedCategory}
-                                    style={{ ...inputStyle, opacity: selectedCategory ? 1 : 0.6 }}
-                                >
-                                    <option value="">Subcategory…</option>
-                                    {(selectedCategory?.subcategories ?? []).map(s => (
-                                        <option key={s.slug} value={s.slug}>{s.name}</option>
-                                    ))}
-                                </select>
+                                <IconTaxonomyFields
+                                    taxonomy={taxonomy}
+                                    name={pendingName}
+                                    categorySlug={pendingCategorySlug}
+                                    onCategoryChange={slug => { setPendingCategorySlug(slug); setPendingSubcategorySlug(''); }}
+                                    subcategorySlug={pendingSubcategorySlug}
+                                    onSubcategoryChange={setPendingSubcategorySlug}
+                                    variant={pendingVariant}
+                                    onVariantChange={setPendingVariant}
+                                    tags={pendingTags}
+                                    onTagsChange={setPendingTags}
+                                />
                                 <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
                                     <button
                                         onClick={cancelPending}
@@ -391,6 +392,19 @@ export default function AdminIconsPage() {
                                             {icon.category}
                                         </span>
                                     )}
+                                    {(icon.tags || []).map((tag, i) => (
+                                        <span key={`${tag.category}:${tag.subcategory ?? ''}:${i}`} style={{
+                                            fontSize: '11px',
+                                            color: dashboard.placeholderText,
+                                            background: dashboard.placeholderBg,
+                                            border: `1px solid ${dashboard.placeholderBorder}`,
+                                            padding: '3px 8px',
+                                            borderRadius: '999px',
+                                            whiteSpace: 'nowrap',
+                                        }}>
+                                            {tag.subcategory ? `${tag.category} / ${tag.subcategory}` : tag.category}
+                                        </span>
+                                    ))}
                                     <span style={{ fontSize: '12px', color: dashboard.placeholderText }}>
                                         {formatSize(icon.sizeMb)}
                                     </span>
@@ -445,12 +459,17 @@ export default function AdminIconsPage() {
                             onChange={e => setRenameName(e.target.value)}
                             style={inputStyle}
                         />
-                        <input
-                            id="rename-icon-category-input"
-                            type="text"
-                            value={renameCategory}
-                            onChange={e => setRenameCategory(e.target.value)}
-                            style={inputStyle}
+                        <IconTaxonomyFields
+                            taxonomy={taxonomy}
+                            name={renameName}
+                            categorySlug={renameCategorySlug}
+                            onCategoryChange={slug => { setRenameCategorySlug(slug); setRenameSubcategorySlug(''); }}
+                            subcategorySlug={renameSubcategorySlug}
+                            onSubcategoryChange={setRenameSubcategorySlug}
+                            variant={renameVariant}
+                            onVariantChange={setRenameVariant}
+                            tags={renameTags}
+                            onTagsChange={setRenameTags}
                         />
                         {renameError && <span style={{ fontSize: '12px', color: dashboard.menuDanger }}>{renameError}</span>}
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
@@ -460,8 +479,8 @@ export default function AdminIconsPage() {
                             <button
                                 id="rename-icon-confirm-btn"
                                 onClick={submitRename}
-                                disabled={renaming || !renameName.trim() || !renameCategory.trim()}
-                                style={{ ...primaryBtnStyle, opacity: (renaming || !renameName.trim() || !renameCategory.trim()) ? 0.6 : 1 }}
+                                disabled={renaming || !renameName.trim() || !renameCategorySlug}
+                                style={{ ...primaryBtnStyle, opacity: (renaming || !renameName.trim() || !renameCategorySlug) ? 0.6 : 1 }}
                             >
                                 {renaming ? 'Saving…' : 'Save'}
                             </button>

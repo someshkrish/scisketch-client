@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { IconTaxonomyFields } from '@/components/ui';
+import { fetchIconTaxonomy } from '@/services';
 
 // Phase 3d -- collects the name/category the admin icon endpoint requires
 // (Phase 3f) before publishing a symbol. Mirrors SideNavBar's existing
@@ -8,11 +10,24 @@ import { createPortal } from 'react-dom';
 // the name/category fields, since PUT only replaces bytes -- those stay
 // exactly as they were until changed via the separate rename (PATCH) action
 // on the icons list.
+// Phase 11c -- the full field set (category, subcategory, variant,
+// secondary tags, computed canonical name) via the same IconTaxonomyFields
+// component AdminIconsPage uses, so both publish surfaces genuinely share
+// one implementation rather than two hand-kept-in-sync copies.
 export default function PublishIconModal({ symbolName, publishing, error, onSubmit, onCancel, republish = false }) {
   const [name, setName] = useState(symbolName || '');
-  const [category, setCategory] = useState('');
+  const [categorySlug, setCategorySlug] = useState('');
+  const [subcategorySlug, setSubcategorySlug] = useState('');
+  const [variant, setVariant] = useState('');
+  const [tags, setTags] = useState([]);
 
-  const canSubmit = republish ? !publishing : (name.trim() && category.trim() && !publishing);
+  const [taxonomy, setTaxonomy] = useState([]);
+  useEffect(() => {
+    if (republish) return;
+    fetchIconTaxonomy().then(setTaxonomy).catch(err => console.error('Failed to load icon taxonomy', err));
+  }, [republish]);
+
+  const canSubmit = republish ? !publishing : (name.trim() && categorySlug && !publishing);
 
   return createPortal(
     <div style={{
@@ -24,6 +39,7 @@ export default function PublishIconModal({ symbolName, publishing, error, onSubm
         background: '#FFFFFF', borderRadius: '16px', width: '380px',
         boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
         padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px',
+        maxHeight: '85vh', overflowY: 'auto',
       }} onClick={e => e.stopPropagation()}>
         <div>
           <h3 style={{ margin: 0, fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '16px', color: '#1E3D2F' }}>
@@ -47,13 +63,17 @@ export default function PublishIconModal({ symbolName, publishing, error, onSubm
               onChange={e => setName(e.target.value)}
               style={inputStyle}
             />
-            <input
-              id="publish-icon-category-input"
-              type="text"
-              placeholder="Category (e.g. Cell Structures)"
-              value={category}
-              onChange={e => setCategory(e.target.value)}
-              style={inputStyle}
+            <IconTaxonomyFields
+              taxonomy={taxonomy}
+              name={name}
+              categorySlug={categorySlug}
+              onCategoryChange={slug => { setCategorySlug(slug); setSubcategorySlug(''); }}
+              subcategorySlug={subcategorySlug}
+              onSubcategoryChange={setSubcategorySlug}
+              variant={variant}
+              onVariantChange={setVariant}
+              tags={tags}
+              onTagsChange={setTags}
             />
           </>
         )}
@@ -68,7 +88,7 @@ export default function PublishIconModal({ symbolName, publishing, error, onSubm
           </button>
           <button
             id="publish-icon-confirm-btn"
-            onClick={() => onSubmit(name.trim(), category.trim())}
+            onClick={() => onSubmit(name.trim(), categorySlug, subcategorySlug, variant.trim(), tags)}
             disabled={!canSubmit}
             style={{ ...primaryBtnStyle, opacity: canSubmit ? 1 : 0.6 }}
           >
