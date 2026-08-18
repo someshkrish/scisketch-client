@@ -5,7 +5,7 @@ import { tw } from '@/theme/colors';
 import { useFavorites } from '@/utils/useFavorites';
 import { svgStringToPathDescriptors } from '@/utils/PathGeometry';
 import { iconArtifactToSvgString } from '@/utils';
-import { fetchPublishedIcons } from '@/services';
+import { fetchPublishedIcons, fetchIconTaxonomy } from '@/services';
 
 // Phase 8e -- turn a parsed SVG import ({ descriptors, width, height } from
 // svgStringToPathDescriptors) into the shape object addNodeToSceneGraph
@@ -188,7 +188,7 @@ const AssetItem = ({ item, onClick, onDragStart }) => {
             onClick={handleClick}
             draggable={!!(isReady || item?.config)}
             onDragStart={handleDragStart}
-            title={item.name}
+            title={item.subcategoryLabel ? `${item.name} — ${item.category} / ${item.subcategoryLabel}` : item.name}
         >
             {item.category === 'favorites' && item.onRemoveFavorite && (
                 <button
@@ -246,25 +246,67 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
         });
     }, []);
 
+    // Phase 11e -- backend-served taxonomy (category/subcategory display
+    // names), so published icons show real names ("Cell Biology") instead
+    // of raw slugs ("cell"), and so category tabs can OR-match a secondary
+    // tag against the taxonomy's own category identity.
+    const [taxonomy, setTaxonomy] = useState([]);
+    useEffect(() => {
+        let mounted = true;
+        fetchIconTaxonomy()
+            .then((data) => { if (mounted) setTaxonomy(data); })
+            .catch((err) => console.error('Failed to load icon taxonomy', err));
+        return () => { mounted = false; };
+    }, []);
+
+    const categoryNameBySlug = useMemo(() => {
+        const map = {};
+        taxonomy.forEach(c => { map[c.slug] = c.name; });
+        return map;
+    }, [taxonomy]);
+
+    const subcategoryNameBySlug = useMemo(() => {
+        const map = {};
+        taxonomy.forEach(c => (c.subcategories || []).forEach(s => { map[`${c.slug}:${s.slug}`] = s.name; }));
+        return map;
+    }, [taxonomy]);
+
     // Phase 3e -- icons published by an admin (Phase 3), fetched once and
     // merged in alongside the bundled set so they share the exact same
     // tabs/search/click/drag machinery below rather than a parallel UI.
-    const [publishedIcons, setPublishedIcons] = useState([]);
+    const [rawPublishedIcons, setRawPublishedIcons] = useState([]);
     useEffect(() => {
         let mounted = true;
         fetchPublishedIcons()
-            .then((icons) => {
-                if (!mounted) return;
-                setPublishedIcons(icons.map((icon) => ({
-                    id: `published-${icon.fileId}`,
-                    name: icon.name,
-                    category: icon.category || 'Published by SciSketch',
-                    loader: () => loadPublishedIconSrc(icon.fileId, icon.contentType),
-                })));
-            })
+            .then((icons) => { if (mounted) setRawPublishedIcons(icons); })
             .catch((err) => console.error('Failed to load published icons', err));
         return () => { mounted = false; };
     }, []);
+
+    // Phase 11e -- category/subcategory resolved to real display names
+    // (falling back to the raw value for a legacy icon with no taxonomy
+    // match, same as before); each icon also carries secondaryCategories
+    // (display names, from its secondary tags) so tab filtering below can
+    // OR-match: an icon shows under its primary category tab AND every
+    // secondary tag's category tab (§4's actual requirement, not just
+    // primary-category grouping).
+    const publishedIcons = useMemo(() => rawPublishedIcons.map((icon) => {
+        const category = categoryNameBySlug[icon.category] || icon.category || 'Published by SciSketch';
+        const subcategoryLabel = icon.subcategory
+            ? (subcategoryNameBySlug[`${icon.category}:${icon.subcategory}`] || icon.subcategory)
+            : null;
+        const secondaryCategories = (icon.tags || [])
+            .map(t => categoryNameBySlug[t.category] || t.category)
+            .filter(Boolean);
+        return {
+            id: `published-${icon.fileId}`,
+            name: icon.name,
+            category,
+            subcategoryLabel,
+            secondaryCategories,
+            loader: () => loadPublishedIconSrc(icon.fileId, icon.contentType),
+        };
+    }), [rawPublishedIcons, categoryNameBySlug, subcategoryNameBySlug]);
 
     const allIcons = useMemo(
         () => [...bundledIcons, ...publishedIcons],
@@ -277,9 +319,16 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
     const tabs = useMemo(() => {
         if (category === 'favorites') return ["All"];
         if (category === 'icons') {
-            const cats = [...new Set(allIcons.map(i => i.category))];
-            cats.sort();
-            return ["All", ...cats];
+            // Phase 11e -- includes secondary-tag categories too, not just
+            // primaries: otherwise a category with no icon primarily in it
+            // (only reachable via a secondary tag) would have no tab to
+            // click, making the OR-match filter above unreachable for it.
+            const cats = new Set();
+            allIcons.forEach(i => {
+                cats.add(i.category);
+                (i.secondaryCategories || []).forEach(c => cats.add(c));
+            });
+            return ["All", ...[...cats].sort()];
         }
         if (category === 'shapes') return ["All", "Basic", "Flowchart", "Biology"];
         if (category === 'lines') return ["All", "Basic", "Biology"];
@@ -312,7 +361,11 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
         // Tab Filtering (Basic implementation)
         if (activeTab !== "All") {
             if (category === 'icons') {
-                items = items.filter(i => i.category === activeTab);
+                // Phase 11e -- OR-matching (§4): an icon with a secondary
+                // tag appears under both its primary category and every
+                // secondary tag's category, not just its primary one.
+                items = items.filter(i =>
+                    i.category === activeTab || (i.secondaryCategories || []).includes(activeTab));
             } else if (category === 'lines') {
                 if (activeTab === "Basic") items = items.filter(i => !i.category || i.category !== 'biology');
                 if (activeTab === "Biology") items = items.filter(i => i.category === 'biology');
