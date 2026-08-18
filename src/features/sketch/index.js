@@ -4,7 +4,7 @@ export * from './components/slides';
 export { default as BrushPanel } from './components/BrushPanel';
 export { default as SideBar } from './components/SideBar';
 export { default as TopBar } from './components/TopBar';
-export { default as IconsTemplatesPanel } from './components/IconsTemplatesPanel';
+export { default as IconsTemplatesPanel, buildSvgImportShape } from './components/IconsTemplatesPanel';
 export { CanvaSlide } from './components/CanvaSlide';
 export { default as Canvas } from './components/Canvas';
 export { default as PublishModal } from './components/PublishModal';

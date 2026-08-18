@@ -4,6 +4,8 @@ import { SHAPES_DATA, LINES_DATA } from "@/data/shapesAndLines";
 import { tw } from '@/theme/colors';
 import { useFavorites } from '@/utils/useFavorites';
 import { svgStringToPathDescriptors } from '@/utils/PathGeometry';
+import { iconArtifactToSvgString } from '@/utils';
+import { fetchPublishedIcons } from '@/services';
 
 // Phase 8e -- turn a parsed SVG import ({ descriptors, width, height } from
 // svgStringToPathDescriptors) into the shape object addNodeToSceneGraph
@@ -12,7 +14,7 @@ import { svgStringToPathDescriptors } from '@/utils/PathGeometry';
 // children-array support) when it has several -- one real scene-graph node
 // per icon region, individually selectable/editable, rendered as vectors
 // instead of the old rasterize-to-data-URL path (the C9 blur bug).
-const buildSvgImportShape = (baseShape, svgImport) => {
+export const buildSvgImportShape = (baseShape, svgImport) => {
   const { descriptors, width, height } = svgImport;
   if (!descriptors || !descriptors.length) return null;
 
@@ -49,6 +51,23 @@ svgContext.keys().forEach((key) => {
     const fullPath = `./Assets/Assets${key.slice(1)}`;
     iconLoaders[fullPath] = () => Promise.resolve(svgContext(key));
 });
+
+// Phase 3e -- published icons (raw SVG or a Phase 9f JSON artifact) are
+// fetched on demand and normalised to an SVG data: URL, so AssetItem's
+// existing fetch(src) -> svgStringToPathDescriptors effect (built for the
+// bundled SVGs above) handles them completely unchanged. A data: URL is
+// also safe to persist directly in the scene graph if placement ever falls
+// through to the raster-image fallback -- unlike a blob: URL, it survives
+// a save/reload since it carries the content inline rather than a runtime
+// object reference.
+async function loadPublishedIconSrc(fileId, knownContentType) {
+    const res = await fetch(`/api/s3/download/${fileId}`);
+    if (!res.ok) throw new Error(`Could not load published icon (${res.status})`);
+    const contentType = res.headers.get('content-type') || knownContentType || '';
+    const text = await res.text();
+    const svgText = contentType.includes('json') ? iconArtifactToSvgString(JSON.parse(text)) : text;
+    return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgText)))}`;
+}
 
 const getFavoritePreview = (config) => {
     if (config.type === 'image' || config.type === 'img') return null;
@@ -206,7 +225,7 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
     const [activeTab, setActiveTab] = useState("All");
     const [searchTerm, setSearchTerm] = useState("");
 
-    const allIcons = useMemo(() => {
+    const bundledIcons = useMemo(() => {
         return Object.keys(iconLoaders).map((path) => {
             // Check for path separator (usually forward slash in Vite glob results)
             const parts = path.split(/[/\\]/);
@@ -226,6 +245,31 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
             };
         });
     }, []);
+
+    // Phase 3e -- icons published by an admin (Phase 3), fetched once and
+    // merged in alongside the bundled set so they share the exact same
+    // tabs/search/click/drag machinery below rather than a parallel UI.
+    const [publishedIcons, setPublishedIcons] = useState([]);
+    useEffect(() => {
+        let mounted = true;
+        fetchPublishedIcons()
+            .then((icons) => {
+                if (!mounted) return;
+                setPublishedIcons(icons.map((icon) => ({
+                    id: `published-${icon.fileId}`,
+                    name: icon.name,
+                    category: icon.category || 'Published by SciSketch',
+                    loader: () => loadPublishedIconSrc(icon.fileId, icon.contentType),
+                })));
+            })
+            .catch((err) => console.error('Failed to load published icons', err));
+        return () => { mounted = false; };
+    }, []);
+
+    const allIcons = useMemo(
+        () => [...bundledIcons, ...publishedIcons],
+        [bundledIcons, publishedIcons]
+    );
 
     const { favorites, removeFavorite } = useFavorites();
 

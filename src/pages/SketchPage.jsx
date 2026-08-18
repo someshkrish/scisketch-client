@@ -22,7 +22,17 @@ import { posterReducer, createDefaultPosterState } from '@/features/poster';
  *  - Run periodic cloud sync and expose a manual trigger to TopNav.
  *  - Pass state + dispatch down to CanvaSlide (no localStorage anywhere).
  */
-function SketchPage({ mode = 'illustration' }) {
+function SketchPage({ mode = 'illustration', adminMode = false }) {
+    // Phase 3g -- ?edit=<fileId> loads a previously published icon into the
+    // admin editor for editing. Captured via a lazy initializer (runs once,
+    // on mount) rather than read on every render -- the mount effect below
+    // rewrites the URL to `?id=<newSketchId>` once the scratch sketch is
+    // created, which would silently drop `edit` from window.location.search
+    // on the next re-render if read live.
+    const [editIconFileId] = useState(() => (
+        adminMode ? new URLSearchParams(window.location.search).get('edit') : null
+    ));
+
     const DEFAULT_NAME = mode === 'poster' ? 'Untitled Poster' : 'Untitled Illustration';
 
     // ── Cloud / loading state ─────────────────────────────────────────────────
@@ -378,7 +388,7 @@ function SketchPage({ mode = 'illustration' }) {
                 syncStatus={syncStatus}
                 onSyncClick={runSync}
                 onExportClick={() => setShowExportModal(true)}
-                onPublishClick={() => setShowPublishModal(true)}
+                onPublishClick={adminMode ? undefined : () => setShowPublishModal(true)}
             />
 
             <CanvaSlide
@@ -390,6 +400,8 @@ function SketchPage({ mode = 'illustration' }) {
                 onRegisterCapture={(fn) => { captureRef.current = fn; }}
                 illustrationId={sketchId}
                 stageRef={stageRef}
+                adminMode={adminMode}
+                editIconFileId={editIconFileId}
             />
 
             <ShortcutsHelp showRuler={showRuler} />

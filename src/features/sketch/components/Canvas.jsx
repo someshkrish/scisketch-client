@@ -26,7 +26,9 @@ export default function Canvas({
   setIsPreviewing,
   isAdjusting,
   stageRef,
-  isExporting = false
+  isExporting = false,
+  adminMode = false,
+  editIconFileId = null
 }) {
   const MIN_SCALE = 0.1;
   const POSTER_INITIAL_ZOOM = 16;
@@ -163,6 +165,8 @@ export default function Canvas({
         setFigurePositionsOnAllSlides={setFigurePositionsOnAllSlides}
         stageRef={stageRef}
         isExporting={isExporting}
+        adminMode={adminMode}
+        editIconFileId={editIconFileId}
       />
       {/* Zoom Slider */}
       {!isCanvasSizeEditing && !isExporting && (

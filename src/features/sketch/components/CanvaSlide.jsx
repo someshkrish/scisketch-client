@@ -46,6 +46,8 @@ export function CanvaSlide({
   onRegisterCapture,
   illustrationId,
   stageRef,
+  adminMode = false,
+  editIconFileId = null,
 }) {
 
   // ── Derived state ───────────────────────────────────────────────────────────
@@ -326,6 +328,8 @@ export function CanvaSlide({
           dispatch(SketchActions.updateFigurePosOnAllSlides(width, height, activeAnchor))
         }
         stageRef={stageRef}
+        adminMode={adminMode}
+        editIconFileId={editIconFileId}
       />
 
       {mode === 'poster' ? (

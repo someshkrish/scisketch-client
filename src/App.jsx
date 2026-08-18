@@ -1,6 +1,6 @@
 import './App.css'
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { AuthPage, SketchPage, DashboardPage, ExportRendererPage, TemplatesPage, LearningHubPage, StoragePage, AdminIconsPage } from '@/pages';
+import { AuthPage, SketchPage, DashboardPage, ExportRendererPage, TemplatesPage, LearningHubPage, StoragePage, AdminIconsPage, AdminIconEditorPage } from '@/pages';
 import { ProtectedAppLayout, DashboardLayout, AdminRoute } from '@/layouts';
 import { DatasetUploadPage as GraphPage } from '@/features/graph';
 import { DatasetAndGraphIllustrationPage } from '@/features/dataset';
@@ -27,6 +27,9 @@ function App() {
                     <Route path="/poster" element={<SketchPage mode="poster" />} />
                     <Route path="/graph" element={<GraphPage />} />
                     <Route path="/analysis" element={<DatasetAndGraphIllustrationPage />} />
+                    <Route element={<AdminRoute />}>
+                        <Route path="/dashboard/admin/icons/new" element={<AdminIconEditorPage />} />
+                    </Route>
                 </Route>
             </Routes>
         </>

@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { UploadCloud, Image as ImageIcon, ShieldCheck } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
+import { UploadCloud, Image as ImageIcon, ShieldCheck, PenTool, Pencil, Trash2 } from 'lucide-react';
 import { dashboard, brand } from '@/theme/colors';
 import { SideNavBar } from '@/features/dashboard';
-import { listPublishedIcons, publishIcon } from '@/services';
+import { ConfirmDialog } from '@/components/ui';
+import { listPublishedIcons, publishIcon, renameIcon, deleteIcon } from '@/services';
 
 const SIDEBAR_WIDTH = '232px';
 const SIDEBAR_LEFT = '16px';
@@ -13,13 +16,35 @@ function formatSize(mb) {
     return `${mb.toFixed(1)} MB`;
 }
 
+// Strips the extension for a reasonable starting point in the name field —
+// the admin can still edit it before publishing.
+function baseNameOf(filename) {
+    const dot = filename.lastIndexOf('.');
+    return dot > 0 ? filename.slice(0, dot) : filename;
+}
+
 export default function AdminIconsPage() {
+    const navigate = useNavigate();
     const [icons, setIcons] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [uploadError, setUploadError] = useState(null);
+    const [pendingFile, setPendingFile] = useState(null);
+    const [pendingName, setPendingName] = useState('');
+    const [pendingCategory, setPendingCategory] = useState('');
     const fileInputRef = useRef(null);
+
+    // Phase 3g -- rename/recategorise
+    const [renamingIcon, setRenamingIcon] = useState(null);
+    const [renameName, setRenameName] = useState('');
+    const [renameCategory, setRenameCategory] = useState('');
+    const [renaming, setRenaming] = useState(false);
+    const [renameError, setRenameError] = useState(null);
+
+    // Phase 3g -- unpublish
+    const [deletingIcon, setDeletingIcon] = useState(null);
+    const [deleting, setDeleting] = useState(false);
 
     const loadIcons = async () => {
         setLoading(true);
@@ -38,20 +63,71 @@ export default function AdminIconsPage() {
         loadIcons();
     }, []);
 
-    const handleFileChosen = async (e) => {
+    const handleFileChosen = (e) => {
         const file = e.target.files?.[0];
         e.target.value = '';
         if (!file) return;
+        setUploadError(null);
+        setPendingFile(file);
+        setPendingName(baseNameOf(file.name));
+        setPendingCategory('');
+    };
 
+    const cancelPending = () => {
+        setPendingFile(null);
+        setPendingName('');
+        setPendingCategory('');
+    };
+
+    const submitPending = async () => {
+        if (!pendingFile || !pendingName.trim() || !pendingCategory.trim()) return;
         setUploading(true);
         setUploadError(null);
         try {
-            await publishIcon(file);
+            await publishIcon(pendingFile, pendingName.trim(), pendingCategory.trim());
+            cancelPending();
             await loadIcons();
         } catch (err) {
             setUploadError(err.message);
         } finally {
             setUploading(false);
+        }
+    };
+
+    const openRename = (icon) => {
+        setRenamingIcon(icon);
+        setRenameName(icon.name);
+        setRenameCategory(icon.category || '');
+        setRenameError(null);
+    };
+
+    const submitRename = async () => {
+        if (!renamingIcon || !renameName.trim() || !renameCategory.trim()) return;
+        setRenaming(true);
+        setRenameError(null);
+        try {
+            await renameIcon(renamingIcon.fileId, renameName.trim(), renameCategory.trim());
+            setRenamingIcon(null);
+            await loadIcons();
+        } catch (err) {
+            setRenameError(err.message);
+        } finally {
+            setRenaming(false);
+        }
+    };
+
+    const submitDelete = async () => {
+        if (!deletingIcon) return;
+        setDeleting(true);
+        try {
+            await deleteIcon(deletingIcon.fileId);
+            setDeletingIcon(null);
+            await loadIcons();
+        } catch (err) {
+            setError(err.message);
+            setDeletingIcon(null);
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -89,6 +165,28 @@ export default function AdminIconsPage() {
                         }}>
                             Published Icons
                         </h2>
+                        <button
+                            id="admin-create-icon-btn"
+                            onClick={() => navigate('/dashboard/admin/icons/new')}
+                            style={{
+                                marginLeft: 'auto',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                padding: '7px 14px',
+                                border: `1px solid ${dashboard.placeholderBorder}`,
+                                borderRadius: '8px',
+                                background: '#FFFFFF',
+                                color: brand.primary,
+                                cursor: 'pointer',
+                                fontSize: '12px',
+                                fontFamily: 'Inter, sans-serif',
+                                fontWeight: 600,
+                            }}
+                        >
+                            <PenTool size={13} />
+                            Create new
+                        </button>
                     </div>
                     <p style={{
                         margin: '4px 0 24px',
@@ -111,26 +209,70 @@ export default function AdminIconsPage() {
                         gap: '10px',
                         marginBottom: '28px',
                     }}>
-                        <UploadCloud size={26} color={brand.accent} strokeWidth={1.5} />
-                        <button
-                            id="admin-upload-icon-btn"
-                            onClick={() => fileInputRef.current?.click()}
-                            disabled={uploading}
-                            style={{
-                                padding: '9px 18px',
-                                border: 'none',
-                                borderRadius: '8px',
-                                background: brand.primary,
-                                color: '#FFFFFF',
-                                cursor: uploading ? 'default' : 'pointer',
-                                fontSize: '13px',
-                                fontFamily: 'Inter, sans-serif',
-                                fontWeight: 600,
-                                opacity: uploading ? 0.6 : 1,
-                            }}
-                        >
-                            {uploading ? 'Uploading…' : 'Upload icon'}
-                        </button>
+                        {!pendingFile ? (
+                            <>
+                                <UploadCloud size={26} color={brand.accent} strokeWidth={1.5} />
+                                <button
+                                    id="admin-upload-icon-btn"
+                                    onClick={() => fileInputRef.current?.click()}
+                                    style={{
+                                        padding: '9px 18px',
+                                        border: 'none',
+                                        borderRadius: '8px',
+                                        background: brand.primary,
+                                        color: '#FFFFFF',
+                                        cursor: 'pointer',
+                                        fontSize: '13px',
+                                        fontFamily: 'Inter, sans-serif',
+                                        fontWeight: 600,
+                                    }}
+                                >
+                                    Upload icon
+                                </button>
+                            </>
+                        ) : (
+                            <div style={{ width: '100%', maxWidth: '360px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                <span style={{ fontSize: '12px', color: dashboard.placeholderText, textAlign: 'center' }}>
+                                    {pendingFile.name}
+                                </span>
+                                <input
+                                    id="admin-icon-name-input"
+                                    type="text"
+                                    placeholder="Display name"
+                                    value={pendingName}
+                                    onChange={e => setPendingName(e.target.value)}
+                                    style={inputStyle}
+                                />
+                                <input
+                                    id="admin-icon-category-input"
+                                    type="text"
+                                    placeholder="Category (e.g. Cell Structures)"
+                                    value={pendingCategory}
+                                    onChange={e => setPendingCategory(e.target.value)}
+                                    style={inputStyle}
+                                />
+                                <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                                    <button
+                                        onClick={cancelPending}
+                                        disabled={uploading}
+                                        style={{ ...secondaryBtnStyle, opacity: uploading ? 0.6 : 1 }}
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        id="admin-publish-icon-btn"
+                                        onClick={submitPending}
+                                        disabled={uploading || !pendingName.trim() || !pendingCategory.trim()}
+                                        style={{
+                                            ...primaryBtnStyle,
+                                            opacity: (uploading || !pendingName.trim() || !pendingCategory.trim()) ? 0.6 : 1,
+                                        }}
+                                    >
+                                        {uploading ? 'Publishing…' : 'Publish'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                         <input
                             ref={fileInputRef}
                             type="file"
@@ -207,15 +349,161 @@ export default function AdminIconsPage() {
                                     }}>
                                         {icon.name}
                                     </span>
+                                    {icon.category && (
+                                        <span style={{
+                                            fontSize: '11px',
+                                            color: brand.accent,
+                                            background: 'rgba(47,143,106,0.12)',
+                                            padding: '3px 8px',
+                                            borderRadius: '999px',
+                                            whiteSpace: 'nowrap',
+                                        }}>
+                                            {icon.category}
+                                        </span>
+                                    )}
                                     <span style={{ fontSize: '12px', color: dashboard.placeholderText }}>
                                         {formatSize(icon.sizeMb)}
                                     </span>
+                                    <button
+                                        title="Edit in admin editor"
+                                        onClick={() => navigate(`/dashboard/admin/icons/new?edit=${icon.fileId}`)}
+                                        style={rowIconBtnStyle}
+                                    >
+                                        <PenTool size={13} />
+                                    </button>
+                                    <button
+                                        title="Rename / recategorise"
+                                        onClick={() => openRename(icon)}
+                                        style={rowIconBtnStyle}
+                                    >
+                                        <Pencil size={13} />
+                                    </button>
+                                    <button
+                                        title="Unpublish"
+                                        onClick={() => setDeletingIcon(icon)}
+                                        style={{ ...rowIconBtnStyle, color: dashboard.menuDanger }}
+                                    >
+                                        <Trash2 size={13} />
+                                    </button>
                                 </div>
                             ))}
                         </div>
                     )}
                 </div>
             </main>
+
+            {/* Rename modal */}
+            {renamingIcon && createPortal(
+                <div style={{
+                    position: 'fixed', inset: 0, background: 'rgba(7, 20, 14, 0.55)',
+                    backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center',
+                    justifyContent: 'center', zIndex: 10000,
+                }} onClick={() => setRenamingIcon(null)}>
+                    <div style={{
+                        background: '#FFFFFF', borderRadius: '16px', width: '380px',
+                        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
+                        padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px',
+                    }} onClick={e => e.stopPropagation()}>
+                        <h3 style={{ margin: 0, fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '16px', color: brand.primary }}>
+                            Rename icon
+                        </h3>
+                        <input
+                            id="rename-icon-name-input"
+                            type="text"
+                            autoFocus
+                            value={renameName}
+                            onChange={e => setRenameName(e.target.value)}
+                            style={inputStyle}
+                        />
+                        <input
+                            id="rename-icon-category-input"
+                            type="text"
+                            value={renameCategory}
+                            onChange={e => setRenameCategory(e.target.value)}
+                            style={inputStyle}
+                        />
+                        {renameError && <span style={{ fontSize: '12px', color: dashboard.menuDanger }}>{renameError}</span>}
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                            <button onClick={() => setRenamingIcon(null)} disabled={renaming} style={{ ...secondaryBtnStyle, opacity: renaming ? 0.6 : 1 }}>
+                                Cancel
+                            </button>
+                            <button
+                                id="rename-icon-confirm-btn"
+                                onClick={submitRename}
+                                disabled={renaming || !renameName.trim() || !renameCategory.trim()}
+                                style={{ ...primaryBtnStyle, opacity: (renaming || !renameName.trim() || !renameCategory.trim()) ? 0.6 : 1 }}
+                            >
+                                {renaming ? 'Saving…' : 'Save'}
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
+
+            {/* Unpublish confirmation */}
+            <ConfirmDialog
+                visible={!!deletingIcon}
+                title="Unpublish icon"
+                message={`"${deletingIcon?.name}" will be removed from the published library and no longer retrievable by any user. This can't be undone.`}
+                variant="warning"
+                actions={[
+                    { label: 'Cancel', onClick: () => setDeletingIcon(null), variant: 'secondary' },
+                    { label: deleting ? 'Unpublishing…' : 'Unpublish', onClick: submitDelete, variant: 'danger' },
+                ]}
+                onBackdropClick={() => setDeletingIcon(null)}
+            />
         </div>
     );
 }
+
+const inputStyle = {
+    width: '100%',
+    padding: '9px 12px',
+    fontSize: '13px',
+    fontFamily: 'Inter, sans-serif',
+    color: '#1E293B',
+    border: '1px solid #D1D5D0',
+    borderRadius: '8px',
+    outline: 'none',
+    background: '#FFFFFF',
+    boxSizing: 'border-box',
+};
+
+const primaryBtnStyle = {
+    padding: '8px 16px',
+    border: 'none',
+    borderRadius: '8px',
+    background: brand.primary,
+    color: '#FFFFFF',
+    cursor: 'pointer',
+    fontSize: '13px',
+    fontFamily: 'Inter, sans-serif',
+    fontWeight: 600,
+};
+
+const rowIconBtnStyle = {
+    width: '26px',
+    height: '26px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    border: 'none',
+    borderRadius: '6px',
+    background: 'transparent',
+    color: '#64748B',
+    cursor: 'pointer',
+    flexShrink: 0,
+};
+
+const secondaryBtnStyle = {
+    padding: '8px 16px',
+    border: '1px solid #D1D5D0',
+    borderRadius: '8px',
+    background: '#FFFFFF',
+    color: brand.primary,
+    cursor: 'pointer',
+    fontSize: '13px',
+    fontFamily: 'Inter, sans-serif',
+    fontWeight: 500,
+};

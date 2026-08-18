@@ -51,7 +51,11 @@ import {
   RenderPosterLayoutBlock,
   RenderShape,
   SymbolsPanel,
+  PublishIconModal,
 } from './components';
+import { publishIcon, replaceIcon, listPublishedIcons } from '@/services';
+import { buildSvgImportShape } from '../IconsTemplatesPanel';
+import { svgStringToPathDescriptors } from '@/utils/PathGeometry';
 import {
   useCanvasInteraction,
   useCanvasSelection,
@@ -172,6 +176,8 @@ const CanvasArea = ({
   isPreviewing,
   isAdjusting,
   isExporting,
+  adminMode = false,
+  editIconFileId = null,
   stageRef: externalStageRef
 }) => {
   const internalStageRef = useRef();
@@ -659,7 +665,21 @@ const CanvasArea = ({
   // SVG rendering as two separate same-tab downloads (one per format the
   // spec calls for), not a zip -- keeps this a client-only feature with no
   // new dependency.
+  // Phase 3d -- on the admin editor (adminMode) this same artifact is
+  // published to the admin endpoint instead of downloaded; see
+  // pendingPublishSymbolId/handlePublishIconConfirm below. Not a fork --
+  // the artifact-building line is identical, only the destination differs.
+  const [pendingPublishSymbolId, setPendingPublishSymbolId] = useState(null);
+  const [publishingIcon, setPublishingIcon] = useState(false);
+  const [publishIconError, setPublishIconError] = useState(null);
+
   const handlePublishIcon = useCallback((symbolId) => {
+    if (adminMode) {
+      setPublishIconError(null);
+      setPendingPublishSymbolId(symbolId);
+      return;
+    }
+
     const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
     const symbol = baseSg.symbols?.[symbolId];
     if (!symbol) return;
@@ -680,7 +700,96 @@ const CanvasArea = ({
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
     });
-  }, [activeSlide.sceneGraph]);
+  }, [activeSlide.sceneGraph, adminMode]);
+
+  const pendingPublishSymbol = pendingPublishSymbolId
+    ? (latestSceneGraphRef.current || activeSlide.sceneGraph)?.symbols?.[pendingPublishSymbolId]
+    : null;
+
+  // Phase 3g -- once editIconFileId's load effect (below) imports the
+  // published icon as a symbol, publishing THAT symbol again means
+  // "republish" (PUT, same fileId) rather than "publish" (POST, new
+  // fileId) -- everything else about the flow (open the same modal,
+  // build the same artifact) stays identical.
+  const [editingIcon, setEditingIcon] = useState(null); // { fileId, symbolId }
+  const isRepublish = pendingPublishSymbolId && editingIcon?.symbolId === pendingPublishSymbolId;
+
+  const handlePublishIconConfirm = useCallback(async (name, category) => {
+    if (!pendingPublishSymbol) return;
+    setPublishingIcon(true);
+    setPublishIconError(null);
+    try {
+      const artifact = buildIconArtifact(pendingPublishSymbol);
+      const file = new File([JSON.stringify(artifact)], `${name}.json`, { type: 'application/json' });
+      if (isRepublish) {
+        await replaceIcon(editingIcon.fileId, file);
+        showMessage({ type: 'success', message: `Republished — the update is now live.` });
+      } else {
+        await publishIcon(file, name, category);
+        showMessage({ type: 'success', message: `Published "${name}" — visible to every user.` });
+      }
+      setPendingPublishSymbolId(null);
+    } catch (err) {
+      setPublishIconError(err.message || 'Failed to publish icon');
+    } finally {
+      setPublishingIcon(false);
+    }
+  }, [pendingPublishSymbol, isRepublish, editingIcon]);
+
+  // Phase 3g -- when the admin editor is opened with ?edit=<fileId>, fetch
+  // that published icon's bytes and metadata once and import it exactly as
+  // the existing "Import icon" (JSON) / library-icon-click (SVG) paths
+  // already do -- no new import mechanism, just a different trigger.
+  const editImportedRef = useRef(false);
+  useEffect(() => {
+    if (!adminMode || !editIconFileId || editImportedRef.current) return;
+    editImportedRef.current = true;
+
+    (async () => {
+      try {
+        const [icons, bytesRes] = await Promise.all([
+          listPublishedIcons(),
+          fetch(`/api/s3/download/${editIconFileId}`),
+        ]);
+        if (!bytesRes.ok) throw new Error(`Could not load icon (${bytesRes.status})`);
+        const meta = icons.find((i) => i.fileId === editIconFileId);
+        const contentType = bytesRes.headers.get('content-type') || meta?.contentType || '';
+        const text = await bytesRes.text();
+        const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+
+        if (contentType.includes('json')) {
+          const artifact = JSON.parse(text);
+          const result = importIconArtifact(baseSg, artifact, { x: 150, y: 150 });
+          if (!result) throw new Error('Not a valid icon artifact');
+          pushSceneGraphUpdate(result.sceneGraph, {
+            trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'edit-published-icon',
+          });
+          updateSelection((s) => s.set(result.instanceId));
+          setEditingIcon({ fileId: editIconFileId, symbolId: result.symbolId });
+          showMessage({ type: 'info', message: `Loaded "${meta?.name || 'icon'}" for editing — publish its symbol again to republish.` });
+        } else {
+          // Raw SVG source: import as an editable shape (Phase 8e path), same
+          // as clicking a bundled icon in the library. No symbol exists yet,
+          // so there's nothing to auto-target for republish -- the admin
+          // uses "Create symbol" (9c) then Publish as icon (9f) as normal,
+          // which republishes as a new icon rather than overwriting this one.
+          const svgImport = svgStringToPathDescriptors(text);
+          const shape = svgImport && buildSvgImportShape(
+            { id: `edit-icon-${Date.now()}`, x: 150, y: 150, rotation: 0 }, svgImport,
+          );
+          if (!shape) throw new Error('Could not parse SVG');
+          const nextSg = addNodeToSceneGraph(baseSg, shape);
+          pushSceneGraphUpdate(nextSg, {
+            trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'edit-published-icon',
+          });
+          showMessage({ type: 'info', message: `Loaded "${meta?.name || 'icon'}" for editing — use "Create symbol" then Publish to republish it.` });
+        }
+      } catch (err) {
+        console.error('Failed to load icon for editing', err);
+        showMessage({ type: 'error', message: err.message || 'Failed to load icon for editing' });
+      }
+    })();
+  }, [adminMode, editIconFileId]);
 
   const handleImportIcon = useCallback((artifact) => {
     const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
@@ -3244,7 +3353,7 @@ const CanvasArea = ({
     );
   };
 
-  const { MessageBoxPortal } = useMessageBox();
+  const { MessageBoxPortal, showMessage } = useMessageBox();
 
   return (
     <>
@@ -3849,6 +3958,18 @@ const CanvasArea = ({
         onPlaceInstance={handlePlaceInstance}
         onPublishIcon={handlePublishIcon}
         onImportIcon={handleImportIcon}
+      />
+    )}
+
+    {/* Phase 3d -- admin-only publish target for handlePublishIcon. */}
+    {pendingPublishSymbol && (
+      <PublishIconModal
+        symbolName={pendingPublishSymbol.name}
+        publishing={publishingIcon}
+        error={publishIconError}
+        onSubmit={handlePublishIconConfirm}
+        onCancel={() => setPendingPublishSymbolId(null)}
+        republish={isRepublish}
       />
     )}
 
