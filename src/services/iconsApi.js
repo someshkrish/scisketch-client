@@ -12,3 +12,14 @@ export async function fetchPublishedIcons() {
     }
     return res.json();
 }
+
+// Phase 11a -- backend-served category/subcategory list (14 categories,
+// each with its own subcategories), from SciSketch_Taxonomy_v1.docx §2.
+// Any signed-in user can reach this -- same rule as fetchPublishedIcons.
+export async function fetchIconTaxonomy() {
+    const res = await fetch('/api/icons/v1/taxonomy');
+    if (!res.ok) {
+        throw new Error(`Failed to load icon taxonomy (${res.status})`);
+    }
+    return res.json();
+}

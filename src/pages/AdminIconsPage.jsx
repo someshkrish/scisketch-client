@@ -5,7 +5,7 @@ import { UploadCloud, Image as ImageIcon, ShieldCheck, PenTool, Pencil, Trash2 }
 import { dashboard, brand } from '@/theme/colors';
 import { SideNavBar } from '@/features/dashboard';
 import { ConfirmDialog } from '@/components/ui';
-import { listPublishedIcons, publishIcon, renameIcon, deleteIcon } from '@/services';
+import { listPublishedIcons, publishIcon, renameIcon, deleteIcon, fetchIconTaxonomy } from '@/services';
 
 const SIDEBAR_WIDTH = '232px';
 const SIDEBAR_LEFT = '16px';
@@ -32,8 +32,21 @@ export default function AdminIconsPage() {
     const [uploadError, setUploadError] = useState(null);
     const [pendingFile, setPendingFile] = useState(null);
     const [pendingName, setPendingName] = useState('');
-    const [pendingCategory, setPendingCategory] = useState('');
+    const [pendingCategorySlug, setPendingCategorySlug] = useState('');
+    const [pendingSubcategorySlug, setPendingSubcategorySlug] = useState('');
     const fileInputRef = useRef(null);
+
+    // Phase 11a -- backend-served taxonomy (14 categories, each with its own
+    // subcategories), replacing the free-text category field from 3f. Only
+    // category is sent to the existing publish API for now -- subcategory
+    // has nowhere to persist until 11b's icons table lands; 11c wires it up
+    // and adds the rest of the field set (asset name, variant, secondary
+    // tags, canonical name).
+    const [taxonomy, setTaxonomy] = useState([]);
+    useEffect(() => {
+        fetchIconTaxonomy().then(setTaxonomy).catch(err => console.error('Failed to load icon taxonomy', err));
+    }, []);
+    const selectedCategory = taxonomy.find(c => c.slug === pendingCategorySlug);
 
     // Phase 3g -- rename/recategorise
     const [renamingIcon, setRenamingIcon] = useState(null);
@@ -70,21 +83,23 @@ export default function AdminIconsPage() {
         setUploadError(null);
         setPendingFile(file);
         setPendingName(baseNameOf(file.name));
-        setPendingCategory('');
+        setPendingCategorySlug('');
+        setPendingSubcategorySlug('');
     };
 
     const cancelPending = () => {
         setPendingFile(null);
         setPendingName('');
-        setPendingCategory('');
+        setPendingCategorySlug('');
+        setPendingSubcategorySlug('');
     };
 
     const submitPending = async () => {
-        if (!pendingFile || !pendingName.trim() || !pendingCategory.trim()) return;
+        if (!pendingFile || !pendingName.trim() || !pendingCategorySlug) return;
         setUploading(true);
         setUploadError(null);
         try {
-            await publishIcon(pendingFile, pendingName.trim(), pendingCategory.trim());
+            await publishIcon(pendingFile, pendingName.trim(), pendingCategorySlug);
             cancelPending();
             await loadIcons();
         } catch (err) {
@@ -243,14 +258,29 @@ export default function AdminIconsPage() {
                                     onChange={e => setPendingName(e.target.value)}
                                     style={inputStyle}
                                 />
-                                <input
-                                    id="admin-icon-category-input"
-                                    type="text"
-                                    placeholder="Category (e.g. Cell Structures)"
-                                    value={pendingCategory}
-                                    onChange={e => setPendingCategory(e.target.value)}
+                                <select
+                                    id="admin-icon-category-select"
+                                    value={pendingCategorySlug}
+                                    onChange={e => { setPendingCategorySlug(e.target.value); setPendingSubcategorySlug(''); }}
                                     style={inputStyle}
-                                />
+                                >
+                                    <option value="">Category…</option>
+                                    {taxonomy.map(c => (
+                                        <option key={c.slug} value={c.slug}>{c.name}</option>
+                                    ))}
+                                </select>
+                                <select
+                                    id="admin-icon-subcategory-select"
+                                    value={pendingSubcategorySlug}
+                                    onChange={e => setPendingSubcategorySlug(e.target.value)}
+                                    disabled={!selectedCategory}
+                                    style={{ ...inputStyle, opacity: selectedCategory ? 1 : 0.6 }}
+                                >
+                                    <option value="">Subcategory…</option>
+                                    {(selectedCategory?.subcategories ?? []).map(s => (
+                                        <option key={s.slug} value={s.slug}>{s.name}</option>
+                                    ))}
+                                </select>
                                 <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
                                     <button
                                         onClick={cancelPending}
@@ -262,10 +292,10 @@ export default function AdminIconsPage() {
                                     <button
                                         id="admin-publish-icon-btn"
                                         onClick={submitPending}
-                                        disabled={uploading || !pendingName.trim() || !pendingCategory.trim()}
+                                        disabled={uploading || !pendingName.trim() || !pendingCategorySlug}
                                         style={{
                                             ...primaryBtnStyle,
-                                            opacity: (uploading || !pendingName.trim() || !pendingCategory.trim()) ? 0.6 : 1,
+                                            opacity: (uploading || !pendingName.trim() || !pendingCategorySlug) ? 0.6 : 1,
                                         }}
                                     >
                                         {uploading ? 'Publishing…' : 'Publish'}
