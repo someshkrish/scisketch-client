@@ -414,6 +414,18 @@ export default function AdminIconsPage() {
                                             {tag.subcategory ? `${tag.category} / ${tag.subcategory}` : tag.category}
                                         </span>
                                     ))}
+                                    {(icon.parts || []).length > 0 && (
+                                        <span title={icon.parts.map(p => p.name).join(', ')} style={{
+                                            fontSize: '11px',
+                                            color: brand.primary,
+                                            background: 'rgba(30,61,47,0.08)',
+                                            padding: '3px 8px',
+                                            borderRadius: '999px',
+                                            whiteSpace: 'nowrap',
+                                        }}>
+                                            {icon.parts.length} {icon.parts.length === 1 ? 'part' : 'parts'}
+                                        </span>
+                                    )}
                                     <span style={{ fontSize: '12px', color: dashboard.placeholderText }}>
                                         {formatSize(icon.sizeMb)}
                                     </span>

@@ -1,10 +1,10 @@
 import { useState, useMemo, useEffect, useRef } from "react";
-import { Search, X, Star, Loader2 } from "lucide-react";
+import { Search, X, Star, Loader2, Puzzle } from "lucide-react";
 import { SHAPES_DATA, LINES_DATA } from "@/data/shapesAndLines";
 import { tw } from '@/theme/colors';
 import { useFavorites } from '@/utils/useFavorites';
 import { svgStringToPathDescriptors } from '@/utils/PathGeometry';
-import { iconArtifactToSvgString } from '@/utils';
+import { iconArtifactToSvgString, extractPartArtifact } from '@/utils';
 import { fetchPublishedIcons, fetchIconTaxonomy } from '@/services';
 
 // Phase 8e -- turn a parsed SVG import ({ descriptors, width, height } from
@@ -60,12 +60,44 @@ svgContext.keys().forEach((key) => {
 // through to the raster-image fallback -- unlike a blob: URL, it survives
 // a save/reload since it carries the content inline rather than a runtime
 // object reference.
+// Phase 11g -- the raw fetch is memoised per fileId (module-level, so it
+// survives across every AssetItem instance) rather than each function
+// fetching independently: an icon with N parts otherwise issues N+1
+// identical /api/s3/download/{fileId} requests -- one per part tile, plus
+// one for the icon's own tile -- every time the panel opens.
+const iconBytesCache = new Map();
+function fetchIconBytes(fileId) {
+    if (!iconBytesCache.has(fileId)) {
+        iconBytesCache.set(fileId, (async () => {
+            const res = await fetch(`/api/s3/download/${fileId}`);
+            if (!res.ok) throw new Error(`Could not load published icon (${res.status})`);
+            const contentType = res.headers.get('content-type') || '';
+            const text = await res.text();
+            return { contentType, text };
+        })());
+    }
+    return iconBytesCache.get(fileId);
+}
+
 async function loadPublishedIconSrc(fileId, knownContentType) {
-    const res = await fetch(`/api/s3/download/${fileId}`);
-    if (!res.ok) throw new Error(`Could not load published icon (${res.status})`);
-    const contentType = res.headers.get('content-type') || knownContentType || '';
-    const text = await res.text();
-    const svgText = contentType.includes('json') ? iconArtifactToSvgString(JSON.parse(text)) : text;
+    const { contentType, text } = await fetchIconBytes(fileId);
+    const effectiveType = contentType || knownContentType || '';
+    const svgText = effectiveType.includes('json') ? iconArtifactToSvgString(JSON.parse(text)) : text;
+    return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgText)))}`;
+}
+
+// Phase 11g -- a part (marked in 11f, indexed at publish) is extracted
+// from its parent icon's own JSON artifact and rendered independently.
+// Shares fetchIconBytes' cache with the parent icon's own tile.
+async function loadPublishedPartSrc(fileId, knownContentType, nodeId) {
+    const { contentType, text } = await fetchIconBytes(fileId);
+    const effectiveType = contentType || knownContentType || '';
+    if (!effectiveType.includes('json')) {
+        throw new Error('Cannot extract a part from a non-artifact icon');
+    }
+    const partArtifact = extractPartArtifact(JSON.parse(text), nodeId);
+    if (!partArtifact) throw new Error('Part not found in parent artifact');
+    const svgText = iconArtifactToSvgString(partArtifact);
     return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgText)))}`;
 }
 
@@ -188,7 +220,9 @@ const AssetItem = ({ item, onClick, onDragStart }) => {
             onClick={handleClick}
             draggable={!!(isReady || item?.config)}
             onDragStart={handleDragStart}
-            title={item.subcategoryLabel ? `${item.name} — ${item.category} / ${item.subcategoryLabel}` : item.name}
+            title={item.isPart
+                ? `${item.name} — part of ${item.parentName} — ${item.category}${item.subcategoryLabel ? ` / ${item.subcategoryLabel}` : ''}`
+                : (item.subcategoryLabel ? `${item.name} — ${item.category} / ${item.subcategoryLabel}` : item.name)}
         >
             {item.category === 'favorites' && item.onRemoveFavorite && (
                 <button
@@ -198,6 +232,18 @@ const AssetItem = ({ item, onClick, onDragStart }) => {
                 >
                     <X size={12} strokeWidth={3} />
                 </button>
+            )}
+
+            {/* Phase 11g -- a small corner badge distinguishes a part tile
+                from a whole published icon, so a scientist can tell a
+                fragment apart from a whole asset at a glance. */}
+            {item.isPart && (
+                <span
+                    className="absolute top-1 left-1 flex items-center justify-center w-4 h-4 rounded-full bg-white/90 text-gray-500 shadow-sm z-10"
+                    title={`Part of "${item.parentName}"`}
+                >
+                    <Puzzle size={10} />
+                </span>
             )}
 
             {item.preview ? (
@@ -308,9 +354,37 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
         };
     }), [rawPublishedIcons, categoryNameBySlug, subcategoryNameBySlug]);
 
+    // Phase 11g -- each indexed part becomes its own ordinary grid item,
+    // inheriting its parent icon's category/subcategoryLabel/
+    // secondaryCategories verbatim -- that's what makes 11e's category
+    // tabs and §4 OR-matching apply to parts with zero new filter code,
+    // same argument 11e used for merging published icons into the bundled
+    // machinery in the first place. parentName carries the whole-icon
+    // name so a part's tile can say what it's a piece of, and so search
+    // can match either the part's own name or its parent's.
+    const publishedParts = useMemo(() => rawPublishedIcons.flatMap((icon) => {
+        const category = categoryNameBySlug[icon.category] || icon.category || 'Published by SciSketch';
+        const subcategoryLabel = icon.subcategory
+            ? (subcategoryNameBySlug[`${icon.category}:${icon.subcategory}`] || icon.subcategory)
+            : null;
+        const secondaryCategories = (icon.tags || [])
+            .map(t => categoryNameBySlug[t.category] || t.category)
+            .filter(Boolean);
+        return (icon.parts || []).map((part) => ({
+            id: `part-${icon.fileId}-${part.nodeId}`,
+            name: part.name,
+            category,
+            subcategoryLabel,
+            secondaryCategories,
+            parentName: icon.name,
+            isPart: true,
+            loader: () => loadPublishedPartSrc(icon.fileId, icon.contentType, part.nodeId),
+        }));
+    }), [rawPublishedIcons, categoryNameBySlug, subcategoryNameBySlug]);
+
     const allIcons = useMemo(
-        () => [...bundledIcons, ...publishedIcons],
-        [bundledIcons, publishedIcons]
+        () => [...bundledIcons, ...publishedIcons, ...publishedParts],
+        [bundledIcons, publishedIcons, publishedParts]
     );
 
     const { favorites, removeFavorite } = useFavorites();
@@ -377,9 +451,14 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
         }
 
         // Search Filtering
+        // Phase 11g -- also matches a part's parentName, so "antibody"
+        // surfaces its parts and "fab region" finds the part without
+        // knowing it lives inside the antibody icon -- the whole point.
         if (searchTerm) {
+            const term = searchTerm.toLowerCase();
             items = items.filter(item =>
-                item.name.toLowerCase().includes(searchTerm.toLowerCase())
+                item.name.toLowerCase().includes(term) ||
+                (item.parentName || '').toLowerCase().includes(term)
             );
         }
         return items;

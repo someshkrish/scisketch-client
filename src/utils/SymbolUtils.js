@@ -579,3 +579,44 @@ export function importIconArtifact(sceneGraph, artifact, options = {}) {
 
   return { sceneGraph: placed.sceneGraph, symbolId, instanceId: placed.instanceId };
 }
+
+/**
+ * Phase 11g -- extract one part (a node marked `isPart` in 11f) out of its
+ * parent icon's artifact into a self-contained artifact of its own, for
+ * the icon panel to load and place independently. `nodeId` + every
+ * descendant, walked directly over the artifact's own flat `nodes` map
+ * (not `collectSubtree`, which expects a live `sceneGraph.nodes`).
+ *
+ * No bounds math needed here, deliberately: the extracted subtree's
+ * transforms stay in the parent's coordinate space, but
+ * svgStringToPathDescriptors (PathGeometry.js) ignores an SVG's declared
+ * viewBox/width/height and fits the actual drawn content's bounding box
+ * instead -- so rendering only the part subtree auto-crops and normalises
+ * it, and every downstream placement step (buildSvgImportShape,
+ * handleItemClick, handleDragStart) works completely unchanged.
+ */
+export function extractPartArtifact(artifact, nodeId) {
+  if (!artifact?.nodes?.[nodeId]) return null;
+
+  const collected = {};
+  const visited = new Set();
+  const walk = (id) => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    const node = artifact.nodes[id];
+    if (!node) return;
+    collected[id] = node;
+    (node.children || []).forEach(walk);
+  };
+  walk(nodeId);
+
+  return {
+    format: ICON_ARTIFACT_FORMAT,
+    name: artifact.nodes[nodeId].properties?.name || artifact.name,
+    slots: [],
+    width: artifact.width,
+    height: artifact.height,
+    rootIds: [nodeId],
+    nodes: collected,
+  };
+}
