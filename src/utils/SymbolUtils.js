@@ -361,6 +361,72 @@ export function unassignSlotFromNode(sceneGraph, symbolId, masterNodeId) {
 }
 
 /**
+ * List every group node inside a symbol master, in document order (a
+ * depth-first, pre-order walk from rootIds) -- for the publish modal's
+ * Parts section (Phase 11f). `isPart`/`name` read the master's own stored
+ * properties, never a rendered fallback: LayersPanel's "Group"/"Rectangle"
+ * placeholder labels are derived at render time and never stored, so an
+ * unnamed node must read back as unnamed here too, not as "Group".
+ */
+export function listSymbolPartCandidates(symbol) {
+  if (!symbol) return [];
+  const result = [];
+  const visited = new Set();
+  const walk = (id, depth) => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    const node = symbol.nodes?.[id];
+    if (!node) return;
+    if (node.type === 'group') {
+      result.push({
+        id,
+        name: node.properties?.name || '',
+        depth,
+        isPart: node.properties?.isPart === true,
+      });
+    }
+    (node.children || []).forEach((cid) => walk(cid, depth + 1));
+  };
+  (symbol.rootIds || []).forEach((id) => walk(id, 0));
+  return result;
+}
+
+/**
+ * Mark (or unmark) a master group node as a publishable part (Phase 11f).
+ * Metadata-only, like renameSymbolSlot above -- nothing reads `isPart` off
+ * a materialized instance copy (only buildIconArtifact reads the master),
+ * so this deliberately does NOT bump rev or re-materialize; doing so would
+ * destroy and rebuild every placed instance for zero visual change.
+ */
+export function setSymbolNodePart(sceneGraph, symbolId, nodeId, isPart) {
+  const symbol = sceneGraph.symbols?.[symbolId];
+  const node = symbol?.nodes?.[nodeId];
+  if (!node) return null;
+  const nextSymbol = {
+    ...symbol,
+    nodes: { ...symbol.nodes, [nodeId]: { ...node, properties: { ...node.properties, isPart } } },
+  };
+  return { ...sceneGraph, symbols: { ...sceneGraph.symbols, [symbolId]: nextSymbol } };
+}
+
+/**
+ * Rename a master node -- Phase 11f's part-naming UI writes here, but it
+ * is the same `properties.name` field LayersPanel's own rename writes: one
+ * concept, two editing surfaces, not a parallel "part name". Same
+ * no-rev-bump reasoning as setSymbolNodePart above.
+ */
+export function renameSymbolNode(sceneGraph, symbolId, nodeId, name) {
+  const symbol = sceneGraph.symbols?.[symbolId];
+  const node = symbol?.nodes?.[nodeId];
+  if (!node) return null;
+  const nextSymbol = {
+    ...symbol,
+    nodes: { ...symbol.nodes, [nodeId]: { ...node, properties: { ...node.properties, name } } },
+  };
+  return { ...sceneGraph, symbols: { ...sceneGraph.symbols, [symbolId]: nextSymbol } };
+}
+
+/**
  * Recolour one instance: replace its `slotOverrides` wholesale and
  * re-materialize *only that instance* -- the master and every sibling
  * instance are untouched, matching the spec's "no effect on the master or

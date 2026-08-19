@@ -2,6 +2,44 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconTaxonomyFields } from '@/components/ui';
 import { fetchIconTaxonomy } from '@/services';
+import { listSymbolPartCandidates } from '@/utils';
+
+// Phase 11f -- one row per candidate group node in the symbol master.
+// Local `draft` state so the checkbox's disabled condition reacts to what
+// the admin is currently typing, not just the last committed name; the
+// rename itself only commits on blur/Enter (LayersPanel's own pattern)
+// so typing doesn't spam a history entry per keystroke.
+function PartRow({ candidate, onToggle, onRename }) {
+  const [draft, setDraft] = useState(candidate.name);
+  useEffect(() => { setDraft(candidate.name); }, [candidate.name]);
+
+  const commitName = () => {
+    const trimmed = draft.trim();
+    if (trimmed !== candidate.name) onRename(trimmed);
+  };
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingLeft: `${candidate.depth * 16}px` }}>
+      <input
+        type="checkbox"
+        checked={candidate.isPart}
+        disabled={!draft.trim()}
+        onChange={e => onToggle(e.target.checked)}
+        style={{ flexShrink: 0, cursor: draft.trim() ? 'pointer' : 'not-allowed' }}
+        title={draft.trim() ? undefined : 'Name this group before marking it as a part'}
+      />
+      <input
+        type="text"
+        value={draft}
+        onChange={e => setDraft(e.target.value)}
+        onBlur={commitName}
+        onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}
+        placeholder="Unnamed group"
+        style={{ ...inputStyle, padding: '6px 8px', fontSize: '12px', flex: 1 }}
+      />
+    </div>
+  );
+}
 
 // Phase 3d -- collects the name/category the admin icon endpoint requires
 // (Phase 3f) before publishing a symbol. Mirrors SideNavBar's existing
@@ -14,7 +52,14 @@ import { fetchIconTaxonomy } from '@/services';
 // secondary tags, computed canonical name) via the same IconTaxonomyFields
 // component AdminIconsPage uses, so both publish surfaces genuinely share
 // one implementation rather than two hand-kept-in-sync copies.
-export default function PublishIconModal({ symbolName, publishing, error, onSubmit, onCancel, republish = false }) {
+// Phase 11f -- a Parts section (mark/name publishable named groups inside
+// the symbol). Unlike the taxonomy fields, this renders in republish mode
+// too: parts are bytes, not PATCH-owned metadata, so republishing is
+// exactly when an admin would change which groups are parts.
+export default function PublishIconModal({
+  symbolName, symbol, publishing, error, onSubmit, onCancel, republish = false,
+  onToggleNodePart, onRenameNode,
+}) {
   const [name, setName] = useState(symbolName || '');
   const [categorySlug, setCategorySlug] = useState('');
   const [subcategorySlug, setSubcategorySlug] = useState('');
@@ -28,6 +73,7 @@ export default function PublishIconModal({ symbolName, publishing, error, onSubm
   }, [republish]);
 
   const canSubmit = republish ? !publishing : (name.trim() && categorySlug && !publishing);
+  const partCandidates = symbol ? listSymbolPartCandidates(symbol) : [];
 
   return createPortal(
     <div style={{
@@ -76,6 +122,30 @@ export default function PublishIconModal({ symbolName, publishing, error, onSubm
               onTagsChange={setTags}
             />
           </>
+        )}
+
+        {symbol && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
+              Parts (optional)
+            </span>
+            {partCandidates.length === 0 ? (
+              <span style={{ fontSize: '12px', color: '#94A3B8' }}>
+                No groups inside this symbol — group the shapes you want to publish separately first.
+              </span>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '140px', overflowY: 'auto' }}>
+                {partCandidates.map(candidate => (
+                  <PartRow
+                    key={candidate.id}
+                    candidate={candidate}
+                    onToggle={isPart => onToggleNodePart(candidate.id, isPart)}
+                    onRename={newName => onRenameNode(candidate.id, newName)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {error && (

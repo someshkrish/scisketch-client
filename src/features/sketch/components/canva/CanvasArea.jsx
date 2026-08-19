@@ -29,6 +29,9 @@ import {
   applyInstanceSlotOverrides,
   renameSymbolSlot,
   unassignSlotFromNode,
+  listSymbolPartCandidates,
+  setSymbolNodePart,
+  renameSymbolNode,
   buildIconArtifact,
   importIconArtifact,
   iconArtifactToSvgString
@@ -882,6 +885,22 @@ const CanvasArea = ({
     const nextSg = unassignSlotFromNode(baseSg, symbolId, masterNodeId);
     if (!nextSg) return;
     pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'unassign-slot' });
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
+
+  // Phase 11f -- PublishIconModal's Parts section marks/renames master
+  // group nodes. Metadata-only like rename-slot above, so no rev bump.
+  const handleToggleSymbolNodePart = useCallback((symbolId, nodeId, isPart) => {
+    const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    const nextSg = setSymbolNodePart(baseSg, symbolId, nodeId, isPart);
+    if (!nextSg) return;
+    pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'mark-icon-part' });
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
+
+  const handleRenameSymbolNode = useCallback((symbolId, nodeId, name) => {
+    const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    const nextSg = renameSymbolNode(baseSg, symbolId, nodeId, name);
+    if (!nextSg) return;
+    pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'rename-symbol-node' });
   }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
 
   const buildBrushPoints = useCallback((basePoints, brushConfig, livePoint = null) => {
@@ -3962,14 +3981,18 @@ const CanvasArea = ({
     )}
 
     {/* Phase 3d -- admin-only publish target for handlePublishIcon. */}
+    {/* Phase 11f -- symbol/onToggleNodePart/onRenameNode feed the modal's Parts section. */}
     {pendingPublishSymbol && (
       <PublishIconModal
         symbolName={pendingPublishSymbol.name}
+        symbol={pendingPublishSymbol}
         publishing={publishingIcon}
         error={publishIconError}
         onSubmit={handlePublishIconConfirm}
         onCancel={() => setPendingPublishSymbolId(null)}
         republish={isRepublish}
+        onToggleNodePart={(nodeId, isPart) => handleToggleSymbolNodePart(pendingPublishSymbolId, nodeId, isPart)}
+        onRenameNode={(nodeId, name) => handleRenameSymbolNode(pendingPublishSymbolId, nodeId, name)}
       />
     )}
 
