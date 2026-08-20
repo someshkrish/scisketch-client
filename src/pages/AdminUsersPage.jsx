@@ -4,7 +4,7 @@ import { dashboard, brand } from '@/theme/colors';
 import { SideNavBar } from '@/features/dashboard';
 import { ConfirmDialog } from '@/components/ui';
 import { useAuth } from '@/features/auth';
-import { listUsers, updateUserRole } from '@/services';
+import { listUsers, updateUserRole, listPlans, updateUserPlan } from '@/services';
 
 const SIDEBAR_WIDTH = '232px';
 const SIDEBAR_LEFT = '16px';
@@ -19,6 +19,12 @@ export default function AdminUsersPage() {
     const [pendingChange, setPendingChange] = useState(null); // { user, nextRole }
     const [changeBusy, setChangeBusy] = useState(false);
     const [changeError, setChangeError] = useState(null);
+
+    // Phase 4b -- plan assignment. Plans come from the server rather than a
+    // hardcoded list, so retuning them stays a data change.
+    const [plans, setPlans] = useState([]);
+    const [planBusyUserId, setPlanBusyUserId] = useState(null);
+    const [planError, setPlanError] = useState(null);
 
     const load = async () => {
         setLoading(true);
@@ -36,6 +42,26 @@ export default function AdminUsersPage() {
     useEffect(() => {
         load();
     }, []);
+
+    useEffect(() => {
+        listPlans().then(setPlans).catch((err) => setPlanError(err.message));
+    }, []);
+
+    const handlePlanChange = async (user, planCode) => {
+        setPlanError(null);
+        setPlanBusyUserId(user.id);
+        try {
+            // Empty string from the <select> means "no explicit assignment" --
+            // send null so the server clears it and the account falls back to
+            // entitlements.default-plan.
+            const updated = await updateUserPlan(user.id, planCode || null);
+            setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+        } catch (err) {
+            setPlanError(err.message);
+        } finally {
+            setPlanBusyUserId(null);
+        }
+    };
 
     const requestRoleChange = (user, nextRole) => {
         setChangeError(null);
@@ -100,9 +126,21 @@ export default function AdminUsersPage() {
                         fontSize: '13px',
                         color: dashboard.sectionSubtitle,
                     }}>
-                        Promote or demote already signed-up accounts. This does not create accounts or send
-                        invites — a role change takes effect on the person's next request, no re-login needed.
+                        Promote or demote already signed-up accounts, and assign licensing plans. This does
+                        not create accounts or send invites — role and plan changes both take effect on the
+                        person's next request, no re-login needed. Admins bypass every licence limit
+                        regardless of the plan shown.
                     </p>
+
+                    {planError && (
+                        <div style={{
+                            padding: '12px 16px', marginBottom: '16px',
+                            background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '10px',
+                            color: '#B91C1C', fontSize: '13px',
+                        }}>
+                            {planError}
+                        </div>
+                    )}
 
                     {error && (
                         <div style={{
@@ -175,6 +213,37 @@ export default function AdminUsersPage() {
                                             {isAdmin ? <ShieldCheck size={12} /> : <ShieldOff size={12} />}
                                             {u.role}
                                         </span>
+
+                                        {/* Phase 4b -- plan assignment. Shown for admins too, and
+                                            deliberately not hidden: an ADMIN's plan row is real data
+                                            that just happens to be bypassed by the resolver, and
+                                            pretending it doesn't exist would misrepresent the model. */}
+                                        <select
+                                            value={u.planCode || ''}
+                                            disabled={planBusyUserId === u.id}
+                                            onChange={(e) => handlePlanChange(u, e.target.value)}
+                                            title={isAdmin
+                                                ? 'Admins bypass all licence limits regardless of plan'
+                                                : 'Assign a licensing plan'}
+                                            style={{
+                                                height: '30px',
+                                                padding: '0 8px',
+                                                borderRadius: '8px',
+                                                border: `1px solid ${dashboard.placeholderBorder}`,
+                                                background: '#FFFFFF',
+                                                color: isAdmin ? '#94A3B8' : brand.primary,
+                                                fontSize: '12px',
+                                                fontFamily: 'Inter, sans-serif',
+                                                fontWeight: 500,
+                                                cursor: planBusyUserId === u.id ? 'wait' : 'pointer',
+                                                flexShrink: 0,
+                                            }}
+                                        >
+                                            <option value="">Default</option>
+                                            {plans.map((p) => (
+                                                <option key={p.code} value={p.code}>{p.name}</option>
+                                            ))}
+                                        </select>
 
                                         <button
                                             onClick={() => requestRoleChange(u, isAdmin ? 'USER' : 'ADMIN')}
