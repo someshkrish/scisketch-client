@@ -5,7 +5,6 @@ import {
     Type,
     ArrowRight,
     Brush,
-    MoreHorizontal,
     Dna,
     PenTool,
 } from "lucide-react";
@@ -14,6 +13,7 @@ import IconsTemplatesPanel from "./IconsTemplatesPanel";
 import { PdbPanel } from "@/features/pdb";
 import BrushPanel from "./BrushPanel";
 import TextPanel from "./TextPanel";
+import UploadsPanel from "./UploadsPanel";
 import { tw } from '@/theme/colors';
 
 const Sidebar = ({
@@ -88,7 +88,8 @@ const Sidebar = ({
         { icon: PenTool, label: "Pen", id: "pen" },
         { icon: LuShapes, label: "Shapes", id: "shapes" },
         { icon: Dna, label: "Protein", id: "pdb" },
-        { icon: MoreHorizontal, label: "More", id: "more" },
+        // "More" is dead -- takes the active highlight, opens nothing. Hidden
+        // rather than left as a second false-active button (Phase 10a).
     ];
 
     return (
@@ -165,6 +166,15 @@ const Sidebar = ({
                     pinnedBrushIds={pinnedBrushIds}
                     onTogglePinnedBrush={onTogglePinnedBrush}
                     onClose={() => closePanelWithAnimation("brush")}
+                />
+            )}
+
+            {(activePanel === "uploads" || closingPanel === "uploads") && (
+                <UploadsPanel
+                    isOpen={true}
+                    isClosing={closingPanel === "uploads"}
+                    onAddShape={onAddShape}
+                    onClose={() => closePanelWithAnimation("uploads")}
                 />
             )}
 

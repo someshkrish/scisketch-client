@@ -9,3 +9,4 @@ export * from './proteinApi';
 export * from './storageApi';
 export * from './adminApi';
 export * from './iconsApi';
+export * from './uploadsApi';
