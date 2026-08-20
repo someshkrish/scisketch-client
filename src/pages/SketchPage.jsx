@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useReducer } from 'react';
 import '../App.css';
 import { TopBar as TopNav, CanvaSlide, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState } from '@/features/sketch';
-import { ExportModal } from '@/features/export';
+import { ExportModal, MethodsModal } from '@/features/export';
 import { ShortcutsHelp, MessageBox, ConfirmDialog } from '@/components/ui';
 import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail, syncSceneGraphKeepalive } from '@/services';
 import { posterReducer, createDefaultPosterState } from '@/features/poster';
@@ -47,6 +47,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     const [syncStatus, setSyncStatus]     = useState('idle');
     const [showExportModal, setShowExportModal] = useState(false);
     const [showPublishModal, setShowPublishModal] = useState(false);
+    const [showMethodsModal, setShowMethodsModal] = useState(false);
 
     // ── Refs ──────────────────────────────────────────────────────────────────
     const initRef      = useRef(false);
@@ -389,6 +390,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 onSyncClick={runSync}
                 onExportClick={() => setShowExportModal(true)}
                 onPublishClick={adminMode ? undefined : () => setShowPublishModal(true)}
+                onMethodsClick={mode === 'poster' ? undefined : () => setShowMethodsModal(true)}
             />
 
             <CanvaSlide
@@ -446,6 +448,14 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                     { label: 'Discard & leave', variant: 'danger',  onClick: handleLeaveDialogDiscard },
                 ]}
             />
+
+            {/* ── Methods Modal (Phase 10e) ── */}
+            {showMethodsModal && (
+                <MethodsModal
+                    slides={state.slides}
+                    onClose={() => setShowMethodsModal(false)}
+                />
+            )}
 
             {/* ── Export Modal ── */}
             <ExportModal

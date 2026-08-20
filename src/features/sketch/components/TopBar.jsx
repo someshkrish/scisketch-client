@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { AiOutlineCloudUpload, AiOutlineCloudSync, AiOutlineCloud } from "react-icons/ai";
 import { IoMdRedo, IoMdUndo } from "react-icons/io";
 import { MdOutlineMenu } from "react-icons/md";
-import { Download, RefreshCw, Globe } from "lucide-react";
+import { Download, RefreshCw, Globe, FileText } from "lucide-react";
 import { useAuth } from "@/features/auth";
 import { brand } from "@/theme/colors";
 import ProfileMenu from "@/components/ProfileMenu";
@@ -26,6 +26,7 @@ export default function TopNav({
     onSyncClick,
     onExportClick,
     onPublishClick,
+    onMethodsClick,
     centerElement,
 }) {
     const [isEditing, setIsEditing] = useState(false);
@@ -191,6 +192,19 @@ export default function TopNav({
                         <Globe size={14} />
                         Publish
                     </button>
+                )}
+
+                {onMethodsClick && (
+                    <Tooltip label="Adjustments for your methods section">
+                        <button
+                            type="button"
+                            onClick={onMethodsClick}
+                            className="flex h-[32px] w-[32px] items-center justify-center rounded-lg border border-gray-200 hover:bg-gray-50 transition-all"
+                            style={{ background: '#FFFFFF', color: '#23493E' }}
+                        >
+                            <FileText size={14} />
+                        </button>
+                    </Tooltip>
                 )}
 
                 <button

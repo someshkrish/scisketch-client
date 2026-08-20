@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from "react";
-import { ChevronRight, CopyPlus, RefreshCw, ChevronDown } from "lucide-react";
+import { ChevronRight, CopyPlus, RefreshCw, ChevronDown, Copy, Check } from "lucide-react";
 import { NumSpinnerSlider } from "@/components/ui";
+import { describeImageAdjustments, formatAdjustmentSummary } from "@/utils/adjustmentProvenance";
 import SharedHeader from "./SharedHeader";
 
 const sectionCardStyle = {
@@ -155,6 +156,16 @@ const ImageEditPanel = ({
   const enhance = element.enhance ?? 0;
   const hue = element.hue ?? 0;
   const luminance = element.luminance ?? 0;
+
+  // Phase 10e -- derived straight from `element`, so it can never drift out
+  // of sync with the sliders below.
+  const adjustmentSummary = useMemo(() => describeImageAdjustments(element), [element]);
+  const [summaryCopied, setSummaryCopied] = useState(false);
+  const handleCopySummary = useCallback(() => {
+    navigator.clipboard?.writeText(formatAdjustmentSummary(adjustmentSummary));
+    setSummaryCopied(true);
+    setTimeout(() => setSummaryCopied(false), 1500);
+  }, [adjustmentSummary]);
 
   const layers = element.layers || [];
   const colorOverrides = element.colorOverrides || {};
@@ -683,6 +694,33 @@ const ImageEditPanel = ({
           />
           {sections.appearance && (
             <div className="space-y-4 animate-fadeIn" style={{ padding: "2px 10px 10px" }}>
+
+              {/* Phase 10e -- read-only, copyable record of every non-default
+                  adjustment currently on this image. Live feedback while
+                  editing; the values themselves are read straight off the
+                  same node the sliders below write to, so this can never
+                  drift out of sync with what's actually applied. */}
+              <div className="rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-2">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                    Adjustments
+                  </span>
+                  {adjustmentSummary.length > 0 && (
+                    <button
+                      onClick={handleCopySummary}
+                      className="flex items-center gap-1 text-[10px] text-blue-500 hover:text-blue-700"
+                    >
+                      {summaryCopied ? <Check size={11} /> : <Copy size={11} />}
+                      {summaryCopied ? "Copied" : "Copy"}
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-gray-600 leading-snug">
+                  {adjustmentSummary.length > 0
+                    ? formatAdjustmentSummary(adjustmentSummary)
+                    : "No adjustments"}
+                </p>
+              </div>
 
               <NumSpinnerSlider
                 label="Brightness"
