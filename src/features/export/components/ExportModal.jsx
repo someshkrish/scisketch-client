@@ -10,6 +10,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import MessageBox from "@/components/ui/MessageBox";
 import { triggerExport, pollExportStatus } from "@/services";
+import { useEntitlement } from "@/features/entitlements";
 
 import {
   X, Download, Shield, ChevronDown,
@@ -159,14 +160,24 @@ const CustomSelect = ({ value, onChange, options }) => {
   );
 };
 
-const DpiSlider = ({ dpi, onChange }) => {
+// Phase 4e -- `maxDpi` comes from the caller's entitlement. Markers above it
+// are shown but disabled rather than hidden, so a free user can SEE that
+// higher resolutions exist. This is presentation only: ExportService clamps
+// server-side regardless of what this slider allows.
+const DpiSlider = ({ dpi, onChange, maxDpi = 600 }) => {
   const min = 72, max = 600;
   const pct = ((dpi - min) / (max - min)) * 100;
+  const allowedPct = ((maxDpi - min) / (max - min)) * 100;
   return (
     <div className="space-y-3">
       <div className="relative h-1.5 rounded-full bg-gray-200">
+        {/* Shaded band showing the part of the range this plan cannot reach. */}
+        {maxDpi < max && (
+          <div className="absolute top-0 h-full rounded-r-full bg-gray-300/70"
+            style={{ left: `${allowedPct}%`, right: 0 }} />
+        )}
         <div className="absolute top-0 left-0 h-full rounded-full bg-[#2F8F6A]" style={{ width: `${pct}%` }} />
-        <input type="range" min={min} max={max} value={dpi}
+        <input type="range" min={min} max={maxDpi} value={dpi}
           onChange={(e) => onChange(Number(e.target.value))}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
         <div className="absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-[3px] border-[#2F8F6A] shadow-md pointer-events-none"
@@ -175,10 +186,15 @@ const DpiSlider = ({ dpi, onChange }) => {
       <div className="relative h-4">
         {DPI_MARKERS.map((m) => {
           const mp = ((m - min) / (max - min)) * 100;
+          const locked = m > maxDpi;
           return (
-            <button type="button" key={m} onClick={() => onChange(m)}
-              className={`absolute text-[10px] font-medium -translate-x-1/2 hover:text-[#2F8F6A] transition-colors ${
-                dpi === m ? "text-[#2F8F6A] font-bold" : "text-gray-400"
+            <button type="button" key={m} disabled={locked}
+              onClick={() => !locked && onChange(m)}
+              title={locked ? `${m} DPI needs a higher plan` : undefined}
+              className={`absolute text-[10px] font-medium -translate-x-1/2 transition-colors ${
+                locked
+                  ? "text-gray-300 cursor-not-allowed"
+                  : dpi === m ? "text-[#2F8F6A] font-bold" : "text-gray-400 hover:text-[#2F8F6A]"
               }`}
               style={{ left: `${mp}%` }}>
               {m}{m === 300 ? " ★" : ""}
@@ -252,6 +268,23 @@ const ExportModal = ({
   sketchId,
   sketchMode = "illustration",
 }) => {
+  // Phase 4e -- read from the one entitlement channel; never re-derive a
+  // licence answer locally.
+  const { can, maxExportDpi, planName } = useEntitlement();
+  const canExportPptx = can('export-pptx');
+
+  // Keep local state honest when the entitlement arrives (it resolves after
+  // mount) or changes mid-session -- otherwise a user demoted while the modal
+  // is open keeps a stale 600 in the box and gets a silent server-side clamp
+  // instead of seeing the real ceiling.
+  useEffect(() => {
+    setDpi((d) => Math.min(d, maxExportDpi));
+  }, [maxExportDpi]);
+
+  useEffect(() => {
+    if (!canExportPptx) setMode((m) => (m === 'pptx' ? 'images' : m));
+  }, [canExportPptx]);
+
   const [mode,       setMode]       = useState("images");
   const [imgFormat,  setImgFormat]  = useState("PNG");
   const [colorSpace, setColorSpace] = useState("RGB (Screen)");
@@ -449,16 +482,29 @@ const ExportModal = ({
             <div className={`grid ${sketchMode === "poster" ? "grid-cols-2" : "grid-cols-3"} gap-2`}>
               {EXPORT_MODES
                 .filter(({ id }) => !(sketchMode === "poster" && id === "pptx"))
-                .map(({ id, label, icon: Icon, desc }) => (
-                  <button type="button" key={id} onClick={() => setMode(id)}
-                    className={`flex flex-col items-center gap-2 p-3 rounded-xl border-2 transition-all text-center ${
-                      mode === id ? "border-[#2F8F6A] bg-[#F2FBF7]" : "border-gray-100 hover:border-gray-200 bg-gray-50"
+                .map(({ id, label, icon: Icon, desc }) => {
+                  // Phase 4e -- PPTX is a gated feature rather than a
+                  // watermark target: it is editable OOXML with no raster to
+                  // stamp (Salt's call, 2026-08-20). Shown-but-disabled, not
+                  // hidden, so the user can see what a paid plan adds.
+                  const locked = id === "pptx" && !canExportPptx;
+                  return (
+                  <button type="button" key={id} disabled={locked}
+                    onClick={() => !locked && setMode(id)}
+                    title={locked ? `Editable PowerPoint export is not included in your${planName ? ` ${planName}` : ""} plan` : undefined}
+                    className={`flex flex-col items-center gap-2 p-3 rounded-xl border-2 transition-all text-center relative ${
+                      locked
+                        ? "border-gray-100 bg-gray-50 opacity-60 cursor-not-allowed"
+                        : mode === id ? "border-[#2F8F6A] bg-[#F2FBF7]" : "border-gray-100 hover:border-gray-200 bg-gray-50"
                     }`}>
-                    <Icon size={22} className={mode === id ? "text-[#2F8F6A]" : "text-gray-400"} />
-                    <span className={`text-xs font-bold ${mode === id ? "text-[#2D4A3E]" : "text-gray-600"}`}>{label}</span>
-                    <span className="text-[10px] text-gray-400 leading-tight">{desc}</span>
+                    <Icon size={22} className={locked ? "text-gray-300" : mode === id ? "text-[#2F8F6A]" : "text-gray-400"} />
+                    <span className={`text-xs font-bold ${locked ? "text-gray-400" : mode === id ? "text-[#2D4A3E]" : "text-gray-600"}`}>{label}</span>
+                    <span className="text-[10px] text-gray-400 leading-tight">
+                      {locked ? "Not in your plan" : desc}
+                    </span>
                   </button>
-                ))}
+                  );
+                })}
             </div>
           </div>
 
@@ -502,7 +548,12 @@ const ExportModal = ({
               <p className="text-[11px] text-gray-400 mb-3">
                 150 DPI for screen · 300 DPI for print / journals · 600 DPI for high-fidelity output
               </p>
-              <DpiSlider dpi={dpi} onChange={setDpi} />
+              <DpiSlider dpi={dpi} onChange={setDpi} maxDpi={maxExportDpi} />
+              {maxExportDpi < 600 && (
+                <p className="text-[11px] text-gray-500 mt-2">
+                  Your{planName ? ` ${planName}` : ""} plan exports up to <strong>{maxExportDpi} DPI</strong>, and exports carry a watermark.
+                </p>
+              )}
             </div>
           )}
 

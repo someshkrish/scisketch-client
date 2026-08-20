@@ -12,3 +12,4 @@ export * from './iconsApi';
 export * from './uploadsApi';
 export * from './adminUsersApi';
 export * from './adminTemplatesApi';
+export * from './entitlementsApi';
