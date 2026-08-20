@@ -671,9 +671,25 @@ const KonvaImageComponent = ({ shape, commonProps }) => {
 
   // Extract custom image props for filters
   const filters = [];
-  if (shape.saturation !== undefined && shape.saturation !== 100) filters.push(Konva.Filters.HSL);
+  // Phase 10d -- Hue and Luminance ride the same Konva.Filters.HSL pass that
+  // Saturation already used, so any of the three needs to include it.
+  const hasHSL = (shape.saturation !== undefined && shape.saturation !== 100)
+    || (shape.hue !== undefined && shape.hue !== 0)
+    || (shape.luminance !== undefined && shape.luminance !== 0);
+  if (hasHSL) filters.push(Konva.Filters.HSL);
 
   if (shape.blur !== undefined && shape.blur > 0) filters.push(Konva.Filters.Blur);
+
+  // Phase 10d -- the scientific filter set. Every filter here is a
+  // whole-image Konva pass, same mechanism as the existing saturation/blur
+  // -- there is no per-region variant, which is deliberate: journal policy
+  // draws the line between "enhancement" and "manipulation" at exactly
+  // whole-image-only adjustments.
+  if (shape.brightness !== undefined && shape.brightness !== 0) filters.push(Konva.Filters.Brighten);
+  if (shape.contrast !== undefined && shape.contrast !== 0) filters.push(Konva.Filters.Contrast);
+  if (shape.grayscale) filters.push(Konva.Filters.Grayscale);
+  if (shape.invert) filters.push(Konva.Filters.Invert);
+  if (shape.enhance !== undefined && shape.enhance !== 0) filters.push(Konva.Filters.Enhance);
 
   // Color overlay applies a custom tint if set
   if (shape.colorOverlay) {
@@ -690,7 +706,9 @@ const KonvaImageComponent = ({ shape, commonProps }) => {
         padding: (shape.glow || 0) + (shape.blur || 0) + 20
       });
     }
-  }, [img, filters.length, shape.saturation, shape.blur, shape.glow, shape.colorOverlay, shape.width, shape.height]);
+  }, [img, filters.length, shape.saturation, shape.hue, shape.luminance, shape.blur, shape.glow,
+      shape.colorOverlay, shape.brightness, shape.contrast, shape.grayscale, shape.invert,
+      shape.enhance, shape.width, shape.height]);
 
   return (
     <KonvaImage
@@ -703,7 +721,12 @@ const KonvaImageComponent = ({ shape, commonProps }) => {
       ref={imageRef}
       filters={filters.length > 0 ? filters : undefined}
       saturation={shape.saturation !== undefined ? (shape.saturation - 100) / 100 : 0}
+      hue={shape.hue || 0}
+      luminance={shape.luminance !== undefined ? shape.luminance / 100 : 0}
       blurRadius={shape.blur || 0}
+      brightness={shape.brightness !== undefined ? shape.brightness / 100 : 0}
+      contrast={shape.contrast || 0}
+      enhance={shape.enhance !== undefined ? shape.enhance / 100 : 0}
       shadowBlur={(shape.glow || 0) * 0.6}
       shadowColor={shape.glow > 0 ? (shape.glowColor || shape.colorOverlay || "white") : undefined}
       shadowOpacity={shape.glow > 0 ? 1 : 0}

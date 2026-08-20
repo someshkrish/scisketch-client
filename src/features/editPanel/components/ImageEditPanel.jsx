@@ -41,7 +41,15 @@ const DEFAULT_IMAGE = {
   glowColor: "#ffffff",
   blur: 0,
   colorOverlay: null,
-  imageFit: "original"
+  imageFit: "original",
+  // Phase 10d -- the scientific filter set
+  brightness: 0,
+  contrast: 0,
+  grayscale: false,
+  invert: false,
+  enhance: 0,
+  hue: 0,
+  luminance: 0,
 };
 
 const SectionHeader = ({ title, isOpen, onToggle }) => (
@@ -140,6 +148,13 @@ const ImageEditPanel = ({
   const blur = element.blur ?? 0;
   const colorOverlay = element.colorOverlay || null;
   const imageFit = element.imageFit || "original";
+  const brightness = element.brightness ?? 0;
+  const contrast = element.contrast ?? 0;
+  const grayscale = element.grayscale ?? false;
+  const invert = element.invert ?? false;
+  const enhance = element.enhance ?? 0;
+  const hue = element.hue ?? 0;
+  const luminance = element.luminance ?? 0;
 
   const layers = element.layers || [];
   const colorOverrides = element.colorOverrides || {};
@@ -656,7 +671,83 @@ const ImageEditPanel = ({
           )}
         </section>
 
+        {/* SCIENTIFIC ADJUSTMENTS -- Phase 10d. Every one of these is a
+            whole-image adjustment (no per-region/selective variant), which
+            is a deliberate constraint, not an oversight: that's the line
+            journal policy draws between enhancement and manipulation. */}
+        <section style={sectionCardStyle}>
+          <SectionHeader
+            title="Scientific adjustments"
+            isOpen={sections.appearance}
+            onToggle={() => toggleSection('appearance')}
+          />
+          {sections.appearance && (
+            <div className="space-y-4 animate-fadeIn" style={{ padding: "2px 10px 10px" }}>
 
+              <NumSpinnerSlider
+                label="Brightness"
+                value={brightness}
+                min={-100} max={100}
+                onChange={(v) => updateProperties(element.id, { brightness: v })}
+              />
+
+              <NumSpinnerSlider
+                label="Contrast"
+                value={contrast}
+                min={-100} max={100}
+                onChange={(v) => updateProperties(element.id, { contrast: v })}
+              />
+
+              <NumSpinnerSlider
+                label="Enhance"
+                value={enhance}
+                min={-100} max={100}
+                onChange={(v) => updateProperties(element.id, { enhance: v })}
+              />
+
+              <NumSpinnerSlider
+                label="Hue"
+                value={hue}
+                min={-180} max={180}
+                onChange={(v) => updateProperties(element.id, { hue: v })}
+              />
+
+              <NumSpinnerSlider
+                label="Luminance"
+                value={luminance}
+                min={-100} max={100}
+                onChange={(v) => updateProperties(element.id, { luminance: v })}
+              />
+
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-gray-500 font-medium">Grayscale</span>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="sr-only peer"
+                    checked={grayscale}
+                    onChange={(e) => updateProperties(element.id, { grayscale: e.target.checked })}
+                  />
+                  <div className="w-7 h-4 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-500" />
+                </label>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-gray-500 font-medium">Invert</span>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="sr-only peer"
+                    checked={invert}
+                    onChange={(e) => updateProperties(element.id, { invert: e.target.checked })}
+                  />
+                  <div className="w-7 h-4 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-500" />
+                </label>
+              </div>
+
+            </div>
+          )}
+        </section>
 
 
       </div>
