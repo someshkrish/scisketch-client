@@ -1,41 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X, ImagePlus, Loader2, AlertCircle } from 'lucide-react';
-import { uploadImage, listUploads } from '@/services';
-import { svgStringToPathDescriptors } from '@/utils/PathGeometry';
-import { buildSvgImportShape } from './IconsTemplatesPanel';
+import { listUploads } from '@/services';
+import { uploadAndBuildImageShape, buildImageShapeFromExistingUpload } from '@/utils/imageIngest';
 
 const ACCEPT = 'image/png,image/jpeg,image/webp,image/svg+xml';
-// Phase 10a -- a placed image is scaled to fit this box (preserving aspect
-// ratio) rather than a hardcoded 100x100, which would squash a real
-// micrograph into a square. Natural sizes smaller than this are left alone.
-const MAX_PLACED_DIM = 480;
 
-function fitToBox(width, height, maxDim) {
-    if (!width || !height) return { width: maxDim, height: maxDim };
-    if (width <= maxDim && height <= maxDim) return { width, height };
-    const scale = maxDim / Math.max(width, height);
-    return { width: Math.round(width * scale), height: Math.round(height * scale) };
-}
-
-function loadImageNaturalSize(url) {
-    return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
-        img.onerror = () => reject(new Error('Could not read the image'));
-        img.src = url;
-    });
-}
-
-function isSvg(nameOrType) {
-    return (nameOrType || '').toLowerCase().includes('svg');
-}
-
-const baseShapeFields = () => ({
-    id: `upload-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-    x: 100 + Math.random() * 50,
-    y: 100 + Math.random() * 50,
-    rotation: 0,
-});
+// Panel placement (not drop/paste, which position at the cursor instead) --
+// a small random offset so repeated placements don't stack exactly.
+const placementOffset = () => ({ x: 100 + Math.random() * 50, y: 100 + Math.random() * 50 });
 
 export const UploadsPanel = ({ isOpen, isClosing = false, onAddShape, onClose }) => {
     const [uploads, setUploads] = useState([]);
@@ -67,20 +39,8 @@ export const UploadsPanel = ({ isOpen, isClosing = false, onAddShape, onClose })
         setError(null);
         setUploading(true);
         try {
-            const { fileId } = await uploadImage(file);
-
-            if (isSvg(file.type) || isSvg(file.name)) {
-                const svgText = await file.text();
-                const svgImport = svgStringToPathDescriptors(svgText);
-                const shape = svgImport && buildSvgImportShape(baseShapeFields(), svgImport);
-                if (!shape) throw new Error('Could not parse this SVG');
-                placeAndClose(shape);
-            } else {
-                const url = `/api/s3/download/${fileId}`;
-                const { width, height } = await loadImageNaturalSize(url);
-                const fitted = fitToBox(width, height, MAX_PLACED_DIM);
-                placeAndClose({ ...baseShapeFields(), type: 'image', ...fitted, url });
-            }
+            const { shape, fileId } = await uploadAndBuildImageShape(file);
+            placeAndClose({ ...shape, ...placementOffset() });
 
             setUploads((prev) => [
                 { fileId, name: file.name, contentType: file.type, sizeMb: file.size / (1024 * 1024) },
@@ -98,20 +58,8 @@ export const UploadsPanel = ({ isOpen, isClosing = false, onAddShape, onClose })
         setError(null);
         setPlacingFileId(item.fileId);
         try {
-            const url = `/api/s3/download/${item.fileId}`;
-            if (isSvg(item.contentType) || isSvg(item.name)) {
-                const res = await fetch(url);
-                if (!res.ok) throw new Error(`Could not load image (${res.status})`);
-                const svgText = await res.text();
-                const svgImport = svgStringToPathDescriptors(svgText);
-                const shape = svgImport && buildSvgImportShape(baseShapeFields(), svgImport);
-                if (!shape) throw new Error('Could not parse this SVG');
-                placeAndClose(shape);
-            } else {
-                const { width, height } = await loadImageNaturalSize(url);
-                const fitted = fitToBox(width, height, MAX_PLACED_DIM);
-                placeAndClose({ ...baseShapeFields(), type: 'image', ...fitted, url });
-            }
+            const shape = await buildImageShapeFromExistingUpload(item.fileId, item.contentType, item.name);
+            placeAndClose({ ...shape, ...placementOffset() });
         } catch (err) {
             console.error('Failed to place upload', err);
             setError(err.message || 'Failed to place image');

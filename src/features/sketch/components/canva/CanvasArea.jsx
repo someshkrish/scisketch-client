@@ -59,6 +59,7 @@ import {
 import { publishIcon, replaceIcon, listPublishedIcons } from '@/services';
 import { buildSvgImportShape } from '../IconsTemplatesPanel';
 import { svgStringToPathDescriptors } from '@/utils/PathGeometry';
+import { uploadAndBuildImageShape, isImageFile } from '@/utils/imageIngest';
 import {
   useCanvasInteraction,
   useCanvasSelection,
@@ -1613,6 +1614,53 @@ const CanvasArea = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [editingPatternLineId, finalizeBrushDrawing, isDrawingBrush, mode, pushSceneGraphUpdate, selectedGroupId, selectedTopLevelIds, updateSelection, isDrawingPen, finalizePenDrawing, editingPathId, selectedAnchorIndex, handleDeleteAnchor, isolationStack, editingMasterInstanceId, handleExitEditMaster]);
 
+  // Phase 10b -- pasting an image copied from outside the app (e.g. a
+  // screenshot) places it on the canvas. This is the native browser `paste`
+  // event, entirely separate from the app's own Cmd+V keydown handler above
+  // (which pastes from `internalClipboard`, a plain JS variable, not the OS
+  // clipboard) -- the two can't conflict since they're different event
+  // types, and this one no-ops whenever the OS clipboard has no image data,
+  // leaving the internal-shape paste path completely undisturbed.
+  useEffect(() => {
+    const handlePaste = (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return;
+
+      const items = Array.from(e.clipboardData?.items || []);
+      const imageItem = items.find((item) => item.kind === 'file' && /^image\//.test(item.type));
+      if (!imageItem) return;
+      const file = imageItem.getAsFile();
+      if (!file) return;
+
+      e.preventDefault();
+      const slide = activeSlideRef.current;
+      if (!slide?.sceneGraph) return;
+
+      const stage = stageRef.current;
+      const pointer = stage?.getPointerPosition();
+      let pos = { x: 100, y: 100 };
+      if (stage) {
+        const transform = stage.getAbsoluteTransform().copy();
+        transform.invert();
+        pos = transform.point(pointer || { x: stage.width() / 2, y: stage.height() / 2 });
+      }
+
+      uploadAndBuildImageShape(file).then(({ shape }) => {
+        shape.x = pos.x - shape.width / 2;
+        shape.y = pos.y - shape.height / 2;
+        const baseSg = latestSceneGraphRef.current || slide.sceneGraph;
+        const nextSg = addNodeToSceneGraph(baseSg, shape);
+        pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'paste-image' });
+      }).catch((err) => {
+        console.error('Failed to paste image', err);
+        showMessage?.({ type: 'error', message: err.message || 'Could not paste image' });
+      });
+    };
+
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [pushSceneGraphUpdate, showMessage]);
+
   const handleHover = useCallback((node, isSelectedInGroup, konvaNode, isGroup = false) => {
     if (isDragging || isEditingPatternLine || isEditingPath || !konvaNode) return;
 
@@ -2978,6 +3026,35 @@ const CanvasArea = ({
             onInsertContent(parentId, posterComponent.componentType, insertion);
         }
         return;
+    }
+
+    // Phase 10b -- an OS file drop (drag from Finder/Explorer) carries real
+    // File objects on dataTransfer.files; an internal shape drag never does
+    // (it only ever sets application/json), so this can't misfire on the
+    // existing internal-drag path below.
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      const files = Array.from(e.dataTransfer.files);
+      const imageFiles = files.filter(isImageFile);
+      if (imageFiles.length === 0) {
+        showMessage?.({ type: 'error', message: 'Only image files (PNG, JPEG, WebP, or SVG) can be dropped onto the canvas.' });
+        return;
+      }
+      const pos = getDropWorldPosition(stageRef.current, e);
+      imageFiles.forEach((file, i) => {
+        uploadAndBuildImageShape(file).then(({ shape }) => {
+          const cx = (pos?.x ?? 100) + i * 24;
+          const cy = (pos?.y ?? 100) + i * 24;
+          shape.x = cx - shape.width / 2;
+          shape.y = cy - shape.height / 2;
+          const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+          const nextSg = addNodeToSceneGraph(baseSg, shape);
+          pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'drop-image' });
+        }).catch((err) => {
+          console.error('Failed to drop image', err);
+          showMessage?.({ type: 'error', message: err.message || `Could not add "${file.name}"` });
+        });
+      });
+      return;
     }
 
     const data = e.dataTransfer.getData("application/json");
