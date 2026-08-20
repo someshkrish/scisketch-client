@@ -10,3 +10,5 @@ export * from './storageApi';
 export * from './adminApi';
 export * from './iconsApi';
 export * from './uploadsApi';
+export * from './adminUsersApi';
+export * from './adminTemplatesApi';

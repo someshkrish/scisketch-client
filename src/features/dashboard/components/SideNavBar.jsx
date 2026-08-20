@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import {
-    FolderOpen, Users, Clock, Archive, HelpCircle, Database, ShieldCheck,
+    FolderOpen, Users, Clock, Archive, HelpCircle, Database, ShieldCheck, LayoutTemplate,
     Plus, PenTool, Image, BarChart2, Folder, ChevronRight, ChevronLeft, ChevronDown,
     MoreVertical, Edit2, Trash2
 } from 'lucide-react';
@@ -19,8 +19,13 @@ const FOOTER_ITEMS = [
 ];
 
 // Visible only to ADMIN — appended to FOOTER_ITEMS at render time, never in the
-// base list, so a non-admin never even has the entry in the DOM to inspect.
-const ADMIN_FOOTER_ITEM = { id: 'admin', icon: ShieldCheck, label: 'Published Icons', path: '/dashboard/admin/icons' };
+// base list, so a non-admin never even has the entries in the DOM to inspect.
+// Phase 5a/5b add Templates and Users alongside the existing Icons page.
+const ADMIN_FOOTER_ITEMS = [
+    { id: 'admin-icons', icon: ShieldCheck, label: 'Published Icons', path: '/dashboard/admin/icons' },
+    { id: 'admin-templates', icon: LayoutTemplate, label: 'Published Templates', path: '/dashboard/admin/templates' },
+    { id: 'admin-users', icon: Users, label: 'Users', path: '/dashboard/admin/users' },
+];
 
 const CREATE_MENU = [
     { id: 'illustration', icon: PenTool,   label: 'Illustration',  path: '/illustration' },
@@ -32,7 +37,7 @@ export default function SideNavBar() {
     const navigate = useNavigate();
     const location = useLocation();
     const { profile } = useAuth();
-    const footerItems = profile?.role === 'ADMIN' ? [...FOOTER_ITEMS, ADMIN_FOOTER_ITEM] : FOOTER_ITEMS;
+    const footerItems = profile?.role === 'ADMIN' ? [...FOOTER_ITEMS, ...ADMIN_FOOTER_ITEMS] : FOOTER_ITEMS;
     const [searchParams, setSearchParams] = useSearchParams();
     const [createOpen, setCreateOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
