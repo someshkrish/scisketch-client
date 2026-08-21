@@ -545,7 +545,7 @@ const ShapeEditPanel = ({
             />
           </div>
           {dropShadow.enabled && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
               <MiniInput label="X" value={dropShadow.x} onChange={v => updateProperties(element.id, { dropShadow: { ...dropShadow, x: v } })} />
               <MiniInput label="Y" value={dropShadow.y} onChange={v => updateProperties(element.id, { dropShadow: { ...dropShadow, y: v } })} />
               <MiniInput label="B" value={dropShadow.blur} onChange={v => updateProperties(element.id, { dropShadow: { ...dropShadow, blur: v } })} />
@@ -568,7 +568,7 @@ const ShapeEditPanel = ({
             />
           </div>
           {innerShadow.enabled && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
               <MiniInput label="X" value={innerShadow.x} onChange={v => updateProperties(element.id, { innerShadow: { ...innerShadow, x: v } })} />
               <MiniInput label="Y" value={innerShadow.y} onChange={v => updateProperties(element.id, { innerShadow: { ...innerShadow, y: v } })} />
               <MiniInput label="B" value={innerShadow.blur} onChange={v => updateProperties(element.id, { innerShadow: { ...innerShadow, blur: v } })} />
@@ -591,7 +591,7 @@ const ShapeEditPanel = ({
             />
           </div>
           {glowEffect.enabled && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
               <MiniInput label="B" value={glowEffect.blur} onChange={v => updateProperties(element.id, { glowEffect: { ...glowEffect, blur: v } })} />
               <div style={{ gridColumn: "span 2" }}>
                 <ColorRow

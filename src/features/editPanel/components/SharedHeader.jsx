@@ -353,7 +353,16 @@ const SharedHeader = ({
                 }}>
                     <div style={{
                         display: 'grid',
-                        gridTemplateColumns: effectiveHideSize ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr 1fr',
+                        // minmax(0, 1fr), not bare 1fr -- a bare `1fr` track's
+                        // auto minimum is its content's max-content width, and
+                        // a native <input> reports a large intrinsic preferred
+                        // width regardless of the flex minWidth:0 set one level
+                        // down on it (PillInput). Every column silently claimed
+                        // ~170px in a ~230px-wide row: only X rendered in full,
+                        // everything after it was pushed past the panel's right
+                        // edge and clipped by its overflow:hidden. minmax(0, 1fr)
+                        // lets the tracks actually shrink to fit.
+                        gridTemplateColumns: effectiveHideSize ? 'repeat(3, minmax(0, 1fr))' : 'repeat(5, minmax(0, 1fr))',
                         gap: 6,
                         marginTop: 8,
                     }}>
@@ -405,7 +414,7 @@ const SharedHeader = ({
                     </div>
 
                     {/* Flip / aspect toggle row */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 6 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, marginTop: 6 }}>
                         {/* Flip segment */}
                         <div style={{
                             height: 30,
