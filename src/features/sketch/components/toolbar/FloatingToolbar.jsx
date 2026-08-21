@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useLayoutEffect, useCallback } from 'react';
 import {
   AlignLeft,
   Group,
@@ -28,7 +28,8 @@ import {
   AlignCenterVertical,
   Palette,
   Star,
-  PenTool
+  PenTool,
+  GripVertical
 } from 'lucide-react';
 import { CONVERTIBLE_SHAPE_TYPES } from '@/utils';
 
@@ -53,6 +54,8 @@ import { CONVERTIBLE_SHAPE_TYPES } from '@/utils';
  */
 export const FloatingToolbar = ({
   position,
+  containerRef,
+  manualOffsetRef,
   selectedShape,
   selectedIds,
   onArrange,
@@ -62,6 +65,65 @@ export const FloatingToolbar = ({
   onClose
 }) => {
   const [activeDropdown, setActiveDropdown] = useState(null);
+  const rootRef = useRef(null);
+  const basePositionRef = useRef({ left: 0, top: 0 });
+  const [placement, setPlacement] = useState({ left: -9999, top: -9999, visible: false });
+  const [isDraggingGrip, setIsDraggingGrip] = useState(false);
+
+  // BF5 -- position against the real selection rect CanvasArea computes
+  // from the Transformer, instead of the old fixed top-center. Centered
+  // above the selection, flips below when there's no room above, clamped
+  // fully inside the canvas container either way. `basePositionRef` holds
+  // this auto-placement (pre manual-offset) so a grip-drag can add a live
+  // delta on top of it without re-deriving from `position` mid-drag.
+  useLayoutEffect(() => {
+    if (!position || !rootRef.current || !containerRef?.current) {
+      setPlacement((p) => (p.visible ? { ...p, visible: false } : p));
+      return;
+    }
+    const toolbarRect = rootRef.current.getBoundingClientRect();
+    const containerRect = containerRef.current.getBoundingClientRect();
+
+    let left = position.x + position.width / 2 - toolbarRect.width / 2;
+    let top = position.y - toolbarRect.height - 10;
+    if (top < 4) top = position.y + position.height + 10;
+
+    left = Math.max(4, Math.min(left, containerRect.width - toolbarRect.width - 4));
+    top = Math.max(4, Math.min(top, containerRect.height - toolbarRect.height - 4));
+
+    basePositionRef.current = { left, top };
+
+    const offset = manualOffsetRef?.current;
+    setPlacement({ left: left + (offset?.dx || 0), top: top + (offset?.dy || 0), visible: true });
+  }, [position, containerRef, manualOffsetRef]);
+
+  // Grip drag: once used, the toolbar keeps this offset (in manualOffsetRef,
+  // owned by CanvasArea so it survives this component unmounting on
+  // deselect) instead of re-anchoring to the selection on every change --
+  // an auto-positioned toolbar that snaps back the moment you re-select
+  // would defeat the point of letting the user move it.
+  const handleGripPointerDown = useCallback((event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startOffset = manualOffsetRef?.current || { dx: 0, dy: 0 };
+    setIsDraggingGrip(true);
+
+    const onPointerMove = (moveEvent) => {
+      const dx = startOffset.dx + (moveEvent.clientX - startX);
+      const dy = startOffset.dy + (moveEvent.clientY - startY);
+      if (manualOffsetRef) manualOffsetRef.current = { dx, dy };
+      setPlacement((p) => ({ ...p, left: basePositionRef.current.left + dx, top: basePositionRef.current.top + dy }));
+    };
+    const onPointerUp = () => {
+      setIsDraggingGrip(false);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  }, [manualOffsetRef]);
 
   if (!position) return null;
 
@@ -153,10 +215,20 @@ export const FloatingToolbar = ({
 
   return (
     <div
-      className="absolute z-40 top-15 left-1/2 -translate-x-1/2 transition-all duration-200 ease-out"
+      ref={rootRef}
+      className={`absolute z-40 ${isDraggingGrip ? '' : 'transition-all duration-200 ease-out'}`}
+      style={{ left: placement.left, top: placement.top, visibility: placement.visible ? 'visible' : 'hidden' }}
       onClick={(e) => e.stopPropagation()} // Prevent canvas from deselecting
     >
       <div className="flex items-center bg-white rounded-lg shadow-md border border-gray-200 p-1">
+        <div
+          className="flex items-center justify-center w-5 h-6 shrink-0 text-gray-300 hover:text-gray-500 cursor-grab active:cursor-grabbing"
+          title="Drag to reposition"
+          onPointerDown={handleGripPointerDown}
+        >
+          <GripVertical size={14} />
+        </div>
+        <div className="w-[1px] h-5 bg-gray-200 mx-1" />
         {menuItems.map((item, index) => {
           const Icon = item.icon;
           return (

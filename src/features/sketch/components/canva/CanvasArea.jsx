@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { Stage, Layer, Rect, Transformer, Group, Line, Circle, Text, Path } from "react-konva";
-import { ShapeContextMenu, TransformPanel, FloatingToolbar } from '../toolbar';
+import { ShapeContextMenu, TransformPanel, FloatingToolbar, SelectionLabel } from '../toolbar';
 import { ResizeTooltip, useMessageBox } from '@/components/ui';
 import {
   KonvaShapeRenderer,
@@ -28,13 +28,15 @@ import {
   commitMasterEdit,
   applyInstanceSlotOverrides,
   renameSymbolSlot,
+  renameSymbol,
   unassignSlotFromNode,
   listSymbolPartCandidates,
   setSymbolNodePart,
   renameSymbolNode,
   buildIconArtifact,
   importIconArtifact,
-  iconArtifactToSvgString
+  iconArtifactToSvgString,
+  nameForNode
 } from '@/utils';
 import {
   Selection,
@@ -536,6 +538,12 @@ const CanvasArea = ({
    */
   const pushSceneGraphUpdate = useCallback((newSg, options = {}) => {
     latestSceneGraphRef.current = newSg;
+    // BF6 -- `deferRender` skips the React state push (and thus the
+    // canvas-subtree re-render) entirely, keeping only the ref current.
+    // Used during drag-move, where Konva has already painted the node at
+    // its new position and nothing else needs a render until drag-end
+    // pushes the real, history-tracked update from this same ref.
+    if (options.deferRender) return;
     const effectiveOptions = editingMasterInstanceIdRef.current ? { ...options, trackHistory: false } : options;
     setSceneGraph(activeSlide?.id, newSg, effectiveOptions);
   }, [setSceneGraph, activeSlide?.id]);
@@ -872,6 +880,13 @@ const CanvasArea = ({
     const nextSg = applyInstanceSlotOverrides(baseSg, instanceId, slotOverrides);
     if (!nextSg) return;
     pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'recolor-instance' });
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
+
+  const handleRenameSymbol = useCallback((symbolId, name) => {
+    const baseSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
+    const nextSg = renameSymbol(baseSg, symbolId, name);
+    if (!nextSg) return;
+    pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSg, historyLabel: 'rename-symbol' });
   }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
 
   const handleRenameSymbolSlot = useCallback((symbolId, slotId, name) => {
@@ -2163,6 +2178,49 @@ const CanvasArea = ({
   const shapes = useMemo(() => activeSlide?.sceneGraph ? Object.values(activeSlide.sceneGraph.nodes).filter(n => n.type !== 'group' && n.type !== 'root') : [], [activeSlide?.sceneGraph]);
   const shapesById = useMemo(() => Object.fromEntries(shapes.map((shape) => [shape.id, shape])), [shapes]);
   const selectedShape = selectedIds.length === 1 ? shapes.find(s => s.id === selectedIds[0]) : null;
+
+  const [selectionClientRect, setSelectionClientRect] = useState(null);
+  const toolbarManualOffsetRef = useRef(null);
+
+  // BF5 -- the floating toolbar (and BF3b's on-canvas name label) both need
+  // the current selection's real screen-space rect, not just a "something
+  // is selected" flag. Computed once here, from the Transformer, rather
+  // than each consumer independently querying Konva with its own idea of
+  // "the selection rect" -- see handoff.md, BF5/BF3b share this on purpose.
+  // Deferred one frame so the Transformer has attached its nodes for the
+  // new selection before getClientRect() is read.
+  useEffect(() => {
+    if (mode === 'poster' || (!selectedShape && selectedIds.length === 0)) {
+      setSelectionClientRect(null);
+      return;
+    }
+    const raf = requestAnimationFrame(() => {
+      const transformer = transformerRef.current;
+      if (!transformer || !transformer.nodes().length) {
+        setSelectionClientRect(null);
+        return;
+      }
+      setSelectionClientRect(transformer.getClientRect());
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [mode, selectedShape, selectedIds, activeSlide?.sceneGraph]);
+
+  // BF3b -- text for the on-canvas selection label. `selectedTopLevelIds`
+  // is already the correctly-resolved set of outermost selected objects
+  // (a click deep inside a group climbs to the group, per getTopLevelGroup)
+  // so a single top-level id is exactly "what's selected" regardless of
+  // whether the user clicked a group, a plain shape, or an instance --
+  // nameForNode (shared with the Layers panel, BF3) resolves all three the
+  // same way. More than one top-level id is a genuine multi-select.
+  const selectionLabelText = useMemo(() => {
+    if (mode === 'poster' || !activeSlide?.sceneGraph) return null;
+    if (selectedTopLevelIds.length > 1) return `${selectedTopLevelIds.length} objects`;
+    if (selectedTopLevelIds.length === 1) {
+      const node = activeSlide.sceneGraph.nodes[selectedTopLevelIds[0]];
+      return node ? nameForNode(node, activeSlide.sceneGraph) : null;
+    }
+    return null;
+  }, [mode, selectedTopLevelIds, activeSlide?.sceneGraph]);
   // Phase 9e -- a selected symbol instance is `type: 'group'`, so it's never
   // in `shapes` (that list explicitly excludes groups) and its own click
   // expands `selectedIds` to its leaf descendants, never `[instanceId]`
@@ -3129,7 +3187,17 @@ const CanvasArea = ({
       }
 
       if ((targetNode?.type === 'path' || targetNode?.type === 'bioPath') && Array.isArray(targetNode?.properties?.segments) && targetNode.properties.segments.length >= 2) {
-        updateSelection((selectionState) => selectionState.set(targetId));
+        // BF8 -- .set() intentionally auto-expands to the enclosing group
+        // (see Selection.js's own doc comment on set() vs setDirect()),
+        // which is correct for a plain click but wrong here: path-edit is
+        // always about this exact leaf, never its parent group. Every
+        // imported-SVG icon path lives inside a group, so .set() silently
+        // selected the group instead, selectedShape resolved to null
+        // (shapes excludes groups), and isEditingPath could never become
+        // true -- no anchors, no handles, nothing, for any icon-library
+        // path. setDirect + { direct: true } is the same exact-node
+        // selection the Layers panel already uses for this reason.
+        updateSelection((selectionState) => selectionState.setDirect(targetId), { direct: true });
         setEditingPathId(targetId);
         setSelectedAnchorIndex(null);
         setShowTransformPanel(false);
@@ -3462,10 +3530,11 @@ const CanvasArea = ({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
       >
-      {/* position is just a truthy gate -- FloatingToolbar CSS-positions itself and ignores x/y, see handoff.md */}
       {(selectedShape || selectedIds.length > 0) && (
         <FloatingToolbar
-          position={{ x: 0, y: 0 }}
+          position={selectionClientRect}
+          containerRef={containerRef}
+          manualOffsetRef={toolbarManualOffsetRef}
           selectedShape={selectedShape}
           selectedIds={selectedIds}
           onArrange={handleArrange}
@@ -3475,6 +3544,7 @@ const CanvasArea = ({
           onClose={() => {}}
         />
       )}
+      <SelectionLabel position={selectionClientRect} containerRef={containerRef} text={selectionLabelText} />
       {showRuler && containerRef.current && <Ruler stageRef={stageRef} containerRef={containerRef} cameraKey={`${stagePosition.x},${stagePosition.y},${scaleRef.current}`} guides={guides} setGuides={setGuides} unit={canvasSize?.unit || "px"} />}
       {resizeTooltip && <ResizeTooltip data={resizeTooltip} containerRef={containerRef} />}
       {floatingMenu && (() => {
@@ -3772,7 +3842,30 @@ const CanvasArea = ({
               })}
             </Group>
           )}
-          {isEditingPath && !isDrawingBrush && (
+          {isEditingPath && !isDrawingBrush && (() => {
+            // BF8 -- selectedShape.transform is this path's own transform,
+            // relative to its immediate parent only. For a path nested
+            // inside a group (every imported-SVG icon is exactly this),
+            // the path's real rendered position also composes every
+            // ancestor group's transform on top of that -- this overlay
+            // used to apply only the path's own transform, so a nested
+            // path's anchors/handles rendered wherever that transform
+            // alone put them, nowhere near the actual shape. Walk the real
+            // ancestor chain and nest one Group per level, outermost
+            // first, so Konva composes it exactly like the real render
+            // tree does -- same reasoning as isEditingPatternLine's
+            // offsetX/Y above, just via nested Groups instead of a single
+            // manual offset, since an arbitrary ancestor chain can include
+            // rotation/scale a flat x/y offset can't represent.
+            const ancestorTransforms = [];
+            let walkId = selectedShape.parent;
+            while (walkId && activeSlide?.sceneGraph?.nodes?.[walkId] && walkId !== activeSlide.sceneGraph.root) {
+              const ancestorNode = activeSlide.sceneGraph.nodes[walkId];
+              ancestorTransforms.unshift(ancestorNode.transform || {});
+              walkId = ancestorNode.parent;
+            }
+
+            const inner = (
             // Nested inside a Group carrying the node's own full transform
             // (x/y/rotation/scaleX/scaleY) so Konva's own transform chain
             // does the local<->world conversion -- draggable anchors/handles
@@ -3865,7 +3958,14 @@ const CanvasArea = ({
                 />
               ))}
             </Group>
-          )}
+            );
+
+            return ancestorTransforms.reduceRight((child, t) => (
+              <Group x={t.x || 0} y={t.y || 0} rotation={t.rotation || 0} scaleX={t.scaleX || 1} scaleY={t.scaleY || 1}>
+                {child}
+              </Group>
+            ), inner);
+          })()}
         </Layer>
         {showGuidelines && <AlignmentGuides stageRef={stageRef} selectedIds={selectedTopLevelIds} allShapes={shapes} canvasWidth={canvaDimensionsRef.current.width} canvasHeight={canvaDimensionsRef.current.height} canvasOffsetX={0} canvasOffsetY={0} enabled={showGuidelines} />}
         {showGrid && <Layer listening={false}><Grid stageRef={stageRef} gridSize={gridSize} canvasOffsetX={0} canvasOffsetY={0} /></Layer>}
@@ -4054,6 +4154,7 @@ const CanvasArea = ({
         onPlaceInstance={handlePlaceInstance}
         onPublishIcon={handlePublishIcon}
         onImportIcon={handleImportIcon}
+        onRenameSymbol={handleRenameSymbol}
       />
     )}
 
@@ -4111,6 +4212,7 @@ const CanvasArea = ({
         onApplySlotOverride={handleApplyInstanceSlotOverride}
         onRenameSlot={handleRenameSymbolSlot}
         onUnassignSlot={handleUnassignSymbolSlot}
+        onRenameSymbol={handleRenameSymbol}
       />
     )}
     </>

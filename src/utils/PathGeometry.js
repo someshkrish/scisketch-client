@@ -914,6 +914,101 @@ export function shapeToSegments(shape) {
     });
 }
 
+/** Point p transformed by a scene-graph node's own {x,y,rotation,scaleX,scaleY} -- same translate/rotate/scale composition transformSegments above uses for handle deltas, extended here to full points (translation included). */
+function applyNodeTransform(transform, x, y) {
+  const rotation = transform?.rotation || 0;
+  const scaleX = transform?.scaleX ?? 1;
+  const scaleY = transform?.scaleY ?? 1;
+  const tx = transform?.x || 0;
+  const ty = transform?.y || 0;
+  const rad = (rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const sx = x * scaleX;
+  const sy = y * scaleY;
+  return { x: tx + sx * cos - sy * sin, y: ty + sx * sin + sy * cos };
+}
+
+const BBOX_TYPES = new Set(['image', 'img', 'text', 'label']);
+const POINTS_TYPES = new Set(['line', 'arrow', 'polyline', 'connector', 'freehand', 'pencil', 'patternLine', 'pattern-line']);
+
+/**
+ * Walk one node and its subtree, extending `bounds` with every leaf's real
+ * rendered extent (not its transform origin), each point carried through
+ * the full parent chain via nested applyNodeTransform calls -- `toLocal`
+ * closes over everything from this node's parent upward, so a call inside
+ * this function only has to apply this node's own transform on top of it.
+ */
+function accumulateNodeBounds(node, nodes, toLocal, bounds) {
+  const toHere = (x, y) => {
+    const p = applyNodeTransform(node.transform, x, y);
+    return toLocal(p.x, p.y);
+  };
+  const extend = (x, y) => {
+    const p = toHere(x, y);
+    if (p.x < bounds.minX) bounds.minX = p.x;
+    if (p.y < bounds.minY) bounds.minY = p.y;
+    if (p.x > bounds.maxX) bounds.maxX = p.x;
+    if (p.y > bounds.maxY) bounds.maxY = p.y;
+  };
+
+  if (node.type === 'group') {
+    (node.children || []).forEach((childId) => {
+      const child = nodes[childId];
+      if (child) accumulateNodeBounds(child, nodes, toHere, bounds);
+    });
+    return;
+  }
+
+  const descriptors = shapeToPathDescriptors({ type: node.type, ...node.properties });
+  if (descriptors) {
+    descriptors.forEach((d) => {
+      if (!d.d) return;
+      pathDataToSegments(d.d).segments.forEach((seg) => extend(seg.x, seg.y));
+    });
+    return;
+  }
+
+  if (POINTS_TYPES.has(node.type)) {
+    const pts = node.properties?.points || [];
+    for (let i = 0; i + 1 < pts.length; i += 2) extend(pts[i], pts[i + 1]);
+    return;
+  }
+
+  if (BBOX_TYPES.has(node.type)) {
+    const w = node.properties?.width || 0;
+    const h = node.properties?.height || 0;
+    extend(0, 0);
+    extend(w, h);
+    return;
+  }
+
+  // Unknown/unhandled type -- contribute its own origin rather than
+  // silently vanishing from the bounds.
+  extend(0, 0);
+}
+
+/**
+ * Real bounding box, in the coordinate frame `rootIds` themselves already
+ * live in, of a set of sibling nodes and everything nested under them.
+ * Replaces createSymbolFromNodes' old width/height computation (BF4 in
+ * handoff.md), which took Math.max/min of *direct children's transform.x/y*
+ * -- wrong on two counts: it measured each child's origin rather than its
+ * rendered extent, and it never looked past the first level, so a
+ * single-child group came out 0x0. Returns {width:0,height:0,...} for an
+ * empty or fully-degenerate input rather than throwing.
+ */
+export function boundsOfNodes(nodes, rootIds) {
+  const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  const identity = (x, y) => ({ x, y });
+  (rootIds || []).forEach((id) => {
+    const node = nodes[id];
+    if (node) accumulateNodeBounds(node, nodes, identity, bounds);
+  });
+  if (!Number.isFinite(bounds.minX)) return { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 };
+  return { ...bounds, width: bounds.maxX - bounds.minX, height: bounds.maxY - bounds.minY };
+}
+
 // ============================================================================
 // SVG import (Phase 8e) — parse an arbitrary imported SVG document into real
 // path descriptors instead of rasterizing it. This is the correct fix for

@@ -880,3 +880,39 @@ export function deleteNodes(sceneGraph, nodeIds = []) {
 
   return next;
 }
+
+/** Fallback display name by node type, used only when a node has no name of its own. */
+const DEFAULT_NODE_NAMES = {
+  group: 'Group',
+  path: 'Path',
+  bioPath: 'Path',
+  rect: 'Rectangle',
+  rectangle: 'Rectangle',
+  circle: 'Circle',
+  ellipse: 'Ellipse',
+  text: 'Text',
+  label: 'Label',
+  image: 'Image',
+  img: 'Image',
+  line: 'Line',
+  arrow: 'Arrow',
+};
+
+/**
+ * The single place that decides what a scene-graph node is called for
+ * display. Used by the Layers panel row, the on-canvas selected-object
+ * label, and the default name a newly created symbol inherits -- all three
+ * call this instead of deriving their own naming rules, so they can't
+ * disagree about what the same object is called. `sceneGraph` is optional
+ * but required to resolve a symbol instance's name; without it, an
+ * instance falls through to its generic type name like any other node.
+ */
+export function nameForNode(node, sceneGraph) {
+  if (!node) return 'Object';
+  const symbolId = node.properties?.symbolId;
+  if (symbolId && sceneGraph?.symbols?.[symbolId]) {
+    return sceneGraph.symbols[symbolId].name || 'Symbol';
+  }
+  if (node.properties?.name) return node.properties.name;
+  return DEFAULT_NODE_NAMES[node.type] || (node.type ? node.type[0].toUpperCase() + node.type.slice(1) : 'Object');
+}

@@ -112,6 +112,7 @@ const SymbolSlotsPanel = ({
   onApplySlotOverride,
   onRenameSlot,
   onUnassignSlot,
+  onRenameSymbol,
 }) => {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const symbolId = element.symbolId;
@@ -143,6 +144,7 @@ const SymbolSlotsPanel = ({
         onClose={onClose}
         isPinned={isPinned}
         onTogglePin={onTogglePin}
+        onRename={onRenameSymbol ? (name) => onRenameSymbol(symbolId, name) : undefined}
         hideSize
       />
 

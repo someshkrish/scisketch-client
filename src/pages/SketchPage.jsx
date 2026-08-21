@@ -232,6 +232,22 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         }
     }, [buildSyncPayload]);
 
+    // BF7 -- the export job reads its sceneGraph from the last-saved S3
+    // copy (server-side), not from what the client just sent as slideIds.
+    // If the document has unsaved changes when export fires, those two can
+    // disagree -- e.g. a slide added since the last save exists in
+    // `slideIds` but not in the exported sceneGraph, producing
+    // "Slide slide-<id> not found" from the renderer. Mirrors
+    // requestLeave's own "online + dirty -> silently save first" branch,
+    // but reports a real ok/reason instead of showing the leave dialog
+    // (which talks about navigating away, not exporting).
+    const ensureSavedForExport = useCallback(async () => {
+        if (!isDirtyRef.current) return { ok: true };
+        if (isOfflineRef.current) return { ok: false, reason: 'offline' };
+        const ok = await runSync();
+        return { ok, reason: ok ? null : 'save-failed' };
+    }, [runSync]);
+
     // Periodic auto-sync every 60 s
     useEffect(() => {
         const id = setInterval(runSync, 60_000);
@@ -468,6 +484,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 sketchId={sketchId}
                 sketchMode={mode}
                 onSwitchSlide={mode === 'poster' ? undefined : (id) => dispatch(SketchActions.selectSlide(id))}
+                onEnsureSaved={ensureSavedForExport}
             />
 
             {/* ── Publish Modal ── */}

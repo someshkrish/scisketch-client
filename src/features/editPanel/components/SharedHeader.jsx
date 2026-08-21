@@ -152,13 +152,23 @@ const SharedHeader = ({
     hideSize = false,
     isPinned = false,
     onTogglePin,
+    onRename,
 }) => {
     const isTextType = ["text", "label"].includes(element?.type);
     const effectiveHideSize = hideSize || isTextType;
 
     const [aspectLocked, setAspectLocked] = useState(false);
     const [focusedField, setFocusedField] = useState(null);
+    const [editingName, setEditingName] = useState(false);
+    const [nameDraft, setNameDraft] = useState("");
     const size = getDisplaySize(element);
+
+    const startEditingName = () => { setNameDraft(element.name || ""); setEditingName(true); };
+    const commitEditingName = () => {
+        setEditingName(false);
+        const trimmed = nameDraft.trim();
+        if (trimmed && trimmed !== element.name) onRename(trimmed);
+    };
 
     function useLocalInput(externalValue, onChangeCallback) {
         const [localValue, setLocalValue] = useState(externalValue);
@@ -239,9 +249,31 @@ const SharedHeader = ({
                     </div>
                     {/* Name + sub-label */}
                     <div>
-                        <div style={{ fontSize: 12.5, fontWeight: 600, color: '#0F172A', lineHeight: 1.2 }}>
-                            {element.name || typeLabel(element.type)}
-                        </div>
+                        {editingName ? (
+                            <input
+                                autoFocus
+                                value={nameDraft}
+                                onChange={(e) => setNameDraft(e.target.value)}
+                                onBlur={commitEditingName}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') commitEditingName();
+                                    if (e.key === 'Escape') setEditingName(false);
+                                }}
+                                style={{
+                                    fontSize: 12.5, fontWeight: 600, color: '#0F172A', lineHeight: 1.2,
+                                    border: '1px solid #E2E8F0', borderRadius: 5, padding: '1px 4px',
+                                    outline: 'none', minWidth: 0, maxWidth: 140,
+                                }}
+                            />
+                        ) : (
+                            <div
+                                style={{ fontSize: 12.5, fontWeight: 600, color: '#0F172A', lineHeight: 1.2, cursor: onRename ? 'text' : 'default' }}
+                                onDoubleClick={onRename ? startEditingName : undefined}
+                                title={onRename ? 'Double-click to rename' : undefined}
+                            >
+                                {element.name || typeLabel(element.type)}
+                            </div>
+                        )}
                         <div style={{ fontSize: 11, color: '#64748B', lineHeight: 1.3 }}>
                             {typeLabel(element.type)} · {layerLabel}
                         </div>

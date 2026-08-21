@@ -42,6 +42,7 @@ const EditorPanel = ({
   onApplySlotOverride,
   onRenameSlot,
   onUnassignSlot,
+  onRenameSymbol,
 }) => {
   const panelRef = useRef(null);
 
@@ -154,6 +155,7 @@ const EditorPanel = ({
         onApplySlotOverride={onApplySlotOverride}
         onRenameSlot={onRenameSlot}
         onUnassignSlot={onUnassignSlot}
+        onRenameSymbol={onRenameSymbol}
       />
     </div>
   );

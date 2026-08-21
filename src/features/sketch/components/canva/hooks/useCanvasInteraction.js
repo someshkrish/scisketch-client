@@ -44,14 +44,9 @@ const useCanvasInteraction = ({
   offsetX,
   offsetY,
 }) => {
-  const getSelectedDragEntityIds = useCallback(() => {
-    const entityIds = selectedTopLevelIds || [];
-    console.debug('[CanvasArea] getSelectedDragEntityIds', {
-      selectedTopLevelIds,
-      entityIds,
-    });
-    return entityIds;
-  }, [selectedTopLevelIds]);
+  const getSelectedDragEntityIds = useCallback(() => (
+    selectedTopLevelIds || []
+  ), [selectedTopLevelIds]);
 
   const handleDragStart = useCallback((event, id, type = 'node') => {
     if (!(selectedTopLevelIds || []).includes(id)) {
@@ -88,13 +83,6 @@ const useCanvasInteraction = ({
   const handleDragMove = useCallback((event, id, type = 'node') => {
     const node = event.target;
     const dragEntityIds = type === 'group' ? [id] : getSelectedDragEntityIds();
-    console.debug('[CanvasArea] handleDragMove:start', {
-      id,
-      type,
-      dragEntityIds,
-      selectedTopLevelIds,
-      nodePosition: { x: node.x(), y: node.y() },
-    });
     if (enableSnapping && node && snapContextRef.current) {
       const selectedNodes = dragEntityIds
         .map((nodeId) => stageRef.current.findOne(`#${nodeId}`))
@@ -148,14 +136,6 @@ const useCanvasInteraction = ({
           runtimeConfig,
           stage
         );
-        console.debug('[CanvasArea] handleDragMove:snap', {
-          id,
-          type,
-          dragEntityIds,
-          selectedNodeIds: selectedNodes.map((selectedNode) => selectedNode.id()),
-          snapResult,
-        });
-
         if (snapResult.x !== 0 || snapResult.y !== 0) {
           selectedNodes.forEach((selectedNode) => {
             selectedNode.x(selectedNode.x() + snapResult.x);
@@ -173,11 +153,6 @@ const useCanvasInteraction = ({
 
     let sceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
     const nodeIdsToUpdate = type === 'group' ? [id] : dragEntityIds;
-    console.debug('[CanvasArea] handleDragMove:update-scene-graph', {
-      id,
-      type,
-      nodeIdsToUpdate,
-    });
     nodeIdsToUpdate.forEach((nodeId) => {
       const konvaNode = stageRef.current.findOne(`#${nodeId}`);
       if (!konvaNode) return;
@@ -186,7 +161,13 @@ const useCanvasInteraction = ({
         : updateNodeTransform(sceneGraph, nodeId, { x: konvaNode.x(), y: konvaNode.y() });
     });
     dragChangedRef.current = true;
-    pushSceneGraphUpdate(sceneGraph, { trackHistory: false });
+    // BF6 -- Konva has already moved the nodes visually by the time this
+    // runs; the only thing this drag-move tick needs to do to the scene
+    // graph is keep latestSceneGraphRef current for handleDragEnd's final
+    // history-tracked push. Re-rendering the whole canvas subtree on every
+    // pointer-move (the old unconditional pushSceneGraphUpdate) was the
+    // actual cost, not Konva's own paint -- see handoff.md BF6.
+    pushSceneGraphUpdate(sceneGraph, { trackHistory: false, deferRender: true });
   }, [enableSnapping, snapContextRef, stageRef, gridSize, offsetX, offsetY, guides, shapes, canvaDimensionsRef, activeSlide?.sceneGraph, activeSnapTargets, setActiveSnapTargets, draggingTransformerRef, latestSceneGraphRef, pushSceneGraphUpdate, getSelectedDragEntityIds, snapToGrid, showGrid, snapToRuler, showRuler, snapToGuidelines, showGuidelines, dragChangedRef, selectedTopLevelIds]);
 
   const handleDragEnd = useCallback(() => {

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Component, ChevronDown, ChevronUp, Download, Upload } from 'lucide-react';
+import { Component, ChevronDown, ChevronUp, Download, Upload, Pencil } from 'lucide-react';
 import { tw } from '@/theme/colors';
 
 // Phase 9c -- a small toggleable library panel over sceneGraph.symbols,
@@ -8,10 +8,19 @@ import { tw } from '@/theme/colors';
 // (Layers panel overlapped by the zoom/menu bar) -- this lives top-left,
 // clear of both, and opens on demand like the sidebar's own asset panels
 // (IconsTemplatesPanel et al) rather than competing for the same real estate.
-export default function SymbolsPanel({ symbols, onPlaceInstance, onPublishIcon, onImportIcon }) {
+export default function SymbolsPanel({ symbols, onPlaceInstance, onPublishIcon, onImportIcon, onRenameSymbol }) {
   const [expanded, setExpanded] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [draft, setDraft] = useState('');
   const fileInputRef = useRef(null);
   const list = Object.values(symbols || {});
+
+  const startEditing = (symbol) => { setDraft(symbol.name); setEditingId(symbol.id); };
+  const commitEditing = () => {
+    const trimmed = draft.trim();
+    if (trimmed && editingId) onRenameSymbol(editingId, trimmed);
+    setEditingId(null);
+  };
 
   // Phase 9f -- read the picked file as text, parse, hand off to the caller;
   // any bad/foreign JSON just gets rejected by importIconArtifact's own
@@ -65,13 +74,34 @@ export default function SymbolsPanel({ symbols, onPlaceInstance, onPublishIcon, 
           ) : (
             list.map((symbol) => (
               <div key={symbol.id} className="w-full flex items-center gap-1 px-1 h-8 rounded-md hover:bg-gray-100">
+                {editingId === symbol.id ? (
+                  <input
+                    autoFocus
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onBlur={commitEditing}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') commitEditing();
+                      if (e.key === 'Escape') setEditingId(null);
+                    }}
+                    className="flex-1 min-w-0 text-xs px-1 py-0.5 border border-gray-300 rounded"
+                  />
+                ) : (
+                  <button
+                    className={`flex-1 min-w-0 flex items-center justify-between gap-2 h-full text-left text-xs text-gray-700 ${tw.hoverTextPrimary}`}
+                    onClick={() => onPlaceInstance(symbol.id)}
+                    title={`Place an instance of "${symbol.name}"`}
+                  >
+                    <span className="truncate">{symbol.name}</span>
+                    <span className="text-[10px] text-gray-400 shrink-0">rev {symbol.rev}</span>
+                  </button>
+                )}
                 <button
-                  className={`flex-1 min-w-0 flex items-center justify-between gap-2 h-full text-left text-xs text-gray-700 ${tw.hoverTextPrimary}`}
-                  onClick={() => onPlaceInstance(symbol.id)}
-                  title={`Place an instance of "${symbol.name}"`}
+                  className="w-6 h-6 shrink-0 flex items-center justify-center rounded text-gray-400 hover:bg-gray-200 hover:text-gray-700"
+                  title="Rename"
+                  onClick={() => startEditing(symbol)}
                 >
-                  <span className="truncate">{symbol.name}</span>
-                  <span className="text-[10px] text-gray-400 shrink-0">rev {symbol.rev}</span>
+                  <Pencil size={12} />
                 </button>
                 <button
                   className="w-6 h-6 shrink-0 flex items-center justify-center rounded text-gray-400 hover:bg-gray-200 hover:text-gray-700"

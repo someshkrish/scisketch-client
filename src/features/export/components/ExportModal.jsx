@@ -267,6 +267,7 @@ const ExportModal = ({
   illustrationName = "Illustration",
   sketchId,
   sketchMode = "illustration",
+  onEnsureSaved,
 }) => {
   // Phase 4e -- read from the one entitlement channel; never re-derive a
   // licence answer locally.
@@ -371,6 +372,22 @@ const ExportModal = ({
     if (!sketchId || sketchId === 'new') {
       alert("Please save the sketch before exporting.");
       return;
+    }
+
+    // BF7 -- the export job reads sceneGraph from the last-saved copy, not
+    // from this modal's own idea of the current slides. Flush any pending
+    // save first so the two agree; a stale save here is exactly how
+    // "Slide slide-<id> not found" happened.
+    if (onEnsureSaved) {
+      setProgress({ current: 0, total: 1, label: "Saving your changes..." });
+      const { ok, reason } = await onEnsureSaved();
+      if (!ok) {
+        setProgress(null);
+        alert(reason === 'offline'
+          ? "You're offline with unsaved changes. Reconnect and try again before exporting."
+          : "Couldn't save your changes. Please try again before exporting.");
+        return;
+      }
     }
 
     const orderedIds = slides.filter((s) => selected.has(s.id)).map(s => s.id);

@@ -21,6 +21,42 @@
  */
 
 import { groupSelectedNodes } from './SceneGraphUtils';
+import { boundsOfNodes } from './PathGeometry';
+
+/**
+ * Default name for a newly created symbol. Reuses the same "does this node
+ * have a real user-given name" check the Layers panel / on-canvas label
+ * resolver (nameForNode) uses as its own primary branch -- so a symbol
+ * lifted from a group called "Mitochondrion" is named "Mitochondrion" too.
+ * Deliberately does NOT fall through to nameForNode's generic per-type
+ * name (e.g. "Group") the way the Layers panel does: that would still
+ * collide across every unnamed symbol, just with a different bare string.
+ * Falls back to the next free "Symbol N", counting any existing symbol
+ * whose name is exactly "Symbol" (legacy, pre-fix) or "Symbol <n>" as
+ * already taken, so a freshly created symbol can never collide with one
+ * created before this fix landed.
+ */
+function defaultSymbolName(node, sceneGraph) {
+  if (node?.properties?.name) return node.properties.name;
+  const taken = Object.values(sceneGraph?.symbols || {})
+    .map((s) => /^Symbol(?: (\d+))?$/.exec(s?.name || ''))
+    .filter(Boolean)
+    .map((m) => (m[1] ? parseInt(m[1], 10) : 1));
+  const next = taken.length ? Math.max(...taken) + 1 : 1;
+  return `Symbol ${next}`;
+}
+
+/**
+ * Rename an existing symbol. Every instance reads `symbol.name` live (the
+ * Symbols panel row, the SymbolSlotsPanel header, the on-canvas label, the
+ * published-icon filename) rather than caching it, so this is the only
+ * write needed -- no instance re-materialization required.
+ */
+export function renameSymbol(sceneGraph, symbolId, name) {
+  const symbol = sceneGraph.symbols?.[symbolId];
+  if (!symbol) return null;
+  return { ...sceneGraph, symbols: { ...sceneGraph.symbols, [symbolId]: { ...symbol, name } } };
+}
 
 const genId = (prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -215,16 +251,12 @@ export function createSymbolFromNodes(sceneGraph, nodeIds, options = {}) {
 
   const collectedNodes = collectSubtree(working, groupNode.children);
   const { slots, nodes: subtreeNodes } = deriveSlots(collectedNodes);
-  const childTransforms = groupNode.children.map((id) => working.nodes[id]?.transform).filter(Boolean);
-  const xs = childTransforms.map((t) => t.x || 0);
-  const ys = childTransforms.map((t) => t.y || 0);
-  const width = xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
-  const height = ys.length ? Math.max(...ys) - Math.min(...ys) : 0;
+  const { width, height } = boundsOfNodes(working.nodes, groupNode.children);
 
   const symbolId = genId('sym');
   const symbol = {
     id: symbolId,
-    name: options.name || 'Symbol',
+    name: options.name || defaultSymbolName(groupNode, working),
     rev: 1,
     slots,
     width,

@@ -4,6 +4,7 @@ import {
   Eye, EyeOff, Lock, Unlock, ArrowUp, ArrowDown,
 } from 'lucide-react';
 import { tw } from '@/theme/colors';
+import { nameForNode } from '@/utils/SceneGraphUtils';
 
 // Phase 9a -- a persistent right-side dock over the active slide's scene
 // graph tree, walked from root.children down. Front-most (last-drawn, i.e.
@@ -11,29 +12,8 @@ import { tw } from '@/theme/colors';
 // list, the standard layers-panel convention -- reorder buttons move a row
 // toward the array end (front, up in the list) or start (back, down).
 
-const DEFAULT_NAMES = {
-  group: 'Group',
-  path: 'Path',
-  bioPath: 'Path',
-  rect: 'Rectangle',
-  rectangle: 'Rectangle',
-  circle: 'Circle',
-  ellipse: 'Ellipse',
-  text: 'Text',
-  label: 'Label',
-  image: 'Image',
-  img: 'Image',
-  line: 'Line',
-  arrow: 'Arrow',
-};
-
-const nameForNode = (node) => {
-  if (node.properties?.name) return node.properties.name;
-  return DEFAULT_NAMES[node.type] || (node.type ? node.type[0].toUpperCase() + node.type.slice(1) : 'Object');
-};
-
 function LayerRow({
-  node, depth, index, siblingCount, isSelected, isCollapsed,
+  node, depth, index, siblingCount, isSelected, isCollapsed, sceneGraph,
   onToggleCollapse, onSelect, onToggleVisible, onToggleLocked, onRename, onReorder,
 }) {
   const [editing, setEditing] = useState(false);
@@ -42,7 +22,7 @@ function LayerRow({
   const visible = node.properties?.visible !== false;
   const locked = !!node.properties?.locked;
 
-  const startEditing = () => { setDraft(nameForNode(node)); setEditing(true); };
+  const startEditing = () => { setDraft(nameForNode(node, sceneGraph)); setEditing(true); };
   const commitEditing = () => {
     setEditing(false);
     const trimmed = draft.trim();
@@ -88,9 +68,9 @@ function LayerRow({
         <span
           className={`flex-1 min-w-0 truncate text-xs ${isSelected ? `${tw.textSlideActive} font-medium` : 'text-gray-700'} ${!visible ? 'opacity-40' : ''}`}
           onDoubleClick={(e) => { e.stopPropagation(); startEditing(); }}
-          title={nameForNode(node)}
+          title={nameForNode(node, sceneGraph)}
         >
-          {nameForNode(node)}
+          {nameForNode(node, sceneGraph)}
         </span>
       )}
 
@@ -149,6 +129,7 @@ function LayerTree({ sceneGraph, nodeIds, depth, ...rowProps }) {
           siblingCount={nodeIds.length}
           isSelected={rowProps.selectedIds.includes(id)}
           isCollapsed={collapsed}
+          sceneGraph={sceneGraph}
           onToggleCollapse={rowProps.onToggleCollapse}
           onSelect={rowProps.onSelect}
           onToggleVisible={rowProps.onToggleVisible}
@@ -202,7 +183,7 @@ export default function LayersPanel({ sceneGraph, selectedIds, updateSelection, 
 
   return (
     <div
-      className={`fixed right-0 bottom-8 w-64 bg-white/60 backdrop-blur-2xl
+      className={`fixed right-0 bottom-20 w-64 bg-white/60 backdrop-blur-2xl
                  border-y border-l border-gray-200/50
                  rounded-l-2xl shadow-[-8px_4px_30px_rgba(0,0,0,0.04)]
                  z-40 overflow-hidden flex flex-col`}

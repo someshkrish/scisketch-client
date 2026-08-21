@@ -170,15 +170,25 @@ export const ExportRendererPage = () => {
       
       renderSlide: async (slideId) => {
         const { slideById } = stateRef.current;
-        
-        // Find slide or default to poster-root if it's the only one available
+        const availableIds = Object.keys(slideById);
+
+        // BF7 -- the id the client asked for and the id(s) this sceneGraph
+        // actually normalized to can legitimately disagree (the client's
+        // slideIds reflect the live document; the sceneGraph reflects the
+        // last save, see ensureSavedForExport upstream). When there is
+        // exactly one real slide, render it regardless of the id mismatch
+        // rather than failing the whole export over a naming difference --
+        // but warn loudly so a genuine mismatch stays visible in this log,
+        // not silent. Still a hard throw when the request is genuinely
+        // ambiguous (missing id, more than one slide available).
         let slide = slideById[slideId];
-        if (!slide && slideId === 'poster-root' && Object.keys(slideById).length === 1) {
-          slide = Object.values(slideById)[0];
+        if (!slide && availableIds.length === 1) {
+          slide = slideById[availableIds[0]];
+          console.warn(`[ExportRenderer] Requested slide "${slideId}" not found; substituting the only available slide "${availableIds[0]}".`);
         }
 
         if (!slide) {
-          throw new Error(`Slide ${slideId} not found. Available slides: ${Object.keys(slideById).join(', ')}`);
+          throw new Error(`Slide ${slideId} not found. Available slides: ${availableIds.join(', ')}`);
         }
         
         console.log(`[ExportRenderer] Rendering slide ${slide.id}`);
