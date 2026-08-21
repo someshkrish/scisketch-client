@@ -317,7 +317,6 @@ const ShapeEditPanel = ({
     opacity: true,
     radius: true,
     effects: false,
-    annotation: false,
   });
 
   const toggleSection = (key) => setSections(s => ({ ...s, [key]: !s[key] }));
@@ -604,26 +603,6 @@ const ShapeEditPanel = ({
             </div>
           )}
         </SectionCard>
-
-        {/* ── Annotation (collapsed row only) ── */}
-        <div
-          onClick={() => toggleSection("annotation")}
-          style={{
-            ...sectionCardStyle,
-            height: 34, padding: "0 10px",
-            display: "flex", alignItems: "center",
-            justifyContent: "space-between",
-            cursor: "pointer",
-            transition: "background 0.15s ease",
-          }}
-          onMouseEnter={e => { e.currentTarget.style.background = "#F1F5F9"; }}
-          onMouseLeave={e => { e.currentTarget.style.background = "#F8FAFC"; }}
-        >
-          <span style={sectionLabelStyle}>Annotation</span>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: "rotate(-90deg)" }}>
-            <path d="M6 9l6 6 6-6" />
-          </svg>
-        </div>
 
       </div>
     </div>

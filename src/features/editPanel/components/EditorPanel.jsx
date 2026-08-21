@@ -3,12 +3,17 @@ import EmptyStatePanel from "./EmptyStatePanel";
 import SymbolSlotsPanel from "./SymbolSlotsPanel";
 import { useEffect, useRef } from "react";
 
+// Exported so CanvasArea can keep the FloatingToolbar's auto-placement
+// clear of this dock -- see FloatingToolbar's `avoidRect` prop.
+export const EDITOR_PANEL_LEFT = 96;
+export const EDITOR_PANEL_WIDTH = 272;
+
 const panelShellStyle = {
   position: "absolute",
-  left: 96,
+  left: EDITOR_PANEL_LEFT,
   top: "50%",
   transform: "translateY(-50%)",
-  width: 272,
+  width: EDITOR_PANEL_WIDTH,
   maxHeight: "82vh",
   background: "#FFFFFF",
   border: "1px solid #E2E8F0",

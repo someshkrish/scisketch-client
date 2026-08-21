@@ -100,7 +100,7 @@ import {
   InPlaceEditor,
   FloatingContentMenu
 } from '@/features/poster';
-import { EditorPanel } from '@/features/editPanel';
+import { EditorPanel, EDITOR_PANEL_LEFT, EDITOR_PANEL_WIDTH } from '@/features/editPanel';
 
 //  Theme Colours (from centralized theme) 
 const SELECTION_FILL          = C.selectionFill;
@@ -3643,6 +3643,7 @@ const CanvasArea = ({
           onCrop={handleCrop}
           onAction={handleAction}
           onClose={() => {}}
+          avoidRect={showEditorPanel ? { left: EDITOR_PANEL_LEFT, right: EDITOR_PANEL_LEFT + EDITOR_PANEL_WIDTH } : null}
         />
       )}
       <SelectionLabel position={selectionClientRect} containerRef={containerRef} text={selectionLabelText} />

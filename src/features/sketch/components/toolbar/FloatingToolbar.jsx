@@ -62,7 +62,8 @@ export const FloatingToolbar = ({
   onFlip,
   onCrop,
   onAction,
-  onClose
+  onClose,
+  avoidRect
 }) => {
   const [activeDropdown, setActiveDropdown] = useState(null);
   const rootRef = useRef(null);
@@ -88,14 +89,28 @@ export const FloatingToolbar = ({
     let top = position.y - toolbarRect.height - 10;
     if (top < 4) top = position.y + position.height + 10;
 
-    left = Math.max(4, Math.min(left, containerRect.width - toolbarRect.width - 4));
+    const maxLeft = containerRect.width - toolbarRect.width - 4;
+    // The EditorPanel docks at a fixed left-side rect for as long as it's
+    // open (it does not track the selected shape). The toolbar's own
+    // auto-placement above only clamps to the container, so a shape
+    // anywhere near the panel's horizontal band still puts the two directly
+    // on top of each other. Push the toolbar clear of the panel when there's
+    // room; if there isn't (very narrow viewport), fall back to the plain
+    // container clamp rather than producing an inverted min/max range.
+    let minLeft = 4;
+    if (avoidRect) {
+      const clearOfPanel = avoidRect.right + 12;
+      if (clearOfPanel <= maxLeft) minLeft = clearOfPanel;
+    }
+
+    left = Math.max(minLeft, Math.min(left, maxLeft));
     top = Math.max(4, Math.min(top, containerRect.height - toolbarRect.height - 4));
 
     basePositionRef.current = { left, top };
 
     const offset = manualOffsetRef?.current;
     setPlacement({ left: left + (offset?.dx || 0), top: top + (offset?.dy || 0), visible: true });
-  }, [position, containerRef, manualOffsetRef]);
+  }, [position, containerRef, manualOffsetRef, avoidRect]);
 
   // Grip drag: once used, the toolbar keeps this offset (in manualOffsetRef,
   // owned by CanvasArea so it survives this component unmounting on

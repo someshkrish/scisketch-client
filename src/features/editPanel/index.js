@@ -1,4 +1,4 @@
-export { default as EditorPanel } from './components/EditorPanel';
+export { default as EditorPanel, EDITOR_PANEL_LEFT, EDITOR_PANEL_WIDTH } from './components/EditorPanel';
 export { default as EmptyStatePanel } from './components/EmptyStatePanel';
 export { default as SharedHeader } from './components/SharedHeader';
 export { default as ShapeEditPanel } from './components/ShapeEditPanel';
