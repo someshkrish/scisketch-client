@@ -36,7 +36,9 @@ import {
   buildIconArtifact,
   importIconArtifact,
   iconArtifactToSvgString,
-  nameForNode
+  nameForNode,
+  isNodeLocked,
+  isInstanceChild
 } from '@/utils';
 import {
   Selection,
@@ -465,8 +467,39 @@ const CanvasArea = ({
 
   /** True if any currently-selected top-level object is locked (Phase 6f, audit C7) -- disables resize/rotate for the whole selection. */
   const isSelectionLocked = useMemo(() => (
-    selectedTopLevelIds.some((id) => activeSlide?.sceneGraph?.nodes?.[id]?.properties?.locked)
+    // BF2 (D3) -- isNodeLocked walks ancestors, so a directly-selected
+    // child of a locked group (reachable via the Layers panel's
+    // setDirect(), which is exactly what bypasses top-level-group
+    // climbing) is still correctly blocked even though its own flag is
+    // false. The plain `properties?.locked` check this replaced only
+    // saw a node's own flag.
+    activeSlide?.sceneGraph ? selectedTopLevelIds.some((id) => isNodeLocked(activeSlide.sceneGraph, id)) : false
   ), [selectedTopLevelIds, activeSlide?.sceneGraph]);
+
+  // BF2 (D4) -- these can always change on a locked node without unlocking
+  // it first: `locked` itself (or unlock via the panel/toolbar becomes
+  // impossible), `visible`, and `name`. An allow-list rather than a
+  // block-list, so a new property is protected by default. Stated once
+  // here so handoff.md's design and the actual guard can't drift apart.
+  const LOCK_SAFE_PROPERTY_KEYS = useMemo(() => new Set(['locked', 'visible', 'name']), []);
+
+  /**
+   * BF2 -- true if `id` is locked (own flag or, via `isNodeLocked`, an
+   * ancestor's -- D3) AND `updateKeys` contains anything outside the D4
+   * allow-list. Locking/unlocking itself always passes, since the only
+   * key in a `{ locked: ... }` call is itself allow-listed. This is the
+   * one place mutation is actually refused; see handoff.md's BF2 spec
+   * for why it lives at this layer and not inside updateNodeProperties/
+   * updateNodeTransform (legitimate internal writes -- materialization,
+   * Edit-master's own unlock sweep -- go through those directly and must
+   * not be blocked) or inside pushSceneGraphUpdate (receives an
+   * already-built sceneGraph with no record of which keys changed).
+   */
+  const isEditBlockedByLock = useCallback((id, updateKeys) => {
+    const sg = latestSceneGraphRef.current || activeSlide?.sceneGraph;
+    if (!sg || !isNodeLocked(sg, id)) return false;
+    return updateKeys.some((key) => !LOCK_SAFE_PROPERTY_KEYS.has(key));
+  }, [activeSlide?.sceneGraph, LOCK_SAFE_PROPERTY_KEYS]);
 
   const updateSelection = useCallback((callback, options = {}) => {
     if (mode === 'poster') {
@@ -643,9 +676,10 @@ const CanvasArea = ({
   }, [activeSlide?.sceneGraph, mode, pushSceneGraphUpdate]);
 
   const handleUpdateNodeProperties = useCallback((id, props) => {
+    if (isEditBlockedByLock(id, Object.keys(props))) return;
     const nextSg = updateNodeProperties(latestSceneGraphRef.current || activeSlide.sceneGraph, id, props);
     pushSceneGraphUpdate(nextSg);
-  }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate, isEditBlockedByLock]);
 
   // Phase 9a -- layers-panel move up/down. Reuses arrangeNode's existing
   // 'forward'/'backward' ops (already wired to the right-click "Bring
@@ -1444,7 +1478,10 @@ const CanvasArea = ({
         let moved = false;
         ids.forEach((id) => {
           const node = nextSg.nodes[id];
-          if (node && !node.properties?.locked) {
+          // BF2 (D3) -- isNodeLocked so a nudge on a locked group's child
+          // is blocked too, matching drag/resize; this already-existing
+          // check only ever saw the node's own flag.
+          if (node && !isNodeLocked(nextSg, id)) {
             nextSg = updateNodeTransform(nextSg, id, {
               x: node.transform.x + dx,
               y: node.transform.y + dy,
@@ -1463,9 +1500,16 @@ const CanvasArea = ({
           return;
         }
         if (ids.length > 0 && mode !== 'poster') {
-          const nextSg = ids.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), slide.sceneGraph);
-          pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'delete' });
-          updateSelection((s) => s.clear());
+          // BF2 -- a third, independent delete path (Delete/Backspace key),
+          // separate from handleAction's 'delete' branch and EditorPanel's
+          // inline onDelete. Found live: locking a shape and pressing
+          // Delete deleted it anyway, because this path was never guarded.
+          const deletableIds = ids.filter((id) => !isNodeLocked(slide.sceneGraph, id));
+          if (deletableIds.length > 0) {
+            const nextSg = deletableIds.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), slide.sceneGraph);
+            pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'delete' });
+            updateSelection((s) => { deletableIds.forEach((id) => s.remove(id)); });
+          }
         }
         return;
       }
@@ -1513,6 +1557,11 @@ const CanvasArea = ({
             scaleX: node.transform?.scaleX || 1,
             scaleY: node.transform?.scaleY || 1,
             ...node.properties,
+            // BF2 (D5) -- duplicate is allowed on a locked node, but it
+            // must produce an independent, unlocked copy, not another
+            // locked one. Found live: Cmd+D on a locked shape silently
+            // created a second locked shape (draggable: false on both).
+            locked: false,
           };
 
           nextSg = addNodeToSceneGraph(nextSg, duplicateShape);
@@ -1542,9 +1591,15 @@ const CanvasArea = ({
         }));
 
         if (isCut) {
-          const nextSg = ids.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), slide.sceneGraph);
-          pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'cut' });
-          updateSelection((s) => s.clear());
+          // BF2 -- cut is delete-with-a-clipboard-copy; the copy above is
+          // harmless (a locked shape's data can still be read), but the
+          // removal has to follow the exact same rule as a plain Delete.
+          const cuttableIds = ids.filter((id) => !isNodeLocked(slide.sceneGraph, id));
+          if (cuttableIds.length > 0) {
+            const nextSg = cuttableIds.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), slide.sceneGraph);
+            pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'cut' });
+            updateSelection((s) => { cuttableIds.forEach((id) => s.remove(id)); });
+          }
         }
         return;
       }
@@ -1565,6 +1620,10 @@ const CanvasArea = ({
             scaleX: clip.transform?.scaleX || 1,
             scaleY: clip.transform?.scaleY || 1,
             ...clip.properties,
+            // BF2 (D5) -- same reasoning as duplicate: a paste of a
+            // locked shape's clipboard data must not recreate a second
+            // locked shape.
+            locked: false,
           };
           nextSg = addNodeToSceneGraph(nextSg, pastedShape);
           pastedIds.push(pastedShape.id);
@@ -2365,6 +2424,7 @@ const CanvasArea = ({
 
   const handleUpdateShape = (updates) => {
     if (!selectedShape) return;
+    if (isEditBlockedByLock(selectedShape.id, Object.keys(updates))) return;
     const transformKeys = ['x', 'y', 'rotation', 'scaleX', 'scaleY', 'skewX', 'skewY'];
     const transformUpdates = {};
     const propertyUpdates = {};
@@ -2398,11 +2458,12 @@ const CanvasArea = ({
 
   const handleUpdateShapeNoHistory = useCallback((shapeId, updates) => {
     if (!shapeId) return;
+    if (isEditBlockedByLock(shapeId, Object.keys(updates))) return;
     const baseSceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
     if (!baseSceneGraph) return;
     const nextSg = updateNodeProperties(baseSceneGraph, shapeId, updates);
     pushSceneGraphUpdate(nextSg, { trackHistory: false });
-  }, [activeSlide.sceneGraph, pushSceneGraphUpdate]);
+  }, [activeSlide.sceneGraph, pushSceneGraphUpdate, isEditBlockedByLock]);
 
   // ── Phase 8c: direct-selection anchor/handle editing ──────────────────────
   // segments is always the source of truth; pathData is regenerated on every
@@ -2518,14 +2579,18 @@ const CanvasArea = ({
 
   const handleArrange = (type) => {
     if (selectedIds.length === 0) return;
-    
+
     let nextSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
-    
+
+    // BF2 (D5) -- z-order changes the rendered result, so it's blocked
+    // outright on a locked node (never in the D4 allow-list).
+    const arrangeableIds = selectedIds.filter((id) => !isNodeLocked(nextSg, id));
+
     // Process each selected id in order
-    selectedIds.forEach(id => {
+    arrangeableIds.forEach(id => {
       nextSg = arrangeNode(nextSg, id, type);
     });
-    
+
     if (nextSg !== activeSlide.sceneGraph) {
       pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: 'arrange' });
     }
@@ -2566,6 +2631,11 @@ const CanvasArea = ({
         scaleX: node.transform?.scaleX || 1,
         scaleY: node.transform?.scaleY || 1,
         ...node.properties,
+        // BF2 (D5) -- duplicate must produce an independent, unlocked
+        // copy even when the source is locked (see the identical fix on
+        // the Cmd+D keyboard-shortcut path above, which is where this
+        // was actually caught live).
+        locked: false,
       };
 
       nextSg = addNodeToSceneGraph(nextSg, duplicateShape);
@@ -2602,6 +2672,10 @@ const CanvasArea = ({
     targetIds.forEach((id) => {
       const node = nextNodes[id];
       if (!node || !CONVERTIBLE_SHAPE_TYPES.has(node.type)) return;
+      // BF2 (D4) -- converting changes geometry/type, not in the
+      // lock-safe allow-list (locked/visible/name), so it's refused like
+      // any other appearance/geometry edit.
+      if (isNodeLocked({ ...beforeSceneGraph, nodes: nextNodes }, id)) return;
 
       const flatShape = {
         id: node.id,
@@ -2730,6 +2804,10 @@ const CanvasArea = ({
 
     const targetIds = selectedTopLevelIds;
     if (targetIds.length < 2) return;
+    // BF2 -- a boolean op consumes and removes every source shape,
+    // replacing them with one new combined shape; refuse it if any
+    // source is locked, same reasoning as delete.
+    if (targetIds.some((id) => isNodeLocked(beforeSceneGraph, id))) return;
 
     const worldPathDatas = [];
     targetIds.forEach((id) => {
@@ -2866,9 +2944,16 @@ const CanvasArea = ({
 
   const handleAction = (action, payload) => {
     if (action === 'delete') {
-      const nextSg = selectedIds.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), activeSlide.sceneGraph);
-      pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: "delete" });
-      updateSelection(s => s.clear());
+      // BF2 (D5) -- delete is the whole point of locking, so it's blocked
+      // outright rather than checked against the D4 allow-list. A locked
+      // id among the selection stays selected instead of being silently
+      // dropped from the selection along with the ones that did delete.
+      const deletableIds = selectedIds.filter((id) => !isNodeLocked(activeSlide.sceneGraph, id));
+      if (deletableIds.length > 0) {
+        const nextSg = deletableIds.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), activeSlide.sceneGraph);
+        pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: "delete" });
+        updateSelection(s => { deletableIds.forEach((id) => s.remove(id)); });
+      }
     } else if (action === 'duplicate') {
       handleDuplicateSelection();
     } else if (action === 'convertToPath') {
@@ -2920,6 +3005,12 @@ const CanvasArea = ({
       nodesById.forEach((node, id) => {
         const sceneNode = baseSceneGraph.nodes[id];
         if (!sceneNode) return;
+        // BF2 (D5, extends the spec's named call sites) -- align moves a
+        // node's position exactly like arrange changes its z-order, so it
+        // gets the same treatment: a locked node still contributes to the
+        // target bounds (it's still part of "the group" being aligned to),
+        // it just doesn't move itself.
+        if (isNodeLocked(baseSceneGraph, id)) return;
         const bounds = getShapeWorldBounds(node, stage);
         const currentX = sceneNode.transform?.x || 0;
         const currentY = sceneNode.transform?.y || 0;
@@ -3001,9 +3092,17 @@ const CanvasArea = ({
       }));
 
       if (action === 'cut') {
-        const nextSg = selectedIds.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), baseSceneGraph);
-        pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: 'cut' });
-        updateSelection((s) => s.clear());
+        // BF2 -- fourth independent removal path (menu Cut, distinct from
+        // the keyboard-shortcut Cut above, Delete-key, handleAction's own
+        // 'delete' branch, and EditorPanel's inline onDelete). Same rule:
+        // the clipboard copy above already ran for every selected id
+        // (harmless), only the removal is refused for locked ones.
+        const cuttableIds = selectedIds.filter((id) => !isNodeLocked(baseSceneGraph, id));
+        if (cuttableIds.length > 0) {
+          const nextSg = cuttableIds.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), baseSceneGraph);
+          pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: 'cut' });
+          updateSelection((s) => { cuttableIds.forEach((id) => s.remove(id)); });
+        }
       }
     } else if (action === 'paste') {
       if (!internalClipboard?.length) return;
@@ -3020,6 +3119,8 @@ const CanvasArea = ({
           scaleX: clip.transform?.scaleX || 1,
           scaleY: clip.transform?.scaleY || 1,
           ...clip.properties,
+          // BF2 (D5) -- same as the keyboard-shortcut paste above.
+          locked: false,
         };
         nextSg = addNodeToSceneGraph(nextSg, pastedShape);
         pastedIds.push(pastedShape.id);
@@ -4127,6 +4228,7 @@ const CanvasArea = ({
         onUpdateNodeProperties={handleUpdateNodeProperties}
         onReorder={handleReorderLayer}
         showRuler={showRuler}
+        editingMasterInstanceId={editingMasterInstanceId}
       />
     )}
 
@@ -4183,6 +4285,13 @@ const CanvasArea = ({
         isPinned={isEditorPinned}
         onTogglePin={() => setIsEditorPinned((prev) => !prev)}
         updateTransform={(id, updates) => {
+          // BF2 -- this bypassed the guard entirely: it's an inline call to
+          // updateNodeTransform, not a call through handleUpdateShape.
+          // Disabling the SharedHeader X/Y/W/H/rotation inputs makes this
+          // unreachable from that UI, but the write itself has to be
+          // refused here too -- an unguarded prop is one bad prop-wiring
+          // change away from silently reopening BF2.
+          if (isEditBlockedByLock(id, Object.keys(updates))) return;
           const basesg = latestSceneGraphRef.current || activeSlide.sceneGraph;
           const nextSg = updateNodeTransform(basesg, id, updates);
           pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: basesg, historyLabel: 'editor-panel-transform' });
@@ -4191,6 +4300,10 @@ const CanvasArea = ({
         onArrange={(id, type) => handleArrange(type)}
         onFlip={(dir) => handleFlip(dir)}
         onDelete={(id) => {
+          // BF2 -- same reasoning as updateTransform above: this is a
+          // separate inline delete path from handleAction's own 'delete'
+          // branch, so it needs its own guard.
+          if (isNodeLocked(activeSlide.sceneGraph, id)) return;
           const nextSg = removeNodeFromSceneGraph(activeSlide.sceneGraph, id);
           pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: 'delete' });
           updateSelection(s => s.clear());

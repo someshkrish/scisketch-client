@@ -1,6 +1,7 @@
 import { Square, Circle, Type, Minus, ImageIcon, Lock, LockOpen, FlipHorizontal, FlipVertical, Copy, Trash2, RotateCw, X, ArrowUpToLine, ArrowUp, ArrowDown, ArrowDownToLine, Hexagon, Star, Pin, Eye } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useFavorites } from "@/utils/useFavorites";
+import { isNodeLocked } from "@/utils/SceneGraphUtils";
 
 function getDisplaySize(element) {
     if (element.radius !== undefined) {
@@ -100,19 +101,21 @@ const IconBtn = ({ onClick, title, active = false, danger = false, children }) =
 );
 
 // Pill-style input used in the transform grid
-const PillInput = ({ label, value, onChange, onBlur, onKeyDown, type = "number", focused, onFocus }) => (
+const PillInput = ({ label, value, onChange, onBlur, onKeyDown, type = "number", focused, onFocus, disabled = false }) => (
     <div
+        title={disabled ? 'Locked -- unlock to edit' : undefined}
         style={{
             height: 30,
             display: 'flex',
             alignItems: 'center',
             gap: 6,
             padding: '0 9px',
-            background: '#FFFFFF',
+            background: disabled ? '#F8FAFC' : '#FFFFFF',
             border: `1px solid ${focused ? '#2563EB' : '#E2E8F0'}`,
             borderRadius: 9,
             boxShadow: focused ? '0 0 0 3px rgba(37,99,235,.14)' : 'none',
             transition: 'border-color 0.15s, box-shadow 0.15s',
+            opacity: disabled ? 0.6 : 1,
         }}
     >
         <span style={{ fontSize: 11, color: '#94A3B8', fontWeight: 560, flexShrink: 0, userSelect: 'none' }}>
@@ -125,6 +128,7 @@ const PillInput = ({ label, value, onChange, onBlur, onKeyDown, type = "number",
             onBlur={onBlur}
             onKeyDown={onKeyDown}
             onFocus={onFocus}
+            disabled={disabled}
             style={{
                 flex: 1,
                 border: 'none',
@@ -134,6 +138,7 @@ const PillInput = ({ label, value, onChange, onBlur, onKeyDown, type = "number",
                 fontVariantNumeric: 'tabular-nums',
                 color: '#0F172A',
                 minWidth: 0,
+                cursor: disabled ? 'not-allowed' : 'text',
             }}
         />
     </div>
@@ -141,6 +146,7 @@ const PillInput = ({ label, value, onChange, onBlur, onKeyDown, type = "number",
 
 const SharedHeader = ({
     element,
+    sceneGraph,
     updateTransform,
     updateProperties,
     onArrange,
@@ -156,6 +162,15 @@ const SharedHeader = ({
 }) => {
     const isTextType = ["text", "label"].includes(element?.type);
     const effectiveHideSize = hideSize || isTextType;
+
+    // BF2 -- isNodeLocked (walks ancestors, D3) rather than the flat
+    // `element.locked`: a node under a locked group must show the same
+    // disabled state as one locked directly, even though its own flag is
+    // false. The Lock/Unlock button below still reads `element.locked`
+    // (the node's own flag) on purpose -- toggling it only ever changes
+    // *this* node, so it has to reflect *this* node's own state, not an
+    // inherited one it doesn't control.
+    const locked = isNodeLocked(sceneGraph, element?.id);
 
     const [aspectLocked, setAspectLocked] = useState(false);
     const [focusedField, setFocusedField] = useState(null);
@@ -303,6 +318,31 @@ const SharedHeader = ({
                 </div>
             </div>
 
+            {/* BF2 -- one clear, always-visible signal that this object is
+                locked, since SharedHeader is the one component every panel
+                type (Shape/Image/Text/Line/SymbolSlots) renders at its top.
+                The transform/flip/arrange/delete controls below are
+                individually disabled too, but appearance controls further
+                down (fill, stroke, filters, ...) live in each panel's own
+                body, not here -- those edits are still refused where they
+                actually get written (CanvasArea's handler-layer guard), this
+                banner is what tells the user *why* nothing happened rather
+                than leaving them to wonder. */}
+            {locked && (
+                <div style={{
+                    margin: '0 16px 10px',
+                    padding: '7px 10px',
+                    borderRadius: 8,
+                    background: '#EFF6FF',
+                    border: '1px solid #BFDBFE',
+                    display: 'flex', alignItems: 'center', gap: 6,
+                    fontSize: 11.5, fontWeight: 560, color: '#2563EB',
+                }}>
+                    <Lock size={12} />
+                    <span>Locked -- unlock to edit</span>
+                </div>
+            )}
+
             {/* ── Row 2: Transform grid ── */}
             <div style={{ padding: '0 8px 8px' }}>
                 <div style={{
@@ -323,6 +363,7 @@ const SharedHeader = ({
                             focused={focusedField === 'x'}
                             onFocus={() => setFocusedField('x')}
                             onBlur={(e) => { setFocusedField(null); xProps.onBlur(e); }}
+                            disabled={locked}
                         />
                         <PillInput
                             label="Y"
@@ -330,6 +371,7 @@ const SharedHeader = ({
                             focused={focusedField === 'y'}
                             onFocus={() => setFocusedField('y')}
                             onBlur={(e) => { setFocusedField(null); yProps.onBlur(e); }}
+                            disabled={locked}
                         />
                         {!effectiveHideSize && (
                             <>
@@ -339,6 +381,7 @@ const SharedHeader = ({
                                     focused={focusedField === 'w'}
                                     onFocus={() => setFocusedField('w')}
                                     onBlur={(e) => { setFocusedField(null); wProps.onBlur(e); }}
+                                    disabled={locked}
                                 />
                                 <PillInput
                                     label="H"
@@ -346,6 +389,7 @@ const SharedHeader = ({
                                     focused={focusedField === 'h'}
                                     onFocus={() => setFocusedField('h')}
                                     onBlur={(e) => { setFocusedField(null); hProps.onBlur(e); }}
+                                    disabled={locked}
                                 />
                             </>
                         )}
@@ -356,6 +400,7 @@ const SharedHeader = ({
                             focused={focusedField === 'rot'}
                             onFocus={() => setFocusedField('rot')}
                             onBlur={(e) => { setFocusedField(null); rotProps.onBlur(e); }}
+                            disabled={locked}
                         />
                     </div>
 
@@ -372,31 +417,35 @@ const SharedHeader = ({
                             borderRadius: 9,
                         }}>
                             <button
-                                onClick={() => onFlip ? onFlip('horizontal') : updateTransform(element.id, { scaleX: -(element.scaleX ?? 1) })}
-                                title="Flip Horizontal"
+                                onClick={() => !locked && (onFlip ? onFlip('horizontal') : updateTransform(element.id, { scaleX: -(element.scaleX ?? 1) }))}
+                                title={locked ? 'Locked -- unlock to edit' : 'Flip Horizontal'}
+                                disabled={locked}
                                 style={{
                                     flex: 1, height: 26, border: 'none',
                                     background: '#FFFFFF', borderRadius: 7,
                                     color: '#0F172A', display: 'flex',
                                     alignItems: 'center', justifyContent: 'center',
-                                    cursor: 'pointer',
+                                    cursor: locked ? 'not-allowed' : 'pointer',
+                                    opacity: locked ? 0.5 : 1,
                                     boxShadow: '0 1px 3px rgba(15,23,42,.08)',
                                 }}
                             >
                                 <FlipHorizontal size={13} />
                             </button>
                             <button
-                                onClick={() => onFlip ? onFlip('vertical') : updateTransform(element.id, { scaleY: -(element.scaleY ?? 1) })}
-                                title="Flip Vertical"
+                                onClick={() => !locked && (onFlip ? onFlip('vertical') : updateTransform(element.id, { scaleY: -(element.scaleY ?? 1) }))}
+                                title={locked ? 'Locked -- unlock to edit' : 'Flip Vertical'}
+                                disabled={locked}
                                 style={{
                                     flex: 1, height: 26, border: 'none',
                                     background: 'transparent', borderRadius: 7,
                                     color: '#64748B', display: 'flex',
                                     alignItems: 'center', justifyContent: 'center',
-                                    cursor: 'pointer',
+                                    cursor: locked ? 'not-allowed' : 'pointer',
+                                    opacity: locked ? 0.5 : 1,
                                     transition: 'background 0.15s ease',
                                 }}
-                                onMouseEnter={e => { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.color = '#0F172A'; }}
+                                onMouseEnter={e => { if (!locked) { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.color = '#0F172A'; } }}
                                 onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#64748B'; }}
                             >
                                 <FlipVertical size={13} />
@@ -421,17 +470,19 @@ const SharedHeader = ({
                             ].map((btn, i) => (
                                 <button
                                     key={i}
-                                    onClick={btn.action}
-                                    title={btn.title}
+                                    onClick={() => !locked && btn.action()}
+                                    title={locked ? 'Locked -- unlock to edit' : btn.title}
+                                    disabled={locked}
                                     style={{
                                         flex: 1, height: 26, border: 'none',
                                         background: 'transparent', borderRadius: 7,
                                         color: '#64748B', display: 'flex',
                                         alignItems: 'center', justifyContent: 'center',
-                                        cursor: 'pointer',
+                                        cursor: locked ? 'not-allowed' : 'pointer',
+                                        opacity: locked ? 0.5 : 1,
                                         transition: 'background 0.15s ease',
                                     }}
-                                    onMouseEnter={e => { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.color = '#0F172A'; }}
+                                    onMouseEnter={e => { if (!locked) { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.color = '#0F172A'; } }}
                                     onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#64748B'; }}
                                 >
                                     {btn.icon}
@@ -481,8 +532,9 @@ const SharedHeader = ({
                             <span>Duplicate</span>
                         </button>
                         <button
-                            onClick={() => onDelete?.(element.id)}
-                            title="Delete"
+                            onClick={() => !locked && onDelete?.(element.id)}
+                            title={locked ? 'Locked -- unlock to delete' : 'Delete'}
+                            disabled={locked}
                             style={{
                                 height: 30, flex: 1,
                                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
@@ -491,10 +543,11 @@ const SharedHeader = ({
                                 background: '#FFFFFF',
                                 color: '#EF4444',
                                 fontSize: 11, fontWeight: 560,
-                                cursor: 'pointer',
+                                cursor: locked ? 'not-allowed' : 'pointer',
+                                opacity: locked ? 0.5 : 1,
                                 transition: 'all 0.15s ease',
                             }}
-                            onMouseEnter={e => { e.currentTarget.style.background = '#FEF2F2'; }}
+                            onMouseEnter={e => { if (!locked) e.currentTarget.style.background = '#FEF2F2'; }}
                             onMouseLeave={e => { e.currentTarget.style.background = '#FFFFFF'; }}
                         >
                             <Trash2 size={11} />

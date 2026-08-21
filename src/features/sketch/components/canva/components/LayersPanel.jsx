@@ -145,7 +145,7 @@ function LayerTree({ sceneGraph, nodeIds, depth, ...rowProps }) {
   });
 }
 
-export default function LayersPanel({ sceneGraph, selectedIds, updateSelection, onUpdateNodeProperties, onReorder, showRuler }) {
+export default function LayersPanel({ sceneGraph, selectedIds, updateSelection, onUpdateNodeProperties, onReorder, showRuler, editingMasterInstanceId }) {
   const [expanded, setExpanded] = useState(true);
   const [collapsedIds, setCollapsedIds] = useState(() => new Set());
 
@@ -159,9 +159,20 @@ export default function LayersPanel({ sceneGraph, selectedIds, updateSelection, 
     });
   }, []);
 
+  // BF2 (D2) -- a materialized instance child (`properties.symbolChildOf`)
+  // doesn't get selected directly outside an Edit-master session on that
+  // exact instance; the click resolves to the instance instead, matching
+  // what a canvas click on the same child already does today via
+  // Selection.set()'s group-climb (the Layers panel's own setDirect() is
+  // what let it diverge -- see handoff.md's BF2 spec for why that's the
+  // whole story behind this item). Rows for instance children stay
+  // visible in the tree; only what a click *selects* changes.
   const onSelect = useCallback((id, isMulti) => {
-    updateSelection((sel) => (isMulti ? sel.toggle(id) : sel.setDirect(id)), { direct: !isMulti });
-  }, [updateSelection]);
+    const node = sceneGraph?.nodes?.[id];
+    const symbolChildOf = node?.properties?.symbolChildOf;
+    const resolvedId = (symbolChildOf && symbolChildOf !== editingMasterInstanceId) ? symbolChildOf : id;
+    updateSelection((sel) => (isMulti ? sel.toggle(resolvedId) : sel.setDirect(resolvedId)), { direct: !isMulti });
+  }, [updateSelection, sceneGraph, editingMasterInstanceId]);
 
   const onToggleVisible = useCallback((id, nextVisible) => {
     onUpdateNodeProperties(id, { visible: nextVisible });

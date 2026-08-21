@@ -17,21 +17,32 @@ export function sceneGraphToRenderTree(sceneGraph) {
     return [];
   }
 
-  const buildTree = (nodeId) => {
+  // BF2 (D3) -- lock inherits down the tree: a node under a locked
+  // ancestor is treated as locked even when its own flag is false.
+  // Threaded through the recursion (each level already knows its
+  // parent's resolved state) rather than re-walked per node via
+  // isNodeLocked, since this function already visits every node once.
+  // Baked into the render tree here, not computed downstream, so
+  // RenderShape's `!shape.locked` and RenderGroup's
+  // `!group.properties?.locked` -- the two places that actually gate
+  // Konva's `draggable` -- pick it up with no changes of their own.
+  const buildTree = (nodeId, inheritedLocked = false) => {
     const node = sceneGraph.nodes[nodeId];
     if (!node) return null;
+
+    const effectiveLocked = inheritedLocked || !!node.properties?.locked;
 
     if (node.type === 'group') {
       // Build group with its children
       const children = (node.children || [])
-        .map(childId => buildTree(childId))
+        .map(childId => buildTree(childId, effectiveLocked))
         .filter(Boolean);
 
       return {
         type: 'group',
         id: node.id,
         transform: node.transform || { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 },
-        properties: node.properties,
+        properties: { ...node.properties, locked: effectiveLocked },
         children
       };
     } else if (node.type !== 'root') {
@@ -46,7 +57,8 @@ export function sceneGraphToRenderTree(sceneGraph) {
           rotation: node.transform?.rotation || 0,
           scaleX: node.transform?.scaleX || 1,
           scaleY: node.transform?.scaleY || 1,
-          ...node.properties
+          ...node.properties,
+          locked: effectiveLocked
         }
       };
     }
@@ -915,4 +927,33 @@ export function nameForNode(node, sceneGraph) {
   }
   if (node.properties?.name) return node.properties.name;
   return DEFAULT_NODE_NAMES[node.type] || (node.type ? node.type[0].toUpperCase() + node.type.slice(1) : 'Object');
+}
+
+/**
+ * BF2 -- true if `nodeId` or any ancestor carries `properties.locked`.
+ * Lock inherits down the tree (design D3): without this, lock is
+ * trivially bypassable by drilling into a locked group and selecting a
+ * child directly. Walks `parent` to root, so it's O(depth), not O(tree).
+ */
+export function isNodeLocked(sceneGraph, nodeId) {
+  let current = sceneGraph?.nodes?.[nodeId];
+  while (current) {
+    if (current.properties?.locked) return true;
+    current = current.parent ? sceneGraph.nodes[current.parent] : null;
+  }
+  return false;
+}
+
+/**
+ * BF2 -- true if this node is a materialized symbol-instance child
+ * (`buildMaterializedInstance` stamps `properties.symbolChildOf` on every
+ * descendant it creates, stripped only by `detachInstance`). Distinct
+ * from `isNodeLocked`: an instance child is *also* locked, but the two
+ * need opposite answers to "should this still be selectable?" (design
+ * D1 vs D2) -- a user lock stays selectable so its Unlock button in the
+ * Edit Panel stays reachable; an instance child does not, because its
+ * escape hatch is "Edit master", not Unlock.
+ */
+export function isInstanceChild(node) {
+  return !!node?.properties?.symbolChildOf;
 }
