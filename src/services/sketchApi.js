@@ -28,6 +28,20 @@ export async function createSketch(name = 'Untitled Sketch', type = 1) {
 }
 
 /**
+ * Fetch one sketch by id -- access-checked (owner or a share), not owner-only.
+ * Used by the share-link redirect page to learn `type` before routing into an editor.
+ * @param {string} id
+ */
+export async function getSketch(id) {
+    const res = await fetch(`${BASE}/${id}`, { credentials: 'include' });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to load sketch (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
  * Fetch all sketch records for the current user.
  * @returns {Promise<Array>} list of sketches
  */
@@ -248,6 +262,178 @@ export async function moveSketch(sketchId, folderId) {
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || `Move failed (${res.status})`);
+    }
+    return res.json();
+}
+
+// ── Sharing (folders and sketches) ──────────────────────────────────────────
+// See FILE_FOLDER_SHARING_DESIGN.md server-side. `resourceType` is 'FOLDER' or
+// 'SKETCH' -- the two share exactly the same request/response shapes, just
+// different URL prefixes, so one small set of functions covers both rather
+// than duplicating each one twice.
+
+function shareCollectionUrl(resourceType, resourceId) {
+    return resourceType === 'FOLDER' ? `${BASE}/folders/${resourceId}/shares` : `${BASE}/${resourceId}/shares`;
+}
+
+function shareResourceUrl(resourceType, shareId) {
+    return resourceType === 'FOLDER' ? `${BASE}/folders/shares/${shareId}` : `${BASE}/shares/${shareId}`;
+}
+
+/** Active shares on a folder/sketch -- the share dialog's "People with access" list.
+ * Each entry is `{ id, permission, createdAt, user?: {id,name,email}, org?: {id,name} }`
+ * (exactly one of `user`/`org` is present). Requires owner-or-EDIT access. */
+export async function listShares(resourceType, resourceId) {
+    const res = await fetch(shareCollectionUrl(resourceType, resourceId), { credentials: 'include' });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to load shares (${res.status})`);
+    }
+    return res.json();
+}
+
+/** Exactly one of `userId` (picked from OrgMemberPicker), `email` (typed for someone
+ * outside the org -- a 404 means no account exists for it yet), or `orgId` (share with
+ * every active member of an org you belong to) must be set, alongside `permission`
+ * ('VIEW' | 'EDIT'). A 403 with an "External sharing is off for..." message means the
+ * org's allowExternalSharing flag blocked an external-email share -- show it inline,
+ * don't treat it as a generic failure. */
+export async function createShare(resourceType, resourceId, { userId, email, orgId, permission }) {
+    const res = await fetch(shareCollectionUrl(resourceType, resourceId), {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, email, orgId, permission }),
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const shareError = new Error(err.error || `Failed to share (${res.status})`);
+        shareError.status = res.status;
+        throw shareError;
+    }
+    return res.json();
+}
+
+/** `cascade` also revokes anyone who got access re-shared from this share --
+ * see AccessControlService's lineage-tracked cascading revocation. */
+export async function revokeShare(resourceType, shareId, { cascade = false } = {}) {
+    const res = await fetch(`${shareResourceUrl(resourceType, shareId)}?cascade=${cascade}`, {
+        method: 'DELETE',
+        credentials: 'include',
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to remove access (${res.status})`);
+    }
+    return res.json();
+}
+
+/** Can only lower a permission (VIEW from EDIT) -- raising one is a new createShare()
+ * call instead, since "highest grant wins" resolves correctly even with two share rows
+ * for the same person. */
+export async function downgradeShare(resourceType, shareId, permission, { cascade = false } = {}) {
+    const res = await fetch(`${shareResourceUrl(resourceType, shareId)}?cascade=${cascade}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ permission }),
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to update permission (${res.status})`);
+    }
+    return res.json();
+}
+
+// ── Share links ("General access") ──────────────────────────────────────────
+// See SHARING_LINKS_DESIGN.md server-side. At most one active link exists per
+// resource -- getShareLink returns null when general access is off.
+
+function shareLinkUrl(resourceType, resourceId) {
+    return resourceType === 'FOLDER' ? `${BASE}/folders/${resourceId}/share-link` : `${BASE}/${resourceId}/share-link`;
+}
+
+/** `{token, permission, createdAt, restrictedToOrg?: {id,name}}`, or `null` if
+ * general access is currently off for this resource. Requires owner-or-EDIT access. */
+export async function getShareLink(resourceType, resourceId) {
+    const res = await fetch(shareLinkUrl(resourceType, resourceId), { credentials: 'include' });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to load share link (${res.status})`);
+    }
+    // The server sends an empty body (not the literal `null`) when general access is
+    // off -- res.json() throws on an empty string, so read as text first.
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+}
+
+/** Turns general access on, or changes its permission/org-restriction -- either
+ * always issues a fresh token (see AccessControlService.createShareLink), same
+ * "raise = new grant, not an upsert" pattern named sharing already uses. Pass
+ * `restrictToOrgId: null` for a fully public link, or an org id the caller
+ * belongs to for "Anyone at {org} with the link". A 403 here means the org's
+ * allowExternalSharing flag blocked a public link -- show it inline. */
+export async function createShareLink(resourceType, resourceId, { permission, restrictToOrgId = null } = {}) {
+    const res = await fetch(shareLinkUrl(resourceType, resourceId), {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ permission, restrictToOrgId }),
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const linkError = new Error(err.error || `Failed to create share link (${res.status})`);
+        linkError.status = res.status;
+        throw linkError;
+    }
+    return res.json();
+}
+
+/** Turns general access back off. Anyone who already redeemed the link keeps the
+ * access they were granted -- see SHARING_LINKS_DESIGN.md's "revoke is explicit"
+ * convention; this doesn't cascade-revoke those shares. */
+export async function revokeShareLink(resourceType, resourceId) {
+    const res = await fetch(shareLinkUrl(resourceType, resourceId), {
+        method: 'DELETE',
+        credentials: 'include',
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to turn off the link (${res.status})`);
+    }
+    return res.json();
+}
+
+/** Redeems a link token -- provisions a share for the caller if they don't already
+ * have enough access, and returns where to navigate: `{resourceType, resourceId, permission}`. */
+export async function resolveShareLink(token) {
+    const res = await fetch(`${BASE}/share-links/resolve/${token}`, {
+        method: 'POST',
+        credentials: 'include',
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const linkError = new Error(err.error || `Failed to open link (${res.status})`);
+        linkError.status = res.status;
+        throw linkError;
+    }
+    return res.json();
+}
+
+/**
+ * "Shared files" -- sketches shared with the current user (directly, via an org,
+ * or inherited from a shared folder), excluding anything they own themselves.
+ * Each item is a normal sketch DTO plus `permission` and `owner: {name, email}`.
+ */
+export async function listSharedWithMe({ page = 0, size = 12, search } = {}) {
+    const params = new URLSearchParams();
+    params.append('page', page);
+    params.append('size', size);
+    if (search !== undefined && search !== null && search !== '') params.append('search', search);
+
+    const res = await fetch(`${BASE}/shared-with-me?${params.toString()}`, { credentials: 'include' });
+    if (!res.ok) {
+        throw new Error(`Failed to load shared files (${res.status})`);
     }
     return res.json();
 }

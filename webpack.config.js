@@ -91,8 +91,18 @@ module.exports = (env, argv) => {
         devServer: {
             static: path.resolve(__dirname, 'public'),
             port: 5173,
-            hot: true,
-            liveReload: true,
+            // HMR's hot-update check 404s on essentially every WS (re)connect in
+            // this Docker bind-mount setup, even with zero source changes -- both
+            // `hot: true` and `hot: 'only'` fall back to window.location.reload()
+            // (or just retrigger another failing check) on that 404, producing an
+            // infinite reload loop that was kicking users back to /login mid-use.
+            // Disabling hot/liveReload at the devServer level stops WDS from ever
+            // dispatching that check; ReactRefreshWebpackPlugin's module.hot API
+            // still exists (it applies HotModuleReplacementPlugin itself), it just
+            // never gets triggered. Trade-off: no fast refresh on edits -- reload
+            // the browser manually after saving. Revisit if a real fix is found.
+            hot: false,
+            liveReload: false,
             open: false,
             historyApiFallback: true,
             allowedHosts: 'all',

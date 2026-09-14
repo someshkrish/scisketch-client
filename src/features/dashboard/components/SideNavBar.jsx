@@ -2,13 +2,15 @@ import { useState, useRef, useEffect } from 'react';
 import {
     FolderOpen, Users, Clock, Archive, HelpCircle, Database, ShieldCheck, LayoutTemplate,
     Plus, PenTool, Image, BarChart2, Folder, ChevronRight, ChevronLeft, ChevronDown,
-    MoreVertical, Edit2, Trash2
+    MoreVertical, Edit2, Trash2, Building2, Share2
 } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { createSketch, listFolders, createFolder, renameFolder, deleteFolder } from '@/services';
 import { ConfirmDialog } from '@/components/ui';
 import { useAuth } from '@/features/auth';
+import { useOrganization } from '@/features/organization';
+import { ShareModal } from '@/features/sharing';
 
 import { createPortal } from 'react-dom';
 
@@ -16,6 +18,15 @@ import { createPortal } from 'react-dom';
 const FOOTER_ITEMS = [
     { id: 'help',    icon: HelpCircle, label: 'Help Center' },
     { id: 'storage', icon: Database,   label: 'Storage', path: '/dashboard/storage' },
+];
+
+// Visible only when the user's role in the *active* org is OWNER or ADMIN — a plain MEMBER
+// can still switch into the workspace, just not manage it (every detail endpoint on that
+// page 403s for a MEMBER regardless, this just avoids offering a link that always fails).
+// Deliberately not gated on the platform-wide profile.role — that's a different, unrelated
+// concept (global staff access), not this org's membership role.
+const ORG_MANAGE_ITEMS = [
+    { id: 'organization', icon: Building2, label: 'Organization', path: '/dashboard/organization' },
 ];
 
 // Visible only to ADMIN — appended to FOOTER_ITEMS at render time, never in the
@@ -37,7 +48,12 @@ export default function SideNavBar() {
     const navigate = useNavigate();
     const location = useLocation();
     const { profile } = useAuth();
-    const footerItems = profile?.role === 'ADMIN' ? [...FOOTER_ITEMS, ...ADMIN_FOOTER_ITEMS] : FOOTER_ITEMS;
+    const { canManageOrg } = useOrganization();
+    const footerItems = [
+        ...FOOTER_ITEMS,
+        ...(canManageOrg ? ORG_MANAGE_ITEMS : []),
+        ...(profile?.role === 'ADMIN' ? ADMIN_FOOTER_ITEMS : []),
+    ];
     const [searchParams, setSearchParams] = useSearchParams();
     const [createOpen, setCreateOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
@@ -52,6 +68,7 @@ export default function SideNavBar() {
     const [renameFolderName, setRenameFolderName] = useState('');
     const [selectedFolderForAction, setSelectedFolderForAction] = useState(null);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const [shareFolderTarget, setShareFolderTarget] = useState(null);
     const menuRef = useRef(null);
 
     const activeView = searchParams.get('view');
@@ -487,6 +504,17 @@ export default function SideNavBar() {
                                                             <button
                                                                 onClick={e => {
                                                                     e.stopPropagation();
+                                                                    setActiveMenuFolderId(null);
+                                                                    setShareFolderTarget(folder);
+                                                                }}
+                                                                style={dropdownItemStyle}
+                                                            >
+                                                                <Share2 size={12} style={{ marginRight: '6px' }} />
+                                                                Share
+                                                            </button>
+                                                            <button
+                                                                onClick={e => {
+                                                                    e.stopPropagation();
                                                                     handleRenameClick(folder);
                                                                 }}
                                                                 style={dropdownItemStyle}
@@ -901,6 +929,16 @@ export default function SideNavBar() {
                 ]}
                 onBackdropClick={() => setShowDeleteConfirm(false)}
             />
+
+            {shareFolderTarget && createPortal(
+                <ShareModal
+                    resourceType="FOLDER"
+                    resourceId={shareFolderTarget.id}
+                    resourceName={shareFolderTarget.name}
+                    onClose={() => setShareFolderTarget(null)}
+                />,
+                document.body
+            )}
         </aside>
     );
 }

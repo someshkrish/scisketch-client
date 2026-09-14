@@ -9,3 +9,7 @@ export { default as AdminIconsPage } from './AdminIconsPage';
 export { default as AdminIconEditorPage } from './AdminIconEditorPage';
 export { default as AdminTemplatesPage } from './AdminTemplatesPage';
 export { default as AdminUsersPage } from './AdminUsersPage';
+export { default as WorkspacePickerPage } from './WorkspacePickerPage';
+export { default as OrganizationSettingsPage } from './OrganizationSettingsPage';
+export { default as JoinRequestReviewPage } from './JoinRequestReviewPage';
+export { default as ShareLinkRedirectPage } from './ShareLinkRedirectPage';

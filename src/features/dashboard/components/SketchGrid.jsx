@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, ChevronLeft, ChevronRight, Layers, Table, Search, Folder, FolderPlus, Move, Users } from 'lucide-react';
+import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, ChevronLeft, ChevronRight, Layers, Table, Search, Folder, FolderPlus, Move, Users, Share2 } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { deleteSketch, renameSketch, createSketch, listSketches, listFolders, moveSketch } from '@/services';
+import { deleteSketch, renameSketch, createSketch, listSketches, listSharedWithMe, listFolders, moveSketch } from '@/services';
 import { ConfirmDialog } from '@/components/ui';
+import { ShareModal } from '@/features/sharing';
 import { createPortal } from 'react-dom';
 
 
@@ -31,22 +32,51 @@ function relativeDate(dateStr) {
 /** Single sketch card — split-height per Stitch design spec */
 function SketchCard({ item, onDelete, onMoveToFolder }) {
     const navigate = useNavigate();
+    // Only "Shared with you" items carry `owner`/`permission` (see listSharedWithMe) --
+    // that alone is enough to tell a shared card apart, no separate prop needed.
+    const isShared = !!item.owner;
+    const canManageSharing = !isShared || item.permission === 'EDIT';
     const [menuOpen, setMenuOpen] = useState(false);
+    const [menuPos, setMenuPos] = useState(null);
     const [hovered, setHovered] = useState(false);
-    const menuRef = useRef(null);
+    const menuRef = useRef(null); // wraps the 3-dot button itself
+    const menuPortalRef = useRef(null); // wraps the portalled dropdown content
     const [isEditingName, setIsEditingName] = useState(false);
     const [editName, setEditName] = useState(item.name);
     const [imageFailed, setImageFailed] = useState(false);
+    const [shareOpen, setShareOpen] = useState(false);
 
     useEffect(() => {
         function handleClickOutside(e) {
-            if (menuRef.current && !menuRef.current.contains(e.target)) {
-                setMenuOpen(false);
-            }
+            if (menuRef.current?.contains(e.target)) return;
+            if (menuPortalRef.current?.contains(e.target)) return;
+            setMenuOpen(false);
         }
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
+
+    // The dropdown is portalled to document.body (see below) so it can never be
+    // clipped by an ancestor's `overflow` -- the scrollable card-grid container
+    // was clipping the menu's top rows for any card near the top of the page,
+    // since it always opened upward regardless of available space. Measuring the
+    // trigger button and flipping direction here fixes that for every card.
+    const MENU_WIDTH = 176;
+    const toggleMenu = () => {
+        if (menuOpen) { setMenuOpen(false); return; }
+        const rect = menuRef.current.getBoundingClientRect();
+        // Open (always) + Share (if allowed) + Rename/Move/Duplicate/Delete (if owned) --
+        // rough per-row height is all this needs, since it only decides which side has room.
+        const itemCount = 1 + (canManageSharing ? 1 : 0) + (isShared ? 0 : 4);
+        const estimatedHeight = itemCount * 34 + 16;
+        const openDown = rect.bottom + estimatedHeight <= window.innerHeight || rect.top < estimatedHeight;
+        setMenuPos({
+            left: Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8),
+            top: openDown ? rect.bottom + 4 : undefined,
+            bottom: openDown ? undefined : window.innerHeight - rect.top + 4,
+        });
+        setMenuOpen(true);
+    };
 
     const handleRenameSubmit = async () => {
         if (!editName.trim() || editName.trim() === item.name) {
@@ -308,14 +338,50 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                             </p>
                         )}
                     </div>
-
+                    {isShared && (
+                        <div style={{
+                            display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px',
+                            fontFamily: 'Inter, sans-serif', fontSize: '11px', color: dashboard.sectionSubtitle,
+                            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                        }}>
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>Shared by {item.owner.name}</span>
+                            <span style={{
+                                flexShrink: 0, padding: '1px 6px', borderRadius: '100px', fontWeight: 600,
+                                background: item.permission === 'EDIT' ? dashboard.searchBg : 'transparent',
+                                border: item.permission === 'EDIT' ? 'none' : `1px solid ${brand.border}`,
+                            }}>
+                                {item.permission === 'EDIT' ? 'Can edit' : 'View only'}
+                            </span>
+                        </div>
+                    )}
                 </div>
 
-                {/* 3-dot menu */}
+                {/* Share -- only shown on hover, next to the 3-dot menu (a one-click affordance
+                    for the single most common secondary action, not buried in the menu alone).
+                    Hidden for a VIEW-only shared item -- the backend requires owner-or-EDIT
+                    access to manage a resource's shares, so this would just 403. */}
+                {hovered && canManageSharing && (
+                    <button
+                        onClick={() => setShareOpen(true)}
+                        title="Share"
+                        style={{
+                            background: 'none', border: 'none', cursor: 'pointer', padding: '4px',
+                            borderRadius: '6px', display: 'flex', alignItems: 'center', flexShrink: 0,
+                            transition: 'background 0.12s',
+                        }}
+                        onMouseEnter={e => e.currentTarget.style.background = dashboard.sidebarBg}
+                        onMouseLeave={e => e.currentTarget.style.background = 'none'}
+                    >
+                        <Share2 size={15} color={brand.primary} />
+                    </button>
+                )}
+
+                {/* 3-dot menu -- the dropdown itself is portalled below, not nested here,
+                    so it can't be clipped by this card or the scrollable grid around it. */}
                 <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
                     <button
                         id={`card-menu-${item.id}`}
-                        onClick={() => setMenuOpen(v => !v)}
+                        onClick={(e) => { e.stopPropagation(); toggleMenu(); }}
                         style={{
                             background: 'none',
                             border: 'none',
@@ -331,48 +397,69 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                     >
                         <MoreVertical size={15} color={dashboard.sidebarInactiveText} />
                     </button>
-
-                    {menuOpen && (
-                        <div style={{
-                            position: 'absolute',
-                            bottom: 'calc(100% + 4px)',
-                            right: 0,
-                            background: dashboard.menuBg,
-                            borderRadius: '10px',
-                            boxShadow: dashboard.menuShadow,
-                            minWidth: '160px',
-                            overflow: 'hidden',
-                            zIndex: 400,
-                            padding: '6px',
-                        }}>
-                            {[
-                                { icon: ExternalLink, label: 'Open', action: () => { 
-                                    const path = item.type === 3 ? '/poster' : '/illustration';
-                                    navigate(`${path}?id=${item.id}`); 
-                                    setMenuOpen(false); 
-                                } },
-                                { icon: Edit2, label: 'Rename', action: () => { setMenuOpen(false); setIsEditingName(true); } },
-                                { icon: Move, label: 'Move to folder...', action: () => { setMenuOpen(false); onMoveToFolder(item); } },
-                                { icon: FileText, label: 'Duplicate', action: () => setMenuOpen(false) },
-                            ].map(m => (
-                                <button key={m.label} onClick={m.action} style={contextMenuItemStyle(false)}
-                                    onMouseEnter={e => e.currentTarget.style.background = dashboard.sidebarBg}
-                                    onMouseLeave={e => e.currentTarget.style.background = 'none'}>
-                                    <m.icon size={13} color={brand.primary} />
-                                    <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '13px', color: brand.primary }}>{m.label}</span>
-                                </button>
-                            ))}
-                            <div style={{ height: '1px', background: `rgba(209, 213, 208, 0.5)`, margin: '4px 0' }} />
-                            <button onClick={() => { onDelete?.(item.id); setMenuOpen(false); }} style={contextMenuItemStyle(true)}
-                                onMouseEnter={e => e.currentTarget.style.background = dashboard.menuDangerBg}
-                                onMouseLeave={e => e.currentTarget.style.background = 'none'}>
-                                <Trash2 size={13} color={dashboard.menuDanger} />
-                                <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '13px', color: dashboard.menuDanger }}>Delete</span>
-                            </button>
-                        </div>
-                    )}
                 </div>
             </div>
+
+            {menuOpen && menuPos && createPortal(
+                <div
+                    ref={menuPortalRef}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                        position: 'fixed',
+                        top: menuPos.top,
+                        bottom: menuPos.bottom,
+                        left: menuPos.left,
+                        background: dashboard.menuBg,
+                        borderRadius: '10px',
+                        boxShadow: dashboard.menuShadow,
+                        width: `${MENU_WIDTH}px`,
+                        overflow: 'hidden',
+                        zIndex: 1000,
+                        padding: '6px',
+                    }}
+                >
+                    {[
+                        { icon: ExternalLink, label: 'Open', action: () => {
+                            const path = item.type === 3 ? '/poster' : '/illustration';
+                            navigate(`${path}?id=${item.id}`);
+                            setMenuOpen(false);
+                        } },
+                        canManageSharing && { icon: Share2, label: 'Share', action: () => { setMenuOpen(false); setShareOpen(true); } },
+                        // Rename/Move are owner-only server-side -- hidden rather than shown-then-denied.
+                        !isShared && { icon: Edit2, label: 'Rename', action: () => { setMenuOpen(false); setIsEditingName(true); } },
+                        !isShared && { icon: Move, label: 'Move to folder...', action: () => { setMenuOpen(false); onMoveToFolder(item); } },
+                        !isShared && { icon: FileText, label: 'Duplicate', action: () => setMenuOpen(false) },
+                    ].filter(Boolean).map(m => (
+                        <button key={m.label} onClick={m.action} style={contextMenuItemStyle(false)}
+                            onMouseEnter={e => e.currentTarget.style.background = dashboard.sidebarBg}
+                            onMouseLeave={e => e.currentTarget.style.background = 'none'}>
+                            <m.icon size={13} color={brand.primary} />
+                            <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '13px', color: brand.primary }}>{m.label}</span>
+                        </button>
+                    ))}
+                    {/* Delete is owner-only server-side -- hidden for a shared item. */}
+                    {!isShared && <>
+                        <div style={{ height: '1px', background: `rgba(209, 213, 208, 0.5)`, margin: '4px 0' }} />
+                        <button onClick={() => { onDelete?.(item.id); setMenuOpen(false); }} style={contextMenuItemStyle(true)}
+                            onMouseEnter={e => e.currentTarget.style.background = dashboard.menuDangerBg}
+                            onMouseLeave={e => e.currentTarget.style.background = 'none'}>
+                            <Trash2 size={13} color={dashboard.menuDanger} />
+                            <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '13px', color: dashboard.menuDanger }}>Delete</span>
+                        </button>
+                    </>}
+                </div>,
+                document.body
+            )}
+
+            {shareOpen && createPortal(
+                <ShareModal
+                    resourceType="SKETCH"
+                    resourceId={item.id}
+                    resourceName={item.name}
+                    onClose={() => setShareOpen(false)}
+                />,
+                document.body
+            )}
         </article>
     );
 }
@@ -652,17 +739,17 @@ export default function SketchGrid() {
         
         const startTime = Date.now();
         try {
-            const mappedSort = mapSortBy(sortBy);
-            const categoryApiArg = activeCategory === 'all' ? '' : activeCategory;
-            const data = await listSketches({
-                page: pageToFetch,
-                size: 12,
-                sortBy: mappedSort,
-                sortDir: sortDirection,
-                search: debouncedSearchQuery,
-                category: categoryApiArg,
-                folderId: activeFolderId || ''
-            });
+            const data = activeView === 'shared'
+                ? await listSharedWithMe({ page: pageToFetch, size: 12, search: debouncedSearchQuery })
+                : await listSketches({
+                    page: pageToFetch,
+                    size: 12,
+                    sortBy: mapSortBy(sortBy),
+                    sortDir: sortDirection,
+                    search: debouncedSearchQuery,
+                    category: activeCategory === 'all' ? '' : activeCategory,
+                    folderId: activeFolderId || ''
+                });
 
             // Enforce minimum delay of 500ms if pageToFetch === 0 (to show skeleton smoothly)
             if (pageToFetch === 0) {
@@ -686,7 +773,7 @@ export default function SketchGrid() {
             setIsFetching(false);
             setInitialLoading(false);
         }
-    }, [debouncedSearchQuery, activeCategory, sortBy, sortDirection, activeFolderId]);
+    }, [debouncedSearchQuery, activeCategory, sortBy, sortDirection, activeFolderId, activeView]);
 
     // Reset Trigger on Filter/Search Change
     useEffect(() => {
@@ -695,7 +782,7 @@ export default function SketchGrid() {
         setHasMore(true);
         isFetchingRef.current = false;
         fetchPage(0, true);
-    }, [debouncedSearchQuery, activeCategory, sortBy, sortDirection, activeFolderId]);
+    }, [debouncedSearchQuery, activeCategory, sortBy, sortDirection, activeFolderId, activeView]);
 
     const fetchFolders = async () => {
         try {
@@ -800,7 +887,7 @@ export default function SketchGrid() {
         );
     }
 
-    if (activeView === 'shared') {
+    if (activeView === 'shared' && items.length === 0 && !debouncedSearchQuery && !initialLoading) {
         return (
             <div style={{
                 display: 'flex',
@@ -850,14 +937,25 @@ export default function SketchGrid() {
         );
     }
 
-    if (items.length === 0 && !activeFolderId && activeCategory === 'all' && !debouncedSearchQuery && !initialLoading) {
+    if (activeView !== 'shared' && items.length === 0 && !activeFolderId && activeCategory === 'all' && !debouncedSearchQuery && !initialLoading) {
         return <EmptyState />;
     }
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1, overflow: 'hidden' }}>
-            {/* Folder Title Heading */}
-            {activeFolder && (
+            {/* Folder / Shared-view Title Heading */}
+            {activeView === 'shared' ? (
+                <h2 style={{
+                    margin: '0',
+                    fontFamily: 'Manrope, sans-serif',
+                    fontWeight: 700,
+                    fontSize: '18px',
+                    color: dashboard.sectionTitle,
+                    letterSpacing: '-0.01em',
+                }}>
+                    Shared with you
+                </h2>
+            ) : activeFolder && (
                 <h2 style={{
                     margin: '0',
                     fontFamily: 'Manrope, sans-serif',
@@ -1038,8 +1136,8 @@ export default function SketchGrid() {
                     </button>
                 </div>
 
-                {/* Categories Tab Row */}
-                <div style={{
+                {/* Categories Tab Row -- not applicable to the flat "Shared with you" listing */}
+                {activeView !== 'shared' && <div style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
@@ -1086,7 +1184,7 @@ export default function SketchGrid() {
                             </button>
                         );
                     })}
-                </div>
+                </div>}
             </div>
 
             {/* Grid Container */}

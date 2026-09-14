@@ -17,7 +17,7 @@ import { tw, chart } from '@/theme/colors';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import MessageBox from '@/components/ui/MessageBox';
 import { AnalysisExportModal } from '@/features/export';
-import { fetchProjectDatasets, createDataset, updateDataset, deleteDataset, saveAnalysis, generateChart, renameSketch, fetchGraphEditContext, fetchGraphs, updateGraphConfig } from '@/services';
+import { fetchProjectDatasets, createDataset, updateDataset, deleteDataset, saveAnalysis, generateChart, renameSketch, fetchGraphEditContext, fetchGraphs, updateGraphConfig, getSketch } from '@/services';
 import { graphSheetsReducer, initialGraphSheetsState } from '@/features/graph';
 
 
@@ -861,7 +861,29 @@ const DatasetAndGraphIllustrationPage = () => {
     setDashboardSheetFilter(urlSheetFilter);
   }, [urlSheetFilter]);
 
-  const [datasetsState, dispatch] = useReducer(graphSheetsReducer, initialGraphSheetsState);
+  const [datasetsState, rawDispatch] = useReducer(graphSheetsReducer, initialGraphSheetsState);
+
+  // ── Shared-access permission (VIEW-only shared users can't edit) ──────────
+  // Owner or no permission fetched yet both default to 'EDIT' -- only a
+  // successfully-fetched VIEW permission ever turns this on.
+  const [permission, setPermission] = useState('EDIT');
+  const readOnly = permission === 'VIEW';
+  const lastReadOnlyAlertRef = useRef(0);
+  const showReadOnlyNotice = useCallback(() => {
+    const now = Date.now();
+    if (now - lastReadOnlyAlertRef.current < 2000) return; // don't spam on rapid repeated attempts
+    lastReadOnlyAlertRef.current = now;
+    setNotification("You have view-only access — your changes can't be saved.");
+    setTimeout(() => setNotification(null), 3000);
+  }, []);
+  // Load/reset actions the page dispatches itself (never a user edit) always pass
+  // through; every other action type is a genuine content edit and gets blocked.
+  const BOOTSTRAP_ACTION_TYPES = useRef(new Set(['INIT_SHEETS', 'SET_SHEETS_DIRECT', 'CLEAR_DIRTY', 'RESET'])).current;
+  const dispatch = useCallback((action) => {
+    if (readOnly && !BOOTSTRAP_ACTION_TYPES.has(action?.type)) { showReadOnlyNotice(); return; }
+    rawDispatch(action);
+  }, [readOnly, showReadOnlyNotice, BOOTSTRAP_ACTION_TYPES]);
+
   const datasets = datasetsState.sheets;
   const datasetsRef = useRef([]);
   useEffect(() => {
@@ -1944,6 +1966,14 @@ const DatasetAndGraphIllustrationPage = () => {
             dispatch({ type: 'RESET' });
         };
     }, [projectId, reloadWorkspaceDatasets]);
+
+    // ── Learn the caller's permission on this project (owner/EDIT/VIEW share) ──
+    useEffect(() => {
+        if (!projectId) return;
+        getSketch(projectId)
+            .then((meta) => { if (meta?.permission) setPermission(meta.permission); })
+            .catch(() => {}); // permission is a nice-to-have; don't block the workspace on it
+    }, [projectId]);
 
     const hasLoadedFromUrl = useRef(false);
     const [isUrlChecked, setIsUrlChecked] = useState(false);

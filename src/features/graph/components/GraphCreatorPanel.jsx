@@ -432,9 +432,3 @@ const GraphCreatorPanel = ({
 };
 
 export default GraphCreatorPanel;
-
-/* ============================================================================
-   COMMENTED OUT — Previous analytics UI (curve fitting, regression, enzyme kinetics)
-   See git history or scisketch-graph-analytics/app/routes/analytics.py for implementation.
-   Also uncomment the analytics backend routes in scisketch-utils/app/routes/analytics.py
-   ============================================================================ */

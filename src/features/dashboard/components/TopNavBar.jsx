@@ -1,14 +1,17 @@
 import { useState, useRef, useEffect } from 'react';
-import { Search, Bell, Settings, ChevronDown, LogOut, User } from 'lucide-react';
+import { Search, Settings, ChevronDown, LogOut, User, Building2 } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useAuth } from '@/features/auth';
+import { WorkspacePickerPopup } from '@/features/organization';
 import { useNavigate, useLocation } from 'react-router-dom';
+import NotificationBell from './NotificationBell';
 
 export default function TopNavBar() {
     const { profile, logout } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
     const [profileOpen, setProfileOpen] = useState(false);
+    const [workspacePickerOpen, setWorkspacePickerOpen] = useState(false);
     const profileRef = useRef(null);
 
     const navLinks = [
@@ -66,6 +69,7 @@ export default function TopNavBar() {
     };
 
     return (
+        <>
         <header style={{
             position: 'fixed',
             top: 0,
@@ -172,9 +176,7 @@ export default function TopNavBar() {
                 </div>
 
                 {/* Bell */}
-                <button style={iconBtnStyle}>
-                    <Bell size={16} color={brand.primary} />
-                </button>
+                <NotificationBell />
 
                 {/* Settings */}
                 <button style={iconBtnStyle}>
@@ -269,8 +271,9 @@ export default function TopNavBar() {
                             <div style={{ padding: '6px' }}>
                                 {[
                                     { icon: <User size={14} />, label: 'Account settings' },
+                                    { icon: <Building2 size={14} />, label: 'Switch workspace', onClick: () => { setProfileOpen(false); setWorkspacePickerOpen(true); } },
                                 ].map(item => (
-                                    <button key={item.label} style={menuItemStyle(false)}>
+                                    <button key={item.label} onClick={item.onClick} style={menuItemStyle(false)}>
                                         {item.icon}
                                         <span>{item.label}</span>
                                     </button>
@@ -285,6 +288,13 @@ export default function TopNavBar() {
                 </div>
             </div>
         </header>
+        {workspacePickerOpen && (
+            <WorkspacePickerPopup
+                onClose={() => setWorkspacePickerOpen(false)}
+                onSwitched={() => { setWorkspacePickerOpen(false); navigate('/dashboard'); }}
+            />
+        )}
+        </>
     );
 }
 

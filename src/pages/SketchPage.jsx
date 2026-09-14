@@ -3,7 +3,7 @@ import '../App.css';
 import { TopBar as TopNav, CanvaSlide, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState } from '@/features/sketch';
 import { ExportModal, MethodsModal } from '@/features/export';
 import { ShortcutsHelp, MessageBox, ConfirmDialog } from '@/components/ui';
-import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail, syncSceneGraphKeepalive } from '@/services';
+import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail, syncSceneGraphKeepalive, getSketch } from '@/services';
 import { posterReducer, createDefaultPosterState } from '@/features/poster';
 
 
@@ -65,6 +65,29 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         : createDefaultIllustrationState(DEFAULT_NAME);
     const [state, dispatch] = useReducer(reducer, defaultState);
 
+    // ── Shared-access permission (VIEW-only shared users can't edit) ──────────
+    // Owner or no `?id=` yet (a brand-new sketch) both default to 'EDIT' -- only
+    // an existing sketch's fetched permission can ever set this to 'VIEW'.
+    const [permission, setPermission] = useState('EDIT');
+    const readOnly = permission === 'VIEW';
+    const [readOnlyNotice, setReadOnlyNotice] = useState(null);
+    const lastReadOnlyAlertRef = useRef(0);
+    const showReadOnlyNotice = useCallback(() => {
+        const now = Date.now();
+        if (now - lastReadOnlyAlertRef.current < 2000) return; // don't spam on rapid repeated attempts
+        lastReadOnlyAlertRef.current = now;
+        setReadOnlyNotice("You have view-only access — your changes can't be saved.");
+    }, []);
+    // Every dispatch in this editor funnels through here (passed down to CanvaSlide,
+    // and used for the handful of actions dispatched directly in this file) -- a
+    // single choke point instead of gating each of the ~20 action creators individually.
+    // SELECT_SLIDE is pure navigation (which slide is active), not a content edit --
+    // a view-only visitor still needs to be able to look at every slide.
+    const guardedDispatch = useCallback((action) => {
+        if (readOnly && action?.type !== 'SELECT_SLIDE') { showReadOnlyNotice(); return; }
+        dispatch(action);
+    }, [readOnly, showReadOnlyNotice]);
+
     // Keep a ref so sync interval always reads latest state
     const stateRef = useRef(state);
     useEffect(() => { stateRef.current = state; }, [state]);
@@ -82,13 +105,17 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 try {
                     setLoading(true);
                     setSyncStatus('syncing');
-                    const cloudData = await fetchSceneGraph(existingId);
+                    const [cloudData, sketchMeta] = await Promise.all([
+                        fetchSceneGraph(existingId),
+                        getSketch(existingId).catch(() => null), // permission is a nice-to-have; don't block opening on it
+                    ]);
                     // Push cloud data into the reducer — don't mark this as a dirty change
                     skipNextDirtyRef.current = true;
                     dispatch(SketchActions.hydrate(cloudData));
                     setSketchId(existingId);
                     sketchIdRef.current = existingId;
                     if (cloudData?.name) setSketchName(cloudData.name);
+                    if (sketchMeta?.permission) setPermission(sketchMeta.permission);
                     setSyncStatus('idle');
                 } catch (err) {
                     console.error('[SketchPage] fetch failed:', err);
@@ -394,18 +421,18 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 showRuler={showRuler}
                 canUndo={historyState.canUndo}
                 canRedo={historyState.canRedo}
-                onUndo={()  => dispatch(SketchActions.undo())}
-                onRedo={()  => dispatch(SketchActions.redo())}
+                onUndo={()  => guardedDispatch(SketchActions.undo())}
+                onRedo={()  => guardedDispatch(SketchActions.redo())}
                 fileName={sketchName}
-                onFileNameChange={(name) => dispatch(
+                onFileNameChange={(name) => guardedDispatch(
                     mode === 'poster'
                         ? SketchActions.updatePosterName(name)
                         : SketchActions.updateIllustrationName(name)
                 )}
                 syncStatus={syncStatus}
-                onSyncClick={runSync}
+                onSyncClick={readOnly ? showReadOnlyNotice : runSync}
                 onExportClick={() => setShowExportModal(true)}
-                onPublishClick={adminMode ? undefined : () => setShowPublishModal(true)}
+                onPublishClick={(adminMode || readOnly) ? undefined : () => setShowPublishModal(true)}
                 onMethodsClick={mode === 'poster' ? undefined : () => setShowMethodsModal(true)}
             />
 
@@ -414,7 +441,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 showRuler={showRuler}
                 setShowRuler={setShowRuler}
                 state={state}
-                dispatch={dispatch}
+                dispatch={guardedDispatch}
                 onRegisterCapture={(fn) => { captureRef.current = fn; }}
                 illustrationId={sketchId}
                 stageRef={stageRef}
@@ -423,6 +450,33 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
             />
 
             <ShortcutsHelp showRuler={showRuler} />
+
+            {/* ── View-only badge -- persistent, so the restriction is discoverable
+                 without needing to attempt an edit first ── */}
+            {readOnly && (
+                <div style={{
+                    position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)',
+                    zIndex: 9998, display: 'flex', alignItems: 'center', gap: '6px',
+                    background: '#334155', color: '#fff',
+                    borderRadius: '100px', padding: '6px 14px',
+                    boxShadow: '0 4px 14px rgba(0,0,0,0.16)',
+                    fontFamily: 'Inter, sans-serif', fontSize: '12.5px', fontWeight: 600,
+                    pointerEvents: 'none',
+                }}>
+                    View only — changes won't be saved
+                </div>
+            )}
+
+            {/* ── Read-only edit-attempt toast ── */}
+            <MessageBox
+                visible={!!readOnlyNotice}
+                type="warning"
+                mode="toast"
+                position="top-center"
+                message={readOnlyNotice}
+                duration={3000}
+                onClose={() => setReadOnlyNotice(null)}
+            />
 
             {/* ── Offline dirty banner ── */}
             {isOffline && isDirty && (
@@ -483,7 +537,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 illustrationName={sketchName}
                 sketchId={sketchId}
                 sketchMode={mode}
-                onSwitchSlide={mode === 'poster' ? undefined : (id) => dispatch(SketchActions.selectSlide(id))}
+                onSwitchSlide={mode === 'poster' ? undefined : (id) => guardedDispatch(SketchActions.selectSlide(id))}
                 onEnsureSaved={ensureSavedForExport}
             />
 
