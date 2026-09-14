@@ -16,7 +16,7 @@ import { createPortal } from 'react-dom';
 
 
 const FOOTER_ITEMS = [
-    { id: 'help',    icon: HelpCircle, label: 'Help Center' },
+    { id: 'help',    icon: HelpCircle, label: 'Help Center', path: '/dashboard/support' },
     { id: 'storage', icon: Database,   label: 'Storage', path: '/dashboard/storage' },
 ];
 

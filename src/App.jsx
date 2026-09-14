@@ -1,6 +1,6 @@
 import './App.css'
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { AuthPage, SketchPage, DashboardPage, ExportRendererPage, TemplatesPage, LearningHubPage, StoragePage, AdminIconsPage, AdminIconEditorPage, AdminTemplatesPage, AdminUsersPage, WorkspacePickerPage, OrganizationSettingsPage, JoinRequestReviewPage, ShareLinkRedirectPage } from '@/pages';
+import { AuthPage, SketchPage, DashboardPage, ExportRendererPage, TemplatesPage, LearningHubPage, StoragePage, SupportPage, AdminIconsPage, AdminIconEditorPage, AdminTemplatesPage, AdminUsersPage, WorkspacePickerPage, OrganizationSettingsPage, JoinRequestReviewPage, ShareLinkRedirectPage } from '@/pages';
 import { ProtectedAppLayout, DashboardLayout, DashboardSidebarLayout, AdminRoute } from '@/layouts';
 import { DatasetUploadPage as GraphPage } from '@/features/graph';
 import { DatasetAndGraphIllustrationPage } from '@/features/dataset';
@@ -29,6 +29,7 @@ function App() {
                         <Route element={<DashboardSidebarLayout />}>
                             <Route path="/dashboard" element={<DashboardPage />} />
                             <Route path="/dashboard/storage" element={<StoragePage />} />
+                            <Route path="/dashboard/support" element={<SupportPage />} />
                             <Route path="/dashboard/organization" element={<OrganizationSettingsPage />} />
                             {/* Reached via a notification's "Review" link — renders inside the same
                                 dashboard chrome (sidebar/topbar), not a standalone page. */}
