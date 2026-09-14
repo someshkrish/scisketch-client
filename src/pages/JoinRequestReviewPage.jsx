@@ -2,16 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, X as XIcon, Clock } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
-import { SideNavBar } from '@/features/dashboard';
 import { getJoinRequest, decideJoinRequest } from '@/services';
-
-// Same layout constants as OrganizationSettingsPage.jsx -- this page shares that page's
-// dashboard shell (SideNavBar + the same content-column offset under TopNavBar, which
-// DashboardLayout already mounts) rather than its own standalone header, so a notification's
-// "Review" link lands inside the app chrome instead of a bare page.
-const SIDEBAR_WIDTH = '232px';
-const SIDEBAR_LEFT = '16px';
-const TOPBAR_HEIGHT = '64px';
 
 // Same initials helper as OrganizationSettingsPage.jsx / WorkspacePickerPage.jsx — kept local
 // rather than shared since it's a two-line pure function, not shared state or logic.
@@ -232,23 +223,16 @@ export default function JoinRequestReviewPage() {
     }
 
     return (
-        <div style={{ height: '100vh', overflow: 'hidden', background: dashboard.pageBg, fontFamily: 'Inter, sans-serif' }}>
-            <style>{`@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Inter:wght@400;500;600&display=swap');`}</style>
-
-            <SideNavBar />
-
-            <main style={{
-                marginLeft: `calc(${SIDEBAR_LEFT} + ${SIDEBAR_WIDTH} + 24px)`,
-                paddingTop: `calc(${TOPBAR_HEIGHT} + 32px)`,
-                paddingRight: '32px',
-                paddingBottom: '56px',
-                height: '100vh',
-                boxSizing: 'border-box',
-                overflowY: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-            }}>
+        <div style={{
+            flex: 1,
+            minHeight: 0,
+            paddingBottom: '56px',
+            boxSizing: 'border-box',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+        }}>
                 <div style={{ width: '100%', maxWidth: '640px' }}>
                     <div
                         onClick={backToNotifications}
@@ -259,7 +243,6 @@ export default function JoinRequestReviewPage() {
                     </div>
                     {body}
                 </div>
-            </main>
         </div>
     );
 }

@@ -191,6 +191,18 @@ export async function listFolders() {
 }
 
 /**
+ * Folders shared directly with the current user (by name or by org) -- backs the
+ * sidebar's "Shared with me" tree. Each entry is `{id, name, permission, sharedBy: {name}}`.
+ */
+export async function listSharedFolders() {
+    const res = await fetch(`${BASE}/folders/shared-with-me`, { credentials: 'include' });
+    if (!res.ok) {
+        throw new Error(`Failed to load shared folders (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
  * Create a new folder.
  * @param {string} name
  * @returns {Promise<object>} created folder

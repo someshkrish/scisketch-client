@@ -1,13 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ShieldCheck, Eye, Download as DownloadIcon, Trash2, ImageOff } from 'lucide-react';
 import { dashboard, brand } from '@/theme/colors';
-import { SideNavBar } from '@/features/dashboard';
 import { ConfirmDialog } from '@/components/ui';
 import { listAdminTemplates, unpublishTemplate } from '@/services';
-
-const SIDEBAR_WIDTH = '232px';
-const SIDEBAR_LEFT = '16px';
-const TOPBAR_HEIGHT = '64px';
 
 const TYPE_LABELS = { 1: 'Illustration', 3: 'Poster' };
 
@@ -53,26 +48,17 @@ export default function AdminTemplatesPage() {
     };
 
     return (
+        <>
         <div style={{
-            height: '100vh',
-            overflow: 'hidden',
-            background: dashboard.pageBg,
-            fontFamily: 'Inter, sans-serif',
+            flex: 1,
+            minHeight: 0,
+            paddingBottom: '48px',
+            boxSizing: 'border-box',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
         }}>
-            <SideNavBar />
-
-            <main style={{
-                marginLeft: `calc(${SIDEBAR_LEFT} + ${SIDEBAR_WIDTH} + 24px)`,
-                paddingTop: `calc(${TOPBAR_HEIGHT} + 32px)`,
-                paddingRight: '32px',
-                paddingBottom: '48px',
-                height: '100vh',
-                boxSizing: 'border-box',
-                overflowY: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-            }}>
                 <div style={{ width: '100%', maxWidth: '860px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
                         <ShieldCheck size={20} color={dashboard.sectionTitle} strokeWidth={1.75} />
@@ -187,7 +173,7 @@ export default function AdminTemplatesPage() {
                         </div>
                     )}
                 </div>
-            </main>
+        </div>
 
             <ConfirmDialog
                 visible={!!unpublishing}
@@ -205,6 +191,6 @@ export default function AdminTemplatesPage() {
                 ]}
                 onBackdropClick={() => { if (!unpublishBusy) { setUnpublishing(null); setUnpublishError(null); } }}
             />
-        </div>
+        </>
     );
 }

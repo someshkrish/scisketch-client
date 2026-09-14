@@ -2,12 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PenTool, Table2, BarChart2, Dna, FileText, Database } from 'lucide-react';
 import { dashboard, brand } from '@/theme/colors';
-import { SideNavBar } from '@/features/dashboard';
 import { getStorageUsage } from '@/services';
-
-const SIDEBAR_WIDTH = '232px';
-const SIDEBAR_LEFT = '16px';
-const TOPBAR_HEIGHT = '64px';
 
 // The bar is a single continuous fill now (no per-category hue), so identity here is
 // encoded by status — zero / active / primary — rather than a categorical palette.
@@ -308,34 +303,22 @@ export default function StoragePage() {
 
     return (
         <div style={{
-            height: '100vh',
-            overflow: 'hidden',
-            background: dashboard.pageBg,
-            fontFamily: 'Inter, sans-serif',
+            flex: 1,
+            minHeight: 0,
+            paddingBottom: '48px',
+            boxSizing: 'border-box',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
         }}>
             <style>{`
-                @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap');
                 @keyframes storageTooltipIn {
                     from { opacity: 0; transform: translate(-50%, calc(-100% + 4px)); }
                     to { opacity: 1; transform: translate(-50%, -100%); }
                 }
             `}</style>
-
-            <SideNavBar />
-
-            <main style={{
-                marginLeft: `calc(${SIDEBAR_LEFT} + ${SIDEBAR_WIDTH} + 24px)`,
-                paddingTop: `calc(${TOPBAR_HEIGHT} + 32px)`,
-                paddingRight: '32px',
-                paddingBottom: '48px',
-                height: '100vh',
-                boxSizing: 'border-box',
-                overflowY: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-            }}>
                 {/* Centered as one group within the leftover page space; the card below
                     fills this wrapper's width rather than sitting at a fixed small size. */}
                 <div style={{ width: '100%', maxWidth: '640px' }}>
@@ -426,7 +409,6 @@ export default function StoragePage() {
                         </div>
                     )}
                 </div>
-            </main>
         </div>
     );
 }

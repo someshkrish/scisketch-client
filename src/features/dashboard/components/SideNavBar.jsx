@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { createSketch, listFolders, createFolder, renameFolder, deleteFolder } from '@/services';
+import { createSketch, listFolders, createFolder, renameFolder, deleteFolder, listSharedFolders } from '@/services';
 import { ConfirmDialog } from '@/components/ui';
 import { useAuth } from '@/features/auth';
 import { useOrganization } from '@/features/organization';
@@ -58,6 +58,7 @@ export default function SideNavBar() {
     const [createOpen, setCreateOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
     const [folders, setFolders] = useState([]);
+    const [sharedFolders, setSharedFolders] = useState([]);
     const [createdCategoryOpen, setCreatedCategoryOpen] = useState(true);
     const [sharedCategoryOpen, setSharedCategoryOpen] = useState(true);
     const createRef = useRef(null);
@@ -83,13 +84,24 @@ export default function SideNavBar() {
         }
     };
 
+    const fetchSharedFolders = async () => {
+        try {
+            const data = await listSharedFolders();
+            setSharedFolders(data);
+        } catch (err) {
+            console.error('Failed to fetch shared folders:', err);
+        }
+    };
+
     useEffect(() => {
         fetchFolders();
+        fetchSharedFolders();
     }, []);
 
     useEffect(() => {
         const handleUpdate = () => {
             fetchFolders();
+            fetchSharedFolders();
         };
         window.addEventListener('folders-updated', handleUpdate);
         return () => window.removeEventListener('folders-updated', handleUpdate);
@@ -642,21 +654,84 @@ export default function SideNavBar() {
                         </div>
 
                         {sharedCategoryOpen && (
-                            <button
-                                id="sidebar-nav-shared"
-                                onClick={() => handleNavigate('shared', null)}
-                                title="Shared files"
-                                style={getItemStyle(isSharedActive, collapsed)}
-                                onMouseEnter={e => { if (!isSharedActive) e.currentTarget.style.background = dashboard.sidebarActiveBg; }}
-                                onMouseLeave={e => { if (!isSharedActive) e.currentTarget.style.background = 'none'; }}
-                            >
-                                <Users size={15} color={isSharedActive ? dashboard.sidebarActiveText : dashboard.sidebarInactiveText} strokeWidth={isSharedActive ? 2.5 : 1.75} style={{ flexShrink: 0 }} />
-                                <span>Shared files</span>
-                            </button>
+                            <>
+                                <button
+                                    id="sidebar-nav-shared"
+                                    onClick={() => handleNavigate('shared', null)}
+                                    title="Shared files"
+                                    style={getItemStyle(isSharedActive, collapsed)}
+                                    onMouseEnter={e => { if (!isSharedActive) e.currentTarget.style.background = dashboard.sidebarActiveBg; }}
+                                    onMouseLeave={e => { if (!isSharedActive) e.currentTarget.style.background = 'none'; }}
+                                >
+                                    <Users size={15} color={isSharedActive ? dashboard.sidebarActiveText : dashboard.sidebarInactiveText} strokeWidth={isSharedActive ? 2.5 : 1.75} style={{ flexShrink: 0 }} />
+                                    <span>Shared files</span>
+                                </button>
+
+                                {/* Individually shared folders -- same row anatomy as an owned
+                                    folder under "Created by me", plus who shared it. No 3-dot
+                                    menu here: rename/delete/re-share stay the owner's alone. */}
+                                {sharedFolders.map(folder => {
+                                    const isFolderActive = activeFolderId === folder.id;
+                                    return (
+                                        <button
+                                            key={folder.id}
+                                            id={`sidebar-shared-folder-${folder.id}`}
+                                            onClick={() => handleNavigate(null, folder.id)}
+                                            title={`${folder.name} — from ${folder.sharedBy?.name ?? 'a teammate'}`}
+                                            style={{
+                                                ...getItemStyle(isFolderActive, collapsed),
+                                                alignItems: 'flex-start',
+                                                paddingLeft: '26px',
+                                            }}
+                                            onMouseEnter={e => { if (!isFolderActive) e.currentTarget.style.background = dashboard.sidebarActiveBg; }}
+                                            onMouseLeave={e => { if (!isFolderActive) e.currentTarget.style.background = 'none'; }}
+                                        >
+                                            {isFolderActive ? (
+                                                <FolderOpen size={14} color={dashboard.sidebarActiveText} strokeWidth={2.2} style={{ flexShrink: 0, marginTop: '1px' }} />
+                                            ) : (
+                                                <Folder size={14} color={dashboard.sidebarInactiveText} strokeWidth={1.7} style={{ flexShrink: 0, marginTop: '1px' }} />
+                                            )}
+                                            <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                                                <span style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                                                    {folder.name}
+                                                </span>
+                                                <span style={{
+                                                    fontSize: '10.5px', fontWeight: 400, color: '#8A9A90',
+                                                    textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap',
+                                                }}>
+                                                    from {folder.sharedBy?.name ?? 'a teammate'}
+                                                </span>
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </>
                         )}
                     </>
                 )}
             </nav>
+
+            {/* Collapsed shared-folder icons -- mirrors the collapsed owned-folder icons below "My files". */}
+            {collapsed && sharedFolders.map(folder => {
+                const isFolderActive = activeFolderId === folder.id;
+                return (
+                    <button
+                        key={folder.id}
+                        id={`sidebar-shared-folder-${folder.id}-collapsed`}
+                        onClick={() => handleNavigate(null, folder.id)}
+                        title={`${folder.name} — from ${folder.sharedBy?.name ?? 'a teammate'}`}
+                        style={getItemStyle(isFolderActive, collapsed)}
+                        onMouseEnter={e => { if (!isFolderActive) e.currentTarget.style.background = dashboard.sidebarActiveBg; }}
+                        onMouseLeave={e => { if (!isFolderActive) e.currentTarget.style.background = 'none'; }}
+                    >
+                        {isFolderActive ? (
+                            <FolderOpen size={15} color={dashboard.sidebarActiveText} strokeWidth={2.5} style={{ flexShrink: 0 }} />
+                        ) : (
+                            <Folder size={15} color={dashboard.sidebarInactiveText} strokeWidth={1.75} style={{ flexShrink: 0 }} />
+                        )}
+                    </button>
+                );
+            })}
 
             {/* Footer */}
             <div style={{ borderTop: `1px solid rgba(209, 213, 208, 0.5)`, paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '2px' }}>

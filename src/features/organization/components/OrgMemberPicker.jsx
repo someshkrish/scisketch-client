@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, UserPlus } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { searchOrganizationMembers } from '@/services';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Same two-line pure function as WorkspacePickerCard.jsx / JoinRequestReviewPage.jsx --
 // kept local rather than extracted, matching this codebase's existing convention.
@@ -15,15 +17,23 @@ function initialsOf(name) {
 const PAGE_SIZE = 10;
 
 /**
- * The org-member half of the (not-yet-built) share dialog's "add people" input --
- * see FILE_FOLDER_SHARING_DESIGN.md. Debounced search-as-you-type against
- * searchOrganizationMembers() (a MEMBER-level, paginated, server-sanitized
- * endpoint -- see OrganizationService.searchActiveMembers), with infinite
- * scroll for browsing without a search term. `excludeIds` lets the caller hide
- * people who already have a direct share on the resource being shared -- a
- * client-side filter, no server support needed for that part.
+ * The share dialog's single "Add people" input -- see FILE_FOLDER_SHARING_DESIGN.md.
+ * Debounced search-as-you-type against searchOrganizationMembers() (a MEMBER-level,
+ * paginated, server-sanitized endpoint -- see OrganizationService.searchActiveMembers),
+ * with infinite scroll for browsing without a search term. `excludeIds` lets the
+ * caller hide people who already have a direct share on the resource being shared --
+ * a client-side filter, no server support needed for that part.
+ *
+ * When `onSelectEmail` is provided, this doubles as the *external* invite path too --
+ * one input instead of two (a prior version had a separate email field, which put
+ * three input surfaces in front of the user before they'd shared with anyone). If the
+ * typed text parses as an email and isn't already a member match, an "Invite {email}"
+ * row appears at the bottom of the dropdown; picking it calls `onSelectEmail` instead
+ * of `onSelect`. Whether that email is actually allowed (the org's allowExternalSharing
+ * flag) is a server-side decision made at share time, not here -- the caller surfaces
+ * that error, this component just offers the action.
  */
-export default function OrgMemberPicker({ orgId, orgName, onSelect, excludeIds = [] }) {
+export default function OrgMemberPicker({ orgId, orgName, onSelect, onSelectEmail, excludeIds = [] }) {
     const [query, setQuery] = useState('');
     const [debouncedQuery, setDebouncedQuery] = useState('');
     const [results, setResults] = useState([]);
@@ -82,6 +92,11 @@ export default function OrgMemberPicker({ orgId, orgName, onSelect, excludeIds =
 
     const visibleResults = results.filter((m) => !excludeIds.includes(m.id));
 
+    const trimmedQuery = query.trim();
+    const showEmailInvite = onSelectEmail
+        && EMAIL_RE.test(trimmedQuery)
+        && !visibleResults.some((m) => m.email?.toLowerCase() === trimmedQuery.toLowerCase());
+
     return (
         <div ref={containerRef} style={{ position: 'relative' }}>
             <div style={{
@@ -93,7 +108,7 @@ export default function OrgMemberPicker({ orgId, orgName, onSelect, excludeIds =
                     value={query}
                     onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
                     onFocus={() => setOpen(true)}
-                    placeholder={`Add people from ${orgName}`}
+                    placeholder={onSelectEmail ? 'Add people or an email address' : `Add people from ${orgName}`}
                     style={{
                         flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent',
                         fontFamily: 'Inter, sans-serif', fontSize: '14px', color: brand.primary,
@@ -145,8 +160,34 @@ export default function OrgMemberPicker({ orgId, orgName, onSelect, excludeIds =
                     {error && (
                         <div style={{ padding: '12px 14px', textAlign: 'center', fontFamily: 'Inter, sans-serif', fontSize: '12px', color: '#991B1B' }}>{error}</div>
                     )}
-                    {!loading && !error && visibleResults.length === 0 && (
+                    {!loading && !error && visibleResults.length === 0 && !showEmailInvite && (
                         <div style={{ padding: '14px', textAlign: 'center', fontFamily: 'Inter, sans-serif', fontSize: '12px', color: '#7A8C82' }}>No matching teammates</div>
+                    )}
+                    {!loading && showEmailInvite && (
+                        <button
+                            onClick={() => { onSelectEmail(trimmedQuery); setQuery(''); setOpen(false); }}
+                            style={{
+                                display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '10px 14px',
+                                background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left',
+                                borderTop: visibleResults.length > 0 ? `1px solid ${dashboard.placeholderBorder}` : 'none',
+                            }}
+                            onMouseEnter={(e) => { e.currentTarget.style.background = dashboard.searchBg; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.background = 'none'; }}
+                        >
+                            <div style={{
+                                width: '26px', height: '26px', borderRadius: '50%', flexShrink: 0,
+                                background: dashboard.searchBg, border: `1px solid ${brand.border}`,
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            }}>
+                                <UserPlus size={13} color={brand.primary} />
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                                <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '13px', color: brand.primary }}>
+                                    Invite {trimmedQuery}
+                                </div>
+                                <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', color: '#7A8C82' }}>Outside {orgName}</div>
+                            </div>
+                        </button>
                     )}
                 </div>
             )}

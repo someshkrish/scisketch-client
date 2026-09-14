@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Building2, Globe, Lock, Download, UserPlus, Check, ShieldAlert } from 'lucide-react';
 import { dashboard, brand } from '@/theme/colors';
-import { SideNavBar } from '@/features/dashboard';
 import { useOrganization, InviteModal } from '@/features/organization';
 import {
     getOrganizationMembers,
@@ -12,10 +11,6 @@ import {
     getOrganizationPlan,
     listPlanTiers,
 } from '@/services';
-
-const SIDEBAR_WIDTH = '232px';
-const SIDEBAR_LEFT = '16px';
-const TOPBAR_HEIGHT = '64px';
 
 const STORAGE_GRADIENT = 'linear-gradient(90deg, rgba(45,74,62,0.95) 0%, rgba(47,143,106,0.88) 55%, rgba(111,207,151,0.8) 100%)';
 
@@ -575,23 +570,16 @@ export default function OrganizationSettingsPage() {
     const isMember = activeOrg != null && role === 'MEMBER';
 
     return (
-        <div style={{ height: '100vh', overflow: 'hidden', background: dashboard.pageBg, fontFamily: 'Inter, sans-serif' }}>
-            <style>{`@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap');`}</style>
-
-            <SideNavBar />
-
-            <main style={{
-                marginLeft: `calc(${SIDEBAR_LEFT} + ${SIDEBAR_WIDTH} + 24px)`,
-                paddingTop: `calc(${TOPBAR_HEIGHT} + 32px)`,
-                paddingRight: '32px',
-                paddingBottom: '56px',
-                height: '100vh',
-                boxSizing: 'border-box',
-                overflowY: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-            }}>
+        <div style={{
+            flex: 1,
+            minHeight: 0,
+            paddingBottom: '56px',
+            boxSizing: 'border-box',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+        }}>
                 <div style={{ width: '100%', maxWidth: '780px' }}>
                     {loading || !org ? (
                         <div style={{ textAlign: 'center', color: dashboard.sectionSubtitle, padding: '48px 0', fontSize: '13px' }}>Loading…</div>
@@ -651,7 +639,6 @@ export default function OrganizationSettingsPage() {
                         </>
                     )}
                 </div>
-            </main>
         </div>
     );
 }

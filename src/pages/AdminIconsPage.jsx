@@ -3,14 +3,9 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { UploadCloud, Image as ImageIcon, ShieldCheck, PenTool, Pencil, Trash2 } from 'lucide-react';
 import { dashboard, brand } from '@/theme/colors';
-import { SideNavBar } from '@/features/dashboard';
 import { ConfirmDialog, IconTaxonomyFields } from '@/components/ui';
 import { listPublishedIcons, publishIcon, renameIcon, deleteIcon, fetchIconTaxonomy } from '@/services';
 import { parseConventionalFilename } from '@/utils/iconNaming';
-
-const SIDEBAR_WIDTH = '232px';
-const SIDEBAR_LEFT = '16px';
-const TOPBAR_HEIGHT = '64px';
 
 function formatSize(mb) {
     if (mb < 1) return `${(mb * 1024).toFixed(1)} KB`;
@@ -168,26 +163,17 @@ export default function AdminIconsPage() {
     };
 
     return (
+        <>
         <div style={{
-            height: '100vh',
-            overflow: 'hidden',
-            background: dashboard.pageBg,
-            fontFamily: 'Inter, sans-serif',
+            flex: 1,
+            minHeight: 0,
+            paddingBottom: '48px',
+            boxSizing: 'border-box',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
         }}>
-            <SideNavBar />
-
-            <main style={{
-                marginLeft: `calc(${SIDEBAR_LEFT} + ${SIDEBAR_WIDTH} + 24px)`,
-                paddingTop: `calc(${TOPBAR_HEIGHT} + 32px)`,
-                paddingRight: '32px',
-                paddingBottom: '48px',
-                height: '100vh',
-                boxSizing: 'border-box',
-                overflowY: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-            }}>
                 <div style={{ width: '100%', maxWidth: '720px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
                         <ShieldCheck size={20} color={dashboard.sectionTitle} strokeWidth={1.75} />
@@ -455,7 +441,7 @@ export default function AdminIconsPage() {
                         </div>
                     )}
                 </div>
-            </main>
+        </div>
 
             {/* Rename modal */}
             {renamingIcon && createPortal(
@@ -523,7 +509,7 @@ export default function AdminIconsPage() {
                 ]}
                 onBackdropClick={() => setDeletingIcon(null)}
             />
-        </div>
+        </>
     );
 }
 

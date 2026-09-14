@@ -1,11 +1,25 @@
 import { useEffect, useState } from 'react';
-import { X, Building2, Link2, Copy, Check } from 'lucide-react';
+import { X, Building2, Link2, Copy, Check, ChevronRight, ChevronDown } from 'lucide-react';
 import { brand, dashboard, feedback } from '@/theme/colors';
 import { useOrganization, OrgMemberPicker } from '@/features/organization';
+import { ConfirmDialog, CustomDropdown } from '@/components/ui';
 import {
     listShares, createShare, revokeShare, downgradeShare,
     getShareLink, createShareLink, revokeShareLink,
 } from '@/services';
+
+// buttonClassName presets for CustomDropdown -- see src/components/ui/context.md
+// ("use CustomDropdown, not a raw <select>, for any single-choice control"). One
+// size for the two prominent pickers (add-people permission, general-access tier),
+// one compact size for the two per-row pickers (inline in "People with access" /
+// the expanded general-access permission).
+const DROPDOWN_CLASS = 'border border-gray-200 bg-white rounded-lg px-3 py-2 text-[13px] font-semibold text-gray-800 hover:border-gray-300 focus:border-[#2F8F6A] transition-colors font-sans w-full h-[38px] flex items-center justify-between';
+const DROPDOWN_CLASS_COMPACT = 'border-none bg-gray-50 rounded-lg px-2 py-1.5 text-[12px] font-semibold text-gray-800 hover:bg-gray-100 transition-colors font-sans w-full flex items-center justify-between';
+
+const PERMISSION_OPTIONS = [
+    { value: 'VIEW', label: 'Can view' },
+    { value: 'EDIT', label: 'Can edit' },
+];
 
 // Same two-line pure function used elsewhere in this codebase (WorkspacePickerCard.jsx,
 // JoinRequestReviewPage.jsx, OrgMemberPicker.jsx) -- kept local rather than extracted.
@@ -18,12 +32,70 @@ function initialsOf(name) {
 
 const PERMISSION_RANK = { VIEW: 0, EDIT: 1 };
 
+/** One shimmering placeholder bar, sized to stand in for a specific piece of real content. */
+function SkeletonBar({ width, height = 10, radius = 4, style }) {
+    return (
+        <div
+            className="animate-pulse"
+            style={{ width, height, borderRadius: radius, background: dashboard.searchBg, ...style }}
+        />
+    );
+}
+
+/**
+ * Approximates the loaded modal's layout (same row heights/widths as the real
+ * "Add people" / "People with access" / "General access" sections) so opening
+ * the modal doesn't pop from a small centered "Loading…" label straight to a
+ * much taller filled-in body -- that size jump, doubled because shares and the
+ * share-link fetch used to reveal in two separate stages, is what read as the
+ * modal flickering open. Matching the shape keeps the dialog close to its final
+ * height from the first frame.
+ */
+function ShareModalSkeleton() {
+    return (
+        <div>
+            <SkeletonBar width="90px" style={{ marginBottom: '10px' }} />
+            <div style={{ display: 'flex', gap: '8px' }}>
+                <SkeletonBar width="100%" height={38} radius={10} style={{ flex: 1 }} />
+                <SkeletonBar width="124px" height={38} radius={10} style={{ flexShrink: 0 }} />
+            </div>
+            <SkeletonBar width="220px" style={{ marginTop: '8px' }} />
+
+            <SkeletonBar width="130px" style={{ marginTop: '28px', marginBottom: '14px' }} />
+            {[0, 1].map((i) => (
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 0' }}>
+                    <SkeletonBar width="28px" height={28} radius={999} style={{ flexShrink: 0 }} />
+                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        <SkeletonBar width="35%" />
+                        <SkeletonBar width="55%" height={9} />
+                    </div>
+                    <SkeletonBar width="90px" height={26} radius={8} style={{ flexShrink: 0 }} />
+                </div>
+            ))}
+
+            <div style={{ height: '1px', background: 'rgba(209,213,208,0.6)', margin: '20px 0 16px' }} />
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <SkeletonBar width="28px" height={28} radius={8} style={{ flexShrink: 0 }} />
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <SkeletonBar width="30%" />
+                    <SkeletonBar width="65%" height={9} />
+                </div>
+            </div>
+        </div>
+    );
+}
+
 /**
  * The share dialog for one folder or sketch -- see FILE_FOLDER_SHARING_DESIGN.md.
- * Two ways to add a person: OrgMemberPicker (in-org, searchable) or a plain email
- * field (external, exact-match, gated server-side by the org's allowExternalSharing
- * flag). Also has a "General access" section for the public/org share-link tier --
- * see SHARING_LINKS_DESIGN.md for the design this implements.
+ * One unified "add people" input (OrgMemberPicker doubles as the external-email path
+ * too -- see that component) instead of stacking a separate search box, email field,
+ * and a big org-share button all at once in front of the user. Sharing with everyone
+ * at the org is confirmed first (ConfirmDialog), since it's the one action here with
+ * the widest blast radius. "General access" (the public/org share-link tier -- see
+ * SHARING_LINKS_DESIGN.md) is collapsed into a single settings-row by default and
+ * expands in place, so it doesn't compete for attention with "People with access"
+ * on every open.
  */
 export default function ShareModal({ resourceType, resourceId, resourceName, onClose }) {
     const { activeOrgId, activeOrg } = useOrganization();
@@ -34,8 +106,7 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
 
     const [permission, setPermission] = useState('VIEW');
     const [addError, setAddError] = useState(null);
-    const [emailInput, setEmailInput] = useState('');
-    const [emailSubmitting, setEmailSubmitting] = useState(false);
+    const [orgConfirmOpen, setOrgConfirmOpen] = useState(false);
     const [orgSharing, setOrgSharing] = useState(false);
 
     const [shareLink, setShareLink] = useState(null);
@@ -43,14 +114,21 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
     const [linkError, setLinkError] = useState(null);
     const [linkBusy, setLinkBusy] = useState(false);
     const [copied, setCopied] = useState(false);
+    const [generalAccessOpen, setGeneralAccessOpen] = useState(false);
 
-    const load = () => {
-        setLoading(true);
+    // `silent` skips the loading flag so a post-mutation refresh (add person,
+    // change permission, remove) updates `shares` in place instead of swapping
+    // the whole modal body out for the "Loading…" placeholder -- that ternary
+    // unmounts/remounts every child below (dropdowns, the General access
+    // section's open/closed state included), which read as the whole component
+    // re-rendering on every share change.
+    const load = ({ silent = false } = {}) => {
+        if (!silent) setLoading(true);
         setLoadError(null);
         listShares(resourceType, resourceId)
             .then(setShares)
             .catch((err) => setLoadError(err.message))
-            .finally(() => setLoading(false));
+            .finally(() => { if (!silent) setLoading(false); });
     };
 
     const loadLink = () => {
@@ -61,7 +139,7 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
             .finally(() => setLinkLoading(false));
     };
 
-    useEffect(load, [resourceType, resourceId]);
+    useEffect(() => load(), [resourceType, resourceId]);
     useEffect(loadLink, [resourceType, resourceId]);
 
     // 'off' | 'org' | 'public' -- the three General Access tiers from the mockup.
@@ -114,6 +192,12 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
         });
     };
 
+    // Shares and the share-link fetch on mount independently; gating on both
+    // together means the modal reveals its whole body in one pass instead of
+    // popping in twice (shares first, then the General access row a beat later)
+    // -- that staggered reveal is what read as the modal "flickering" open.
+    const initializing = loading || linkLoading;
+
     const userShares = shares.filter((s) => s.user);
     const orgShares = shares.filter((s) => s.org);
     const alreadySharedWithActiveOrg = orgShares.some((s) => s.org.id === activeOrgId);
@@ -122,25 +206,24 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
         setAddError(null);
         try {
             await createShare(resourceType, resourceId, { userId: member.id, permission });
-            load();
+            load({ silent: true });
         } catch (err) {
             setAddError(err.message);
         }
     };
 
-    const handleShareByEmail = async () => {
-        const email = emailInput.trim();
-        if (!email) return;
+    /** The one place an "outside the org" share is attempted -- a 403 here means
+     * the org's allowExternalSharing flag blocked it (AccessControlService.
+     * assertSharingAllowed, enforced server-side on every grant, not just this one),
+     * and `err.message` is already that exact, specific server message -- shown
+     * as-is, not swallowed into a generic "failed to share" line. */
+    const handleSelectEmail = async (email) => {
         setAddError(null);
-        setEmailSubmitting(true);
         try {
             await createShare(resourceType, resourceId, { email, permission });
-            setEmailInput('');
-            load();
+            load({ silent: true });
         } catch (err) {
             setAddError(err.message);
-        } finally {
-            setEmailSubmitting(false);
         }
     };
 
@@ -149,8 +232,10 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
         setOrgSharing(true);
         try {
             await createShare(resourceType, resourceId, { orgId: activeOrgId, permission: 'VIEW' });
-            load();
+            setOrgConfirmOpen(false);
+            load({ silent: true });
         } catch (err) {
+            setOrgConfirmOpen(false);
             setAddError(err.message);
         } finally {
             setOrgSharing(false);
@@ -169,22 +254,29 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                     permission: newPermission,
                 });
             }
-            load();
+            load({ silent: true });
         } catch (err) {
             setAddError(err.message);
         }
     };
 
-    const handleRemove = async (share) => {
-        const label = share.user ? share.user.name : `Everyone at ${share.org.name}`;
-        if (!window.confirm(`Remove ${label}'s access? This will also remove access for anyone who got it through this share.`)) {
-            return;
-        }
+    // Confirmed via the app's own ConfirmDialog, not window.confirm -- consistent with
+    // the org-wide-share confirm above rather than a jarring native browser popup.
+    const [removeTarget, setRemoveTarget] = useState(null);
+    const [removing, setRemoving] = useState(false);
+
+    const handleRemove = async () => {
+        if (!removeTarget) return;
+        setRemoving(true);
         try {
-            await revokeShare(resourceType, share.id, { cascade: true });
-            load();
+            await revokeShare(resourceType, removeTarget.id, { cascade: true });
+            setRemoveTarget(null);
+            load({ silent: true });
         } catch (err) {
+            setRemoveTarget(null);
             setAddError(err.message);
+        } finally {
+            setRemoving(false);
         }
     };
 
@@ -206,8 +298,8 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                     Share "{resourceName}"
                 </div>
 
-                {loading ? (
-                    <div style={{ textAlign: 'center', padding: '32px 0', fontFamily: 'Inter, sans-serif', fontSize: '13px', color: dashboard.sectionSubtitle }}>Loading…</div>
+                {initializing ? (
+                    <ShareModalSkeleton />
                 ) : loadError ? (
                     <div style={{ textAlign: 'center', padding: '32px 0', fontFamily: 'Inter, sans-serif', fontSize: '13px', color: feedback.error.text }}>{loadError}</div>
                 ) : (
@@ -222,46 +314,23 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                                     orgId={activeOrgId}
                                     orgName={activeOrg?.name ?? 'your organization'}
                                     onSelect={handlePickMember}
+                                    onSelectEmail={handleSelectEmail}
                                     excludeIds={userShares.map((s) => s.user.id)}
                                 />
                             </div>
-                            <select
-                                value={permission}
-                                onChange={(e) => setPermission(e.target.value)}
-                                style={{
-                                    fontFamily: 'Inter, sans-serif', fontSize: '13px', fontWeight: 600, color: brand.primary,
-                                    background: dashboard.searchBg, border: `1px solid ${brand.border}`, borderRadius: '10px',
-                                    padding: '11px 10px', flexShrink: 0,
-                                }}
-                            >
-                                <option value="VIEW">Can view</option>
-                                <option value="EDIT">Can edit</option>
-                            </select>
+                            <div style={{ width: '124px', flexShrink: 0 }}>
+                                <CustomDropdown
+                                    value={permission}
+                                    onChange={setPermission}
+                                    options={PERMISSION_OPTIONS}
+                                    buttonClassName={DROPDOWN_CLASS}
+                                    menuWidth={140}
+                                    menuAlign="end"
+                                />
+                            </div>
                         </div>
-
-                        <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                            <input
-                                value={emailInput}
-                                onChange={(e) => setEmailInput(e.target.value)}
-                                onKeyDown={(e) => { if (e.key === 'Enter') handleShareByEmail(); }}
-                                placeholder="Or enter an email to share outside your organization"
-                                style={{
-                                    flex: 1, minWidth: 0, fontFamily: 'Inter, sans-serif', fontSize: '13px', color: brand.primary,
-                                    background: dashboard.searchBg, border: `1px solid ${brand.border}`, borderRadius: '10px', padding: '11px 14px',
-                                }}
-                            />
-                            <button
-                                onClick={handleShareByEmail}
-                                disabled={emailSubmitting || !emailInput.trim()}
-                                style={{
-                                    fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '13px', color: '#fff',
-                                    background: (emailSubmitting || !emailInput.trim()) ? '#A9B6AF' : brand.primary,
-                                    border: 'none', borderRadius: '10px', padding: '0 16px', flexShrink: 0,
-                                    cursor: (emailSubmitting || !emailInput.trim()) ? 'not-allowed' : 'pointer',
-                                }}
-                            >
-                                {emailSubmitting ? 'Sending…' : 'Share'}
-                            </button>
+                        <div style={{ fontSize: '11px', color: dashboard.sectionSubtitle, marginTop: '6px' }}>
+                            Type a name to search {activeOrg?.name ?? 'your organization'}, or paste any email.
                         </div>
 
                         {addError && (
@@ -272,17 +341,16 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
 
                         {!alreadySharedWithActiveOrg && activeOrgId && (
                             <button
-                                onClick={handleShareWithOrg}
-                                disabled={orgSharing}
+                                onClick={() => setOrgConfirmOpen(true)}
                                 style={{
-                                    display: 'flex', alignItems: 'center', gap: '8px', width: '100%', marginTop: '12px',
-                                    background: 'none', border: `1px dashed ${brand.border}`, borderRadius: '10px', padding: '10px 14px',
-                                    fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '13px', color: brand.primary,
-                                    cursor: orgSharing ? 'wait' : 'pointer',
+                                    display: 'flex', alignItems: 'center', gap: '6px', marginTop: '12px',
+                                    background: 'none', border: 'none', padding: 0,
+                                    fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '12.5px', color: brand.accent,
+                                    cursor: 'pointer',
                                 }}
                             >
-                                <Building2 size={14} />
-                                {orgSharing ? 'Sharing…' : `Share with everyone at ${activeOrg?.name ?? 'your organization'}`}
+                                <Building2 size={13} />
+                                {`Share with everyone at ${activeOrg?.name ?? 'your organization'}`}
                             </button>
                         )}
 
@@ -315,19 +383,18 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                                                 {share.user ? share.user.email : 'Organization'}
                                             </div>
                                         </div>
-                                        <select
-                                            value={share.permission}
-                                            onChange={(e) => handleChangePermission(share, e.target.value)}
-                                            style={{
-                                                fontFamily: 'Inter, sans-serif', fontSize: '12px', fontWeight: 600, color: brand.primary,
-                                                background: dashboard.searchBg, border: 'none', borderRadius: '8px', padding: '6px 8px', flexShrink: 0,
-                                            }}
-                                        >
-                                            <option value="VIEW">Can view</option>
-                                            <option value="EDIT">Can edit</option>
-                                        </select>
+                                        <div style={{ width: '108px', flexShrink: 0 }}>
+                                            <CustomDropdown
+                                                value={share.permission}
+                                                onChange={(val) => handleChangePermission(share, val)}
+                                                options={PERMISSION_OPTIONS}
+                                                buttonClassName={DROPDOWN_CLASS_COMPACT}
+                                                menuWidth={140}
+                                                menuAlign="end"
+                                            />
+                                        </div>
                                         <button
-                                            onClick={() => handleRemove(share)}
+                                            onClick={() => setRemoveTarget(share)}
                                             title="Remove access"
                                             style={{ width: '24px', height: '24px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0 }}
                                         >
@@ -338,90 +405,123 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                             </div>
                         )}
 
-                        <div style={{ fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '11px', letterSpacing: '0.04em', textTransform: 'uppercase', color: dashboard.sectionSubtitle, marginTop: '24px', marginBottom: '10px' }}>
-                            General access
-                        </div>
+                        <div style={{ height: '1px', background: 'rgba(209,213,208,0.6)', margin: '20px 0 16px' }} />
 
-                        {linkLoading ? (
-                            <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle, padding: '8px 0' }}>Loading…</div>
-                        ) : (
-                            <>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        {/* Collapsed settings-row -- expands in place instead of a separate
+                            always-open section, so this doesn't compete with "People with
+                            access" for attention on every single open. */}
+                        <button
+                                    onClick={() => setGeneralAccessOpen((v) => !v)}
+                                    style={{
+                                        display: 'flex', alignItems: 'center', gap: '12px', width: '100%',
+                                        background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left',
+                                    }}
+                                >
                                     <div style={{ width: '28px', height: '28px', borderRadius: '8px', background: dashboard.searchBg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                                         <Link2 size={14} color={brand.primary} />
                                     </div>
                                     <div style={{ flex: 1, minWidth: 0 }}>
-                                        <select
-                                            value={linkTier}
-                                            disabled={linkBusy}
-                                            onChange={(e) => handleLinkTierChange(e.target.value)}
-                                            style={{
-                                                fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '13px', color: brand.primary,
-                                                background: 'none', border: 'none', padding: 0, cursor: linkBusy ? 'wait' : 'pointer',
-                                            }}
-                                        >
-                                            <option value="off">Restricted</option>
-                                            {activeOrgId && <option value="org">Anyone at {activeOrg?.name ?? 'your organization'}</option>}
-                                            <option value="public">Anyone with the link</option>
-                                        </select>
+                                        <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '13px', color: brand.primary }}>General access</div>
                                         <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '12px', color: dashboard.sectionSubtitle }}>
-                                            {linkTier === 'off' && 'Only people with access can open this'}
-                                            {linkTier === 'org' && `Any active member of ${shareLink?.restrictedToOrg?.name ?? 'your organization'} with the link`}
-                                            {linkTier === 'public' && 'Anyone on the internet with the link'}
+                                            {linkTier === 'off' && 'Restricted · Only people with access can open this'}
+                                            {linkTier === 'org' && `Anyone at ${shareLink?.restrictedToOrg?.name ?? 'your organization'} with the link`}
+                                            {linkTier === 'public' && 'Anyone with the link'}
                                         </div>
                                     </div>
-                                    {linkTier !== 'off' && (
-                                        <select
-                                            value={shareLink?.permission ?? 'VIEW'}
-                                            disabled={linkBusy}
-                                            onChange={(e) => handleLinkPermissionChange(e.target.value)}
-                                            style={{
-                                                fontFamily: 'Inter, sans-serif', fontSize: '12px', fontWeight: 600, color: brand.primary,
-                                                background: dashboard.searchBg, border: 'none', borderRadius: '8px', padding: '6px 8px', flexShrink: 0,
-                                            }}
-                                        >
-                                            <option value="VIEW">Can view</option>
-                                            <option value="EDIT">Can edit</option>
-                                        </select>
-                                    )}
-                                </div>
+                                    {generalAccessOpen ? <ChevronDown size={14} color={dashboard.sectionSubtitle} /> : <ChevronRight size={14} color={dashboard.sectionSubtitle} />}
+                                </button>
 
-                                {linkTier !== 'off' && (
-                                    <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-                                        <input
-                                            readOnly
-                                            value={linkUrl}
-                                            onFocus={(e) => e.target.select()}
-                                            style={{
-                                                flex: 1, minWidth: 0, fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle,
-                                                background: dashboard.searchBg, border: `1px solid ${brand.border}`, borderRadius: '10px', padding: '9px 12px',
-                                            }}
-                                        />
-                                        <button
-                                            onClick={handleCopyLink}
-                                            title="Copy link"
-                                            style={{
-                                                display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '12.5px',
-                                                color: copied ? feedback.success?.text ?? brand.accent : brand.primary, background: 'none',
-                                                border: `1px solid ${brand.border}`, borderRadius: '10px', padding: '0 12px', cursor: 'pointer', flexShrink: 0,
-                                            }}
-                                        >
-                                            {copied ? <Check size={13} /> : <Copy size={13} />}
-                                            {copied ? 'Copied' : 'Copy'}
-                                        </button>
+                                {generalAccessOpen && (
+                                    <div style={{ marginTop: '14px', paddingLeft: '40px' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            <div style={{ flex: 1, minWidth: 0, opacity: linkBusy ? 0.6 : 1, pointerEvents: linkBusy ? 'none' : 'auto' }}>
+                                                <CustomDropdown
+                                                    value={linkTier}
+                                                    onChange={handleLinkTierChange}
+                                                    options={[
+                                                        { value: 'off', label: 'Restricted' },
+                                                        ...(activeOrgId ? [{ value: 'org', label: `Anyone at ${activeOrg?.name ?? 'your organization'}` }] : []),
+                                                        { value: 'public', label: 'Anyone with the link' },
+                                                    ]}
+                                                    buttonClassName={DROPDOWN_CLASS}
+                                                    menuWidth={280}
+                                                />
+                                            </div>
+                                            {linkTier !== 'off' && (
+                                                <div style={{ width: '108px', flexShrink: 0, opacity: linkBusy ? 0.6 : 1, pointerEvents: linkBusy ? 'none' : 'auto' }}>
+                                                    <CustomDropdown
+                                                        value={shareLink?.permission ?? 'VIEW'}
+                                                        onChange={handleLinkPermissionChange}
+                                                        options={PERMISSION_OPTIONS}
+                                                        buttonClassName={DROPDOWN_CLASS_COMPACT}
+                                                        menuWidth={140}
+                                                        menuAlign="end"
+                                                    />
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {linkTier !== 'off' && (
+                                            <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+                                                <input
+                                                    readOnly
+                                                    value={linkUrl}
+                                                    onFocus={(e) => e.target.select()}
+                                                    style={{
+                                                        flex: 1, minWidth: 0, fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle,
+                                                        background: dashboard.searchBg, border: `1px solid ${brand.border}`, borderRadius: '10px', padding: '9px 12px',
+                                                    }}
+                                                />
+                                                <button
+                                                    onClick={handleCopyLink}
+                                                    title="Copy link"
+                                                    style={{
+                                                        display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '12.5px',
+                                                        color: copied ? feedback.success?.text ?? brand.accent : brand.primary, background: 'none',
+                                                        border: `1px solid ${brand.border}`, borderRadius: '10px', padding: '0 12px', cursor: 'pointer', flexShrink: 0,
+                                                    }}
+                                                >
+                                                    {copied ? <Check size={13} /> : <Copy size={13} />}
+                                                    {copied ? 'Copied' : 'Copy'}
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        {linkError && (
+                                            <div style={{ marginTop: '10px', padding: '10px 14px', background: feedback.error.bgLight, borderRadius: '10px', fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: feedback.error.text, lineHeight: 1.5 }}>
+                                                {linkError}
+                                            </div>
+                                        )}
                                     </div>
                                 )}
-
-                                {linkError && (
-                                    <div style={{ marginTop: '10px', padding: '10px 14px', background: feedback.error.bgLight, borderRadius: '10px', fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: feedback.error.text, lineHeight: 1.5 }}>
-                                        {linkError}
-                                    </div>
-                                )}
-                            </>
-                        )}
                     </>
                 )}
             </div>
+
+            <ConfirmDialog
+                visible={orgConfirmOpen}
+                title={`Share with everyone at ${activeOrg?.name ?? 'your organization'}?`}
+                message={`Every active member of ${activeOrg?.name ?? 'your organization'} will be able to view this file. You can revoke access anytime.`}
+                saving={orgSharing}
+                onBackdropClick={() => !orgSharing && setOrgConfirmOpen(false)}
+                actions={[
+                    { label: 'Cancel', variant: 'secondary', onClick: () => setOrgConfirmOpen(false) },
+                    { label: 'Share', variant: 'primary', onClick: handleShareWithOrg },
+                ]}
+            />
+
+            <ConfirmDialog
+                visible={!!removeTarget}
+                variant="warning"
+                title={`Remove ${removeTarget?.user ? removeTarget.user.name : `Everyone at ${removeTarget?.org?.name}`}'s access?`}
+                message="This will also remove access for anyone who got it through this share."
+                saving={removing}
+                onBackdropClick={() => !removing && setRemoveTarget(null)}
+                actions={[
+                    { label: 'Cancel', variant: 'secondary', onClick: () => setRemoveTarget(null) },
+                    { label: 'Remove', variant: 'danger', onClick: handleRemove },
+                ]}
+            />
         </div>
     );
 }

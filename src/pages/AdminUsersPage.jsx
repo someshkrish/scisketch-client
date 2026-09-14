@@ -1,14 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Users as UsersIcon, ShieldCheck, ShieldOff } from 'lucide-react';
 import { dashboard, brand } from '@/theme/colors';
-import { SideNavBar } from '@/features/dashboard';
 import { ConfirmDialog } from '@/components/ui';
 import { useAuth } from '@/features/auth';
 import { listUsers, updateUserRole, listPlans, updateUserPlan } from '@/services';
-
-const SIDEBAR_WIDTH = '232px';
-const SIDEBAR_LEFT = '16px';
-const TOPBAR_HEIGHT = '64px';
 
 export default function AdminUsersPage() {
     const { profile } = useAuth();
@@ -86,26 +81,17 @@ export default function AdminUsersPage() {
     const isSelf = (u) => u.id === profile?.id;
 
     return (
+        <>
         <div style={{
-            height: '100vh',
-            overflow: 'hidden',
-            background: dashboard.pageBg,
-            fontFamily: 'Inter, sans-serif',
+            flex: 1,
+            minHeight: 0,
+            paddingBottom: '48px',
+            boxSizing: 'border-box',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
         }}>
-            <SideNavBar />
-
-            <main style={{
-                marginLeft: `calc(${SIDEBAR_LEFT} + ${SIDEBAR_WIDTH} + 24px)`,
-                paddingTop: `calc(${TOPBAR_HEIGHT} + 32px)`,
-                paddingRight: '32px',
-                paddingBottom: '48px',
-                height: '100vh',
-                boxSizing: 'border-box',
-                overflowY: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-            }}>
                 <div style={{ width: '100%', maxWidth: '780px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
                         <UsersIcon size={20} color={dashboard.sectionTitle} strokeWidth={1.75} />
@@ -267,7 +253,7 @@ export default function AdminUsersPage() {
                         </div>
                     )}
                 </div>
-            </main>
+        </div>
 
             <ConfirmDialog
                 visible={!!pendingChange}
@@ -287,6 +273,6 @@ export default function AdminUsersPage() {
                 ]}
                 onBackdropClick={() => { if (!changeBusy) { setPendingChange(null); setChangeError(null); } }}
             />
-        </div>
+        </>
     );
 }
