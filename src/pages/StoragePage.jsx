@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { PenTool, Table2, BarChart2, Dna, FileText, Database } from 'lucide-react';
+import { PenTool, Table2, BarChart2, Dna, FileText, Database, ShieldAlert } from 'lucide-react';
 import { dashboard, brand } from '@/theme/colors';
 import { getStorageUsage } from '@/services';
+import { useOrganization } from '@/features/organization';
 
 // The bar is a single continuous fill now (no per-category hue), so identity here is
 // encoded by status — zero / active / primary — rather than a categorical palette.
@@ -282,12 +283,40 @@ function StorageSkeleton() {
     );
 }
 
+// Mirrors OrganizationSettingsPage's AccessDenied -- this page is gated the same
+// way (OWNER/ADMIN only), just kept local since it's the only other place that needs it.
+function AccessDenied() {
+    return (
+        <div style={{
+            display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center',
+            background: '#fff', border: `1px solid ${dashboard.placeholderBorder}`, borderRadius: '16px',
+            padding: '48px 32px', width: '100%',
+        }}>
+            <div style={{
+                width: '44px', height: '44px', borderRadius: '12px', marginBottom: '16px',
+                background: '#FEF2F2', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+                <ShieldAlert size={20} color="#B91C1C" strokeWidth={1.9} />
+            </div>
+            <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '15px', color: dashboard.sectionTitle, marginBottom: '6px' }}>
+                You don't have access to this
+            </div>
+            <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle, maxWidth: '360px', lineHeight: 1.5 }}>
+                Only organization owners and admins can view storage usage.
+            </div>
+        </div>
+    );
+}
+
 export default function StoragePage() {
+    const { activeOrg, activeOrgId, canManageOrg, loading: orgLoading } = useOrganization();
+
     const [usage, setUsage] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
     useEffect(() => {
+        if (orgLoading || !canManageOrg || !activeOrgId) return;
         let cancelled = false;
         setLoading(true);
         setError(null);
@@ -296,10 +325,20 @@ export default function StoragePage() {
             .catch(err => { if (!cancelled) setError(err.message); })
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
-    }, []);
+    }, [orgLoading, canManageOrg, activeOrgId]);
 
     const totalMb = usage?.totalMb ?? 0;
     const categories = usage?.categories ?? [];
+
+    if (!orgLoading && !canManageOrg) {
+        return (
+            <div style={{ flex: 1, minHeight: 0, paddingBottom: '48px', boxSizing: 'border-box', overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{ width: '100%', maxWidth: '640px' }}>
+                    <AccessDenied />
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div style={{
@@ -334,6 +373,9 @@ export default function StoragePage() {
                         }}>
                             Storage
                         </h2>
+                    </div>
+                    <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle, marginBottom: '8px' }}>
+                        Combined usage across every member of {activeOrg?.name ?? 'your organization'}
                     </div>
 
                     {!loading && !error && (
@@ -390,7 +432,7 @@ export default function StoragePage() {
                                 textAlign: 'center',
                                 maxWidth: '360px',
                             }}>
-                                No files yet — your storage usage will show up here once you create sketches, datasets, or protein renders.
+                                No files yet — usage will show up here once anyone in {activeOrg?.name ?? 'your organization'} creates sketches, datasets, or protein renders.
                             </p>
                         </div>
                     )}

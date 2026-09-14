@@ -57,6 +57,26 @@ export async function register({ displayName, email, password }) {
     return payload;
 }
 
+/** Switches the session's active org server-side -- the server reissues the
+ * `jwt_token` cookie with the new `activeOrgId` claim (the old token is simply
+ * superseded, never blocklisted, same as every other re-login). Every
+ * workspace-scoped request after this resolves the new org via that claim,
+ * not anything the client sends -- so callers must force a full reload after
+ * this succeeds (see OrganizationContext.switchTo) rather than just updating
+ * local state, or already-mounted components (the sidebar's fetched folders,
+ * in particular) would keep showing the old workspace's data. */
+export async function switchWorkspace(orgId) {
+    const response = await fetch(`/api/accounts/v1/workspace/${encodeURIComponent(orgId)}`, {
+        method: 'POST',
+        credentials: 'include',
+    });
+    const payload = await parseJson(response);
+    if (!response.ok) {
+        throw new Error(payload?.error || 'Unable to switch workspace.');
+    }
+    return payload;
+}
+
 export async function logout() {
     const response = await fetch('/api/auth/v1/logout', {
         method: 'POST',

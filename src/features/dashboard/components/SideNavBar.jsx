@@ -16,8 +16,7 @@ import { createPortal } from 'react-dom';
 
 
 const FOOTER_ITEMS = [
-    { id: 'help',    icon: HelpCircle, label: 'Help Center', path: '/dashboard/support' },
-    { id: 'storage', icon: Database,   label: 'Storage', path: '/dashboard/storage' },
+    { id: 'help', icon: HelpCircle, label: 'Help Center', path: '/dashboard/support' },
 ];
 
 // Visible only when the user's role in the *active* org is OWNER or ADMIN — a plain MEMBER
@@ -25,7 +24,11 @@ const FOOTER_ITEMS = [
 // page 403s for a MEMBER regardless, this just avoids offering a link that always fails).
 // Deliberately not gated on the platform-wide profile.role — that's a different, unrelated
 // concept (global staff access), not this org's membership role.
+// Storage lives here too, not in FOOTER_ITEMS: it now shows the org's combined usage
+// across every active member (StorageController rolls up all of them, same as the
+// Plan page's storageUsedGb), so it's exactly as owner/admin-only as Organization is.
 const ORG_MANAGE_ITEMS = [
+    { id: 'storage', icon: Database, label: 'Storage', path: '/dashboard/storage' },
     { id: 'organization', icon: Building2, label: 'Organization', path: '/dashboard/organization' },
 ];
 

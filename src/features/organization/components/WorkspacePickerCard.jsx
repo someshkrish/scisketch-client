@@ -73,9 +73,23 @@ export default function WorkspacePickerCard({ onContinue, title = 'Choose a work
 
     const selected = workspaces.find((w) => w.id === selectedId);
 
-    const handleContinue = () => {
-        if (!usingFallback) switchTo(selectedId);
-        onContinue?.(selected);
+    // Awaits switchTo (server round-trip) before firing onContinue -- switchTo ends in a
+    // hard reload regardless, but without the await the popup/page would close or
+    // soft-navigate first, briefly showing the old workspace's still-mounted data.
+    const [switching, setSwitching] = useState(false);
+    const handleContinue = async () => {
+        if (usingFallback) {
+            onContinue?.(selected);
+            return;
+        }
+        setSwitching(true);
+        try {
+            await switchTo(selectedId);
+            onContinue?.(selected);
+        } catch (err) {
+            setSwitching(false);
+            alert(err.message || 'Failed to switch workspace');
+        }
     };
 
     return (
@@ -146,7 +160,7 @@ export default function WorkspacePickerCard({ onContinue, title = 'Choose a work
 
             <button
                 onClick={handleContinue}
-                disabled={!selectedId}
+                disabled={!selectedId || switching}
                 className="w-full rounded-2xl transition-colors"
                 style={{
                     padding: '13px 18px',
@@ -155,11 +169,12 @@ export default function WorkspacePickerCard({ onContinue, title = 'Choose a work
                     fontWeight: 700,
                     fontSize: '14px',
                     color: '#fff',
-                    background: selectedId ? brand.primary : '#A9B6AF',
-                    cursor: selectedId ? 'pointer' : 'not-allowed',
+                    background: selectedId && !switching ? brand.primary : '#A9B6AF',
+                    cursor: selectedId && !switching ? 'pointer' : 'not-allowed',
+                    opacity: switching ? 0.8 : 1,
                 }}
             >
-                Continue{selected ? ` to ${selected.name}` : ''}
+                {switching ? 'Switching…' : `Continue${selected ? ` to ${selected.name}` : ''}`}
             </button>
 
             {usingFallback && (

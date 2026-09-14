@@ -1,17 +1,24 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/features/auth';
-import { listMyWorkspaces } from '@/services';
+import { listMyWorkspaces, switchWorkspace } from '@/services';
 
 /**
  * The single place the client learns which org is active and what the current user
  * may do in it — mirrors EntitlementContext's shape deliberately, same reasoning:
  * no component should invent its own "am I an org admin" check.
  *
- * There is no server-side session/JWT concept of "active org" yet (see the
- * cross-session contract discussion in this conversation) — the active org is a
- * client-only preference persisted in localStorage. Every actual authorization
- * decision still comes from the server: OrganizationSettingsPage treats a 403 from
- * a detail endpoint as authoritative even if this context's cached `role` disagrees
+ * `activeOrgId` here is a read-only mirror of the session's real active org for
+ * instant UI rendering (which nav items to show, etc) — the actual source of
+ * truth is server-side: the `jwt_token` cookie's `activeOrgId` claim, resolved
+ * once per request into `CurrentOrgContext` by SecurityFilter and used to scope
+ * every workspace-owned resource (sketches, folders, datasets, storage...).
+ * `switchTo` calls the server to change that claim (reissuing the cookie) and
+ * then hard-reloads — never just updates local state — because every
+ * already-mounted component's fetched data (the sidebar's folder list chief
+ * among them) was fetched under the OLD claim and has no way to know it's
+ * stale otherwise. Every actual authorization decision still comes from the
+ * server regardless: OrganizationSettingsPage treats a 403 from a detail
+ * endpoint as authoritative even if this context's cached `role` disagrees
  * (e.g. stale after being demoted in another tab).
  */
 
@@ -72,9 +79,15 @@ export function OrganizationProvider({ children }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isAuthenticated]);
 
-    const switchTo = (orgId) => {
-        setActiveOrgIdState(orgId);
+    // Async, and deliberately never resolves back to a caller that then renders
+    // something -- a full reload is coming. `writeStoredActiveOrgId` still runs
+    // first so the *next* load's very first render (before the server round-trip
+    // that repopulates `workspaces`) already has the right `activeOrgId` to work
+    // with, same as the existing cold-start read in useState(readStoredActiveOrgId).
+    const switchTo = async (orgId) => {
+        await switchWorkspace(orgId);
         writeStoredActiveOrgId(orgId);
+        window.location.href = '/dashboard';
     };
 
     const activeOrg = workspaces.find((w) => w.id === activeOrgId) ?? null;
