@@ -51,12 +51,12 @@ export default function TemplatesSideBar({
                 <div style={{ marginBottom: '20px', flexShrink: 0 }}>
                     <TryEditorMenu
                         menuWidth="100%"
+                        fullWidth
                         renderTrigger={({ open, toggle }) => (
                             <button
                                 onClick={toggle}
                                 style={{
-                                    width: '232px',
-                                    maxWidth: '100%',
+                                    width: '100%',
                                     display: 'flex',
                                     alignItems: 'center',
                                     gap: '10px',

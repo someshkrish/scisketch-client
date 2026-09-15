@@ -17,7 +17,7 @@ const TRY_EDITOR_ITEMS = [
  * The trigger's own look is fully up to the caller (`renderTrigger`); this component
  * only owns the open/close state, outside-click handling, and the dropdown panel.
  */
-export default function TryEditorMenu({ renderTrigger, align = 'left', menuWidth = '180px' }) {
+export default function TryEditorMenu({ renderTrigger, align = 'left', menuWidth = '180px', fullWidth = false }) {
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
     const containerRef = useRef(null);
@@ -34,7 +34,12 @@ export default function TryEditorMenu({ renderTrigger, align = 'left', menuWidth
     }, [open]);
 
     return (
-        <div ref={containerRef} style={{ position: 'relative', display: 'inline-block' }}>
+        // inline-block (default) shrink-wraps to the trigger's own content, right for
+        // the landing page's hero CTA sitting next to another button. fullWidth switches
+        // to a block element instead, so a trigger with width:'100%' (the sidebar's "Try
+        // our editor" button) actually stretches to fill its parent -- an inline-block's
+        // width is otherwise driven by its content, making a 100%-width child circular.
+        <div ref={containerRef} style={{ position: 'relative', display: fullWidth ? 'block' : 'inline-block', width: fullWidth ? '100%' : undefined }}>
             {renderTrigger({ open, toggle: () => setOpen(v => !v) })}
 
             {open && (
