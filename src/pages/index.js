@@ -14,3 +14,5 @@ export { default as WorkspacePickerPage } from './WorkspacePickerPage';
 export { default as OrganizationSettingsPage } from './OrganizationSettingsPage';
 export { default as JoinRequestReviewPage } from './JoinRequestReviewPage';
 export { default as ShareLinkRedirectPage } from './ShareLinkRedirectPage';
+export { default as LandingPage } from './LandingPage';
+export { default as VerifyPage } from './VerifyPage';

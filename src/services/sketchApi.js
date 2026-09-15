@@ -589,6 +589,22 @@ export async function likeTemplate(id) {
 }
 
 /**
+ * Fetches a published creation's public provenance record -- the target of a
+ * citable "verification link," reachable without a session.
+ */
+export async function getVerification(publishedSketchId) {
+    const res = await fetch(`${BASE}/verify/${publishedSketchId}`, {
+        method: 'GET',
+        credentials: 'include',
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to fetch verification record (${res.status})`);
+    }
+    return res.json();
+}
+
+/**
  * Lists all profiles/creators paginated.
  */
 export async function listCreators({ page = 0, size = 10, search = '' } = {}) {

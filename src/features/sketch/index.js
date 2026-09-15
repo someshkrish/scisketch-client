@@ -8,7 +8,9 @@ export { default as IconsTemplatesPanel, buildSvgImportShape } from './component
 export { CanvaSlide } from './components/CanvaSlide';
 export { default as Canvas } from './components/Canvas';
 export { default as PublishModal } from './components/PublishModal';
+export { default as TryEditorMenu } from './components/TryEditorMenu';
 export * from './store';
 import * as SketchActions from './store/sketchActions';
 export { SketchActions };
+export * from './anonDraft';
 

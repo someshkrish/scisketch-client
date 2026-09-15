@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { brand, dashboard } from '@/theme/colors';
 import { TemplatesSideBar, TemplatesHeader, TemplatesGrid, SubmitTemplateSelectorModal } from '@/features/templates';
 import PublishModal from '@/features/sketch/components/PublishModal';
+import { useAuth } from '@/features/auth';
 
 const SIDEBAR_WIDTH = '232px';
 const SIDEBAR_LEFT = '16px';
@@ -10,9 +11,15 @@ const TOPBAR_HEIGHT = '64px';
 
 export default function TemplatesPage() {
     const [searchParams, setSearchParams] = useSearchParams();
-    
-    // Read the active tab from URL search parameters, default to 'illustrations'
-    const activeTab = searchParams.get('tab') || 'illustrations';
+    const { status } = useAuth();
+    const isAnonymous = status === 'anonymous';
+
+    // Read the active tab from URL search parameters, default to 'illustrations'.
+    // Creators requires a session (GET /api/creator/v1 isn't guest-accessible) --
+    // the sidebar already hides that nav entry for an anonymous visitor, but a
+    // direct/typed ?tab=creators URL would otherwise still reach the broken grid.
+    const rawActiveTab = searchParams.get('tab') || 'illustrations';
+    const activeTab = (isAnonymous && rawActiveTab === 'creators') ? 'illustrations' : rawActiveTab;
 
     // State callback to change tab (updates URL)
     const setActiveTab = (tab) => {

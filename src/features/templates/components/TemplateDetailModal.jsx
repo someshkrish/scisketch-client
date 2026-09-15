@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { X, Heart, Share2, ChevronLeft, ChevronRight, CheckCircle2, RefreshCw, AlertCircle } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { getPublishedTemplate, useTemplate, likeTemplate, createSketch } from '@/services';
+import { useAuth } from '@/features/auth';
 
 export default function TemplateDetailModal({
     isOpen,
@@ -15,6 +17,16 @@ export default function TemplateDetailModal({
     hasNext
 }) {
     const isIllustration = activeTab === 'illustrations';
+
+    const navigate = useNavigate();
+    const { status } = useAuth();
+    const isAnonymous = status === 'anonymous';
+    // Defense-in-depth ahead of the server's own 401 (PublishController.useTemplate/
+    // likeTemplate) -- redirects to signup rather than letting an anonymous click
+    // hit the API at all.
+    const goToSignup = (reason) => navigate('/login', {
+        state: { mode: 'register', reason, from: `${window.location.pathname}${window.location.search}` },
+    });
 
     const [loading, setLoading] = useState(true);
     const [useLoading, setUseLoading] = useState(false);
@@ -101,7 +113,8 @@ export default function TemplateDetailModal({
 
     const handleLike = async () => {
         if (liked || !template) return;
-        
+        if (isAnonymous) { goToSignup('like-template'); return; }
+
         // If mock template, simulate like
         const isMock = String(template.id).startsWith('ill-') || String(template.id).startsWith('post-');
         if (isMock) {
@@ -129,6 +142,7 @@ export default function TemplateDetailModal({
 
     const handleUseTemplate = async () => {
         if (!template || useLoading) return;
+        if (isAnonymous) { goToSignup('use-template'); return; }
         setUseLoading(true);
         setError(null);
 

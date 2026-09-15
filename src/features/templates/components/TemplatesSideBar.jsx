@@ -1,16 +1,30 @@
+import { useState } from 'react';
 import { brand, dashboard } from '@/theme/colors';
-import { PenTool, Image, Users, HelpCircle, Database } from 'lucide-react';
+import { PenTool, Image, Users, HelpCircle, Database, Mail, Wand2, ChevronDown } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/features/auth';
+import { ConfirmDialog } from '@/components/ui';
+import { TryEditorMenu } from '@/features/sketch';
+
+// Mirrors SupportPage.jsx's SUPPORT_EMAIL -- keep the two in sync if it ever changes.
+const SUPPORT_EMAIL = 'scisketchio.dev@gmail.com';
 
 export default function TemplatesSideBar({
     activeTab,
     setActiveTab
 }) {
     const navigate = useNavigate();
+    const { status } = useAuth();
+    // Creators (GET /api/creator/v1) and Storage (/dashboard/storage) both require a
+    // session -- Creators 401s outright for an anonymous caller (no @GuestAccessible
+    // annotation server-side) and Storage just bounces to /login -- so both are hidden
+    // entirely on the public template gallery rather than left as dead ends.
+    const isAnonymous = status === 'anonymous';
+    const [showAnonHelp, setShowAnonHelp] = useState(false);
     const discoverItems = [
         { id: 'illustrations', label: 'Illustrations', icon: PenTool },
         { id: 'posters',       label: 'Posters',       icon: Image },
-        { id: 'creators',      label: 'Creators',      icon: Users },
+        ...(isAnonymous ? [] : [{ id: 'creators', label: 'Creators', icon: Users }]),
     ];
 
     return (
@@ -30,6 +44,43 @@ export default function TemplatesSideBar({
             overflow: 'hidden', // Fixed height, scrolls internally
             zIndex: 90,
         }}>
+            {/* "Try our editor" -- anonymous-only entry point into the funnel (see
+                DOCUMENTATION.md §12): opens the illustration/poster editor with no
+                account, a local-only draft, and signup only requested later on. */}
+            {isAnonymous && (
+                <div style={{ marginBottom: '20px', flexShrink: 0 }}>
+                    <TryEditorMenu
+                        menuWidth="100%"
+                        renderTrigger={({ open, toggle }) => (
+                            <button
+                                onClick={toggle}
+                                style={{
+                                    width: '232px',
+                                    maxWidth: '100%',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '10px',
+                                    background: `linear-gradient(135deg, ${dashboard.createBtnGradientStart}, ${dashboard.createBtnGradientEnd})`,
+                                    color: dashboard.createBtnText,
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    borderRadius: '8px',
+                                    padding: '10px 14px',
+                                    fontFamily: 'Manrope, sans-serif',
+                                    fontWeight: 600,
+                                    fontSize: '13px',
+                                    letterSpacing: '-0.01em',
+                                }}
+                            >
+                                <Wand2 size={16} strokeWidth={2.5} />
+                                <span style={{ flex: 1, textAlign: 'left' }}>Try our editor</span>
+                                <ChevronDown size={13} style={{ opacity: 0.7, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.18s' }} />
+                            </button>
+                        )}
+                    />
+                </div>
+            )}
+
             {/* Header: Discover Section */}
             <div style={{ marginBottom: '20px', flexShrink: 0 }}>
                 <h4 style={{
@@ -96,7 +147,7 @@ export default function TemplatesSideBar({
                 gap: '8px',
                 flexShrink: 0
             }}>
-                <button style={{
+                <button onClick={() => (isAnonymous ? setShowAnonHelp(true) : navigate('/dashboard/support'))} style={{
                     width: '100%',
                     display: 'flex',
                     alignItems: 'center',
@@ -115,26 +166,52 @@ export default function TemplatesSideBar({
                     <HelpCircle size={16} />
                     <span>Help Center</span>
                 </button>
-                <button onClick={() => navigate('/dashboard/storage')} style={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '10px',
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    borderRadius: '8px',
-                    padding: '8px 12px',
-                    fontFamily: 'Inter, sans-serif',
-                    fontWeight: 500,
-                    fontSize: '13px',
-                    color: dashboard.sidebarInactiveText,
-                    textAlign: 'left'
-                }}>
-                    <Database size={16} />
-                    <span>Storage</span>
-                </button>
+                {!isAnonymous && (
+                    <button onClick={() => navigate('/dashboard/storage')} style={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        borderRadius: '8px',
+                        padding: '8px 12px',
+                        fontFamily: 'Inter, sans-serif',
+                        fontWeight: 500,
+                        fontSize: '13px',
+                        color: dashboard.sidebarInactiveText,
+                        textAlign: 'left'
+                    }}>
+                        <Database size={16} />
+                        <span>Storage</span>
+                    </button>
+                )}
             </div>
+
+            {/* Anonymous visitors have no account/session to view support tickets under
+                (SupportPage lives behind ProtectedAppLayout) -- so rather than bouncing them
+                to signup off a "Help Center" click, show the same mailto: directly here. */}
+            <ConfirmDialog
+                visible={showAnonHelp}
+                variant="default"
+                title="We're here to help"
+                message={
+                    <>
+                        SciSketch is still early, so there's no ticket queue or chatbot — just email
+                        us and we'll reply personally.
+                        <br />
+                        <a
+                            href={`mailto:${SUPPORT_EMAIL}`}
+                            style={{ color: brand.accent, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px', marginTop: '10px' }}
+                        >
+                            <Mail size={14} /> {SUPPORT_EMAIL}
+                        </a>
+                    </>
+                }
+                onBackdropClick={() => setShowAnonHelp(false)}
+                actions={[{ label: 'Got it', variant: 'primary', onClick: () => setShowAnonHelp(false) }]}
+            />
         </aside>
     );
 }

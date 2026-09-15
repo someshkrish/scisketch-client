@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { copyFor } from '@/features/auth/signupReasons';
 import { ArrowRight, Loader2, Lock, Mail, UserCircle2 } from 'lucide-react';
 import { FaGoogle, FaMicrosoft } from 'react-icons/fa';
 import { useAuth } from '@/features/auth';
@@ -21,7 +22,13 @@ const providerMeta = {
 export default function AuthPage() {
     const location = useLocation();
     const { status, providers, login, register } = useAuth();
-    const [mode, setMode] = useState('login');
+    // A caller can steer this page via location.state: `from` (where to return to on
+    // success -- e.g. an anonymous editor draft's URL), `mode: 'register'` (open on the
+    // Create account tab instead of the default Sign in), and `reason` (a short key into
+    // signupReasons.js explaining why signup was requested, shown as a banner). All three
+    // are optional -- a plain, un-steered `/login` visit behaves exactly as before.
+    const initialMode = location.state?.mode === 'register' ? 'register' : 'login';
+    const [mode, setMode] = useState(initialMode);
     const [form, setForm] = useState({ displayName: '', email: '', password: '' });
     const [error, setError] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -30,7 +37,7 @@ export default function AuthPage() {
     const oauthProvider = useMemo(() => new URLSearchParams(location.search).get('oauth'), [location.search]);
 
     if (status === 'authenticated') {
-        return <Navigate to="/dashboard" replace />;
+        return <Navigate to={location.state?.from ?? '/dashboard'} replace />;
     }
 
 
@@ -104,6 +111,12 @@ export default function AuthPage() {
                                     {submitLabel}
                                 </h2>
                             </div>
+
+                            {location.state?.reason && (
+                                <div className="mt-5 rounded-2xl border px-4 py-3 text-sm" style={{ borderColor: brand.border, background: brand.secondary, color: brand.primary }}>
+                                    {copyFor(location.state.reason)}
+                                </div>
+                            )}
 
                             {oauthStatus === 'unconfigured' && oauthProvider && (
                                 <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">

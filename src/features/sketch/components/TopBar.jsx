@@ -217,10 +217,14 @@ export default function TopNav({
                     Export
                 </button>
 
-                <ProfileMenu
-                    profile={profile}
-                    screenRightOffset={showRuler ? 24 : 12}
-                />
+                {/* No account yet while anonymous -- profile is null until AuthContext's
+                    getMe() resolves against a real session, nothing to show here. */}
+                {profile && (
+                    <ProfileMenu
+                        profile={profile}
+                        screenRightOffset={showRuler ? 24 : 12}
+                    />
+                )}
             </div>
 
             {/* Center Pill / Element */}

@@ -383,6 +383,9 @@ const ExportModal = ({
       const { ok, reason } = await onEnsureSaved();
       if (!ok) {
         setProgress(null);
+        // Anonymous visitor -- onEnsureSaved already redirected to signup; no alert,
+        // that would just flash over the navigation that's already underway.
+        if (reason === 'signup-required') return;
         alert(reason === 'offline'
           ? "You're offline with unsaved changes. Reconnect and try again before exporting."
           : "Couldn't save your changes. Please try again before exporting.");

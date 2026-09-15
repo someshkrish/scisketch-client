@@ -1,10 +1,16 @@
 import { useState, useRef, useCallback, useEffect, useReducer } from 'react';
+import { useNavigate } from 'react-router-dom';
 import '../App.css';
-import { TopBar as TopNav, CanvaSlide, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState } from '@/features/sketch';
+import { TopBar as TopNav, CanvaSlide, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState, makeLocalId, isLocalId, readAnonDraft, writeAnonDraft, clearAnonDraft } from '@/features/sketch';
 import { ExportModal, MethodsModal } from '@/features/export';
 import { ShortcutsHelp, MessageBox, ConfirmDialog } from '@/components/ui';
 import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail, syncSceneGraphKeepalive, getSketch } from '@/services';
 import { posterReducer, createDefaultPosterState } from '@/features/poster';
+import { useAuth } from '@/features/auth';
+import { copyFor } from '@/features/auth/signupReasons';
+
+const MAX_ANON_SLIDES = 2;
+const RESUME_ACTION_KEY = 'scisketch:resumeAction';
 
 
 /**
@@ -34,6 +40,31 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     ));
 
     const DEFAULT_NAME = mode === 'poster' ? 'Untitled Poster' : 'Untitled Illustration';
+
+    // ── Anonymous ("try before you sign up") mode ─────────────────────────────
+    // `status` is 'loading' | 'authenticated' | 'anonymous' -- the mount effect below
+    // waits for 'loading' to resolve before deciding which path to take, so a visitor
+    // is never briefly treated as authenticated (or vice versa) while AuthContext's
+    // initial getMe() is still in flight.
+    const navigate = useNavigate();
+    const { status } = useAuth();
+    const authResolved = status !== 'loading';
+    const isAnonymous = status === 'anonymous';
+    const goToSignup = useCallback((reason, resumeAction) => {
+        if (resumeAction) sessionStorage.setItem(RESUME_ACTION_KEY, resumeAction);
+        navigate('/login', {
+            state: {
+                mode: 'register',
+                reason,
+                from: `${window.location.pathname}${window.location.search}`,
+            },
+        });
+    }, [navigate]);
+    const [limitDialog, setLimitDialog] = useState({ visible: false, reason: null });
+    const [guestToast, setGuestToast] = useState(null);
+    const hasEditedRef = useRef(false);
+    const firstEditToastShownRef = useRef(false);
+    const nudgeShownRef = useRef(false);
 
     // ── Cloud / loading state ─────────────────────────────────────────────────
     const [sketchId, setSketchId]     = useState(null);
@@ -85,22 +116,120 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     // a view-only visitor still needs to be able to look at every slide.
     const guardedDispatch = useCallback((action) => {
         if (readOnly && action?.type !== 'SELECT_SLIDE') { showReadOnlyNotice(); return; }
+        // Anonymous illustration cap: 2 slides free, a 3rd prompts signup instead of
+        // silently adding it. stateRef (not `state`) so this callback's identity stays
+        // stable across every keystroke, same reasoning as runSync below.
+        if (isAnonymous && action?.type === 'ADD_SLIDE') {
+            const slideCount = stateRef.current?.slides?.length ?? 0;
+            if (slideCount >= MAX_ANON_SLIDES) {
+                setLimitDialog({ visible: true, reason: 'slide-limit' });
+                return;
+            }
+        }
         dispatch(action);
-    }, [readOnly, showReadOnlyNotice]);
+    }, [readOnly, showReadOnlyNotice, isAnonymous]);
 
     // Keep a ref so sync interval always reads latest state
     const stateRef = useRef(state);
     useEffect(() => { stateRef.current = state; }, [state]);
 
     // ── Step 1: Resolve sketch id, create or fetch from cloud ─────────────────
+    // Anonymous visitors never call the server here at all -- a local- id and its
+    // content live only in localStorage (see @/features/sketch/anonDraft) until the
+    // moment they sign up, at which point the `!isAnonymous && isLocalId(existingId)`
+    // branch below "promotes" that draft into a real, owned sketch.
     useEffect(() => {
+        if (!authResolved) return; // wait for AuthContext's getMe() before deciding a path
         if (initRef.current) return;
         initRef.current = true;
 
         const params     = new URLSearchParams(window.location.search);
         const existingId = params.get('id');
 
-        if (existingId) {
+        const hydrateLocal = (draft, { showPosterLimitDialog = false } = {}) => {
+            skipNextDirtyRef.current = true;
+            dispatch(SketchActions.hydrate(draft.state));
+            setSketchId(draft.id);
+            sketchIdRef.current = draft.id;
+            if (draft.state?.name) setSketchName(draft.state.name);
+            window.history.replaceState({}, '', `${window.location.pathname}?id=${draft.id}`);
+            setLoading(false);
+            if (showPosterLimitDialog) setLimitDialog({ visible: true, reason: 'poster-limit' });
+        };
+
+        const startFreshLocalDraft = () => {
+            // Posters are single-document, not multi-slide -- the "1 poster" cap means
+            // resuming the existing local draft instead of silently starting a second
+            // one, with the limit surfaced so it's not just a confusing no-op.
+            if (mode === 'poster') {
+                const existingDraft = readAnonDraft('poster');
+                if (existingDraft) {
+                    hydrateLocal(existingDraft, { showPosterLimitDialog: true });
+                    return;
+                }
+            }
+            const localId = makeLocalId();
+            writeAnonDraft(mode, localId, buildSyncPayload(defaultState));
+            setSketchId(localId);
+            sketchIdRef.current = localId;
+            window.history.replaceState({}, '', `${window.location.pathname}?id=${localId}`);
+            // A freshly-created draft is not an "edit" -- without this, the dirty-tracking
+            // effect's first post-load run (loading flips false, state hasn't changed)
+            // would wrongly mark it dirty and fire the first-edit toast on an empty canvas.
+            skipNextDirtyRef.current = true;
+            setLoading(false);
+        };
+
+        const promoteLocalDraft = async () => {
+            let draft = null;
+            try {
+                setLoading(true);
+                setSyncStatus('syncing');
+                draft = readAnonDraft(mode);
+                const type = mode === 'poster' ? 3 : 1;
+                const dto = await createSketch(DEFAULT_NAME, type);
+                if (draft?.state) {
+                    skipNextDirtyRef.current = true;
+                    dispatch(SketchActions.hydrate(draft.state));
+                    if (draft.state.name) setSketchName(draft.state.name);
+                }
+                setSketchId(dto.id);
+                sketchIdRef.current = dto.id;
+                window.history.replaceState({}, '', `${window.location.pathname}?id=${dto.id}`);
+                clearAnonDraft(mode);
+                if (draft?.state) {
+                    await syncSceneGraph(dto.id, draft.state, draft.state.name);
+                }
+                setSyncStatus('idle');
+                const resumeAction = sessionStorage.getItem(RESUME_ACTION_KEY);
+                sessionStorage.removeItem(RESUME_ACTION_KEY);
+                if (resumeAction === 'export') setShowExportModal(true);
+                else if (resumeAction === 'publish') setShowPublishModal(true);
+            } catch (err) {
+                console.error('[SketchPage] promote failed:', err);
+                setCloudError(err.message);
+                setSyncStatus('error');
+            } finally {
+                if (!draft?.state) skipNextDirtyRef.current = true;
+                setLoading(false);
+            }
+        };
+
+        if (existingId && !isAnonymous && isLocalId(existingId)) {
+            promoteLocalDraft();
+        } else if (existingId && isAnonymous && isLocalId(existingId)) {
+            const draft = readAnonDraft(mode);
+            if (draft && draft.id === existingId) {
+                hydrateLocal(draft);
+            } else {
+                // Stale URL (draft cleared/expired) -- start over rather than error out.
+                startFreshLocalDraft();
+            }
+        } else if (existingId) {
+            // Either an authenticated user opening a real sketch, or an anonymous
+            // visitor hitting a real sketch's URL directly (e.g. a share link) --
+            // the latter simply 401s through the existing error path below, same
+            // as any other unauthorized fetch; not part of the anonymous funnel.
             (async () => {
                 try {
                     setLoading(true);
@@ -125,6 +254,8 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                     setLoading(false);
                 }
             })();
+        } else if (isAnonymous) {
+            startFreshLocalDraft();
         } else {
             (async () => {
                 try {
@@ -144,7 +275,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 }
             })();
         }
-    }, [mode]);
+    }, [mode, authResolved, isAnonymous]);
 
     // ── Mirror state-derived values to TopNav ─────────────────────────────────
     useEffect(() => {
@@ -235,6 +366,16 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         const currentState = stateRef.current;
         if (!currentState) return false;
 
+        // Anonymous: "sync" writes to the local draft slot only -- never a network
+        // call. This is the single choke point behind autosave/visibility-change/leave,
+        // so branching here is what makes "zero network calls while anonymous" real.
+        if (isAnonymous) {
+            writeAnonDraft(mode, id, buildSyncPayload(currentState));
+            isDirtyRef.current = false;
+            setIsDirty(false);
+            return true;
+        }
+
         isSyncingRef.current = true;
         setSyncStatus('syncing');
         try {
@@ -257,7 +398,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         } finally {
             isSyncingRef.current = false;
         }
-    }, [buildSyncPayload]);
+    }, [buildSyncPayload, isAnonymous, mode]);
 
     // BF7 -- the export job reads its sceneGraph from the last-saved S3
     // copy (server-side), not from what the client just sent as slideIds.
@@ -269,10 +410,23 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     // but reports a real ok/reason instead of showing the leave dialog
     // (which talks about navigating away, not exporting).
     const ensureSavedForExport = useCallback(async () => {
+        if (isAnonymous) {
+            setShowExportModal(false);
+            goToSignup('export', 'export');
+            return { ok: false, reason: 'signup-required' };
+        }
         if (!isDirtyRef.current) return { ok: true };
         if (isOfflineRef.current) return { ok: false, reason: 'offline' };
         const ok = await runSync();
         return { ok, reason: ok ? null : 'save-failed' };
+    }, [runSync, isAnonymous, goToSignup]);
+
+    // Anonymous "Sync" click: still writes the local draft (harmless, genuinely
+    // useful), but softly nudges toward signup rather than doing nothing -- editing
+    // stays uninterrupted, this is never a hard gate.
+    const handleGuestSyncClick = useCallback(() => {
+        runSync();
+        setGuestToast({ key: 'guest-sync', message: copyFor('banner') });
     }, [runSync]);
 
     // Periodic auto-sync every 60 s
@@ -292,7 +446,30 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         }
         isDirtyRef.current = true;
         setIsDirty(true);
+        hasEditedRef.current = true;
     }, [state, loading]);
+
+    // ── Guest conversion prompts (anonymous only) ─────────────────────────────
+    // One-time toast right after the first real edit -- hasEditedRef (not isDirty,
+    // which autosave resets every 60s) is what "first edit ever this session" means.
+    useEffect(() => {
+        if (!isAnonymous || loading) return;
+        if (firstEditToastShownRef.current || !hasEditedRef.current) return;
+        firstEditToastShownRef.current = true;
+        setGuestToast({ key: 'first-edit', message: copyFor('first-edit') });
+    }, [isAnonymous, loading, state]);
+
+    // One nudge after 5 minutes of an anonymous session that actually did something --
+    // never fires for a visitor who just looked around, never fires twice.
+    useEffect(() => {
+        if (!isAnonymous) return;
+        const timer = setTimeout(() => {
+            if (nudgeShownRef.current || !hasEditedRef.current) return;
+            nudgeShownRef.current = true;
+            setGuestToast({ key: 'nudge', message: copyFor('nudge') });
+        }, 5 * 60 * 1000);
+        return () => clearTimeout(timer);
+    }, [isAnonymous]);
 
     // ── Network status ────────────────────────────────────────────────────────
     useEffect(() => {
@@ -362,11 +539,15 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
             e.returnValue = navigator.onLine
                 ? 'You have unsaved changes. We will try to save them.'
                 : 'You have unsaved changes. There is no network connection — your changes will be lost if you leave.';
-            // Attempt a keepalive save even as the page unloads (online only)
-            if (navigator.onLine) {
-                const id = sketchIdRef.current;
-                const s  = stateRef.current;
-                if (id && s) {
+            // Attempt a keepalive save even as the page unloads (online only). Anonymous:
+            // a synchronous localStorage write instead -- no network keepalive needed,
+            // and localStorage is safe to touch during unload unlike an async fetch.
+            const id = sketchIdRef.current;
+            const s  = stateRef.current;
+            if (id && s) {
+                if (isAnonymous) {
+                    writeAnonDraft(mode, id, buildSyncPayload(s));
+                } else if (navigator.onLine) {
                     const payload = buildSyncPayload(s);
                     syncSceneGraphKeepalive(id, payload, s.name);
                 }
@@ -375,7 +556,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         };
         window.addEventListener('beforeunload', handleBeforeUnload);
         return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-    }, [buildSyncPayload]);
+    }, [buildSyncPayload, isAnonymous, mode]);
 
     // ── Loading / error screens ───────────────────────────────────────────────
     if (loading) {
@@ -430,9 +611,9 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                         : SketchActions.updateIllustrationName(name)
                 )}
                 syncStatus={syncStatus}
-                onSyncClick={readOnly ? showReadOnlyNotice : runSync}
+                onSyncClick={readOnly ? showReadOnlyNotice : (isAnonymous ? handleGuestSyncClick : runSync)}
                 onExportClick={() => setShowExportModal(true)}
-                onPublishClick={(adminMode || readOnly) ? undefined : () => setShowPublishModal(true)}
+                onPublishClick={(adminMode || readOnly) ? undefined : (isAnonymous ? () => goToSignup('publish', 'publish') : () => setShowPublishModal(true))}
                 onMethodsClick={mode === 'poster' ? undefined : () => setShowMethodsModal(true)}
             />
 
@@ -467,6 +648,58 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 </div>
             )}
 
+            {/* ── Persistent guest-mode indicator (anonymous only, never auto-dismisses) --
+                 a small floating pill, same footprint/spirit as the read-only badge below,
+                 so it never displaces the editor chrome the way a full-width bar did. ── */}
+            {isAnonymous && (
+                <div style={{
+                    position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)',
+                    zIndex: 9997, display: 'flex', alignItems: 'center', gap: '8px',
+                    background: '#2D4A3E', color: '#EFF1E9',
+                    borderRadius: '100px', padding: '6px 8px 6px 14px',
+                    boxShadow: '0 4px 14px rgba(0,0,0,0.16)',
+                    fontFamily: 'Inter, sans-serif', fontSize: '12.5px', fontWeight: 600,
+                }}>
+                    <span>Guest mode</span>
+                    <button
+                        type="button"
+                        onClick={() => goToSignup('banner')}
+                        style={{
+                            background: '#4CAF8E', color: '#0F241B', border: 'none',
+                            borderRadius: '999px', padding: '4px 12px', fontWeight: 600,
+                            fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap',
+                        }}
+                    >
+                        Sign up to save
+                    </button>
+                </div>
+            )}
+
+            {/* ── Guest limit reached (2 slides / 1 poster) ── */}
+            <ConfirmDialog
+                visible={limitDialog.visible}
+                variant="default"
+                title="You've hit the free limit"
+                message={copyFor(limitDialog.reason)}
+                onBackdropClick={() => setLimitDialog({ visible: false, reason: null })}
+                actions={[
+                    { label: 'Maybe later', variant: 'secondary', onClick: () => setLimitDialog({ visible: false, reason: null }) },
+                    { label: 'Sign up', variant: 'primary', onClick: () => goToSignup(limitDialog.reason) },
+                ]}
+            />
+
+            {/* ── Guest conversion toast (first edit / 5-minute nudge / manual sync) ── */}
+            <MessageBox
+                visible={!!guestToast}
+                type="info"
+                mode="toast"
+                position="top-center"
+                message={guestToast?.message}
+                duration={8000}
+                actions={[{ label: 'Sign up', variant: 'primary', onClick: () => goToSignup(guestToast?.key === 'guest-sync' ? 'banner' : guestToast?.key) }]}
+                onClose={() => setGuestToast(null)}
+            />
+
             {/* ── Read-only edit-attempt toast ── */}
             <MessageBox
                 visible={!!readOnlyNotice}
@@ -481,7 +714,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
             {/* ── Offline dirty banner ── */}
             {isOffline && isDirty && (
                 <div style={{
-                    position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)',
+                    position: 'fixed', top: isAnonymous ? '64px' : '12px', left: '50%', transform: 'translateX(-50%)',
                     zIndex: 9999, display: 'flex', alignItems: 'flex-start', gap: '10px',
                     background: '#2D4A3E', color: '#EFF1E9',
                     border: '1px solid #1f352c',

@@ -1,7 +1,7 @@
 import './App.css'
-import { Routes, Route, Navigate } from 'react-router-dom'
-import { AuthPage, SketchPage, DashboardPage, ExportRendererPage, TemplatesPage, LearningHubPage, StoragePage, SupportPage, AdminIconsPage, AdminIconEditorPage, AdminTemplatesPage, AdminUsersPage, WorkspacePickerPage, OrganizationSettingsPage, JoinRequestReviewPage, ShareLinkRedirectPage } from '@/pages';
-import { ProtectedAppLayout, DashboardLayout, DashboardSidebarLayout, AdminRoute } from '@/layouts';
+import { Routes, Route } from 'react-router-dom'
+import { AuthPage, SketchPage, DashboardPage, ExportRendererPage, TemplatesPage, LearningHubPage, StoragePage, SupportPage, AdminIconsPage, AdminIconEditorPage, AdminTemplatesPage, AdminUsersPage, WorkspacePickerPage, OrganizationSettingsPage, JoinRequestReviewPage, ShareLinkRedirectPage, LandingPage, VerifyPage } from '@/pages';
+import { ProtectedAppLayout, DashboardLayout, DashboardSidebarLayout, AdminRoute, PublicLayout } from '@/layouts';
 import { DatasetUploadPage as GraphPage } from '@/features/graph';
 import { DatasetAndGraphIllustrationPage } from '@/features/dataset';
 
@@ -9,10 +9,22 @@ function App() {
     return (
         <>
             <Routes>
-                <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 <Route path="/login" element={<AuthPage />} />
                 {/* Headless route for internal export microservice */}
                 <Route path="/export-renderer" element={<ExportRendererPage />} />
+                {/* Public verification page -- no chrome, no auth check, reachable by anyone
+                    with the link (e.g. cited in a paper). See PublishController.getVerification. */}
+                <Route path="/verify/:publishedSketchId" element={<VerifyPage />} />
+                {/* Unauthenticated funnel: landing + public template gallery under the lightweight
+                    PublicLayout (logo + Sign in/Sign up), and the illustration/poster editor itself
+                    reachable pre-signup -- SketchPage branches its own behavior on auth status
+                    (see its isAnonymous handling) rather than being duplicated as a separate route. */}
+                <Route element={<PublicLayout />}>
+                    <Route path="/" element={<LandingPage />} />
+                    <Route path="/templates" element={<TemplatesPage />} />
+                </Route>
+                <Route path="/illustration" element={<SketchPage />} />
+                <Route path="/poster" element={<SketchPage mode="poster" />} />
                 <Route element={<ProtectedAppLayout />}>
                     {/* No DashboardLayout chrome — a pre-app entry screen, same spirit as /login */}
                     <Route path="/workspaces" element={<WorkspacePickerPage />} />
@@ -41,8 +53,6 @@ function App() {
                             </Route>
                         </Route>
                     </Route>
-                    <Route path="/illustration" element={<SketchPage />} />
-                    <Route path="/poster" element={<SketchPage mode="poster" />} />
                     <Route path="/graph" element={<GraphPage />} />
                     <Route path="/analysis" element={<DatasetAndGraphIllustrationPage />} />
                     <Route element={<AdminRoute />}>
