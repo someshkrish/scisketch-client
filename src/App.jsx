@@ -1,6 +1,6 @@
 import './App.css'
 import { Routes, Route } from 'react-router-dom'
-import { AuthPage, SketchPage, DashboardPage, ExportRendererPage, TemplatesPage, LearningHubPage, StoragePage, SupportPage, AdminIconsPage, AdminIconEditorPage, AdminTemplatesPage, AdminUsersPage, WorkspacePickerPage, OrganizationSettingsPage, JoinRequestReviewPage, ShareLinkRedirectPage, LandingPage, VerifyPage } from '@/pages';
+import { AuthPage, SketchPage, DashboardPage, ExportRendererPage, TemplatesPage, LearningHubPage, StoragePage, SupportPage, AdminIconsPage, AdminIconEditorPage, AdminTemplatesPage, AdminUsersPage, WorkspacePickerPage, OrganizationSettingsPage, AccountSettingsPage, JoinRequestReviewPage, ShareLinkRedirectPage, LandingPage, VerifyPage } from '@/pages';
 import { ProtectedAppLayout, DashboardLayout, DashboardSidebarLayout, AdminRoute, PublicLayout } from '@/layouts';
 import { DatasetUploadPage as GraphPage } from '@/features/graph';
 import { DatasetAndGraphIllustrationPage } from '@/features/dataset';
@@ -43,6 +43,7 @@ function App() {
                             <Route path="/dashboard/storage" element={<StoragePage />} />
                             <Route path="/dashboard/support" element={<SupportPage />} />
                             <Route path="/dashboard/organization" element={<OrganizationSettingsPage />} />
+                            <Route path="/dashboard/account" element={<AccountSettingsPage />} />
                             {/* Reached via a notification's "Review" link — renders inside the same
                                 dashboard chrome (sidebar/topbar), not a standalone page. */}
                             <Route path="/organizations/:orgId/join-requests/:requestId" element={<JoinRequestReviewPage />} />

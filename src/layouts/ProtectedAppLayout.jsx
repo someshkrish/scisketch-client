@@ -5,9 +5,15 @@ import { brand } from '@/theme/colors';
 
 export default function ProtectedAppLayout() {
     const location = useLocation();
-    const { status } = useAuth();
+    const { status, profile } = useAuth();
 
-    if (status === 'loading') {
+    // Only gate on the very first load (no profile yet) -- a later refreshSession() call
+    // (e.g. after changing a password) also passes through 'loading' momentarily, and
+    // gating on that too would unmount every already-authenticated page underneath this
+    // layout for that instant, wiping their local state (a just-set success message, an
+    // in-progress form) for no reason -- the already-fetched profile is still valid to
+    // render against while the refresh is in flight.
+    if (status === 'loading' && !profile) {
         return (
             <div className="min-h-screen flex items-center justify-center" style={{ background: brand.surface }}>
                 <div className="flex items-center gap-3 px-5 py-4 rounded-2xl bg-white shadow-[0_18px_60px_rgba(0,0,0,0.08)]">
@@ -20,7 +26,14 @@ export default function ProtectedAppLayout() {
         );
     }
 
-    if (status !== 'authenticated') {
+    // Only a confirmed 'anonymous' result redirects -- 'loading' with a still-present
+    // profile (a background refreshSession(), not the initial load) must NOT hit this,
+    // or it would briefly navigate to /login and back the instant any page calls
+    // refreshSession() while already authenticated, remounting everything under this
+    // layout for nothing every time (this was happening silently: a full round-trip
+    // through /login and back is fast enough to never show in the URL bar, but it still
+    // unmounts and remounts the whole subtree, wiping local component state).
+    if (status === 'anonymous') {
         return <Navigate to="/login" replace state={{ from: location }} />;
     }
 

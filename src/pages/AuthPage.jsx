@@ -2,22 +2,9 @@ import { useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { copyFor } from '@/features/auth/signupReasons';
 import { ArrowRight, Loader2, Lock, Mail, UserCircle2 } from 'lucide-react';
-import { FaGoogle, FaMicrosoft } from 'react-icons/fa';
 import { useAuth } from '@/features/auth';
+import SocialLoginButtons, { providerLabel } from '@/features/auth/components/SocialLoginButtons';
 import { brand } from '@/theme/colors';
-
-const providerMeta = {
-    google: {
-        label: 'Google',
-        icon: FaGoogle,
-        className: 'text-[#6B8F78]',
-    },
-    microsoft: {
-        label: 'Microsoft',
-        icon: FaMicrosoft,
-        className: 'text-[#6B8F78]',
-    },
-};
 
 export default function AuthPage() {
     const location = useLocation();
@@ -120,7 +107,7 @@ export default function AuthPage() {
 
                             {oauthStatus === 'unconfigured' && oauthProvider && (
                                 <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                                    {providerMeta[oauthProvider]?.label || oauthProvider} sign-in is visible in the UI but not yet configured on the backend.
+                                    {providerLabel(oauthProvider)} sign-in is visible in the UI but not yet configured on the backend.
                                 </div>
                             )}
 
@@ -130,31 +117,8 @@ export default function AuthPage() {
                                 </div>
                             )}
 
-                            <div className="mt-6 grid gap-3">
-                                {Object.entries(providerMeta).map(([provider, meta]) => {
-                                    const Icon = meta.icon;
-                                    return (
-                                        <button
-                                            key={provider}
-                                            type="button"
-                                            onClick={() => handleProviderLogin(provider)}
-                                            className="flex items-center justify-between rounded-2xl border px-4 py-3 text-sm font-medium transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_35px_rgba(0,0,0,0.08)]"
-                                            style={{
-                                                borderColor: providers[provider]?.enabled ? brand.border : '#E6E7E8',
-                                                color: brand.primary,
-                                                background: providers[provider]?.enabled ? '#FFFFFF' : '#F8F8F7',
-                                            }}
-                                        >
-                                            <span className="flex items-center gap-3">
-                                                <Icon className={`h-4 w-4 ${meta.className}`} />
-                                                Continue with {meta.label}
-                                            </span>
-                                            <span className="text-xs" style={{ color: providers[provider]?.enabled ? '#5A6872' : '#A1A9B0' }}>
-                                                {providers[provider]?.enabled ? 'Enabled' : 'Configure'}
-                                            </span>
-                                        </button>
-                                    );
-                                })}
+                            <div className="mt-6">
+                                <SocialLoginButtons providers={providers} onSelect={handleProviderLogin} />
                             </div>
 
                             <div className="my-6 flex items-center gap-3">

@@ -12,6 +12,7 @@ export { default as AdminTemplatesPage } from './AdminTemplatesPage';
 export { default as AdminUsersPage } from './AdminUsersPage';
 export { default as WorkspacePickerPage } from './WorkspacePickerPage';
 export { default as OrganizationSettingsPage } from './OrganizationSettingsPage';
+export { default as AccountSettingsPage } from './AccountSettingsPage';
 export { default as JoinRequestReviewPage } from './JoinRequestReviewPage';
 export { default as ShareLinkRedirectPage } from './ShareLinkRedirectPage';
 export { default as LandingPage } from './LandingPage';

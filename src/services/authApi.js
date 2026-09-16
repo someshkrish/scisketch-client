@@ -77,6 +77,26 @@ export async function switchWorkspace(orgId) {
     return payload;
 }
 
+/** Sets a password (an OAuth-only account with none yet -- omit `currentPassword`) or
+ * changes an existing one (`currentPassword` required, verified server-side). One
+ * endpoint either way -- see AuthService.setOrChangePassword. The server reissues the
+ * session cookie (sessionVersion bumps, invalidating every other open session/device),
+ * so the caller should refresh auth state (useAuth().refreshSession) after this to pick
+ * up the updated `hasPassword`/`providers`. */
+export async function setPassword({ currentPassword, newPassword } = {}) {
+    const response = await fetch('/api/auth/v1/password', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const payload = await parseJson(response);
+    if (!response.ok) {
+        throw new Error(payload?.error || 'Unable to update password.');
+    }
+    return payload;
+}
+
 export async function logout() {
     const response = await fetch('/api/auth/v1/logout', {
         method: 'POST',

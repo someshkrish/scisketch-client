@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Search, Settings, ChevronDown, LogOut, User, Building2 } from 'lucide-react';
+import { Search, ChevronDown, LogOut, User, Building2 } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useAuth } from '@/features/auth';
 import { WorkspacePickerPopup } from '@/features/organization';
@@ -178,11 +178,6 @@ export default function TopNavBar() {
                 {/* Bell */}
                 <NotificationBell />
 
-                {/* Settings */}
-                <button style={iconBtnStyle}>
-                    <Settings size={16} color={brand.primary} />
-                </button>
-
                 {/* Profile */}
                 <div ref={profileRef} style={{ position: 'relative' }}>
                     <button
@@ -270,7 +265,7 @@ export default function TopNavBar() {
                             </div>
                             <div style={{ padding: '6px' }}>
                                 {[
-                                    { icon: <User size={14} />, label: 'Account settings' },
+                                    { icon: <User size={14} />, label: 'Account settings', onClick: () => { setProfileOpen(false); navigate('/dashboard/account'); } },
                                     { icon: <Building2 size={14} />, label: 'Switch workspace', onClick: () => { setProfileOpen(false); setWorkspacePickerOpen(true); } },
                                 ].map(item => (
                                     <button key={item.label} onClick={item.onClick} style={menuItemStyle(false)}>
