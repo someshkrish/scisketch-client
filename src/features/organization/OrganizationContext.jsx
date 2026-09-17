@@ -43,7 +43,7 @@ function writeStoredActiveOrgId(orgId) {
 }
 
 export function OrganizationProvider({ children }) {
-    const { isAuthenticated } = useAuth();
+    const { isAuthenticated, status } = useAuth();
     const [workspaces, setWorkspaces] = useState([]);
     const [activeOrgId, setActiveOrgIdState] = useState(readStoredActiveOrgId);
     const [loading, setLoading] = useState(false);
@@ -70,6 +70,14 @@ export function OrganizationProvider({ children }) {
     };
 
     useEffect(() => {
+        // AuthContext's status starts 'loading' (isAuthenticated=false) for the one render
+        // before getMe() resolves one way or the other -- treating that the same as a real
+        // "not authenticated" here would wipe activeOrgId (freshly seeded from localStorage
+        // by useState(readStoredActiveOrgId) above) to null before refresh() ever runs, and
+        // it can never be recovered afterward (nothing re-derives it from storage a second
+        // time) -- every full reload, switchTo's included, would permanently fall back to
+        // the home org regardless of what was actually stored. Wait for a real answer.
+        if (status === 'loading') return;
         if (isAuthenticated) {
             refresh();
         } else {
@@ -77,7 +85,7 @@ export function OrganizationProvider({ children }) {
             setActiveOrgIdState(null);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isAuthenticated]);
+    }, [isAuthenticated, status]);
 
     // Async, and deliberately never resolves back to a caller that then renders
     // something -- a full reload is coming. `writeStoredActiveOrgId` still runs

@@ -8,14 +8,22 @@ import WorkspacePickerCard from './WorkspacePickerCard';
  */
 export default function WorkspacePickerPopup({ onClose, onSwitched }) {
     const cardRef = useRef(null);
+    // Suspends outside-click/Escape handling while WorkspacePickerCard has its own
+    // ConfirmDialog (leave-organization) open -- that dialog portals to document.body,
+    // so it isn't inside cardRef's DOM subtree and would otherwise read as "outside"
+    // and close this whole popup out from under it. See WorkspacePickerCard's
+    // onModalStateChange docstring.
+    const nestedDialogOpenRef = useRef(false);
 
     useEffect(() => {
         function handleMouseDown(e) {
+            if (nestedDialogOpenRef.current) return;
             if (cardRef.current && !cardRef.current.contains(e.target)) {
                 onClose();
             }
         }
         function handleKeyDown(e) {
+            if (nestedDialogOpenRef.current) return;
             if (e.key === 'Escape') onClose();
         }
         document.addEventListener('mousedown', handleMouseDown);
@@ -35,7 +43,10 @@ export default function WorkspacePickerPopup({ onClose, onSwitched }) {
                 ref={cardRef}
                 className="w-full max-w-md mx-4 rounded-[28px] border border-black/5 bg-white p-9 shadow-[0_18px_60px_rgba(0,0,0,0.08)]"
             >
-                <WorkspacePickerCard onContinue={() => onSwitched?.()} />
+                <WorkspacePickerCard
+                    onContinue={() => onSwitched?.()}
+                    onModalStateChange={(open) => { nestedDialogOpenRef.current = open; }}
+                />
             </div>
         </div>
     );

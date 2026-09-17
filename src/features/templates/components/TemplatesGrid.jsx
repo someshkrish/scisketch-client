@@ -7,6 +7,7 @@ import PosterCard from './PosterCard';
 import CreatorCard from './CreatorCard';
 import TemplateDetailModal from './TemplateDetailModal';
 import { listPublishedTemplates, listCreators } from '@/services';
+import { useI18n } from '@/features/i18n';
 
 import { mockCreators } from '../data/mockTemplates';
 
@@ -17,6 +18,7 @@ export default function TemplatesGrid({
     sortBy,
     viewMode
 }) {
+    const { t } = useI18n();
     const [searchParams, setSearchParams] = useSearchParams();
     const detailParam = searchParams.get('detail');
 
@@ -94,7 +96,7 @@ export default function TemplatesGrid({
             setInitialLoading(false);
         } catch (err) {
             console.error("Failed to fetch page of templates", err);
-            setError("Could not load community templates");
+            setError(t('templates.loadError'));
             setInitialLoading(false);
         } finally {
             isFetchingRef.current = false;
@@ -156,7 +158,7 @@ export default function TemplatesGrid({
                     className="mt-2 px-4 py-1.5 bg-[#C53030] text-white text-[12px] font-semibold rounded-lg flex items-center gap-1.5 hover:opacity-90 transition-opacity cursor-pointer"
                 >
                     <RefreshCw size={12} />
-                    Try Again
+                    {t('common.tryAgain')}
                 </button>
             </div>
         );
@@ -297,6 +299,7 @@ function SkeletonGrid({ viewMode }) {
 }
 
 function EmptyResultsState() {
+    const { t } = useI18n();
     return (
         <div style={{
             display: 'flex',
@@ -317,7 +320,7 @@ function EmptyResultsState() {
                 fontSize: '16px',
                 color: brand.primary
             }}>
-                No templates found
+                {t('templates.noTemplatesFound')}
             </h3>
             <p style={{
                 margin: 0,
@@ -327,7 +330,7 @@ function EmptyResultsState() {
                 maxWidth: '300px',
                 lineHeight: 1.5
             }}>
-                Try adjusting your search filters or choosing a different category to explore.
+                {t('templates.noTemplatesFoundDescription')}
             </p>
         </div>
     );

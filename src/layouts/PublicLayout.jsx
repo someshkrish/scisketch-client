@@ -1,5 +1,6 @@
 import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { brand } from '@/theme/colors';
+import { useI18n, LanguageSwitcher } from '@/features/i18n';
 
 /** Chrome for unauthenticated surfaces (landing, public template gallery) --
  * a logo plus Sign in/Sign up, not the dashboard's TopNavBar (which assumes a
@@ -7,6 +8,7 @@ import { brand } from '@/theme/colors';
  * all -- it's deliberately reachable regardless of session state. */
 export default function PublicLayout() {
     const navigate = useNavigate();
+    const { t } = useI18n();
 
     return (
         <div className="min-h-screen" style={{ background: brand.surface }}>
@@ -18,13 +20,14 @@ export default function PublicLayout() {
                     <img src="/big%20logo%202.png" alt="SciSketch" className="h-8 w-auto object-contain" />
                 </Link>
                 <div className="flex items-center gap-3">
+                    <LanguageSwitcher />
                     <button
                         type="button"
                         onClick={() => navigate('/login')}
                         className="rounded-xl px-4 py-2 text-sm font-medium transition-colors"
                         style={{ color: brand.primary }}
                     >
-                        Sign in
+                        {t('common.signIn')}
                     </button>
                     <button
                         type="button"
@@ -32,7 +35,7 @@ export default function PublicLayout() {
                         className="rounded-xl px-4 py-2 text-sm font-semibold transition-transform hover:-translate-y-0.5"
                         style={{ background: brand.primary, color: brand.white }}
                     >
-                        Sign up
+                        {t('common.signUp')}
                     </button>
                 </div>
             </header>

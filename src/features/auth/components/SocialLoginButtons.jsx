@@ -1,5 +1,6 @@
 import { OAUTH_PROVIDERS, providerLabel } from '@/features/auth/providerIcons';
 import { brand } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
 
 export { providerLabel };
 
@@ -13,6 +14,7 @@ export { providerLabel };
  * disabled affordance here.
  */
 export default function SocialLoginButtons({ providers = {}, onSelect }) {
+    const { t } = useI18n();
     return (
         <div className="flex gap-3">
             {OAUTH_PROVIDERS.map(({ id, label, icon: Icon }) => {
@@ -21,8 +23,8 @@ export default function SocialLoginButtons({ providers = {}, onSelect }) {
                     <button
                         key={id}
                         type="button"
-                        title={`Continue with ${label}`}
-                        aria-label={`Continue with ${label}`}
+                        title={t('auth.continueWith', { provider: label })}
+                        aria-label={t('auth.continueWith', { provider: label })}
                         onClick={() => onSelect(id)}
                         className="group relative flex h-14 flex-1 items-center justify-center rounded-2xl border bg-white transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_rgba(45,74,62,0.12)] active:translate-y-0 active:shadow-none"
                         style={{

@@ -1,40 +1,27 @@
 import { Search, ChevronDown, LayoutGrid, List } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { CustomDropdown } from '@/components/ui';
+import { useI18n } from '@/features/i18n';
 
+// `value` is the literal string sent to the backend (matched against real category/
+// layout data server-side) and must stay in English regardless of locale -- only
+// `labelKey` (resolved via t() in the component) is ever shown to the user.
 const ILLUSTRATION_CATEGORIES = [
-    'AI & Drug Discovery',
-    'Top Disease Mechanisms',
-    'Activity Sheets',
-    'Agriculture & Plants',
-    'Anatomy & Clinical',
-    'Cancer',
-    'Chemistry',
-    'E-Cards',
-    'Ecology'
+    { value: 'AI & Drug Discovery', labelKey: 'templates.category.aiDrugDiscovery' },
+    { value: 'Top Disease Mechanisms', labelKey: 'templates.category.topDiseaseMechanisms' },
+    { value: 'Activity Sheets', labelKey: 'templates.category.activitySheets' },
+    { value: 'Agriculture & Plants', labelKey: 'templates.category.agriculturePlants' },
+    { value: 'Anatomy & Clinical', labelKey: 'templates.category.anatomyClinical' },
+    { value: 'Cancer', labelKey: 'templates.category.cancer' },
+    { value: 'Chemistry', labelKey: 'templates.category.chemistry' },
+    { value: 'E-Cards', labelKey: 'templates.category.eCards' },
+    { value: 'Ecology', labelKey: 'templates.category.ecology' },
 ];
 
-const POSTER_LAYOUTS = ['Landscape', 'Portrait', 'Square'];
-
-const categoryOptions = [
-    { value: '', label: 'All Categories' },
-    ...ILLUSTRATION_CATEGORIES.map(cat => ({ value: cat, label: cat }))
-];
-
-const layoutOptions = [
-    { value: '', label: 'All Layouts' },
-    ...POSTER_LAYOUTS.map(layout => ({ value: layout, label: layout }))
-];
-
-const creatorSortOptions = [
-    { value: 'popular', label: 'Popular' },
-    { value: 'name', label: 'Alphabetical' }
-];
-
-const templateSortOptions = [
-    { value: 'newest', label: 'Newest first' },
-    { value: 'popular', label: 'Popular' },
-    { value: 'downloads', label: 'Most downloaded' }
+const POSTER_LAYOUTS = [
+    { value: 'Landscape', labelKey: 'templates.layout.landscape' },
+    { value: 'Portrait', labelKey: 'templates.layout.portrait' },
+    { value: 'Square', labelKey: 'templates.layout.square' },
 ];
 
 export default function TemplatesHeader({
@@ -49,12 +36,31 @@ export default function TemplatesHeader({
     setViewMode,
     onSubmitTemplate
 }) {
+    const { t } = useI18n();
     const isCreators = activeTab === 'creators';
 
+    const categoryOptions = [
+        { value: '', label: t('templates.allCategories') },
+        ...ILLUSTRATION_CATEGORIES.map(cat => ({ value: cat.value, label: t(cat.labelKey) })),
+    ];
+    const layoutOptions = [
+        { value: '', label: t('templates.allLayouts') },
+        ...POSTER_LAYOUTS.map(layout => ({ value: layout.value, label: t(layout.labelKey) })),
+    ];
+    const creatorSortOptions = [
+        { value: 'popular', label: t('templates.sort.popular') },
+        { value: 'name', label: t('templates.sort.alphabetical') },
+    ];
+    const templateSortOptions = [
+        { value: 'newest', label: t('templates.sort.newestFirst') },
+        { value: 'popular', label: t('templates.sort.popular') },
+        { value: 'downloads', label: t('templates.sort.mostDownloaded') },
+    ];
+
     const getPlaceholder = () => {
-        if (activeTab === 'illustrations') return 'Search illustrations...';
-        if (activeTab === 'posters') return 'Search posters...';
-        return 'Search creators...';
+        if (activeTab === 'illustrations') return t('templates.searchIllustrations');
+        if (activeTab === 'posters') return t('templates.searchPosters');
+        return t('templates.searchCreators');
     };
 
     return (
@@ -154,7 +160,7 @@ export default function TemplatesHeader({
                         if (!isCreators) e.currentTarget.style.background = brand.primary;
                     }}
                 >
-                    Submit a template
+                    {t('templates.submitATemplate')}
                 </button>
 
                 {/* Sort Dropdown */}
@@ -192,7 +198,7 @@ export default function TemplatesHeader({
                                 justifyContent: 'center',
                                 transition: 'background 0.15s'
                             }}
-                            title="Grid View"
+                            title={t('templates.gridView')}
                         >
                             <LayoutGrid size={15} style={{ color: viewMode === 'grid' ? brand.primary : dashboard.sidebarInactiveText }} />
                         </button>
@@ -209,7 +215,7 @@ export default function TemplatesHeader({
                                 justifyContent: 'center',
                                 transition: 'background 0.15s'
                             }}
-                            title="List View"
+                            title={t('templates.listView')}
                         >
                             <List size={15} style={{ color: viewMode === 'list' ? brand.primary : dashboard.sidebarInactiveText }} />
                         </button>

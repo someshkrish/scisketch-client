@@ -3,6 +3,7 @@ import { X, Building2, Link2, Copy, Check, ChevronRight, ChevronDown } from 'luc
 import { brand, dashboard, feedback } from '@/theme/colors';
 import { useOrganization, OrgMemberPicker } from '@/features/organization';
 import { ConfirmDialog, CustomDropdown } from '@/components/ui';
+import { useI18n } from '@/features/i18n';
 import {
     listShares, createShare, revokeShare, downgradeShare,
     getShareLink, createShareLink, revokeShareLink,
@@ -15,11 +16,6 @@ import {
 // the expanded general-access permission).
 const DROPDOWN_CLASS = 'border border-gray-200 bg-white rounded-lg px-3 py-2 text-[13px] font-semibold text-gray-800 hover:border-gray-300 focus:border-[#2F8F6A] transition-colors font-sans w-full h-[38px] flex items-center justify-between';
 const DROPDOWN_CLASS_COMPACT = 'border-none bg-gray-50 rounded-lg px-2 py-1.5 text-[12px] font-semibold text-gray-800 hover:bg-gray-100 transition-colors font-sans w-full flex items-center justify-between';
-
-const PERMISSION_OPTIONS = [
-    { value: 'VIEW', label: 'Can view' },
-    { value: 'EDIT', label: 'Can edit' },
-];
 
 // Same two-line pure function used elsewhere in this codebase (WorkspacePickerCard.jsx,
 // JoinRequestReviewPage.jsx, OrgMemberPicker.jsx) -- kept local rather than extracted.
@@ -99,6 +95,13 @@ function ShareModalSkeleton() {
  */
 export default function ShareModal({ resourceType, resourceId, resourceName, onClose }) {
     const { activeOrgId, activeOrg } = useOrganization();
+    const { t } = useI18n();
+    const orgName = activeOrg?.name ?? t('sharing.yourOrganization');
+
+    const PERMISSION_OPTIONS = [
+        { value: 'VIEW', label: t('sharing.canView') },
+        { value: 'EDIT', label: t('common.canEdit') },
+    ];
 
     const [shares, setShares] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -295,7 +298,7 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                 </button>
 
                 <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '18px', color: brand.primary, marginBottom: '20px', paddingRight: '24px' }}>
-                    Share "{resourceName}"
+                    {t('sharing.shareTitle', { name: resourceName })}
                 </div>
 
                 {initializing ? (
@@ -305,14 +308,14 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                 ) : (
                     <>
                         <div style={{ marginBottom: '6px', fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '11px', letterSpacing: '0.04em', textTransform: 'uppercase', color: dashboard.sectionSubtitle }}>
-                            Add people
+                            {t('sharing.addPeople')}
                         </div>
 
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
                             <div style={{ flex: 1 }}>
                                 <OrgMemberPicker
                                     orgId={activeOrgId}
-                                    orgName={activeOrg?.name ?? 'your organization'}
+                                    orgName={orgName}
                                     onSelect={handlePickMember}
                                     onSelectEmail={handleSelectEmail}
                                     excludeIds={userShares.map((s) => s.user.id)}
@@ -330,7 +333,7 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                             </div>
                         </div>
                         <div style={{ fontSize: '11px', color: dashboard.sectionSubtitle, marginTop: '6px' }}>
-                            Type a name to search {activeOrg?.name ?? 'your organization'}, or paste any email.
+                            {t('sharing.searchPrompt', { org: orgName })}
                         </div>
 
                         {addError && (
@@ -350,17 +353,17 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                                 }}
                             >
                                 <Building2 size={13} />
-                                {`Share with everyone at ${activeOrg?.name ?? 'your organization'}`}
+                                {t('sharing.shareWithEveryoneAt', { org: orgName })}
                             </button>
                         )}
 
                         <div style={{ fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '11px', letterSpacing: '0.04em', textTransform: 'uppercase', color: dashboard.sectionSubtitle, marginTop: '24px', marginBottom: '10px' }}>
-                            People with access
+                            {t('sharing.peopleWithAccess')}
                         </div>
 
                         {shares.length === 0 ? (
                             <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle, padding: '8px 0' }}>
-                                Only you have access right now.
+                                {t('sharing.onlyYouHaveAccess')}
                             </div>
                         ) : (
                             <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -377,10 +380,10 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                                         )}
                                         <div style={{ flex: 1, minWidth: 0 }}>
                                             <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '13px', color: brand.primary }}>
-                                                {share.user ? share.user.name : `Everyone at ${share.org.name}`}
+                                                {share.user ? share.user.name : t('sharing.everyoneAt', { org: share.org.name })}
                                             </div>
                                             <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '12px', color: dashboard.sectionSubtitle }}>
-                                                {share.user ? share.user.email : 'Organization'}
+                                                {share.user ? share.user.email : t('nav.organization')}
                                             </div>
                                         </div>
                                         <div style={{ width: '108px', flexShrink: 0 }}>
@@ -395,7 +398,7 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                                         </div>
                                         <button
                                             onClick={() => setRemoveTarget(share)}
-                                            title="Remove access"
+                                            title={t('sharing.removeAccess')}
                                             style={{ width: '24px', height: '24px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0 }}
                                         >
                                             <X size={13} color={dashboard.sectionSubtitle} />
@@ -421,11 +424,11 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                                         <Link2 size={14} color={brand.primary} />
                                     </div>
                                     <div style={{ flex: 1, minWidth: 0 }}>
-                                        <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '13px', color: brand.primary }}>General access</div>
+                                        <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '13px', color: brand.primary }}>{t('sharing.generalAccess')}</div>
                                         <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '12px', color: dashboard.sectionSubtitle }}>
-                                            {linkTier === 'off' && 'Restricted · Only people with access can open this'}
-                                            {linkTier === 'org' && `Anyone at ${shareLink?.restrictedToOrg?.name ?? 'your organization'} with the link`}
-                                            {linkTier === 'public' && 'Anyone with the link'}
+                                            {linkTier === 'off' && t('sharing.restrictedDescription')}
+                                            {linkTier === 'org' && t('sharing.anyoneAtWithLink', { org: shareLink?.restrictedToOrg?.name ?? t('sharing.yourOrganization') })}
+                                            {linkTier === 'public' && t('sharing.anyoneWithLink')}
                                         </div>
                                     </div>
                                     {generalAccessOpen ? <ChevronDown size={14} color={dashboard.sectionSubtitle} /> : <ChevronRight size={14} color={dashboard.sectionSubtitle} />}
@@ -439,9 +442,9 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                                                     value={linkTier}
                                                     onChange={handleLinkTierChange}
                                                     options={[
-                                                        { value: 'off', label: 'Restricted' },
-                                                        ...(activeOrgId ? [{ value: 'org', label: `Anyone at ${activeOrg?.name ?? 'your organization'}` }] : []),
-                                                        { value: 'public', label: 'Anyone with the link' },
+                                                        { value: 'off', label: t('sharing.restricted') },
+                                                        ...(activeOrgId ? [{ value: 'org', label: t('sharing.anyoneAtOrg', { org: orgName }) }] : []),
+                                                        { value: 'public', label: t('sharing.anyoneWithLink') },
                                                     ]}
                                                     buttonClassName={DROPDOWN_CLASS}
                                                     menuWidth={280}
@@ -474,7 +477,7 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                                                 />
                                                 <button
                                                     onClick={handleCopyLink}
-                                                    title="Copy link"
+                                                    title={t('sharing.copyLink')}
                                                     style={{
                                                         display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '12.5px',
                                                         color: copied ? feedback.success?.text ?? brand.accent : brand.primary, background: 'none',
@@ -482,7 +485,7 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                                                     }}
                                                 >
                                                     {copied ? <Check size={13} /> : <Copy size={13} />}
-                                                    {copied ? 'Copied' : 'Copy'}
+                                                    {copied ? t('sharing.copied') : t('sharing.copy')}
                                                 </button>
                                             </div>
                                         )}
@@ -500,26 +503,28 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
 
             <ConfirmDialog
                 visible={orgConfirmOpen}
-                title={`Share with everyone at ${activeOrg?.name ?? 'your organization'}?`}
-                message={`Every active member of ${activeOrg?.name ?? 'your organization'} will be able to view this file. You can revoke access anytime.`}
+                title={t('sharing.shareWithOrgTitle', { org: orgName })}
+                message={t('sharing.shareWithOrgMessage', { org: orgName })}
                 saving={orgSharing}
                 onBackdropClick={() => !orgSharing && setOrgConfirmOpen(false)}
                 actions={[
-                    { label: 'Cancel', variant: 'secondary', onClick: () => setOrgConfirmOpen(false) },
-                    { label: 'Share', variant: 'primary', onClick: handleShareWithOrg },
+                    { label: t('common.cancel'), variant: 'secondary', onClick: () => setOrgConfirmOpen(false) },
+                    { label: t('common.share'), variant: 'primary', onClick: handleShareWithOrg },
                 ]}
             />
 
             <ConfirmDialog
                 visible={!!removeTarget}
                 variant="warning"
-                title={`Remove ${removeTarget?.user ? removeTarget.user.name : `Everyone at ${removeTarget?.org?.name}`}'s access?`}
-                message="This will also remove access for anyone who got it through this share."
+                title={t('sharing.removeAccessTitle', {
+                    name: removeTarget?.user ? removeTarget.user.name : t('sharing.everyoneAt', { org: removeTarget?.org?.name }),
+                })}
+                message={t('sharing.removeAccessMessage')}
                 saving={removing}
                 onBackdropClick={() => !removing && setRemoveTarget(null)}
                 actions={[
-                    { label: 'Cancel', variant: 'secondary', onClick: () => setRemoveTarget(null) },
-                    { label: 'Remove', variant: 'danger', onClick: handleRemove },
+                    { label: t('common.cancel'), variant: 'secondary', onClick: () => setRemoveTarget(null) },
+                    { label: t('common.remove'), variant: 'danger', onClick: handleRemove },
                 ]}
             />
         </div>

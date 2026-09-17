@@ -7,7 +7,8 @@ import { ShortcutsHelp, MessageBox, ConfirmDialog } from '@/components/ui';
 import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail, syncSceneGraphKeepalive, getSketch } from '@/services';
 import { posterReducer, createDefaultPosterState } from '@/features/poster';
 import { useAuth } from '@/features/auth';
-import { copyFor } from '@/features/auth/signupReasons';
+import { keyFor } from '@/features/auth/signupReasons';
+import { useI18n } from '@/features/i18n';
 
 const MAX_ANON_SLIDES = 2;
 const RESUME_ACTION_KEY = 'scisketch:resumeAction';
@@ -48,6 +49,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     // initial getMe() is still in flight.
     const navigate = useNavigate();
     const { status } = useAuth();
+    const { t } = useI18n();
     const authResolved = status !== 'loading';
     const isAnonymous = status === 'anonymous';
     const goToSignup = useCallback((reason, resumeAction) => {
@@ -426,7 +428,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     // stays uninterrupted, this is never a hard gate.
     const handleGuestSyncClick = useCallback(() => {
         runSync();
-        setGuestToast({ key: 'guest-sync', message: copyFor('banner') });
+        setGuestToast({ key: 'guest-sync', message: t(keyFor('banner')) });
     }, [runSync]);
 
     // Periodic auto-sync every 60 s
@@ -456,7 +458,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         if (!isAnonymous || loading) return;
         if (firstEditToastShownRef.current || !hasEditedRef.current) return;
         firstEditToastShownRef.current = true;
-        setGuestToast({ key: 'first-edit', message: copyFor('first-edit') });
+        setGuestToast({ key: 'first-edit', message: t(keyFor('first-edit')) });
     }, [isAnonymous, loading, state]);
 
     // One nudge after 5 minutes of an anonymous session that actually did something --
@@ -466,7 +468,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         const timer = setTimeout(() => {
             if (nudgeShownRef.current || !hasEditedRef.current) return;
             nudgeShownRef.current = true;
-            setGuestToast({ key: 'nudge', message: copyFor('nudge') });
+            setGuestToast({ key: 'nudge', message: t(keyFor('nudge')) });
         }, 5 * 60 * 1000);
         return () => clearTimeout(timer);
     }, [isAnonymous]);
@@ -660,7 +662,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                     boxShadow: '0 4px 14px rgba(0,0,0,0.16)',
                     fontFamily: 'Inter, sans-serif', fontSize: '12.5px', fontWeight: 600,
                 }}>
-                    <span>Guest mode</span>
+                    <span>{t('auth.guestMode')}</span>
                     <button
                         type="button"
                         onClick={() => goToSignup('banner')}
@@ -670,7 +672,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                             fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap',
                         }}
                     >
-                        Sign up to save
+                        {t('auth.signUpToSave')}
                     </button>
                 </div>
             )}
@@ -679,12 +681,12 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
             <ConfirmDialog
                 visible={limitDialog.visible}
                 variant="default"
-                title="You've hit the free limit"
-                message={copyFor(limitDialog.reason)}
+                title={t('auth.freeLimitReached')}
+                message={t(keyFor(limitDialog.reason))}
                 onBackdropClick={() => setLimitDialog({ visible: false, reason: null })}
                 actions={[
-                    { label: 'Maybe later', variant: 'secondary', onClick: () => setLimitDialog({ visible: false, reason: null }) },
-                    { label: 'Sign up', variant: 'primary', onClick: () => goToSignup(limitDialog.reason) },
+                    { label: t('common.maybeLater'), variant: 'secondary', onClick: () => setLimitDialog({ visible: false, reason: null }) },
+                    { label: t('common.signUp'), variant: 'primary', onClick: () => goToSignup(limitDialog.reason) },
                 ]}
             />
 

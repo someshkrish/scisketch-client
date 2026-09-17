@@ -3,12 +3,14 @@ import { Link, useParams } from 'react-router-dom';
 import { BadgeCheck, Loader2 } from 'lucide-react';
 import { getVerification } from '@/services';
 import { brand } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
 
 /** Public, unauthenticated provenance page for a published creation -- the
  * target of a "verification link" someone can cite in a paper without an
  * account. No dashboard chrome, no auth check -- reachable by anyone. */
 export default function VerifyPage() {
     const { publishedSketchId } = useParams();
+    const { t } = useI18n();
     const [record, setRecord] = useState(null);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(true);
@@ -22,7 +24,7 @@ export default function VerifyPage() {
                 if (!cancelled) setRecord(data);
             })
             .catch((err) => {
-                if (!cancelled) setError(err.message || 'This publication could not be found.');
+                if (!cancelled) setError(err.message || t('verify.notFound'));
             })
             .finally(() => {
                 if (!cancelled) setLoading(false);
@@ -42,7 +44,7 @@ export default function VerifyPage() {
                 {loading && (
                     <div className="flex items-center gap-3 text-sm" style={{ color: brand.primary }}>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        Loading verification record...
+                        {t('verify.loading')}
                     </div>
                 )}
 
@@ -59,7 +61,7 @@ export default function VerifyPage() {
                             style={{ background: '#E8F5E9', color: brand.accent, width: 'fit-content' }}
                         >
                             <BadgeCheck className="h-3.5 w-3.5" />
-                            Verified SciSketch publication
+                            {t('verify.badge')}
                         </div>
 
                         <h1 className="text-2xl font-semibold" style={{ color: brand.primary }}>
@@ -80,20 +82,20 @@ export default function VerifyPage() {
 
                         <dl className="mt-6 grid grid-cols-2 gap-4 text-sm">
                             <div>
-                                <dt className="font-medium" style={{ color: brand.primary }}>Creator</dt>
+                                <dt className="font-medium" style={{ color: brand.primary }}>{t('verify.creator')}</dt>
                                 <dd style={{ color: '#5A6B63' }}>
                                     {record.creator?.name}
                                     {record.creator?.institution ? ` · ${record.creator.institution}` : ''}
                                 </dd>
                             </div>
                             <div>
-                                <dt className="font-medium" style={{ color: brand.primary }}>Published</dt>
+                                <dt className="font-medium" style={{ color: brand.primary }}>{t('verify.published')}</dt>
                                 <dd style={{ color: '#5A6B63' }}>
                                     {record.publishedAt ? new Date(record.publishedAt).toLocaleDateString() : '—'}
                                 </dd>
                             </div>
                             <div className="col-span-2">
-                                <dt className="font-medium" style={{ color: brand.primary }}>Verification ID</dt>
+                                <dt className="font-medium" style={{ color: brand.primary }}>{t('verify.verificationId')}</dt>
                                 <dd className="break-all font-mono text-xs" style={{ color: '#5A6B63' }}>
                                     {record.publishedSketchId}
                                 </dd>
@@ -102,19 +104,19 @@ export default function VerifyPage() {
 
                         {record.description && (
                             <div className="mt-6">
-                                <h2 className="text-sm font-medium" style={{ color: brand.primary }}>Description</h2>
+                                <h2 className="text-sm font-medium" style={{ color: brand.primary }}>{t('verify.description')}</h2>
                                 <p className="mt-1 text-sm" style={{ color: '#5A6B63' }}>{record.description}</p>
                             </div>
                         )}
                         {record.acknowledgements && (
                             <div className="mt-4">
-                                <h2 className="text-sm font-medium" style={{ color: brand.primary }}>Acknowledgements</h2>
+                                <h2 className="text-sm font-medium" style={{ color: brand.primary }}>{t('verify.acknowledgements')}</h2>
                                 <p className="mt-1 text-sm" style={{ color: '#5A6B63' }}>{record.acknowledgements}</p>
                             </div>
                         )}
                         {record.references && (
                             <div className="mt-4">
-                                <h2 className="text-sm font-medium" style={{ color: brand.primary }}>References</h2>
+                                <h2 className="text-sm font-medium" style={{ color: brand.primary }}>{t('verify.references')}</h2>
                                 <p className="mt-1 whitespace-pre-line text-sm" style={{ color: '#5A6B63' }}>{record.references}</p>
                             </div>
                         )}

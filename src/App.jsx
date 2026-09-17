@@ -2,7 +2,6 @@ import './App.css'
 import { Routes, Route } from 'react-router-dom'
 import { AuthPage, SketchPage, DashboardPage, ExportRendererPage, TemplatesPage, LearningHubPage, StoragePage, SupportPage, AdminIconsPage, AdminIconEditorPage, AdminTemplatesPage, AdminUsersPage, WorkspacePickerPage, OrganizationSettingsPage, AccountSettingsPage, JoinRequestReviewPage, ShareLinkRedirectPage, LandingPage, VerifyPage } from '@/pages';
 import { ProtectedAppLayout, DashboardLayout, DashboardSidebarLayout, AdminRoute, PublicLayout } from '@/layouts';
-import { DatasetUploadPage as GraphPage } from '@/features/graph';
 import { DatasetAndGraphIllustrationPage } from '@/features/dataset';
 
 function App() {
@@ -54,7 +53,10 @@ function App() {
                             </Route>
                         </Route>
                     </Route>
-                    <Route path="/graph" element={<GraphPage />} />
+                    {/* No standalone /graph upload page -- creating a graph mints a sketch
+                        directly and lands here (see navConfig.js's graph command / SideNavBar's
+                        CREATE_MENU handling), since this page already has its own complete
+                        "add a dataset" empty state for a brand-new, dataset-less project. */}
                     <Route path="/analysis" element={<DatasetAndGraphIllustrationPage />} />
                     <Route element={<AdminRoute />}>
                         <Route path="/dashboard/admin/icons/new" element={<AdminIconEditorPage />} />

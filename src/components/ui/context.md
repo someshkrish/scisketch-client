@@ -70,6 +70,12 @@ This folder contains reusable primitives used across canvas settings and dataset
 - `MessageBoxPortal` — render once at a high-level mount point; auto-stacks multiple toasts vertically.
 - Used in `CanvasArea.jsx` for group/ungroup feedback toasts.
 
+### `PasswordStrengthMeter.jsx`
+- Purely presentational 4-segment strength bar + label for password fields.
+- Props: `score` (0-4, from `features/auth/passwordPolicy.evaluatePassword`), `label` (already-translated string).
+- Owns no domain/i18n logic -- caller computes the score and translates the label.
+- Used by `AuthPage.jsx` (signup) and `AccountSettingsPage.jsx` (set/change password).
+
 ### Other primitives in folder
 - `MenuItem.jsx`: menu row primitive (used in slider/options menus).
 - `ResizeTooltip.jsx`: transient size overlay during canvas resize interactions.
@@ -97,6 +103,7 @@ This folder contains reusable primitives used across canvas settings and dataset
   - `ResizeTooltip.jsx` → `ui` (tooltipBg, tooltipText)
   - `ShortcutsHelp.jsx` → `ui` (FAB offset/size/icon size, FAB bg/hover/text, panel bg/border/title/text/key, panel width/max-height)
   - `MenuItem.jsx` → `tw` (textPrimary for check icon)
+  - `PasswordStrengthMeter.jsx` → `strength` (track + level colours)
 - MessageBox theme is driven by `feedback.*` export: `info`, `success`, `warning`, `error`, `danger`.
 - If introducing new primitives, align with panel look-and-feel and import colours from `src/theme/colors.js`.
 - Glassmorphism: `backdrop-blur-xl`, `shadow-[0_0_12px_0_rgba(0,0,0,0.10)]`, `rounded-xl` — matches TopBar and canvas overlay style.

@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { copyFor } from '@/features/auth/signupReasons';
+import { keyFor } from '@/features/auth/signupReasons';
 import { ArrowRight, Loader2, Lock, Mail, UserCircle2 } from 'lucide-react';
 import { useAuth } from '@/features/auth';
+import { evaluatePassword, strengthLabelKey, PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from '@/features/auth/passwordPolicy';
+import { useI18n } from '@/features/i18n';
 import SocialLoginButtons, { providerLabel } from '@/features/auth/components/SocialLoginButtons';
+import { PasswordStrengthMeter } from '@/components/ui';
 import { brand } from '@/theme/colors';
 
 export default function AuthPage() {
     const location = useLocation();
     const { status, providers, login, register } = useAuth();
+    const { t } = useI18n();
     // A caller can steer this page via location.state: `from` (where to return to on
     // success -- e.g. an anonymous editor draft's URL), `mode: 'register'` (open on the
     // Create account tab instead of the default Sign in), and `reason` (a short key into
@@ -22,13 +26,17 @@ export default function AuthPage() {
 
     const oauthStatus = useMemo(() => new URLSearchParams(location.search).get('status'), [location.search]);
     const oauthProvider = useMemo(() => new URLSearchParams(location.search).get('oauth'), [location.search]);
+    const passwordCheck = useMemo(
+        () => evaluatePassword(form.password, { email: form.email, displayName: form.displayName }),
+        [form.password, form.email, form.displayName]
+    );
 
     if (status === 'authenticated') {
         return <Navigate to={location.state?.from ?? '/dashboard'} replace />;
     }
 
 
-    const submitLabel = mode === 'login' ? 'Sign in' : 'Create account';
+    const submitLabel = mode === 'login' ? t('common.signIn') : t('auth.createAccount');
 
     const handleChange = (field) => (event) => {
         setForm(prev => ({ ...prev, [field]: event.target.value }));
@@ -41,8 +49,13 @@ export default function AuthPage() {
     const handleSubmit = async (event) => {
         event.preventDefault();
         setError('');
-        setIsSubmitting(true);
 
+        if (mode === 'register' && !passwordCheck.valid) {
+            setError(t(`auth.password.error.${passwordCheck.errorCodes[0]}`, { min: PASSWORD_MIN_LENGTH, max: PASSWORD_MAX_LENGTH }));
+            return;
+        }
+
+        setIsSubmitting(true);
         try {
             if (mode === 'login') {
                 await login({ email: form.email, password: form.password });
@@ -86,7 +99,7 @@ export default function AuthPage() {
                                             color: mode === tab ? brand.primary : '#64707A',
                                         }}
                                     >
-                                        {tab === 'login' ? 'Sign in' : 'Create account'}
+                                        {tab === 'login' ? t('common.signIn') : t('auth.createAccount')}
                                     </button>
                                 ))}
                                 </div>
@@ -101,13 +114,13 @@ export default function AuthPage() {
 
                             {location.state?.reason && (
                                 <div className="mt-5 rounded-2xl border px-4 py-3 text-sm" style={{ borderColor: brand.border, background: brand.secondary, color: brand.primary }}>
-                                    {copyFor(location.state.reason)}
+                                    {t(keyFor(location.state.reason))}
                                 </div>
                             )}
 
                             {oauthStatus === 'unconfigured' && oauthProvider && (
                                 <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                                    {providerLabel(oauthProvider)} sign-in is visible in the UI but not yet configured on the backend.
+                                    {t('auth.oauthUnconfigured', { provider: providerLabel(oauthProvider) })}
                                 </div>
                             )}
 
@@ -123,7 +136,7 @@ export default function AuthPage() {
 
                             <div className="my-6 flex items-center gap-3">
                                 <div className="h-px flex-1 bg-slate-200" />
-                                <span className="text-xs uppercase tracking-[0.25em] text-slate-400">or</span>
+                                <span className="text-xs uppercase tracking-[0.25em] text-slate-400">{t('common.or')}</span>
                                 <div className="h-px flex-1 bg-slate-200" />
                             </div>
 
@@ -131,7 +144,7 @@ export default function AuthPage() {
                                 {mode === 'register' && (
                                     <InputField
                                         icon={UserCircle2}
-                                        placeholder="Your name"
+                                        placeholder={t('auth.yourName')}
                                         value={form.displayName}
                                         onChange={handleChange('displayName')}
                                     />
@@ -139,17 +152,23 @@ export default function AuthPage() {
                                 <InputField
                                     icon={Mail}
                                     type="email"
-                                    placeholder="Email address"
+                                    placeholder={t('auth.emailAddress')}
                                     value={form.email}
                                     onChange={handleChange('email')}
                                 />
                                 <InputField
                                     icon={Lock}
                                     type="password"
-                                    placeholder="Password"
+                                    placeholder={t('auth.password')}
                                     value={form.password}
                                     onChange={handleChange('password')}
                                 />
+                                {mode === 'register' && form.password && (
+                                    <PasswordStrengthMeter
+                                        score={passwordCheck.score}
+                                        label={t(strengthLabelKey(passwordCheck.score))}
+                                    />
+                                )}
 
                                 <button
                                     type="submit"

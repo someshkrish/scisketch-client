@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
 import { brand, feedback } from '@/theme/colors';
 import { submitJoinCode } from '@/services';
+import { useI18n } from '@/features/i18n';
 
 /**
  * "Have an invite code? Join a workspace" -- collapsed link that expands into a
@@ -12,6 +13,7 @@ import { submitJoinCode } from '@/services';
  * useOrganization().refresh() on success since there's nothing new to show yet.
  */
 export default function JoinWorkspaceForm() {
+    const { t } = useI18n();
     const [open, setOpen] = useState(false);
     const [code, setCode] = useState('');
     const [submitting, setSubmitting] = useState(false);
@@ -47,16 +49,16 @@ export default function JoinWorkspaceForm() {
                 <CheckCircle2 size={16} color={feedback.success.accent} style={{ flexShrink: 0, marginTop: '1px' }} />
                 <div className="min-w-0">
                     <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '13px', color: feedback.success.text }}>
-                        Request sent to {result.orgName}
+                        {t('workspace.join.requestSent', { org: result.orgName })}
                     </div>
                     <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '12px', color: '#5A6B63', marginTop: '3px', lineHeight: 1.5 }}>
-                        An owner or admin needs to approve it before this workspace shows up in your list.
+                        {t('workspace.join.approvalNotice')}
                     </div>
                     <button
                         onClick={reset}
                         style={{ marginTop: '8px', background: 'none', border: 'none', padding: 0, fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '12px', color: brand.primary, cursor: 'pointer', textDecoration: 'underline' }}
                     >
-                        Done
+                        {t('workspace.join.done')}
                     </button>
                 </div>
             </div>
@@ -70,7 +72,7 @@ export default function JoinWorkspaceForm() {
                 className="w-full"
                 style={{ marginTop: '16px', textAlign: 'center', background: 'none', border: 'none', padding: '4px', fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '12.5px', color: brand.accent, cursor: 'pointer' }}
             >
-                Have an invite code? Join a workspace
+                {t('workspace.join.prompt')}
             </button>
         );
     }
@@ -80,7 +82,7 @@ export default function JoinWorkspaceForm() {
     return (
         <form onSubmit={handleSubmit} style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid rgba(0,0,0,0.06)' }}>
             <div style={{ fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '11px', letterSpacing: '0.04em', textTransform: 'uppercase', color: '#7A8C82', marginBottom: '6px' }}>
-                Invite code
+                {t('workspace.join.inviteCode')}
             </div>
             <div className="flex" style={{ gap: '8px' }}>
                 <input
@@ -106,7 +108,7 @@ export default function JoinWorkspaceForm() {
                         cursor: canSubmit ? 'pointer' : 'not-allowed',
                     }}
                 >
-                    {submitting ? 'Sending…' : <>Join <ArrowRight size={13} /></>}
+                    {submitting ? t('workspace.join.sending') : <>{t('workspace.join.join')} <ArrowRight size={13} /></>}
                 </button>
             </div>
             {error && (
@@ -119,7 +121,7 @@ export default function JoinWorkspaceForm() {
                 onClick={reset}
                 style={{ marginTop: '10px', background: 'none', border: 'none', padding: 0, fontFamily: 'Inter, sans-serif', fontSize: '12px', color: '#5A6B63', cursor: 'pointer' }}
             >
-                Cancel
+                {t('common.cancel')}
             </button>
         </form>
     );

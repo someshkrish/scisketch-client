@@ -4,6 +4,7 @@ import { X, Heart, Share2, ChevronLeft, ChevronRight, CheckCircle2, RefreshCw, A
 import { brand, dashboard } from '@/theme/colors';
 import { getPublishedTemplate, useTemplate, likeTemplate, createSketch } from '@/services';
 import { useAuth } from '@/features/auth';
+import { useI18n } from '@/features/i18n';
 
 export default function TemplateDetailModal({
     isOpen,
@@ -20,6 +21,7 @@ export default function TemplateDetailModal({
 
     const navigate = useNavigate();
     const { status } = useAuth();
+    const { t } = useI18n();
     const isAnonymous = status === 'anonymous';
     // Defense-in-depth ahead of the server's own 401 (PublishController.useTemplate/
     // likeTemplate) -- redirects to signup rather than letting an anonymous click
@@ -85,12 +87,12 @@ export default function TemplateDetailModal({
                     setLikeCount(parsedLikes);
                     setLoading(false);
                 } else {
-                    setError("Mock template not found");
+                    setError(t('templates.detail.mockNotFound'));
                     setLoading(false);
                 }
             }).catch(err => {
                 console.error("Failed to load mock details", err);
-                setError("Failed to load template data");
+                setError(t('templates.detail.loadFailed'));
                 setLoading(false);
             });
         } else {
@@ -103,7 +105,7 @@ export default function TemplateDetailModal({
                 })
                 .catch(err => {
                     console.error("Failed to fetch template details from server", err);
-                    setError(err.message || "Could not load template details");
+                    setError(err.message || t('templates.detail.couldNotLoad'));
                     setLoading(false);
                 });
         }
@@ -167,7 +169,7 @@ export default function TemplateDetailModal({
             }
         } catch (err) {
             console.error("Failed to copy template", err);
-            setError(err.message || "An error occurred while copying this template.");
+            setError(err.message || t('templates.detail.copyFailed'));
             setUseLoading(false);
         }
     };
@@ -253,7 +255,7 @@ export default function TemplateDetailModal({
                     {loading ? (
                         <div className="flex flex-col items-center gap-3">
                             <RefreshCw size={24} className="text-[#2F8F6A] animate-spin" />
-                            <span className="text-[12px] text-gray-400 font-medium">Loading preview...</span>
+                            <span className="text-[12px] text-gray-400 font-medium">{t('templates.detail.loadingPreview')}</span>
                         </div>
                     ) : template.demoUrl ? (
                         <div style={{
@@ -364,7 +366,7 @@ export default function TemplateDetailModal({
                                 {/* Action Buttons Row */}
                                 <div className="flex items-center gap-2.5 border-b border-gray-100 pb-5">
                                     <button className="px-4 py-2 border border-gray-200 bg-white text-gray-600 rounded-lg text-[13px] font-semibold hover:bg-gray-50 transition-colors cursor-pointer">
-                                        View details
+                                        {t('templates.detail.viewDetails')}
                                     </button>
                                     
                                     <button 
@@ -385,11 +387,11 @@ export default function TemplateDetailModal({
                                             className="px-4 py-2 border border-gray-200 bg-white text-gray-600 rounded-lg text-[13px] font-semibold hover:bg-gray-50 transition-colors flex items-center gap-1.5 cursor-pointer"
                                         >
                                             <Share2 size={13} />
-                                            <span>Share</span>
+                                            <span>{t('common.share')}</span>
                                         </button>
                                         {shareTooltip && (
                                             <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1 bg-gray-800 text-white text-[10px] rounded shadow-md whitespace-nowrap animate-tabFadeIn">
-                                                Link copied!
+                                                {t('templates.detail.linkCopied')}
                                             </div>
                                         )}
                                     </div>
@@ -400,7 +402,7 @@ export default function TemplateDetailModal({
                                     <div className="bg-[#FFF9EC] border border-[#FBE3B5] rounded-xl p-3.5 flex items-start gap-2.5">
                                         <span className="text-[16px] leading-none flex-shrink-0 mt-0.5">👋</span>
                                         <div className="text-[12px] text-gray-700 leading-normal font-medium">
-                                            After selecting a template, you can still customize your poster including size, colors, fonts, section placements, and more!
+                                            {t('templates.detail.customizationBanner')}
                                         </div>
                                     </div>
                                 )}
@@ -417,16 +419,16 @@ export default function TemplateDetailModal({
                                 <div className="flex flex-col gap-4 mt-1">
                                     {/* Description */}
                                     <div className="flex flex-col gap-1.5">
-                                        <h4 className="text-[13px] font-bold text-gray-850">Description</h4>
+                                        <h4 className="text-[13px] font-bold text-gray-850">{t('verify.description')}</h4>
                                         <p className="text-[13px] text-gray-600 leading-relaxed margin-0">
-                                            {template.description || "No description provided."}
+                                            {template.description || t('templates.detail.noDescription')}
                                         </p>
                                     </div>
 
                                     {/* Acknowledgements (Poster) */}
                                     {!isIllustration && template.acknowledgements && (
                                         <div className="flex flex-col gap-1.5">
-                                            <h4 className="text-[13px] font-bold text-gray-850">Acknowledgements</h4>
+                                            <h4 className="text-[13px] font-bold text-gray-850">{t('verify.acknowledgements')}</h4>
                                             <p className="text-[13px] text-gray-600 leading-relaxed margin-0">
                                                 {template.acknowledgements}
                                             </p>
@@ -436,7 +438,7 @@ export default function TemplateDetailModal({
                                     {/* References (Illustration) */}
                                     {isIllustration && template.references && (
                                         <div className="flex flex-col gap-1.5">
-                                            <h4 className="text-[13px] font-bold text-gray-850">References</h4>
+                                            <h4 className="text-[13px] font-bold text-gray-850">{t('verify.references')}</h4>
                                             <p className="text-[12px] text-gray-500 leading-relaxed margin-0 italic">
                                                 {template.references}
                                             </p>
@@ -458,10 +460,10 @@ export default function TemplateDetailModal({
                             {useLoading ? (
                                 <>
                                     <RefreshCw size={15} className="animate-spin" />
-                                    <span>Duplicating template...</span>
+                                    <span>{t('templates.detail.duplicating')}</span>
                                 </>
                             ) : (
-                                <span>Use template</span>
+                                <span>{t('templates.detail.useTemplate')}</span>
                             )}
                         </button>
                     </div>

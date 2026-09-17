@@ -3,11 +3,15 @@ import { Search, ChevronDown, LogOut, User, Building2 } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useAuth } from '@/features/auth';
 import { WorkspacePickerPopup } from '@/features/organization';
+import { useCommandPalette } from '@/features/commandPalette';
+import { useI18n, LanguageSwitcher } from '@/features/i18n';
 import { useNavigate, useLocation } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
 
 export default function TopNavBar() {
     const { profile, logout } = useAuth();
+    const { openPalette } = useCommandPalette();
+    const { t } = useI18n();
     const navigate = useNavigate();
     const location = useLocation();
     const [profileOpen, setProfileOpen] = useState(false);
@@ -15,9 +19,9 @@ export default function TopNavBar() {
     const profileRef = useRef(null);
 
     const navLinks = [
-        { label: 'Gallery',      activeOn: ['/dashboard'] },
-        { label: 'Community Templates',    activeOn: ['/dashboard/templates'] },
-        { label: 'Learning Hub', activeOn: ['/dashboard/learn'] },
+        { labelKey: 'nav.gallery',            activeOn: ['/dashboard'] },
+        { labelKey: 'nav.communityTemplates', activeOn: ['/dashboard/templates'] },
+        { labelKey: 'nav.learningHub',        activeOn: ['/dashboard/learn'] },
     ];
 
     // Identify activeIndex using longest prefix matching first (resolves /dashboard vs /dashboard/templates match conflicts)
@@ -104,11 +108,11 @@ export default function TopNavBar() {
 
             {/* Nav links — immediately after logo */}
             <nav style={{ position: 'relative', display: 'flex', alignItems: 'stretch', height: '100%', marginLeft: '8px' }}>
-                {navLinks.map(({ label, activeOn }, index) => {
+                {navLinks.map(({ labelKey, activeOn }, index) => {
                     const isActive = index === activeIndex;
                     return (
                         <button
-                            key={label}
+                            key={labelKey}
                             ref={el => tabRefs.current[index] = el}
                             onClick={() => navigate(activeOn[0])}
                             style={{
@@ -128,7 +132,7 @@ export default function TopNavBar() {
                             onMouseEnter={e => { if (!isActive) e.currentTarget.style.opacity = '1'; }}
                             onMouseLeave={e => { if (!isActive) e.currentTarget.style.opacity = '0.65'; }}
                         >
-                            {label}
+                            {t(labelKey)}
                         </button>
                     );
                 })}
@@ -151,29 +155,37 @@ export default function TopNavBar() {
 
             {/* Right actions */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: '180px', justifyContent: 'flex-end' }}>
-                {/* Search */}
-                <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    background: dashboard.searchBg,
-                    borderRadius: '20px',
-                    padding: '7px 14px',
-                }}>
+                {/* Search -- opens the command palette (⌘K also works from anywhere) rather
+                    than being a real text field itself; the actual typing happens in the
+                    palette's own input once it's open. */}
+                <button
+                    type="button"
+                    onClick={openPalette}
+                    style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        background: dashboard.searchBg,
+                        border: 'none',
+                        borderRadius: '20px',
+                        padding: '7px 14px',
+                        cursor: 'pointer',
+                    }}
+                >
                     <Search size={14} color={dashboard.searchText} />
-                    <input
-                        placeholder="Search..."
-                        style={{
-                            border: 'none',
-                            background: 'none',
-                            outline: 'none',
-                            fontFamily: 'Inter, sans-serif',
-                            fontSize: '13px',
-                            color: dashboard.searchText,
-                            width: '120px',
-                        }}
-                    />
-                </div>
+                    <span style={{
+                        fontFamily: 'Inter, sans-serif',
+                        fontSize: '13px',
+                        color: dashboard.searchText,
+                        width: '120px',
+                        textAlign: 'left',
+                    }}>
+                        {t('commandPalette.searchPlaceholderShort')}
+                    </span>
+                </button>
+
+                {/* Language */}
+                <LanguageSwitcher />
 
                 {/* Bell */}
                 <NotificationBell />
@@ -265,17 +277,17 @@ export default function TopNavBar() {
                             </div>
                             <div style={{ padding: '6px' }}>
                                 {[
-                                    { icon: <User size={14} />, label: 'Account settings', onClick: () => { setProfileOpen(false); navigate('/dashboard/account'); } },
-                                    { icon: <Building2 size={14} />, label: 'Switch workspace', onClick: () => { setProfileOpen(false); setWorkspacePickerOpen(true); } },
+                                    { icon: <User size={14} />, labelKey: 'commandPalette.accountSettings', onClick: () => { setProfileOpen(false); navigate('/dashboard/account'); } },
+                                    { icon: <Building2 size={14} />, labelKey: 'nav.switchWorkspace', onClick: () => { setProfileOpen(false); setWorkspacePickerOpen(true); } },
                                 ].map(item => (
-                                    <button key={item.label} onClick={item.onClick} style={menuItemStyle(false)}>
+                                    <button key={item.labelKey} onClick={item.onClick} style={menuItemStyle(false)}>
                                         {item.icon}
-                                        <span>{item.label}</span>
+                                        <span>{t(item.labelKey)}</span>
                                     </button>
                                 ))}
                                 <button onClick={handleLogout} style={menuItemStyle(true)}>
                                     <LogOut size={14} />
-                                    <span>Sign out</span>
+                                    <span>{t('nav.signOut')}</span>
                                 </button>
                             </div>
                         </div>

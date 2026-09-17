@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Search, UserPlus } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { searchOrganizationMembers } from '@/services';
+import { useI18n } from '@/features/i18n';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -34,6 +35,7 @@ const PAGE_SIZE = 10;
  * that error, this component just offers the action.
  */
 export default function OrgMemberPicker({ orgId, orgName, onSelect, onSelectEmail, excludeIds = [] }) {
+    const { t } = useI18n();
     const [query, setQuery] = useState('');
     const [debouncedQuery, setDebouncedQuery] = useState('');
     const [results, setResults] = useState([]);
@@ -108,7 +110,7 @@ export default function OrgMemberPicker({ orgId, orgName, onSelect, onSelectEmai
                     value={query}
                     onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
                     onFocus={() => setOpen(true)}
-                    placeholder={onSelectEmail ? 'Add people or an email address' : `Add people from ${orgName}`}
+                    placeholder={onSelectEmail ? t('sharing.addPeopleOrEmail') : t('sharing.addPeopleFrom', { org: orgName })}
                     style={{
                         flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent',
                         fontFamily: 'Inter, sans-serif', fontSize: '14px', color: brand.primary,
@@ -155,13 +157,13 @@ export default function OrgMemberPicker({ orgId, orgName, onSelect, onSelectEmai
                         </button>
                     ))}
                     {loading && (
-                        <div style={{ padding: '12px 14px', textAlign: 'center', fontFamily: 'Inter, sans-serif', fontSize: '12px', color: '#7A8C82' }}>Loading…</div>
+                        <div style={{ padding: '12px 14px', textAlign: 'center', fontFamily: 'Inter, sans-serif', fontSize: '12px', color: '#7A8C82' }}>{t('common.loadingEllipsis')}</div>
                     )}
                     {error && (
                         <div style={{ padding: '12px 14px', textAlign: 'center', fontFamily: 'Inter, sans-serif', fontSize: '12px', color: '#991B1B' }}>{error}</div>
                     )}
                     {!loading && !error && visibleResults.length === 0 && !showEmailInvite && (
-                        <div style={{ padding: '14px', textAlign: 'center', fontFamily: 'Inter, sans-serif', fontSize: '12px', color: '#7A8C82' }}>No matching teammates</div>
+                        <div style={{ padding: '14px', textAlign: 'center', fontFamily: 'Inter, sans-serif', fontSize: '12px', color: '#7A8C82' }}>{t('sharing.noMatchingTeammates')}</div>
                     )}
                     {!loading && showEmailInvite && (
                         <button
@@ -183,9 +185,9 @@ export default function OrgMemberPicker({ orgId, orgName, onSelect, onSelectEmai
                             </div>
                             <div style={{ minWidth: 0 }}>
                                 <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '13px', color: brand.primary }}>
-                                    Invite {trimmedQuery}
+                                    {t('sharing.invite', { email: trimmedQuery })}
                                 </div>
-                                <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', color: '#7A8C82' }}>Outside {orgName}</div>
+                                <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', color: '#7A8C82' }}>{t('sharing.outsideOrg', { org: orgName })}</div>
                             </div>
                         </button>
                     )}

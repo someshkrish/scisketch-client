@@ -2,13 +2,14 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PenTool, Image } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
 
 // Graph is deliberately excluded -- it needs a real account (dataset upload/chart
 // rendering both require an authenticated owner server-side, see DOCUMENTATION.md
 // §12), so it's not part of the anonymous "try it" funnel this menu is for.
 const TRY_EDITOR_ITEMS = [
-    { id: 'illustration', icon: PenTool, label: 'Illustration', path: '/illustration' },
-    { id: 'poster',       icon: Image,   label: 'Poster',       path: '/poster' },
+    { id: 'illustration', icon: PenTool, labelKey: 'nav.illustration', path: '/illustration' },
+    { id: 'poster',       icon: Image,   labelKey: 'common.poster',   path: '/poster' },
 ];
 
 /**
@@ -19,6 +20,7 @@ const TRY_EDITOR_ITEMS = [
  */
 export default function TryEditorMenu({ renderTrigger, align = 'left', menuWidth = '180px', fullWidth = false }) {
     const navigate = useNavigate();
+    const { t } = useI18n();
     const [open, setOpen] = useState(false);
     const containerRef = useRef(null);
 
@@ -94,7 +96,7 @@ export default function TryEditorMenu({ renderTrigger, align = 'left', menuWidth
                                 color: brand.primary,
                                 flex: 1,
                             }}>
-                                {item.label}
+                                {t(item.labelKey)}
                             </span>
                         </button>
                     ))}

@@ -1,57 +1,28 @@
 import { useState, useRef, useEffect } from 'react';
 import {
-    FolderOpen, Users, Clock, Archive, HelpCircle, Database, ShieldCheck, LayoutTemplate,
-    Plus, PenTool, Image, BarChart2, Folder, ChevronRight, ChevronLeft, ChevronDown,
-    MoreVertical, Edit2, Trash2, Building2, Share2
+    FolderOpen, Users, Clock, Archive,
+    Plus, Folder, ChevronRight, ChevronLeft, ChevronDown,
+    MoreVertical, Edit2, Trash2, Share2
 } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { createSketch, listFolders, createFolder, renameFolder, deleteFolder, listSharedFolders } from '@/services';
+import { listFolders, createFolder, renameFolder, deleteFolder, listSharedFolders } from '@/services';
 import { ConfirmDialog } from '@/components/ui';
 import { useAuth } from '@/features/auth';
 import { useOrganization } from '@/features/organization';
 import { ShareModal } from '@/features/sharing';
+import { FOOTER_ITEMS, ORG_MANAGE_ITEMS, ADMIN_FOOTER_ITEMS, CREATE_MENU } from '@/features/dashboard/navConfig';
+import { createGraphProject } from '@/features/dashboard/createGraphProject';
+import { useI18n } from '@/features/i18n';
 
 import { createPortal } from 'react-dom';
-
-
-const FOOTER_ITEMS = [
-    { id: 'help', icon: HelpCircle, label: 'Help Center', path: '/dashboard/support' },
-];
-
-// Visible only when the user's role in the *active* org is OWNER or ADMIN — a plain MEMBER
-// can still switch into the workspace, just not manage it (every detail endpoint on that
-// page 403s for a MEMBER regardless, this just avoids offering a link that always fails).
-// Deliberately not gated on the platform-wide profile.role — that's a different, unrelated
-// concept (global staff access), not this org's membership role.
-// Storage lives here too, not in FOOTER_ITEMS: it now shows the org's combined usage
-// across every active member (StorageController rolls up all of them, same as the
-// Plan page's storageUsedGb), so it's exactly as owner/admin-only as Organization is.
-const ORG_MANAGE_ITEMS = [
-    { id: 'storage', icon: Database, label: 'Storage', path: '/dashboard/storage' },
-    { id: 'organization', icon: Building2, label: 'Organization', path: '/dashboard/organization' },
-];
-
-// Visible only to ADMIN — appended to FOOTER_ITEMS at render time, never in the
-// base list, so a non-admin never even has the entries in the DOM to inspect.
-// Phase 5a/5b add Templates and Users alongside the existing Icons page.
-const ADMIN_FOOTER_ITEMS = [
-    { id: 'admin-icons', icon: ShieldCheck, label: 'Published Icons', path: '/dashboard/admin/icons' },
-    { id: 'admin-templates', icon: LayoutTemplate, label: 'Published Templates', path: '/dashboard/admin/templates' },
-    { id: 'admin-users', icon: Users, label: 'Users', path: '/dashboard/admin/users' },
-];
-
-const CREATE_MENU = [
-    { id: 'illustration', icon: PenTool,   label: 'Illustration',  path: '/illustration' },
-    { id: 'poster',       icon: Image,     label: 'Poster Builder', path: '/poster' },
-    { id: 'graph',        icon: BarChart2, label: 'Graph',          path: '/graph' },
-];
 
 export default function SideNavBar() {
     const navigate = useNavigate();
     const location = useLocation();
     const { profile } = useAuth();
     const { canManageOrg } = useOrganization();
+    const { t } = useI18n();
     const footerItems = [
         ...FOOTER_ITEMS,
         ...(canManageOrg ? ORG_MANAGE_ITEMS : []),
@@ -140,7 +111,7 @@ export default function SideNavBar() {
 
     const handleCreateFolder = (e) => {
         e?.stopPropagation();
-        setNewFolderName('New Folder');
+        setNewFolderName(t('sidebar.newFolder'));
         setShowCreateModal(true);
     };
 
@@ -154,7 +125,7 @@ export default function SideNavBar() {
             setNewFolderName('');
             handleNavigate(null, newFolder.id);
         } catch (err) {
-            alert(err.message || "Failed to create folder");
+            alert(err.message || t('sidebar.createFolderFailed'));
         }
     };
 
@@ -178,7 +149,7 @@ export default function SideNavBar() {
             setShowRenameModal(false);
             setSelectedFolderForAction(null);
         } catch (err) {
-            alert(err.message || "Failed to rename folder");
+            alert(err.message || t('sidebar.renameFolderFailed'));
         }
     };
 
@@ -200,7 +171,7 @@ export default function SideNavBar() {
             }
             setSelectedFolderForAction(null);
         } catch (err) {
-            alert(err.message || "Failed to delete folder");
+            alert(err.message || t('sidebar.deleteFolderFailed'));
         } finally {
             setShowDeleteConfirm(false);
         }
@@ -232,7 +203,7 @@ export default function SideNavBar() {
             <button
                 id="sidebar-collapse-btn"
                 onClick={() => setCollapsed(v => !v)}
-                title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                title={collapsed ? t('sidebar.expandSidebar') : t('sidebar.collapseSidebar')}
                 style={{
                     position: 'absolute',
                     top: '12px',
@@ -279,7 +250,7 @@ export default function SideNavBar() {
                     }}
                 >
                     <Plus size={16} strokeWidth={2.5} />
-                    {!collapsed && <span style={{ flex: 1 }}>Create New</span>}
+                    {!collapsed && <span style={{ flex: 1 }}>{t('sidebar.createNew')}</span>}
                     {!collapsed && <ChevronDown size={13} style={{ opacity: 0.7, transform: createOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.18s' }} />}
                 </button>
 
@@ -306,16 +277,11 @@ export default function SideNavBar() {
                                     
                                     if (item.id === 'graph') {
                                         try {
-                                            const project = await createSketch('Untitled Graph', 4);
-                                            // Move to active folder if we are currently inside a folder view
-                                            if (activeFolderId) {
-                                                const { moveSketch } = await import('@/services');
-                                                await moveSketch(project.id, activeFolderId);
-                                            }
+                                            const project = await createGraphProject({ folderId: activeFolderId });
                                             navigate(`/analysis?projectId=${project.id}`);
                                         } catch (err) {
                                             console.error("Failed to create graph project:", err);
-                                            navigate(item.path);
+                                            alert(t('sidebar.createGraphFailed'));
                                         }
                                     } else if (item.path) {
                                         // Pass current folderId query param to SketchPage if active
@@ -330,7 +296,7 @@ export default function SideNavBar() {
                                 }}
                                 onMouseEnter={e => { if (!item.comingSoon) e.currentTarget.style.background = dashboard.sidebarBg; }}
                                 onMouseLeave={e => e.currentTarget.style.background = 'none'}
-                                title={item.comingSoon ? 'Coming soon' : undefined}
+                                title={item.comingSoon ? t('common.comingSoon') : undefined}
                             >
                                 <span style={{
                                     width: '28px',
@@ -351,7 +317,7 @@ export default function SideNavBar() {
                                     color: brand.primary,
                                     flex: 1,
                                 }}>
-                                    {item.label}
+                                    {t(item.labelKey)}
                                 </span>
                             </button>
                         ))}
@@ -374,7 +340,7 @@ export default function SideNavBar() {
                     <button
                         id="sidebar-nav-my-files-collapsed"
                         onClick={() => handleNavigate('my-files', null)}
-                        title="My files"
+                        title={t('sidebar.myFiles')}
                         style={getItemStyle(isMyFilesActive, collapsed)}
                         onMouseEnter={e => { if (!isMyFilesActive) e.currentTarget.style.background = dashboard.sidebarActiveBg; }}
                         onMouseLeave={e => { if (!isMyFilesActive) e.currentTarget.style.background = 'none'; }}
@@ -408,7 +374,7 @@ export default function SideNavBar() {
                                 letterSpacing: '0.05em',
                                 textTransform: 'uppercase',
                             }}>
-                                Created by me
+                                {t('sidebar.createdByMe')}
                             </span>
                             <ChevronDown size={12} color="#8A9A90" style={{
                                 transform: createdCategoryOpen ? 'rotate(0deg)' : 'rotate(-90deg)',
@@ -422,7 +388,7 @@ export default function SideNavBar() {
                                 <button
                                     id="sidebar-nav-my-files"
                                     onClick={() => handleNavigate('my-files', null)}
-                                    title="My files"
+                                    title={t('sidebar.myFiles')}
                                     style={getItemStyle(isMyFilesActive, collapsed)}
                                     onMouseEnter={e => { if (!isMyFilesActive) e.currentTarget.style.background = dashboard.sidebarActiveBg; }}
                                     onMouseLeave={e => { if (!isMyFilesActive) e.currentTarget.style.background = 'none'; }}
@@ -432,7 +398,7 @@ export default function SideNavBar() {
                                     ) : (
                                         <Folder size={15} color={dashboard.sidebarInactiveText} strokeWidth={1.75} style={{ flexShrink: 0 }} />
                                     )}
-                                    <span>My files</span>
+                                    <span>{t('sidebar.myFiles')}</span>
                                 </button>
 
                                 {/* Folder List */}
@@ -525,7 +491,7 @@ export default function SideNavBar() {
                                                                 style={dropdownItemStyle}
                                                             >
                                                                 <Share2 size={12} style={{ marginRight: '6px' }} />
-                                                                Share
+                                                                {t('common.share')}
                                                             </button>
                                                             <button
                                                                 onClick={e => {
@@ -535,7 +501,7 @@ export default function SideNavBar() {
                                                                 style={dropdownItemStyle}
                                                             >
                                                                 <Edit2 size={12} style={{ marginRight: '6px' }} />
-                                                                Rename
+                                                                {t('common.rename')}
                                                             </button>
                                                             <button
                                                                 onClick={e => {
@@ -545,7 +511,7 @@ export default function SideNavBar() {
                                                                 style={{ ...dropdownItemStyle, color: '#BA1A1A' }}
                                                             >
                                                                 <Trash2 size={12} style={{ marginRight: '6px' }} />
-                                                                Delete
+                                                                {t('common.delete')}
                                                             </button>
                                                         </div>
                                                     )}
@@ -559,7 +525,7 @@ export default function SideNavBar() {
                                 <button
                                     id="sidebar-create-folder-btn"
                                     onClick={handleCreateFolder}
-                                    title="New folder"
+                                    title={t('sidebar.newFolder')}
                                     style={{
                                         ...getItemStyle(false, collapsed),
                                         color: '#2F8F6A', // branding accent green
@@ -570,7 +536,7 @@ export default function SideNavBar() {
                                     onMouseLeave={e => e.currentTarget.style.background = 'none'}
                                 >
                                     <Plus size={14} color="#2F8F6A" strokeWidth={2.5} style={{ flexShrink: 0 }} />
-                                    <span>New folder</span>
+                                    <span>{t('sidebar.newFolder')}</span>
                                 </button>
                             </div>
                         )}
@@ -604,7 +570,7 @@ export default function SideNavBar() {
                     <button
                         id="sidebar-create-folder-btn-collapsed"
                         onClick={handleCreateFolder}
-                        title="New folder"
+                        title={t('sidebar.newFolder')}
                         style={getItemStyle(false, collapsed)}
                         onMouseEnter={e => e.currentTarget.style.background = dashboard.sidebarActiveBg}
                         onMouseLeave={e => e.currentTarget.style.background = 'none'}
@@ -618,7 +584,7 @@ export default function SideNavBar() {
                     <button
                         id="sidebar-nav-shared-collapsed"
                         onClick={() => handleNavigate('shared', null)}
-                        title="Shared files"
+                        title={t('sidebar.sharedFiles')}
                         style={getItemStyle(isSharedActive, collapsed)}
                         onMouseEnter={e => { if (!isSharedActive) e.currentTarget.style.background = dashboard.sidebarActiveBg; }}
                         onMouseLeave={e => { if (!isSharedActive) e.currentTarget.style.background = 'none'; }}
@@ -648,7 +614,7 @@ export default function SideNavBar() {
                                 letterSpacing: '0.05em',
                                 textTransform: 'uppercase',
                             }}>
-                                Shared with me
+                                {t('sidebar.sharedWithMe')}
                             </span>
                             <ChevronDown size={12} color="#8A9A90" style={{
                                 transform: sharedCategoryOpen ? 'rotate(0deg)' : 'rotate(-90deg)',
@@ -661,13 +627,13 @@ export default function SideNavBar() {
                                 <button
                                     id="sidebar-nav-shared"
                                     onClick={() => handleNavigate('shared', null)}
-                                    title="Shared files"
+                                    title={t('sidebar.sharedFiles')}
                                     style={getItemStyle(isSharedActive, collapsed)}
                                     onMouseEnter={e => { if (!isSharedActive) e.currentTarget.style.background = dashboard.sidebarActiveBg; }}
                                     onMouseLeave={e => { if (!isSharedActive) e.currentTarget.style.background = 'none'; }}
                                 >
                                     <Users size={15} color={isSharedActive ? dashboard.sidebarActiveText : dashboard.sidebarInactiveText} strokeWidth={isSharedActive ? 2.5 : 1.75} style={{ flexShrink: 0 }} />
-                                    <span>Shared files</span>
+                                    <span>{t('sidebar.sharedFiles')}</span>
                                 </button>
 
                                 {/* Individually shared folders -- same row anatomy as an owned
@@ -680,7 +646,7 @@ export default function SideNavBar() {
                                             key={folder.id}
                                             id={`sidebar-shared-folder-${folder.id}`}
                                             onClick={() => handleNavigate(null, folder.id)}
-                                            title={`${folder.name} — from ${folder.sharedBy?.name ?? 'a teammate'}`}
+                                            title={t('sidebar.sharedByTitle', { folder: folder.name, name: folder.sharedBy?.name ?? t('sidebar.aTeammate') })}
                                             style={{
                                                 ...getItemStyle(isFolderActive, collapsed),
                                                 alignItems: 'flex-start',
@@ -702,7 +668,7 @@ export default function SideNavBar() {
                                                     fontSize: '10.5px', fontWeight: 400, color: '#8A9A90',
                                                     textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap',
                                                 }}>
-                                                    from {folder.sharedBy?.name ?? 'a teammate'}
+                                                    {t('sidebar.sharedBy', { name: folder.sharedBy?.name ?? t('sidebar.aTeammate') })}
                                                 </span>
                                             </span>
                                         </button>
@@ -744,7 +710,7 @@ export default function SideNavBar() {
                         <button
                             key={item.id}
                             id={`sidebar-footer-${item.id}`}
-                            title={item.label}
+                            title={t(item.labelKey)}
                             onClick={item.path ? () => navigate(item.path) : undefined}
                             style={{
                                 display: 'flex',
@@ -769,7 +735,7 @@ export default function SideNavBar() {
                             onMouseLeave={e => { if (!isItemActive) e.currentTarget.style.background = 'none'; }}
                         >
                             <item.icon size={15} color={isItemActive ? dashboard.sidebarActiveText : dashboard.sidebarInactiveText} strokeWidth={isItemActive ? 2.5 : 1.75} style={{ flexShrink: 0 }} />
-                            {!collapsed && item.label}
+                            {!collapsed && t(item.labelKey)}
                         </button>
                     );
                 })}
@@ -804,14 +770,14 @@ export default function SideNavBar() {
                                 fontWeight: 700,
                                 fontSize: '16px',
                                 color: brand.primary,
-                            }}>New Folder</h3>
+                            }}>{t('sidebar.newFolderModal.title')}</h3>
                             <p style={{
                                 margin: '4px 0 0',
                                 fontFamily: 'Inter, sans-serif',
                                 fontSize: '12px',
                                 color: '#64748B',
                             }}>
-                                Enter a name for the new folder:
+                                {t('sidebar.newFolderModal.prompt')}
                             </p>
                         </div>
 
@@ -855,7 +821,7 @@ export default function SideNavBar() {
                                     fontWeight: 500,
                                 }}
                             >
-                                Cancel
+                                {t('common.cancel')}
                             </button>
                             <button
                                 onClick={submitCreateFolder}
@@ -873,7 +839,7 @@ export default function SideNavBar() {
                                     opacity: newFolderName.trim() ? 1 : 0.6,
                                 }}
                             >
-                                Create
+                                {t('common.create')}
                             </button>
                         </div>
                     </div>
@@ -910,14 +876,14 @@ export default function SideNavBar() {
                                 fontWeight: 700,
                                 fontSize: '16px',
                                 color: brand.primary,
-                            }}>Rename Folder</h3>
+                            }}>{t('sidebar.renameFolderModal.title')}</h3>
                             <p style={{
                                 margin: '4px 0 0',
                                 fontFamily: 'Inter, sans-serif',
                                 fontSize: '12px',
                                 color: '#64748B',
                             }}>
-                                Enter a new name for the folder:
+                                {t('sidebar.renameFolderModal.prompt')}
                             </p>
                         </div>
 
@@ -961,7 +927,7 @@ export default function SideNavBar() {
                                     fontWeight: 500,
                                 }}
                             >
-                                Cancel
+                                {t('common.cancel')}
                             </button>
                             <button
                                 onClick={submitRenameFolder}
@@ -979,7 +945,7 @@ export default function SideNavBar() {
                                     opacity: renameFolderName.trim() ? 1 : 0.6,
                                 }}
                             >
-                                Save
+                                {t('common.save')}
                             </button>
                         </div>
                     </div>
@@ -990,17 +956,17 @@ export default function SideNavBar() {
             {/* Confirm Folder Deletion Dialog */}
             <ConfirmDialog
                 visible={showDeleteConfirm}
-                title="Delete Folder"
-                message={`Are you sure you want to delete folder "${selectedFolderForAction?.name}"? Sketches inside it will not be deleted; they will be moved to My files.`}
+                title={t('sidebar.deleteFolderModal.title')}
+                message={t('sidebar.deleteFolderModal.message', { name: selectedFolderForAction?.name })}
                 variant="warning"
                 actions={[
                     {
-                        label: 'Cancel',
+                        label: t('common.cancel'),
                         onClick: () => setShowDeleteConfirm(false),
                         variant: 'secondary',
                     },
                     {
-                        label: 'Delete',
+                        label: t('common.delete'),
                         onClick: submitDeleteFolder,
                         variant: 'danger',
                     },

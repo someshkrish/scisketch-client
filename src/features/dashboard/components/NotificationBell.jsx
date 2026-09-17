@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, UserPlus, Check, X as XIcon } from 'lucide-react';
+import { Bell, UserPlus, UserMinus, LogOut, Check, X as XIcon } from 'lucide-react';
 import { brand, dashboard, feedback } from '@/theme/colors';
 import { getUnreadCount, getNotifications, markAllRead } from '@/services';
+import { useI18n } from '@/features/i18n';
 
 const POLL_INTERVAL_MS = 25_000;
 
@@ -14,17 +15,28 @@ const ROUTE_BY_TYPE = {
     ORG_JOIN_REQUEST: (n) => `/organizations/${n.relatedOrgId}/join-requests/${n.relatedEntityId}`,
 };
 
-function timeAgo(iso) {
+// The backend stores no display text at all (see Notification.java) -- just `type` and
+// `params`, the values that type's translation interpolates. One key per type, resolved
+// via t(key, params) so a notification's wording follows the viewer's chosen language.
+const MESSAGE_KEY_BY_TYPE = {
+    ORG_JOIN_REQUEST: 'notification.orgJoinRequest',
+    ORG_JOIN_APPROVED: 'notification.orgJoinApproved',
+    ORG_JOIN_REJECTED: 'notification.orgJoinRejected',
+    ORG_MEMBER_REMOVED: 'notification.orgMemberRemoved',
+    ORG_MEMBER_LEFT: 'notification.orgMemberLeft',
+};
+
+function timeAgo(iso, t) {
     if (!iso) return '';
     const ms = Date.now() - new Date(iso).getTime();
-    if (Number.isNaN(ms) || ms < 0) return 'just now';
+    if (Number.isNaN(ms) || ms < 0) return t('notification.justNow');
     const mins = Math.floor(ms / 60_000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins}m ago`;
+    if (mins < 1) return t('notification.justNow');
+    if (mins < 60) return t('notification.minutesAgo', { count: mins });
     const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours}h ago`;
+    if (hours < 24) return t('notification.hoursAgo', { count: hours });
     const days = Math.floor(hours / 24);
-    return `${days}d ago`;
+    return t('notification.daysAgo', { count: days });
 }
 
 function NotificationIcon({ type }) {
@@ -35,10 +47,17 @@ function NotificationIcon({ type }) {
             </div>
         );
     }
-    if (type === 'ORG_JOIN_REJECTED') {
+    if (type === 'ORG_JOIN_REJECTED' || type === 'ORG_MEMBER_REMOVED') {
         return (
             <div style={{ width: '34px', height: '34px', borderRadius: '50%', background: feedback.error.bgLight, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <XIcon size={15} color={feedback.error.text} />
+                {type === 'ORG_MEMBER_REMOVED' ? <UserMinus size={15} color={feedback.error.text} /> : <XIcon size={15} color={feedback.error.text} />}
+            </div>
+        );
+    }
+    if (type === 'ORG_MEMBER_LEFT') {
+        return (
+            <div style={{ width: '34px', height: '34px', borderRadius: '50%', background: brand.secondary, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <LogOut size={15} color={brand.primary} />
             </div>
         );
     }
@@ -51,8 +70,10 @@ function NotificationIcon({ type }) {
 }
 
 function NotificationRow({ n, onReview }) {
+    const { t } = useI18n();
     const isActionable = n.type === 'ORG_JOIN_REQUEST';
     const isPendingAction = isActionable && !n.resolved;
+    const messageKey = MESSAGE_KEY_BY_TYPE[n.type];
 
     return (
         <div style={{
@@ -73,11 +94,11 @@ function NotificationRow({ n, onReview }) {
                         fontSize: '13px',
                         color: n.resolved ? dashboard.sidebarInactiveText : brand.primary,
                     }}>
-                        {n.message}
+                        {messageKey ? t(messageKey, n.params) : ''}
                     </span>
                 </div>
                 <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', color: dashboard.sidebarInactiveText, marginTop: '4px' }}>
-                    {timeAgo(n.createdAt)}
+                    {timeAgo(n.createdAt, t)}
                 </div>
             </div>
             {isPendingAction && (
@@ -89,12 +110,12 @@ function NotificationRow({ n, onReview }) {
                         fontWeight: 600, fontSize: '12px', cursor: 'pointer', flexShrink: 0,
                     }}
                 >
-                    Review
+                    {t('notification.review')}
                 </button>
             )}
             {isActionable && n.resolved && (
                 <span style={{ alignSelf: 'center', fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '11px', color: dashboard.sidebarInactiveText, flexShrink: 0 }}>
-                    Handled
+                    {t('notification.handled')}
                 </span>
             )}
         </div>
@@ -108,6 +129,7 @@ function NotificationRow({ n, onReview }) {
  * and loads the feed.
  */
 export default function NotificationBell() {
+    const { t } = useI18n();
     const navigate = useNavigate();
     const [unreadCount, setUnreadCount] = useState(0);
     const [panelOpen, setPanelOpen] = useState(false);
@@ -192,20 +214,20 @@ export default function NotificationBell() {
                         padding: '16px 20px', borderBottom: `1px solid ${dashboard.placeholderBorder}`, flexShrink: 0,
                     }}>
                         <span style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '16px', color: brand.primary }}>
-                            Notifications
+                            {t('notification.title')}
                         </span>
                         <span
                             onClick={() => { markAllRead().catch(() => {}); setUnreadCount(0); }}
                             style={{ fontFamily: 'Inter, sans-serif', fontWeight: 500, fontSize: '12px', color: brand.accent, cursor: 'pointer' }}
                         >
-                            Mark all as read
+                            {t('notification.markAllRead')}
                         </span>
                     </div>
 
                     <div style={{ flex: 1, overflowY: 'auto' }}>
                         {notifLoading ? (
                             <div style={{ padding: '20px', fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sidebarInactiveText, textAlign: 'center' }}>
-                                Loading…
+                                {t('common.loadingEllipsis')}
                             </div>
                         ) : notifError ? (
                             <div style={{ padding: '20px', fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: '#B91C1C', textAlign: 'center' }}>
@@ -213,7 +235,7 @@ export default function NotificationBell() {
                             </div>
                         ) : notifications.length === 0 ? (
                             <div style={{ padding: '32px 20px', fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sidebarInactiveText, textAlign: 'center' }}>
-                                You're all caught up.
+                                {t('notification.allCaughtUp')}
                             </div>
                         ) : (
                             notifications.map((n) => (

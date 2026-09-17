@@ -3,6 +3,7 @@ import { brand, dashboard } from '@/theme/colors';
 import { PenTool, Image, Users, HelpCircle, Database, Mail, Wand2, ChevronDown } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
+import { useI18n } from '@/features/i18n';
 import { ConfirmDialog } from '@/components/ui';
 import { TryEditorMenu } from '@/features/sketch';
 
@@ -15,6 +16,7 @@ export default function TemplatesSideBar({
 }) {
     const navigate = useNavigate();
     const { status } = useAuth();
+    const { t } = useI18n();
     // Creators (GET /api/creator/v1) and Storage (/dashboard/storage) both require a
     // session -- Creators 401s outright for an anonymous caller (no @GuestAccessible
     // annotation server-side) and Storage just bounces to /login -- so both are hidden
@@ -22,9 +24,9 @@ export default function TemplatesSideBar({
     const isAnonymous = status === 'anonymous';
     const [showAnonHelp, setShowAnonHelp] = useState(false);
     const discoverItems = [
-        { id: 'illustrations', label: 'Illustrations', icon: PenTool },
-        { id: 'posters',       label: 'Posters',       icon: Image },
-        ...(isAnonymous ? [] : [{ id: 'creators', label: 'Creators', icon: Users }]),
+        { id: 'illustrations', label: t('sketchGrid.category.illustrations'), icon: PenTool },
+        { id: 'posters',       label: t('sketchGrid.category.posters'),       icon: Image },
+        ...(isAnonymous ? [] : [{ id: 'creators', label: t('templates.creators'), icon: Users }]),
     ];
 
     return (
@@ -73,7 +75,7 @@ export default function TemplatesSideBar({
                                 }}
                             >
                                 <Wand2 size={16} strokeWidth={2.5} />
-                                <span style={{ flex: 1, textAlign: 'left' }}>Try our editor</span>
+                                <span style={{ flex: 1, textAlign: 'left' }}>{t('templates.tryOurEditor')}</span>
                                 <ChevronDown size={13} style={{ opacity: 0.7, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.18s' }} />
                             </button>
                         )}
@@ -92,7 +94,7 @@ export default function TemplatesSideBar({
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em'
                 }}>
-                    Discover
+                    {t('templates.discover')}
                 </h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                     {discoverItems.map(item => {
@@ -164,7 +166,7 @@ export default function TemplatesSideBar({
                     textAlign: 'left'
                 }}>
                     <HelpCircle size={16} />
-                    <span>Help Center</span>
+                    <span>{t('nav.helpCenter')}</span>
                 </button>
                 {!isAnonymous && (
                     <button onClick={() => navigate('/dashboard/storage')} style={{
@@ -184,7 +186,7 @@ export default function TemplatesSideBar({
                         textAlign: 'left'
                     }}>
                         <Database size={16} />
-                        <span>Storage</span>
+                        <span>{t('nav.storage')}</span>
                     </button>
                 )}
             </div>
@@ -195,11 +197,10 @@ export default function TemplatesSideBar({
             <ConfirmDialog
                 visible={showAnonHelp}
                 variant="default"
-                title="We're here to help"
+                title={t('templates.helpDialog.title')}
                 message={
                     <>
-                        SciSketch is still early, so there's no ticket queue or chatbot — just email
-                        us and we'll reply personally.
+                        {t('templates.helpDialog.message')}
                         <br />
                         <a
                             href={`mailto:${SUPPORT_EMAIL}`}
@@ -210,7 +211,7 @@ export default function TemplatesSideBar({
                     </>
                 }
                 onBackdropClick={() => setShowAnonHelp(false)}
-                actions={[{ label: 'Got it', variant: 'primary', onClick: () => setShowAnonHelp(false) }]}
+                actions={[{ label: t('common.gotIt'), variant: 'primary', onClick: () => setShowAnonHelp(false) }]}
             />
         </aside>
     );

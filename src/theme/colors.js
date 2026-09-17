@@ -302,6 +302,13 @@ export const pickerPalette = {
 // ── Rainbow Conic Gradient (Colour Picker) ───────────────
 export const rainbow = ['#ff6f61', '#e8932c', '#fdfd96', '#39e82c', '#779ecb', '#aa38e8'];
 
+// ── Password Strength Meter ──────────────────────────────
+// Indexed 0-4 (score from features/auth/passwordPolicy.evaluatePassword).
+export const strength = {
+  track: brand.border,
+  levels: [feedback.error.accent, feedback.warning.accent, pickerPalette.ambers[2], brand.accent, brand.primaryDeep],
+};
+
 // ── Dashboard / Home Page ────────────────────────────────
 // Sourced from the Stitch "Synthesis Pro" design spec.
 // All Dashboard components MUST import from here — no inline hex values.

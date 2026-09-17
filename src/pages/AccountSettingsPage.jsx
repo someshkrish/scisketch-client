@@ -1,15 +1,79 @@
-import { useState } from 'react';
-import { Check, Lock, Mail, KeyRound } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { Camera, Check, Lock, Mail, KeyRound } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useAuth } from '@/features/auth';
 import { OAUTH_PROVIDERS, providerLabel } from '@/features/auth/providerIcons';
-import { setPassword as setPasswordApi } from '@/services';
+import { evaluatePassword, strengthLabelKey, PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from '@/features/auth/passwordPolicy';
+import { setPassword as setPasswordApi, uploadAvatar as uploadAvatarApi } from '@/services';
+import { useI18n, LanguageSwitcher } from '@/features/i18n';
+import { PasswordStrengthMeter } from '@/components/ui';
+
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
 function initialsOf(name) {
     const words = (name || '?').trim().split(/\s+/);
     return words.length > 1
         ? (words[0][0] + words[words.length - 1][0]).toUpperCase()
         : words[0].slice(0, 2).toUpperCase();
+}
+
+/** Header avatar with an upload overlay -- shows the current photo (or the initials
+ * fallback, same branch TopNavBar/ProfileMenu already use) with a camera-icon button
+ * that opens a hidden file input. `cacheBust` is appended to the image URL after a
+ * successful upload since a *replace* keeps the same file id/URL (see uploadAvatar). */
+function AvatarUpload({ profile, uploading, cacheBust, onSelectFile }) {
+    const { t } = useI18n();
+    const inputRef = useRef(null);
+    const imgSrc = profile.avatarUrl
+        ? `${profile.avatarUrl}${cacheBust ? `${profile.avatarUrl.includes('?') ? '&' : '?'}v=${cacheBust}` : ''}`
+        : null;
+
+    return (
+        <div style={{ position: 'relative', width: '44px', height: '44px', flexShrink: 0 }}>
+            {imgSrc ? (
+                <img
+                    src={imgSrc}
+                    alt="Profile"
+                    style={{ width: '44px', height: '44px', borderRadius: '12px', objectFit: 'cover', display: 'block' }}
+                />
+            ) : (
+                <div style={{
+                    width: '44px', height: '44px', borderRadius: '12px',
+                    background: `linear-gradient(135deg, ${brand.accent}, ${brand.primary})`,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    color: '#fff', fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '15px',
+                }}>
+                    {initialsOf(profile.displayName)}
+                </div>
+            )}
+            <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                disabled={uploading}
+                title={t('account.changePhoto')}
+                style={{
+                    position: 'absolute', bottom: '-4px', right: '-4px',
+                    width: '22px', height: '22px', borderRadius: '50%',
+                    background: brand.primary, border: '2px solid #fff',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    cursor: uploading ? 'not-allowed' : 'pointer', opacity: uploading ? 0.7 : 1,
+                }}
+            >
+                <Camera size={11} color="#fff" />
+            </button>
+            <input
+                ref={inputRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) onSelectFile(file);
+                }}
+            />
+        </div>
+    );
 }
 
 function SectionCard({ title, description, children }) {
@@ -29,6 +93,7 @@ function SectionCard({ title, description, children }) {
 }
 
 function LinkedAccountRow({ icon: Icon, label, connected, isLast }) {
+    const { t } = useI18n();
     return (
         <div style={{
             display: 'flex', alignItems: 'center', gap: '14px', padding: '16px 24px',
@@ -49,11 +114,11 @@ function LinkedAccountRow({ icon: Icon, label, connected, isLast }) {
                     fontFamily: 'Inter, sans-serif', fontSize: '12px', fontWeight: 600, color: brand.accent,
                     background: 'rgba(47,143,106,0.12)', borderRadius: '999px', padding: '4px 10px',
                 }}>
-                    <Check size={12} strokeWidth={2.5} /> Connected
+                    <Check size={12} strokeWidth={2.5} /> {t('common.connected')}
                 </span>
             ) : (
                 <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '12px', color: dashboard.sectionSubtitle }}>
-                    Not connected
+                    {t('common.notConnected')}
                 </span>
             )}
         </div>
@@ -89,17 +154,24 @@ function PasswordField({ value, onChange, placeholder }) {
  */
 export default function AccountSettingsPage() {
     const { profile, refreshSession } = useAuth();
+    const { t } = useI18n();
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const [avatarUploading, setAvatarUploading] = useState(false);
+    const [avatarCacheBust, setAvatarCacheBust] = useState(null);
+    const passwordCheck = useMemo(
+        () => evaluatePassword(newPassword, { email: profile?.email, displayName: profile?.displayName }),
+        [newPassword, profile?.email, profile?.displayName]
+    );
 
     if (!profile) {
         return (
             <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: dashboard.sectionSubtitle, fontFamily: 'Inter, sans-serif', fontSize: '13px' }}>
-                Loading…
+                {t('common.loadingEllipsis')}
             </div>
         );
     }
@@ -108,22 +180,47 @@ export default function AccountSettingsPage() {
     const providerNames = profile.providers || [];
     const linkedOAuthName = providerNames.find(p => p !== 'MANUAL');
     const passwordDescription = hasPassword
-        ? 'Update the password you use to sign in with your email.'
+        ? t('account.updatePasswordDescription')
         : linkedOAuthName
-            ? `You signed up with ${providerLabel(linkedOAuthName.toLowerCase())} — set a password to also sign in with your email.`
-            : 'Set a password to sign in with your email.';
+            ? t('account.oauthPasswordDescription', { provider: providerLabel(linkedOAuthName.toLowerCase()) })
+            : t('account.setPasswordDescription');
+
+    const handleAvatarSelect = async (file) => {
+        setError('');
+        setSuccess('');
+
+        if (!file.type.startsWith('image/')) {
+            setError(t('account.avatarInvalidType'));
+            return;
+        }
+        if (file.size > MAX_AVATAR_BYTES) {
+            setError(t('account.avatarTooLarge'));
+            return;
+        }
+
+        setAvatarUploading(true);
+        try {
+            await uploadAvatarApi(file);
+            await refreshSession();
+            setAvatarCacheBust(Date.now());
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setAvatarUploading(false);
+        }
+    };
 
     const handleSubmit = async (event) => {
         event.preventDefault();
         setError('');
         setSuccess('');
 
-        if (newPassword.length < 6) {
-            setError('New password must be at least 6 characters.');
+        if (!passwordCheck.valid) {
+            setError(t(`auth.password.error.${passwordCheck.errorCodes[0]}`, { min: PASSWORD_MIN_LENGTH, max: PASSWORD_MAX_LENGTH }));
             return;
         }
         if (newPassword !== confirmPassword) {
-            setError("New passwords don't match.");
+            setError(t('account.passwordMismatch'));
             return;
         }
 
@@ -134,7 +231,7 @@ export default function AccountSettingsPage() {
                 newPassword,
             });
             await refreshSession();
-            setSuccess(hasPassword ? 'Password updated.' : 'Password set — you can now also sign in with your email.');
+            setSuccess(hasPassword ? t('account.passwordUpdated') : t('account.passwordSet'));
             setCurrentPassword('');
             setNewPassword('');
             setConfirmPassword('');
@@ -152,17 +249,15 @@ export default function AccountSettingsPage() {
         }}>
             <div style={{ width: '100%', maxWidth: '640px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '28px' }}>
-                    <div style={{
-                        width: '44px', height: '44px', borderRadius: '12px', flexShrink: 0,
-                        background: `linear-gradient(135deg, ${brand.accent}, ${brand.primary})`,
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        color: '#fff', fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '15px',
-                    }}>
-                        {initialsOf(profile.displayName)}
-                    </div>
+                    <AvatarUpload
+                        profile={profile}
+                        uploading={avatarUploading}
+                        cacheBust={avatarCacheBust}
+                        onSelectFile={handleAvatarSelect}
+                    />
                     <div>
                         <h1 style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '19px', color: dashboard.sectionTitle, margin: 0, letterSpacing: '-0.01em' }}>
-                            Account Settings
+                            {t('account.title')}
                         </h1>
                         <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle, margin: '2px 0 0' }}>
                             {profile.displayName} · {profile.email}
@@ -170,7 +265,18 @@ export default function AccountSettingsPage() {
                     </div>
                 </div>
 
-                <SectionCard title="Linked accounts" description="How you can sign in to this account.">
+                {error && (
+                    <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '10px', padding: '10px 14px', color: '#B91C1C', fontFamily: 'Inter, sans-serif', fontSize: '12.5px', marginBottom: '16px' }}>
+                        {error}
+                    </div>
+                )}
+                {success && (
+                    <div style={{ background: 'rgba(47,143,106,0.1)', border: '1px solid rgba(47,143,106,0.3)', borderRadius: '10px', padding: '10px 14px', color: brand.accent, fontFamily: 'Inter, sans-serif', fontSize: '12.5px', marginBottom: '16px' }}>
+                        {success}
+                    </div>
+                )}
+
+                <SectionCard title={t('account.linkedAccounts.title')} description={t('account.linkedAccounts.description')}>
                     {OAUTH_PROVIDERS.map(({ id, label, icon: Icon }) => (
                         <LinkedAccountRow
                             key={id}
@@ -180,29 +286,25 @@ export default function AccountSettingsPage() {
                             isLast={false}
                         />
                     ))}
-                    <LinkedAccountRow icon={Mail} label="Email & password" connected={hasPassword} isLast />
+                    <LinkedAccountRow icon={Mail} label={t('account.emailPassword')} connected={hasPassword} isLast />
                 </SectionCard>
 
                 <SectionCard
-                    title={hasPassword ? 'Change password' : 'Set a password'}
+                    title={hasPassword ? t('account.changePassword') : t('account.setPassword')}
                     description={passwordDescription}
                 >
                     <form onSubmit={handleSubmit} style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                        {error && (
-                            <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '10px', padding: '10px 14px', color: '#B91C1C', fontFamily: 'Inter, sans-serif', fontSize: '12.5px' }}>
-                                {error}
-                            </div>
-                        )}
-                        {success && (
-                            <div style={{ background: 'rgba(47,143,106,0.1)', border: '1px solid rgba(47,143,106,0.3)', borderRadius: '10px', padding: '10px 14px', color: brand.accent, fontFamily: 'Inter, sans-serif', fontSize: '12.5px' }}>
-                                {success}
-                            </div>
-                        )}
                         {hasPassword && (
-                            <PasswordField value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Current password" />
+                            <PasswordField value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder={t('account.currentPassword')} />
                         )}
-                        <PasswordField value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="New password" />
-                        <PasswordField value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Confirm new password" />
+                        <PasswordField value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder={t('auth.password')} />
+                        {newPassword && (
+                            <PasswordStrengthMeter
+                                score={passwordCheck.score}
+                                label={t(strengthLabelKey(passwordCheck.score))}
+                            />
+                        )}
+                        <PasswordField value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder={t('account.confirmNewPassword')} />
                         <button
                             type="submit"
                             disabled={submitting}
@@ -214,9 +316,15 @@ export default function AccountSettingsPage() {
                             }}
                         >
                             <KeyRound size={14} />
-                            {submitting ? 'Saving…' : hasPassword ? 'Update password' : 'Set password'}
+                            {submitting ? t('common.savingEllipsis') : hasPassword ? t('account.updatePasswordButton') : t('account.setPasswordButton')}
                         </button>
                     </form>
+                </SectionCard>
+
+                <SectionCard title={t('account.language.title')} description={t('account.language.description')}>
+                    <div style={{ padding: '16px 24px' }}>
+                        <LanguageSwitcher menuAlign="start" />
+                    </div>
                 </SectionCard>
             </div>
         </div>

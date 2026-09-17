@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, X as XIcon, Clock } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { getJoinRequest, decideJoinRequest } from '@/services';
+import { useI18n } from '@/features/i18n';
 
 // Same initials helper as OrganizationSettingsPage.jsx / WorkspacePickerPage.jsx — kept local
 // rather than shared since it's a two-line pure function, not shared state or logic.
@@ -13,20 +14,21 @@ function initialsOf(name) {
         : words[0].slice(0, 2).toUpperCase();
 }
 
-function formatSubmittedAt(iso) {
+function formatSubmittedAt(iso, t) {
     if (!iso) return '';
     const ms = Date.now() - new Date(iso).getTime();
     if (Number.isNaN(ms)) return '';
     const mins = Math.floor(ms / 60_000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins} minute${mins === 1 ? '' : 's'} ago`;
+    if (mins < 1) return t('notification.justNow');
+    if (mins < 60) return t('joinRequest.minutesAgo', { count: mins });
     const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+    if (hours < 24) return t('joinRequest.hoursAgo', { count: hours });
     const days = Math.floor(hours / 24);
-    return `${days} day${days === 1 ? '' : 's'} ago`;
+    return t('joinRequest.daysAgo', { count: days });
 }
 
 function ResolvedState({ icon, iconBg, title, subtitle, onBack }) {
+    const { t } = useI18n();
     return (
         <div style={{
             background: '#fff', borderRadius: '20px', boxShadow: '0 8px 24px rgba(24,29,26,0.10)',
@@ -48,7 +50,7 @@ function ResolvedState({ icon, iconBg, title, subtitle, onBack }) {
                     padding: '12px 28px', fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '14px', cursor: 'pointer',
                 }}
             >
-                Back to members
+                {t('joinRequest.backToMembers')}
             </button>
         </div>
     );
@@ -57,6 +59,7 @@ function ResolvedState({ icon, iconBg, title, subtitle, onBack }) {
 export default function JoinRequestReviewPage() {
     const { orgId, requestId } = useParams();
     const navigate = useNavigate();
+    const { t } = useI18n();
 
     const [request, setRequest] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -109,7 +112,7 @@ export default function JoinRequestReviewPage() {
     if (loading) {
         body = (
             <div style={{ textAlign: 'center', color: dashboard.sectionSubtitle, padding: '48px 0', fontFamily: 'Inter, sans-serif', fontSize: '13px' }}>
-                Loading…
+                {t('common.loadingEllipsis')}
             </div>
         );
     } else if (loadError) {
@@ -117,9 +120,9 @@ export default function JoinRequestReviewPage() {
             <ResolvedState
                 icon={<Clock size={30} color="#B91C1C" strokeWidth={2.2} />}
                 iconBg="#FEF2F2"
-                title="Couldn't load this request"
+                title={t('joinRequest.couldNotLoad')}
                 subtitle={loadError.status === 403
-                    ? "You don't have permission to review this request."
+                    ? t('joinRequest.noPermission')
                     : loadError.message}
                 onBack={backToMembers}
             />
@@ -149,19 +152,19 @@ export default function JoinRequestReviewPage() {
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'Inter, sans-serif', fontSize: '13px', color: dashboard.sectionSubtitle, marginTop: '14px' }}>
                     <Clock size={14} color={dashboard.sectionSubtitle} />
-                    Requested to join {request.orgName} · {formatSubmittedAt(request.createdAt)}
+                    {t('joinRequest.requestedToJoin', { org: request.orgName, time: formatSubmittedAt(request.createdAt, t) })}
                 </div>
 
                 <div style={{ width: '100%', height: '1px', background: '#E3E9E3', margin: '28px 0' }} />
 
                 <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0' }}>
-                        <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: dashboard.placeholderText }}>Organization</span>
+                        <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: dashboard.placeholderText }}>{t('joinRequest.organization')}</span>
                         <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '14px', fontWeight: 600, color: brand.primary }}>{request.orgName}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0' }}>
-                        <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: dashboard.placeholderText }}>Invited via</span>
-                        <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '14px', fontWeight: 600, color: brand.primary }}>Invite code</span>
+                        <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: dashboard.placeholderText }}>{t('joinRequest.invitedVia')}</span>
+                        <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '14px', fontWeight: 600, color: brand.primary }}>{t('joinRequest.inviteCode')}</span>
                     </div>
                 </div>
 
@@ -183,7 +186,7 @@ export default function JoinRequestReviewPage() {
                             cursor: deciding ? 'wait' : 'pointer', opacity: deciding ? 0.7 : 1,
                         }}
                     >
-                        Accept
+                        {t('joinRequest.accept')}
                     </button>
                     <button
                         onClick={() => handleDecision('REJECT')}
@@ -194,7 +197,7 @@ export default function JoinRequestReviewPage() {
                             cursor: deciding ? 'wait' : 'pointer', opacity: deciding ? 0.7 : 1,
                         }}
                     >
-                        Reject
+                        {t('joinRequest.reject')}
                     </button>
                 </div>
             </div>
@@ -204,8 +207,10 @@ export default function JoinRequestReviewPage() {
             <ResolvedState
                 icon={<Check size={34} color={brand.accent} strokeWidth={2.3} />}
                 iconBg="#E8F5E9"
-                title={raceLost ? `${request.requestingUserName}'s request was already approved` : `You approved ${request.requestingUserName}'s request`}
-                subtitle={`${request.requestingUserName} is now a member of ${request.orgName}.`}
+                title={raceLost
+                    ? t('joinRequest.alreadyApproved', { name: request.requestingUserName })
+                    : t('joinRequest.youApproved', { name: request.requestingUserName })}
+                subtitle={t('joinRequest.nowMember', { name: request.requestingUserName, org: request.orgName })}
                 onBack={backToMembers}
             />
         );
@@ -215,8 +220,10 @@ export default function JoinRequestReviewPage() {
             <ResolvedState
                 icon={<XIcon size={34} color="#BA1A1A" strokeWidth={2.3} />}
                 iconBg="#FEF2F2"
-                title={raceLost ? `${request.requestingUserName}'s request was already rejected` : `You rejected ${request.requestingUserName}'s request`}
-                subtitle={`${request.requestingUserName} was not added to ${request.orgName}.`}
+                title={raceLost
+                    ? t('joinRequest.alreadyRejected', { name: request.requestingUserName })
+                    : t('joinRequest.youRejected', { name: request.requestingUserName })}
+                subtitle={t('joinRequest.notAdded', { name: request.requestingUserName, org: request.orgName })}
                 onBack={backToMembers}
             />
         );
@@ -239,7 +246,7 @@ export default function JoinRequestReviewPage() {
                         style={{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: 'Inter, sans-serif', fontWeight: 500, fontSize: '13px', color: brand.accent, marginBottom: '24px', cursor: 'pointer', width: 'fit-content' }}
                     >
                         <ArrowLeft size={15} />
-                        Back to notifications
+                        {t('joinRequest.backToNotifications')}
                     </div>
                     {body}
                 </div>

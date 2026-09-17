@@ -12,3 +12,4 @@ export * from './ToolTip';
 export { default as ConfirmDialog } from './ConfirmDialog';
 export { default as IconTaxonomyFields } from './IconTaxonomyFields';
 export { NumSpinnerSlider } from './NumSpinnerSlider';
+export { default as PasswordStrengthMeter } from './PasswordStrengthMeter';

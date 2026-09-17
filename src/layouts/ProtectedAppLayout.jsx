@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/features/auth';
 import { brand } from '@/theme/colors';
+import { CommandPaletteProvider, CommandPalette } from '@/features/commandPalette';
 
 export default function ProtectedAppLayout() {
     const location = useLocation();
@@ -38,8 +39,11 @@ export default function ProtectedAppLayout() {
     }
 
     return (
-        <div className="relative min-h-screen">
-            <Outlet />
-        </div>
+        <CommandPaletteProvider>
+            <div className="relative min-h-screen">
+                <Outlet />
+            </div>
+            <CommandPalette />
+        </CommandPaletteProvider>
     );
 }

@@ -85,6 +85,26 @@ export async function updateMemberRole(orgId, userId, role) {
     return requireJson(res, 'Failed to update member role');
 }
 
+/** OWNER-only, and refuses removing yourself or the owner (use leaveOrganization
+ * for the former) -- see OrganizationController.removeMember for the exact rules. */
+export async function removeMember(orgId, userId) {
+    const res = await fetch(`${BASE}/${orgId}/members/${userId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+    });
+    return requireJson(res, 'Failed to remove member');
+}
+
+/** Any active member (ADMIN or MEMBER) can leave an org they're not the OWNER of and
+ * that isn't their home workspace -- see OrganizationController.leaveOrganization. */
+export async function leaveOrganization(orgId) {
+    const res = await fetch(`${BASE}/${orgId}/leave`, {
+        method: 'DELETE',
+        credentials: 'include',
+    });
+    return requireJson(res, 'Failed to leave organization');
+}
+
 export async function getSecuritySettings(orgId) {
     const res = await fetch(`${BASE}/${orgId}/security-settings`, { credentials: 'include' });
     return requireJson(res, 'Failed to load security settings');

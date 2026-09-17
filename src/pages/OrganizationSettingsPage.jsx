@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Building2, Globe, Lock, Download, UserPlus, Check, ShieldAlert } from 'lucide-react';
+import { Building2, Globe, Lock, Download, UserPlus, UserMinus, Check, ShieldAlert } from 'lucide-react';
 import { dashboard, brand } from '@/theme/colors';
 import { useOrganization, InviteModal } from '@/features/organization';
+import { useI18n } from '@/features/i18n';
+import { ConfirmDialog } from '@/components/ui';
 import {
     getOrganizationMembers,
     updateMemberRole,
+    removeMember,
     getSecuritySettings,
     updateSecuritySettings,
     getOrganizationPlan,
@@ -44,12 +47,14 @@ function initialsOf(name) {
 
 // ADMIN reuses the same green treatment as OWNER (both are "can manage the org"); MEMBER gets
 // the neutral sidebar tone. Matches the org role enum, not the platform-wide UserRole.ADMIN.
-function roleLabel(role) {
-    if (!role) return 'Member';
-    return role.charAt(0) + role.slice(1).toLowerCase();
+function roleLabel(role, t) {
+    if (role === 'OWNER') return t('workspace.role.owner');
+    if (role === 'ADMIN') return t('workspace.role.admin');
+    return t('workspace.role.member');
 }
 
 function AccessDenied() {
+    const { t } = useI18n();
     return (
         <div style={{
             display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center',
@@ -63,10 +68,10 @@ function AccessDenied() {
                 <ShieldAlert size={20} color="#B91C1C" strokeWidth={1.9} />
             </div>
             <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '15px', color: dashboard.sectionTitle, marginBottom: '6px' }}>
-                You don't have access to this
+                {t('storage.accessDenied.title')}
             </div>
             <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle, maxWidth: '360px', lineHeight: 1.5 }}>
-                Only organization owners and admins can view this section.
+                {t('org.accessDenied.message')}
             </div>
         </div>
     );
@@ -147,6 +152,7 @@ function ToggleRow({ Icon, iconOn, title, description, on, onChange, busy }) {
  * — the endpoint rejects changing your own role, so there's nothing useful to offer there.
  */
 function MembersList({ org, viewerRole }) {
+    const { t } = useI18n();
     const [members, setMembers] = useState([]);
     const [currentPage, setCurrentPage] = useState(0);
     const [hasMore, setHasMore] = useState(true);
@@ -154,6 +160,9 @@ function MembersList({ org, viewerRole }) {
     const [roleBusyId, setRoleBusyId] = useState(null);
     const [roleError, setRoleError] = useState(null);
     const [inviteOpen, setInviteOpen] = useState(false);
+    const [removeTarget, setRemoveTarget] = useState(null);
+    const [removing, setRemoving] = useState(false);
+    const [removeError, setRemoveError] = useState(null);
     const isFetchingRef = useRef(false);
     const sentinelRef = useRef(null);
 
@@ -214,10 +223,28 @@ function MembersList({ org, viewerRole }) {
         }
     };
 
+    // Confirmed via the app's own ConfirmDialog, not window.confirm -- same pattern as
+    // ShareModal.jsx's folder/share removal. Soft-deletes server-side (status -> REMOVED);
+    // here we just drop the row from the local list rather than re-fetching the page.
+    const handleRemove = async () => {
+        if (!removeTarget) return;
+        setRemoving(true);
+        try {
+            await removeMember(org.id, removeTarget.id);
+            setMembers((prev) => prev.filter((m) => m.id !== removeTarget.id));
+            setRemoveTarget(null);
+        } catch (err) {
+            setRemoveTarget(null);
+            setRemoveError(err.message);
+        } finally {
+            setRemoving(false);
+        }
+    };
+
     return (
         <div style={{ background: '#fff', border: `1px solid ${brand.border}`, borderRadius: '16px', padding: '22px 24px', marginBottom: '30px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-                <span style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '14.5px', color: dashboard.sectionTitle }}>Members</span>
+                <span style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '14.5px', color: dashboard.sectionTitle }}>{t('org.members')}</span>
                 <button
                     onClick={() => setInviteOpen(true)}
                     style={{
@@ -226,12 +253,12 @@ function MembersList({ org, viewerRole }) {
                         fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '12.5px', color: brand.primary, cursor: 'pointer',
                     }}
                 >
-                    <UserPlus size={14} /> Invite
+                    <UserPlus size={14} /> {t('org.invite')}
                 </button>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {initialLoading ? (
-                    <div style={{ padding: '14px 2px', fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle }}>Loading members…</div>
+                    <div style={{ padding: '14px 2px', fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle }}>{t('org.loadingMembers')}</div>
                 ) : (
                     members.map((m, i) => (
                         <div key={m.id} style={{
@@ -256,22 +283,37 @@ function MembersList({ org, viewerRole }) {
                                 background: m.role === 'MEMBER' ? dashboard.sidebarBg : '#ECFDF5',
                                 color: m.role === 'MEMBER' ? dashboard.sectionSubtitle : '#059669',
                             }}>
-                                {roleLabel(m.role)}
+                                {roleLabel(m.role, t)}
                             </span>
                             {viewerRole === 'OWNER' && m.role !== 'OWNER' ? (
-                                <button
-                                    onClick={() => handleRoleChange(m, m.role === 'ADMIN' ? 'MEMBER' : 'ADMIN')}
-                                    disabled={roleBusyId === m.id}
-                                    style={{
-                                        flexShrink: 0, padding: '5px 10px', borderRadius: '7px',
-                                        border: `1px solid ${brand.border}`, background: '#fff',
-                                        fontFamily: 'Inter, sans-serif', fontWeight: 500, fontSize: '11.5px',
-                                        color: brand.primary, cursor: roleBusyId === m.id ? 'wait' : 'pointer',
-                                        opacity: roleBusyId === m.id ? 0.6 : 1,
-                                    }}
-                                >
-                                    {m.role === 'ADMIN' ? 'Make member' : 'Make admin'}
-                                </button>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                                    <button
+                                        onClick={() => handleRoleChange(m, m.role === 'ADMIN' ? 'MEMBER' : 'ADMIN')}
+                                        disabled={roleBusyId === m.id}
+                                        style={{
+                                            flexShrink: 0, padding: '5px 10px', borderRadius: '7px',
+                                            border: `1px solid ${brand.border}`, background: '#fff',
+                                            fontFamily: 'Inter, sans-serif', fontWeight: 500, fontSize: '11.5px',
+                                            color: brand.primary, cursor: roleBusyId === m.id ? 'wait' : 'pointer',
+                                            opacity: roleBusyId === m.id ? 0.6 : 1,
+                                        }}
+                                    >
+                                        {m.role === 'ADMIN' ? t('org.makeMember') : t('org.makeAdmin')}
+                                    </button>
+                                    <button
+                                        onClick={() => setRemoveTarget(m)}
+                                        title={t('org.remove')}
+                                        style={{
+                                            flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                            width: '26px', height: '26px', padding: 0, borderRadius: '7px',
+                                            border: `1px solid ${brand.border}`, background: '#fff', cursor: 'pointer', color: '#B91C1C',
+                                        }}
+                                        onMouseEnter={(e) => { e.currentTarget.style.background = '#FEF2F2'; e.currentTarget.style.borderColor = '#FECACA'; }}
+                                        onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.borderColor = brand.border; }}
+                                    >
+                                        <UserMinus size={13} />
+                                    </button>
+                                </div>
                             ) : (
                                 // No action for a non-OWNER viewer, and none on the OWNER's own row either
                                 // (the endpoint rejects both) — a spacer keeps row heights identical rather
@@ -288,6 +330,11 @@ function MembersList({ org, viewerRole }) {
                     {roleError}
                 </div>
             )}
+            {removeError && (
+                <div style={{ marginTop: '12px', padding: '9px 12px', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', color: '#B91C1C', fontFamily: 'Inter, sans-serif', fontSize: '12px' }}>
+                    {t('org.removeFailed', { error: removeError })}
+                </div>
+            )}
 
             {inviteOpen && (
                 <InviteModal
@@ -296,11 +343,25 @@ function MembersList({ org, viewerRole }) {
                     onClose={() => setInviteOpen(false)}
                 />
             )}
+
+            <ConfirmDialog
+                visible={!!removeTarget}
+                variant="warning"
+                title={t('org.removeConfirmTitle', { name: removeTarget?.name })}
+                message={t('org.removeConfirmMessage', { name: removeTarget?.name })}
+                saving={removing}
+                onBackdropClick={() => !removing && setRemoveTarget(null)}
+                actions={[
+                    { label: t('common.cancel'), variant: 'secondary', onClick: () => setRemoveTarget(null) },
+                    { label: t('org.remove'), variant: 'danger', onClick: handleRemove },
+                ]}
+            />
         </div>
     );
 }
 
 function SecuritySharingTab({ org, viewerRole }) {
+    const { t } = useI18n();
     const [settings, setSettings] = useState(null);
     const [busyKey, setBusyKey] = useState(null);
     const [error, setError] = useState(null);
@@ -349,20 +410,20 @@ function SecuritySharingTab({ org, viewerRole }) {
 
             {error && (
                 <div style={{ padding: '10px 14px', marginBottom: '16px', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '10px', color: '#B91C1C', fontFamily: 'Inter, sans-serif', fontSize: '12.5px' }}>
-                    {error} — your change wasn't saved.
+                    {t('org.changeNotSaved', { error })}
                 </div>
             )}
 
             <div style={{ fontFamily: 'Inter, sans-serif', fontWeight: 700, fontSize: '11px', letterSpacing: '0.06em', textTransform: 'uppercase', color: dashboard.placeholderText, marginBottom: '10px' }}>
-                Security &amp; sharing
+                {t('org.securitySharing')}
             </div>
             <div style={{ background: '#fff', border: `1px solid ${brand.border}`, borderRadius: '16px', overflow: 'hidden' }}>
                 <div style={{ borderBottom: `1px solid ${dashboard.placeholderBorder}` }}>
                     <ToggleRow
                         Icon={Globe}
                         iconOn={settings.allowExternalSharing}
-                        title="Allow sharing with external users"
-                        description={`When off, members can only share sketches, folders, and datasets with people inside ${org.name}.`}
+                        title={t('org.security.allowExternalSharing.title')}
+                        description={t('org.security.allowExternalSharing.description', { org: org.name })}
                         on={settings.allowExternalSharing}
                         onChange={(v) => toggle('allowExternalSharing', v)}
                         busy={busyKey === 'allowExternalSharing'}
@@ -372,8 +433,8 @@ function SecuritySharingTab({ org, viewerRole }) {
                     <ToggleRow
                         Icon={Lock}
                         iconOn={settings.requireSso}
-                        title="Require single sign-on (SSO)"
-                        description={`Members must authenticate through your identity provider to access ${org.name}.`}
+                        title={t('org.security.requireSso.title')}
+                        description={t('org.security.requireSso.description', { org: org.name })}
                         on={settings.requireSso}
                         onChange={(v) => toggle('requireSso', v)}
                         busy={busyKey === 'requireSso'}
@@ -382,8 +443,8 @@ function SecuritySharingTab({ org, viewerRole }) {
                 <ToggleRow
                     Icon={Download}
                     iconOn={settings.restrictExportsToMembers}
-                    title="Restrict exports to org members only"
-                    description={`Exported files can only be downloaded by people signed in as a ${org.name} member.`}
+                    title={t('org.security.restrictExports.title')}
+                    description={t('org.security.restrictExports.description', { org: org.name })}
                     on={settings.restrictExportsToMembers}
                     onChange={(v) => toggle('restrictExportsToMembers', v)}
                     busy={busyKey === 'restrictExportsToMembers'}
@@ -394,6 +455,7 @@ function SecuritySharingTab({ org, viewerRole }) {
 }
 
 function PlanBillingTab({ org }) {
+    const { t } = useI18n();
     const [plan, setPlan] = useState(null);
     const [tiers, setTiers] = useState(FALLBACK_TIERS);
     const [annual, setAnnual] = useState(false);
@@ -427,9 +489,9 @@ function PlanBillingTab({ org }) {
 
     const formatPrice = (tier) => {
         const price = annual ? tier.priceAnnual : tier.priceMonthly;
-        if (price === null || price === undefined) return { amount: 'Custom', unit: '' };
-        if (price === 0) return { amount: '$0', unit: '/ seat / mo' };
-        return { amount: `$${price}`, unit: '/ seat / mo' };
+        if (price === null || price === undefined) return { amount: t('org.plan.custom'), unit: '' };
+        if (price === 0) return { amount: '$0', unit: t('org.plan.perSeatPerMonth') };
+        return { amount: `$${price}`, unit: t('org.plan.perSeatPerMonth') };
     };
 
     return (
@@ -438,25 +500,27 @@ function PlanBillingTab({ org }) {
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
                     <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '5px' }}>
-                            <span style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '20px', color: dashboard.sectionTitle }}>{plan.planName} plan</span>
-                            <span style={{ padding: '3px 9px', borderRadius: '999px', background: '#ECFDF5', color: '#059669', fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '11px' }}>Current plan</span>
+                            <span style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '20px', color: dashboard.sectionTitle }}>{t('workspace.plan', { plan: plan.planName })}</span>
+                            <span style={{ padding: '3px 9px', borderRadius: '999px', background: '#ECFDF5', color: '#059669', fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '11px' }}>{t('org.plan.currentPlan')}</span>
                         </div>
                         <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '13px', color: dashboard.sectionSubtitle }}>
-                            ${annual ? plan.priceAnnual : plan.priceMonthly} / seat / month{annual ? ' (billed annually)' : ''} · renews {plan.renewsOn}
+                            {annual
+                                ? t('org.plan.priceLineAnnual', { price: plan.priceAnnual, date: plan.renewsOn })
+                                : t('org.plan.priceLineMonthly', { price: plan.priceMonthly, date: plan.renewsOn })}
                         </div>
                     </div>
                     <button style={{
                         padding: '9px 16px', border: `1px solid ${brand.border}`, borderRadius: '8px', background: '#fff',
                         fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '12.5px', color: brand.primary, cursor: 'pointer', flexShrink: 0,
                     }}>
-                        Manage billing
+                        {t('org.plan.manageBilling')}
                     </button>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '22px', marginTop: '24px' }}>
                     <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                            <span style={{ fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '12.5px', color: dashboard.sectionTitle }}>Seats</span>
+                            <span style={{ fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '12.5px', color: dashboard.sectionTitle }}>{t('org.plan.seats')}</span>
                             <span style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '13px', color: brand.primary, fontVariantNumeric: 'tabular-nums' }}>{plan.seatsUsed} / {plan.seatsTotal}</span>
                         </div>
                         {(() => {
@@ -473,9 +537,9 @@ function PlanBillingTab({ org }) {
                                         <div style={{ width: `${reservedPct}%`, background: brand.accentLight }} />
                                     </div>
                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', marginTop: '10px' }}>
-                                        <SeatLegendItem color={brand.primary} count={used} label="used" />
-                                        <SeatLegendItem color={brand.accentLight} count={reserved} label="reserved" />
-                                        <SeatLegendItem color="#EBF0E8" bordered count={available} label="available" mutedText />
+                                        <SeatLegendItem color={brand.primary} count={used} label={t('org.plan.used')} />
+                                        <SeatLegendItem color={brand.accentLight} count={reserved} label={t('org.plan.reserved')} />
+                                        <SeatLegendItem color="#EBF0E8" bordered count={available} label={t('org.plan.available')} mutedText />
                                     </div>
                                 </>
                             );
@@ -483,7 +547,7 @@ function PlanBillingTab({ org }) {
                     </div>
                     <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                            <span style={{ fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '12.5px', color: dashboard.sectionTitle }}>Storage</span>
+                            <span style={{ fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '12.5px', color: dashboard.sectionTitle }}>{t('nav.storage')}</span>
                             <span style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '13px', color: brand.primary, fontVariantNumeric: 'tabular-nums' }}>{plan.storageUsedGb} GB / {plan.storageTotalGb} GB</span>
                         </div>
                         <div style={{ height: '10px', borderRadius: '999px', background: '#EBF0E8', overflow: 'hidden' }}>
@@ -494,17 +558,17 @@ function PlanBillingTab({ org }) {
             </div>
 
             <div style={{ fontFamily: 'Inter, sans-serif', fontWeight: 700, fontSize: '11px', letterSpacing: '0.06em', textTransform: 'uppercase', color: dashboard.placeholderText, marginBottom: '14px' }}>
-                Compare plans
+                {t('org.plan.comparePlans')}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', marginBottom: '24px' }}>
                 <div style={{ display: 'inline-flex', background: dashboard.sidebarBg, borderRadius: '999px', padding: '3px' }}>
-                    <button onClick={() => setAnnual(false)} style={segBtnStyle(!annual)}>Monthly</button>
-                    <button onClick={() => setAnnual(true)} style={segBtnStyle(annual)}>Annual</button>
+                    <button onClick={() => setAnnual(false)} style={segBtnStyle(!annual)}>{t('org.plan.monthly')}</button>
+                    <button onClick={() => setAnnual(true)} style={segBtnStyle(annual)}>{t('org.plan.annual')}</button>
                 </div>
                 {annual && (
                     <span style={{ padding: '3px 9px', borderRadius: '999px', background: '#E8F5E9', color: brand.accent, fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '11px' }}>
-                        Save ~15%
+                        {t('org.plan.saveDiscount')}
                     </span>
                 )}
             </div>
@@ -524,7 +588,7 @@ function PlanBillingTab({ org }) {
                                     position: 'absolute', top: '-11px', left: '20px', padding: '3px 10px', borderRadius: '999px',
                                     background: brand.primary, color: '#fff', fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '10.5px',
                                 }}>
-                                    Current plan
+                                    {t('org.plan.currentPlan')}
                                 </span>
                             )}
                             <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '15px', color: dashboard.sectionTitle, marginBottom: '6px' }}>{tier.name}</div>
@@ -545,7 +609,7 @@ function PlanBillingTab({ org }) {
                                 fontWeight: 600, fontSize: '12.5px', border: `1px solid ${brand.border}`, cursor: isCurrent ? 'default' : 'pointer',
                                 background: isCurrent ? '#F4F7F2' : '#fff', color: isCurrent ? '#8A9A90' : brand.primary,
                             }}>
-                                {isCurrent ? 'Current plan' : tier.id === 'enterprise' ? 'Contact sales' : 'Downgrade'}
+                                {isCurrent ? t('org.plan.currentPlan') : tier.id === 'enterprise' ? t('org.plan.contactSales') : t('org.plan.downgrade')}
                             </button>
                         </div>
                     );
@@ -556,6 +620,7 @@ function PlanBillingTab({ org }) {
 }
 
 export default function OrganizationSettingsPage() {
+    const { t } = useI18n();
     const [searchParams, setSearchParams] = useSearchParams();
     const tab = searchParams.get('tab') === 'plan' ? 'plan' : 'security';
 
@@ -582,7 +647,7 @@ export default function OrganizationSettingsPage() {
         }}>
                 <div style={{ width: '100%', maxWidth: '780px' }}>
                     {loading || !org ? (
-                        <div style={{ textAlign: 'center', color: dashboard.sectionSubtitle, padding: '48px 0', fontSize: '13px' }}>Loading…</div>
+                        <div style={{ textAlign: 'center', color: dashboard.sectionSubtitle, padding: '48px 0', fontSize: '13px' }}>{t('common.loadingEllipsis')}</div>
                     ) : isMember ? (
                         <AccessDenied />
                     ) : (
@@ -602,9 +667,9 @@ export default function OrganizationSettingsPage() {
                                     </h1>
                                     <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle, margin: '2px 0 0' }}>
                                         {[
-                                            org.memberCount != null && `${org.memberCount} members`,
-                                            org.planName && `${org.planName} plan`,
-                                            org.ownerName && `owned by ${org.ownerName}`,
+                                            org.memberCount != null && t('workspace.members', { count: org.memberCount }),
+                                            org.planName && t('workspace.plan', { plan: org.planName }),
+                                            org.ownerName && t('org.ownedBy', { name: org.ownerName }),
                                         ].filter(Boolean).join(' · ')}
                                     </p>
                                 </div>
@@ -612,8 +677,8 @@ export default function OrganizationSettingsPage() {
 
                             <div style={{ display: 'flex', gap: '26px', borderBottom: `1px solid ${brand.border}`, margin: '26px 0 28px' }}>
                                 {[
-                                    { id: 'security', label: 'Security & sharing', Icon: Globe },
-                                    { id: 'plan', label: 'Plan & billing', Icon: Building2 },
+                                    { id: 'security', label: t('org.securitySharing'), Icon: Globe },
+                                    { id: 'plan', label: t('nav.planBilling'), Icon: Building2 },
                                 ].map(({ id, label }) => {
                                     const active = tab === id;
                                     return (

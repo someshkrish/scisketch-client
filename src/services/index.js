@@ -14,3 +14,4 @@ export * from './adminTemplatesApi';
 export * from './entitlementsApi';
 export * from './organizationsApi';
 export * from './notificationsApi';
+export * from './i18nApi';

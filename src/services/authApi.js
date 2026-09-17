@@ -97,6 +97,55 @@ export async function setPassword({ currentPassword, newPassword } = {}) {
     return payload;
 }
 
+/** Uploads (or replaces) the caller's profile photo -- see AuthService.uploadAvatar. The
+ * server doesn't reissue the session cookie for this (unlike setPassword), so the caller
+ * should refresh auth state (useAuth().refreshSession) after this to pick up the new
+ * `avatarUrl`. */
+export async function uploadAvatar(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await fetch('/api/auth/v1/avatar', {
+        method: 'POST',
+        credentials: 'include',
+        body: formData,
+    });
+    const payload = await parseJson(response);
+    if (!response.ok) {
+        throw new Error(payload?.error || 'Unable to upload photo.');
+    }
+    return payload;
+}
+
+/** The signed-in user's persisted preferences (today just `language`, the small numeric
+ * code from the server's Language enum -- 1=English, 2=Tamil, 3=Hindi, matching
+ * I18nContext's SUPPORTED_LOCALES ordering). 401s for an anonymous caller -- I18nContext
+ * treats that as "no server preference, use what's locally detected" rather than an error. */
+export async function getLanguagePreference() {
+    const response = await fetch('/api/auth/v1/preferences', { credentials: 'include' });
+    if (!response.ok) {
+        const err = new Error('Failed to load language preference');
+        err.status = response.status;
+        throw err;
+    }
+    return parseJson(response);
+}
+
+export async function setLanguagePreference(languageCode) {
+    const response = await fetch('/api/auth/v1/preferences', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ language: languageCode }),
+    });
+    if (!response.ok) {
+        const err = new Error('Failed to save language preference');
+        err.status = response.status;
+        throw err;
+    }
+    return parseJson(response);
+}
+
 export async function logout() {
     const response = await fetch('/api/auth/v1/logout', {
         method: 'POST',

@@ -4,18 +4,21 @@ import { PenTool, Table2, BarChart2, Dna, FileText, Database, ShieldAlert } from
 import { dashboard, brand } from '@/theme/colors';
 import { getStorageUsage } from '@/services';
 import { useOrganization } from '@/features/organization';
+import { useI18n } from '@/features/i18n';
 
 // The bar is a single continuous fill now (no per-category hue), so identity here is
 // encoded by status — zero / active / primary — rather than a categorical palette.
-// Fixed order still matters for consistent list position between renders.
+// Fixed order still matters for consistent list position between renders. `labelKey`/
+// `descriptionKey` are resolved via t() at render time (StorageBar/StorageLegend each
+// call useI18n() themselves) rather than stored as plain strings here.
 const CATEGORY_META = {
-    SKETCH: { label: 'Sketches', description: 'Vector illustrations & schematics', Icon: PenTool },
-    DATASET: { label: 'Datasets', description: 'CSV, JSON & raw metrics', Icon: Table2 },
-    GRAPH: { label: 'Graph Images', description: 'Rendered charts & plots', Icon: BarChart2 },
-    PROTEIN: { label: 'Protein Renders', description: 'High-fidelity 3D molecular models', Icon: Dna },
-    UPLOAD: { label: 'Other Uploads', description: 'Miscellaneous attachments', Icon: FileText },
+    SKETCH: { labelKey: 'storage.category.sketches.label', descriptionKey: 'storage.category.sketches.description', Icon: PenTool },
+    DATASET: { labelKey: 'storage.category.datasets.label', descriptionKey: 'storage.category.datasets.description', Icon: Table2 },
+    GRAPH: { labelKey: 'storage.category.graphImages.label', descriptionKey: 'storage.category.graphImages.description', Icon: BarChart2 },
+    PROTEIN: { labelKey: 'storage.category.proteinRenders.label', descriptionKey: 'storage.category.proteinRenders.description', Icon: Dna },
+    UPLOAD: { labelKey: 'storage.category.otherUploads.label', descriptionKey: 'storage.category.otherUploads.description', Icon: FileText },
 };
-const FALLBACK_META = { label: 'Other', description: '', Icon: FileText };
+const FALLBACK_META = { labelKey: 'storage.category.other.label', descriptionKey: null, Icon: FileText };
 const STORAGE_GRADIENT = 'linear-gradient(90deg, rgba(45,74,62,0.95) 0%, rgba(47,143,106,0.88) 55%, rgba(111,207,151,0.8) 100%)';
 
 function formatSize(mb) {
@@ -33,6 +36,7 @@ function formatSize(mb) {
 // of rendering. A portal into document.body with viewport-fixed coordinates sidesteps
 // that ancestor entirely — the tooltip is always centered directly on the cursor.
 function StorageBar({ categories, totalMb }) {
+    const { t } = useI18n();
     const [hovered, setHovered] = useState(null);
     const [hoverPos, setHoverPos] = useState({ x: 0, top: 0 });
     const containerRef = useRef(null);
@@ -87,7 +91,8 @@ function StorageBar({ categories, totalMb }) {
 
             {hovered && hoveredEntry && createPortal(
                 (() => {
-                    const { label } = CATEGORY_META[hovered] || FALLBACK_META;
+                    const { labelKey } = CATEGORY_META[hovered] || FALLBACK_META;
+                    const label = t(labelKey);
                     return (
                         <div
                             role="tooltip"
@@ -143,6 +148,7 @@ function StorageBar({ categories, totalMb }) {
 // categorical legend: zero-size rows read as disabled, the single largest nonzero
 // category is called out as "Primary consumer", everything else sits in between.
 function StorageLegend({ categories }) {
+    const { t } = useI18n();
     const maxSizeMb = Math.max(0, ...categories.map(c => c.sizeMb));
 
     return (
@@ -156,11 +162,13 @@ function StorageLegend({ categories }) {
                 color: dashboard.placeholderText,
                 marginBottom: '12px',
             }}>
-                Detailed inventory
+                {t('storage.detailedInventory')}
             </span>
 
             {categories.map(({ category, sizeMb }) => {
-                const { label, description, Icon } = CATEGORY_META[category] || FALLBACK_META;
+                const { labelKey, descriptionKey, Icon } = CATEGORY_META[category] || FALLBACK_META;
+                const label = t(labelKey);
+                const description = descriptionKey ? t(descriptionKey) : '';
                 const isZero = sizeMb <= 0;
                 const isPrimary = !isZero && sizeMb === maxSizeMb;
 
@@ -216,7 +224,7 @@ function StorageLegend({ categories }) {
                                             borderRadius: '999px',
                                             whiteSpace: 'nowrap',
                                         }}>
-                                            Primary consumer
+                                            {t('storage.primaryConsumer')}
                                         </span>
                                     )}
                                 </div>
@@ -286,6 +294,7 @@ function StorageSkeleton() {
 // Mirrors OrganizationSettingsPage's AccessDenied -- this page is gated the same
 // way (OWNER/ADMIN only), just kept local since it's the only other place that needs it.
 function AccessDenied() {
+    const { t } = useI18n();
     return (
         <div style={{
             display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center',
@@ -299,10 +308,10 @@ function AccessDenied() {
                 <ShieldAlert size={20} color="#B91C1C" strokeWidth={1.9} />
             </div>
             <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '15px', color: dashboard.sectionTitle, marginBottom: '6px' }}>
-                You don't have access to this
+                {t('storage.accessDenied.title')}
             </div>
             <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle, maxWidth: '360px', lineHeight: 1.5 }}>
-                Only organization owners and admins can view storage usage.
+                {t('storage.accessDenied.message')}
             </div>
         </div>
     );
@@ -310,6 +319,8 @@ function AccessDenied() {
 
 export default function StoragePage() {
     const { activeOrg, activeOrgId, canManageOrg, loading: orgLoading } = useOrganization();
+    const { t } = useI18n();
+    const orgName = activeOrg?.name ?? t('sharing.yourOrganization');
 
     const [usage, setUsage] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -371,11 +382,11 @@ export default function StoragePage() {
                             color: dashboard.sectionTitle,
                             letterSpacing: '-0.01em',
                         }}>
-                            Storage
+                            {t('nav.storage')}
                         </h2>
                     </div>
                     <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle, marginBottom: '8px' }}>
-                        Combined usage across every member of {activeOrg?.name ?? 'your organization'}
+                        {t('storage.combinedUsage', { org: orgName })}
                     </div>
 
                     {!loading && !error && (
@@ -392,7 +403,7 @@ export default function StoragePage() {
                                 fontWeight: 500,
                                 fontSize: '14px',
                                 color: dashboard.sectionSubtitle,
-                            }}>used</span>
+                            }}>{t('storage.used')}</span>
                         </div>
                     )}
 
@@ -406,7 +417,7 @@ export default function StoragePage() {
                             fontFamily: 'Inter, sans-serif',
                             fontSize: '13px',
                         }}>
-                            Could not load storage usage — {error}
+                            {t('storage.loadError', { error })}
                         </div>
                     )}
 
@@ -432,7 +443,7 @@ export default function StoragePage() {
                                 textAlign: 'center',
                                 maxWidth: '360px',
                             }}>
-                                No files yet — usage will show up here once anyone in {activeOrg?.name ?? 'your organization'} creates sketches, datasets, or protein renders.
+                                {t('storage.noFilesYet', { org: orgName })}
                             </p>
                         </div>
                     )}

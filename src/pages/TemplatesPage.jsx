@@ -4,6 +4,7 @@ import { brand, dashboard } from '@/theme/colors';
 import { TemplatesSideBar, TemplatesHeader, TemplatesGrid, SubmitTemplateSelectorModal } from '@/features/templates';
 import PublishModal from '@/features/sketch/components/PublishModal';
 import { useAuth } from '@/features/auth';
+import { useI18n } from '@/features/i18n';
 
 const SIDEBAR_WIDTH = '232px';
 const SIDEBAR_LEFT = '16px';
@@ -12,6 +13,7 @@ const TOPBAR_HEIGHT = '64px';
 export default function TemplatesPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const { status } = useAuth();
+    const { t } = useI18n();
     const isAnonymous = status === 'anonymous';
 
     // Read the active tab from URL search parameters, default to 'illustrations'.
@@ -57,9 +59,9 @@ export default function TemplatesPage() {
 
     // Calculate heading/title based on selection
     const getPageTitle = () => {
-        if (activeTab === 'illustrations') return 'Community Illustrations';
-        if (activeTab === 'posters') return 'Community Posters';
-        return 'Verified Creators';
+        if (activeTab === 'illustrations') return t('templates.communityIllustrations');
+        if (activeTab === 'posters') return t('templates.communityPosters');
+        return t('templates.verifiedCreators');
     };
 
     return (

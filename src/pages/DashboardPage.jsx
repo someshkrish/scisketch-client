@@ -1,8 +1,10 @@
 import { dashboard } from '@/theme/colors';
 import { SketchGrid } from '@/features/dashboard';
+import { useI18n } from '@/features/i18n';
 import { useSearchParams, Navigate } from 'react-router-dom';
 
 export default function DashboardPage() {
+    const { t } = useI18n();
     const [searchParams] = useSearchParams();
     const activeView = searchParams.get('view');
     const activeFolderId = searchParams.get('folderId');
@@ -13,9 +15,9 @@ export default function DashboardPage() {
         return <Navigate to={`/dashboard?${nextParams.toString()}`} replace />;
     }
 
-    let titleText = 'My files';
+    let titleText = t('sidebar.myFiles');
     if (activeView === 'shared') {
-        titleText = 'Shared files';
+        titleText = t('sidebar.sharedFiles');
     } else if (activeFolderId) {
         titleText = ''; // Let SketchGrid's folder header speak for itself
     }

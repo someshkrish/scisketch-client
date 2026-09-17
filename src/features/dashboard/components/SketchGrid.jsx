@@ -2,10 +2,13 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Image, BarChart2, ChevronDown, ChevronLeft, ChevronRight, Layers, Table, Search, Folder, FolderPlus, Move, Users, Share2 } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { deleteSketch, renameSketch, createSketch, listSketches, listSharedWithMe, listFolders, moveSketch } from '@/services';
+import { deleteSketch, renameSketch, listSketches, listSharedWithMe, listFolders, moveSketch } from '@/services';
 import { ConfirmDialog } from '@/components/ui';
 import { ShareModal } from '@/features/sharing';
 import { createPortal } from 'react-dom';
+import { CREATE_MENU } from '@/features/dashboard/navConfig';
+import { createGraphProject } from '@/features/dashboard/createGraphProject';
+import { useI18n } from '@/features/i18n';
 
 
 
@@ -32,6 +35,7 @@ function relativeDate(dateStr) {
 /** Single sketch card — split-height per Stitch design spec */
 function SketchCard({ item, onDelete, onMoveToFolder }) {
     const navigate = useNavigate();
+    const { t } = useI18n();
     // Only "Shared with you" items carry `owner`/`permission` (see listSharedWithMe) --
     // that alone is enough to tell a shared card apart, no separate prop needed.
     const isShared = !!item.owner;
@@ -139,7 +143,7 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                 boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
                 background: item.type === 4 ? '#0D9488' : (item.type === 3 ? '#7C3AED' : '#2563EB'),
             }}
-                title={item.type === 4 ? 'Graph' : (item.type === 3 ? 'Poster' : 'Illustration')}
+                title={item.type === 4 ? t('nav.graph') : (item.type === 3 ? t('common.poster') : t('nav.illustration'))}
             >
                 {item.type === 4 ? (
                     <BarChart2 size={12} color="white" />
@@ -275,7 +279,7 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                             fontSize: '11px',
                             color: dashboard.emptyText,
                         }}>
-                            No preview
+                            {t('sketchGrid.noPreview')}
                         </span>
                     </div>
                 )}
@@ -344,13 +348,13 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                             fontFamily: 'Inter, sans-serif', fontSize: '11px', color: dashboard.sectionSubtitle,
                             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                         }}>
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>Shared by {item.owner.name}</span>
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{t('sketchGrid.sharedBy', { name: item.owner.name })}</span>
                             <span style={{
                                 flexShrink: 0, padding: '1px 6px', borderRadius: '100px', fontWeight: 600,
                                 background: item.permission === 'EDIT' ? dashboard.searchBg : 'transparent',
                                 border: item.permission === 'EDIT' ? 'none' : `1px solid ${brand.border}`,
                             }}>
-                                {item.permission === 'EDIT' ? 'Can edit' : 'View only'}
+                                {item.permission === 'EDIT' ? t('common.canEdit') : t('common.viewOnly')}
                             </span>
                         </div>
                     )}
@@ -363,7 +367,7 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                 {hovered && canManageSharing && (
                     <button
                         onClick={() => setShareOpen(true)}
-                        title="Share"
+                        title={t('common.share')}
                         style={{
                             background: 'none', border: 'none', cursor: 'pointer', padding: '4px',
                             borderRadius: '6px', display: 'flex', alignItems: 'center', flexShrink: 0,
@@ -419,16 +423,16 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                     }}
                 >
                     {[
-                        { icon: ExternalLink, label: 'Open', action: () => {
+                        { icon: ExternalLink, label: t('common.open'), action: () => {
                             const path = item.type === 3 ? '/poster' : '/illustration';
                             navigate(`${path}?id=${item.id}`);
                             setMenuOpen(false);
                         } },
-                        canManageSharing && { icon: Share2, label: 'Share', action: () => { setMenuOpen(false); setShareOpen(true); } },
+                        canManageSharing && { icon: Share2, label: t('common.share'), action: () => { setMenuOpen(false); setShareOpen(true); } },
                         // Rename/Move are owner-only server-side -- hidden rather than shown-then-denied.
-                        !isShared && { icon: Edit2, label: 'Rename', action: () => { setMenuOpen(false); setIsEditingName(true); } },
-                        !isShared && { icon: Move, label: 'Move to folder...', action: () => { setMenuOpen(false); onMoveToFolder(item); } },
-                        !isShared && { icon: FileText, label: 'Duplicate', action: () => setMenuOpen(false) },
+                        !isShared && { icon: Edit2, label: t('common.rename'), action: () => { setMenuOpen(false); setIsEditingName(true); } },
+                        !isShared && { icon: Move, label: t('sketchGrid.moveToFolder'), action: () => { setMenuOpen(false); onMoveToFolder(item); } },
+                        !isShared && { icon: FileText, label: t('common.duplicate'), action: () => setMenuOpen(false) },
                     ].filter(Boolean).map(m => (
                         <button key={m.label} onClick={m.action} style={contextMenuItemStyle(false)}
                             onMouseEnter={e => e.currentTarget.style.background = dashboard.sidebarBg}
@@ -444,7 +448,7 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                             onMouseEnter={e => e.currentTarget.style.background = dashboard.menuDangerBg}
                             onMouseLeave={e => e.currentTarget.style.background = 'none'}>
                             <Trash2 size={13} color={dashboard.menuDanger} />
-                            <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '13px', color: dashboard.menuDanger }}>Delete</span>
+                            <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '13px', color: dashboard.menuDanger }}>{t('common.delete')}</span>
                         </button>
                     </>}
                 </div>,
@@ -467,6 +471,7 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
 /** Empty state when user has no projects yet */
 function EmptyState() {
     const navigate = useNavigate();
+    const { t } = useI18n();
     const [menuOpen, setMenuOpen] = useState(false);
     const menuRef = useRef(null);
 
@@ -478,11 +483,7 @@ function EmptyState() {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    const CREATE_ITEMS = [
-        { id: 'illustration', icon: PenTool,   label: 'Illustration',  path: '/illustration' },
-        { id: 'poster',       icon: Image,     label: 'Poster Builder', path: '/poster' },
-        { id: 'graph',        icon: BarChart2, label: 'Graph',          path: '/graph' },
-    ];
+    const CREATE_ITEMS = CREATE_MENU;
 
     return (
         <div style={{
@@ -516,7 +517,7 @@ function EmptyState() {
                     fontSize: '16px',
                     color: dashboard.sectionTitle,
                 }}>
-                    Nothing here yet
+                    {t('sketchGrid.emptyTitle')}
                 </p>
                 <p style={{
                     margin: '6px 0 0',
@@ -524,7 +525,7 @@ function EmptyState() {
                     fontSize: '13px',
                     color: dashboard.emptyText,
                 }}>
-                    Create something to get started.
+                    {t('sketchGrid.emptySubtitle')}
                 </p>
             </div>
 
@@ -551,7 +552,7 @@ function EmptyState() {
                     }}
                 >
                     <Plus size={15} strokeWidth={2.5} />
-                    <span>Create New</span>
+                    <span>{t('sidebar.createNew')}</span>
                     <ChevronDown
                         size={13}
                         style={{
@@ -583,14 +584,14 @@ function EmptyState() {
                                     if (item.comingSoon) return;
                                     setMenuOpen(false);
                                     if (item.id === 'graph') {
-                                         try {
-                                             const project = await createSketch('Untitled Graph', 4);
-                                             navigate(`/analysis?projectId=${project.id}`);
-                                         } catch (err) {
-                                             console.error("Failed to create graph project:", err);
-                                             navigate(item.path);
-                                         }
-                                     } else {
+                                        try {
+                                            const project = await createGraphProject();
+                                            navigate(`/analysis?projectId=${project.id}`);
+                                        } catch (err) {
+                                            console.error("Failed to create graph project:", err);
+                                            alert(t('sidebar.createGraphFailed'));
+                                        }
+                                    } else {
                                         navigate(item.path);
                                     }
                                 }}
@@ -610,7 +611,7 @@ function EmptyState() {
                                 }}
                                 onMouseEnter={e => { if (!item.comingSoon) e.currentTarget.style.background = dashboard.sidebarBg; }}
                                 onMouseLeave={e => e.currentTarget.style.background = 'none'}
-                                title={item.comingSoon ? 'Coming soon' : undefined}
+                                title={item.comingSoon ? t('common.comingSoon') : undefined}
                             >
                                 <span style={{
                                     width: '28px',
@@ -631,7 +632,7 @@ function EmptyState() {
                                     color: brand.primary,
                                     flex: 1,
                                 }}>
-                                    {item.label}
+                                    {t(item.labelKey)}
                                 </span>
                                 {item.comingSoon && (
                                     <span style={{
@@ -644,7 +645,7 @@ function EmptyState() {
                                         padding: '2px 7px',
                                         flexShrink: 0,
                                     }}>
-                                        Soon
+                                        {t('common.soon')}
                                     </span>
                                 )}
                             </button>
@@ -659,6 +660,7 @@ function EmptyState() {
 
 /** Main grid component — fetches and renders sketch cards */
 export default function SketchGrid() {
+    const { t } = useI18n();
     const [searchParams, setSearchParams] = useSearchParams();
     const [items, setItems] = useState([]);
     const [folders, setFolders] = useState([]);
@@ -799,7 +801,7 @@ export default function SketchGrid() {
             setMovingSketch(null);
             fetchPage(0, true);
         } catch (err) {
-            alert(err.message || "Failed to move sketch");
+            alert(err.message || t('sketchGrid.moveFailed'));
         }
     };
 
@@ -863,10 +865,10 @@ export default function SketchGrid() {
     // Helper for sorting labels
     function getSortLabel(sortVal) {
         switch (sortVal) {
-            case 'lastModified': return 'Last modified';
-            case 'name': return 'Name (A-Z)';
-            case 'created': return 'Created date';
-            default: return 'Last opened';
+            case 'lastModified': return t('sketchGrid.sort.lastModified');
+            case 'name': return t('sketchGrid.sort.name');
+            case 'created': return t('sketchGrid.sort.created');
+            default: return t('sketchGrid.sort.lastOpened');
         }
     }
 
@@ -882,7 +884,7 @@ export default function SketchGrid() {
                 fontFamily: 'Inter, sans-serif',
                 fontSize: '13px',
             }}>
-                Could not load your files — {error}
+                {t('sketchGrid.loadError', { error })}
             </div>
         );
     }
@@ -921,7 +923,7 @@ export default function SketchGrid() {
                         fontWeight: 700,
                         fontSize: '18px',
                         color: brand.primary,
-                    }}>No shared files yet</h3>
+                    }}>{t('sketchGrid.noSharedFiles')}</h3>
                     <p style={{
                         margin: '8px 0 0',
                         fontFamily: 'Inter, sans-serif',
@@ -930,7 +932,7 @@ export default function SketchGrid() {
                         maxWidth: '320px',
                         lineHeight: '1.5',
                     }}>
-                        When others share graphs, illustrations, or posters with you, they will appear here.
+                        {t('sketchGrid.noSharedFilesDescription')}
                     </p>
                 </div>
             </div>
@@ -953,7 +955,7 @@ export default function SketchGrid() {
                     color: dashboard.sectionTitle,
                     letterSpacing: '-0.01em',
                 }}>
-                    Shared with you
+                    {t('sketchGrid.sharedWithYou')}
                 </h2>
             ) : activeFolder && (
                 <h2 style={{
@@ -992,7 +994,7 @@ export default function SketchGrid() {
                         <Search size={16} color="#94A3B8" style={{ position: 'absolute', left: '14px' }} />
                         <input
                             type="text"
-                            placeholder="Search All Files"
+                            placeholder={t('sketchGrid.searchPlaceholder')}
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             style={{
@@ -1062,10 +1064,10 @@ export default function SketchGrid() {
                                 padding: '6px',
                             }}>
                                 {[
-                                    { value: 'lastOpened', label: 'Last opened' },
-                                    { value: 'lastModified', label: 'Last modified' },
-                                    { value: 'name', label: 'Name (A-Z)' },
-                                    { value: 'created', label: 'Created date' },
+                                    { value: 'lastOpened', label: t('sketchGrid.sort.lastOpened') },
+                                    { value: 'lastModified', label: t('sketchGrid.sort.lastModified') },
+                                    { value: 'name', label: t('sketchGrid.sort.name') },
+                                    { value: 'created', label: t('sketchGrid.sort.created') },
                                 ].map(option => {
                                     const isSelected = sortBy === option.value;
                                     return (
@@ -1122,7 +1124,7 @@ export default function SketchGrid() {
                         }}
                         onMouseEnter={e => e.currentTarget.style.background = '#F8FAFC'}
                         onMouseLeave={e => e.currentTarget.style.background = '#FFFFFF'}
-                        title={sortDirection === 'asc' ? 'Sort Ascending' : 'Sort Descending'}
+                        title={sortDirection === 'asc' ? t('sketchGrid.sortAscending') : t('sketchGrid.sortDescending')}
                     >
                         {sortDirection === 'asc' ? (
                             <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" style={{ width: '16px', height: '16px' }}>
@@ -1144,10 +1146,10 @@ export default function SketchGrid() {
                     flexWrap: 'wrap',
                 }}>
                     {[
-                        { id: 'all', label: 'All' },
-                        { id: 'illustration', label: 'Illustrations' },
-                        { id: 'poster', label: 'Posters' },
-                        { id: 'graph', label: 'Graphs' },
+                        { id: 'all', label: t('sketchGrid.category.all') },
+                        { id: 'illustration', label: t('sketchGrid.category.illustrations') },
+                        { id: 'poster', label: t('sketchGrid.category.posters') },
+                        { id: 'graph', label: t('sketchGrid.category.graphs') },
                     ].map(cat => {
                         const isActive = activeCategory === cat.id;
                         return (
@@ -1244,7 +1246,7 @@ export default function SketchGrid() {
                                 background: '#E2E8F0',
                                 display: 'flex',
                                 alignItems: 'center',
-                                justifycontent: 'center',
+                                justifyContent: 'center',
                             }}>
                                 <Folder size={28} color="#94A3B8" strokeWidth={1.5} />
                             </div>
@@ -1255,13 +1257,13 @@ export default function SketchGrid() {
                                     fontWeight: 600,
                                     fontSize: '16px',
                                     color: '#334155',
-                                }}>Folder is empty</p>
+                                }}>{t('sketchGrid.folderEmpty')}</p>
                                 <p style={{
                                     margin: '6px 0 0',
                                     fontFamily: 'Inter, sans-serif',
                                     fontSize: '13px',
                                     color: '#64748B',
-                                 }}>Move existing items here or create a new design inside this folder.</p>
+                                 }}>{t('sketchGrid.folderEmptyDescription')}</p>
                             </div>
                         </div>
                     ) : (
@@ -1279,8 +1281,8 @@ export default function SketchGrid() {
                             textAlign: 'center',
                             animation: 'fadeIn 0.35s ease-out forwards',
                         }}>
-                            <p style={{ margin: 0, fontWeight: 600, fontSize: '14px', color: '#334155' }}>No files found</p>
-                            <p style={{ margin: '4px 0 0', fontSize: '12px' }}>Try adjusting your search query or category filters.</p>
+                            <p style={{ margin: 0, fontWeight: 600, fontSize: '14px', color: '#334155' }}>{t('sketchGrid.noFilesFound')}</p>
+                            <p style={{ margin: '4px 0 0', fontSize: '12px' }}>{t('sketchGrid.noFilesFoundDescription')}</p>
                         </div>
                     )
                 ) : (
@@ -1340,14 +1342,14 @@ export default function SketchGrid() {
                                 fontWeight: 700,
                                 fontSize: '16px',
                                 color: brand.primary,
-                            }}>Move to folder</h3>
+                            }}>{t('sketchGrid.moveModal.title')}</h3>
                             <p style={{
                                 margin: '4px 0 0',
                                 fontFamily: 'Inter, sans-serif',
                                 fontSize: '12px',
                                 color: '#64748B',
                             }}>
-                                Choose a folder to move "{movingSketch.name}" into:
+                                {t('sketchGrid.moveModal.prompt', { name: movingSketch.name })}
                             </p>
                         </div>
 
@@ -1369,7 +1371,7 @@ export default function SketchGrid() {
                                 style={moveModalItemStyle(movingSketch.folderId === null)}
                             >
                                 <Folder size={14} color="#64748B" />
-                                <span style={{ flex: 1 }}>(None / Root)</span>
+                                <span style={{ flex: 1 }}>{t('sketchGrid.moveModal.rootOption')}</span>
                                 {movingSketch.folderId === null && <span style={{ color: '#2F8F6A', fontWeight: 'bold' }}>✓</span>}
                             </button>
 
@@ -1410,7 +1412,7 @@ export default function SketchGrid() {
                                     color: brand.primary,
                                 }}
                             >
-                                Cancel
+                                {t('common.cancel')}
                             </button>
                         </div>
                     </div>

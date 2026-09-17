@@ -1,6 +1,7 @@
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
 import { useAuth } from '@/features/auth';
+import { useI18n } from '@/features/i18n';
 import { brand } from '@/theme/colors';
 import { TryEditorMenu } from '@/features/sketch';
 
@@ -10,6 +11,7 @@ import { TryEditorMenu } from '@/features/sketch';
  * three CTAs, no multi-section marketing site. */
 export default function LandingPage() {
     const { status } = useAuth();
+    const { t } = useI18n();
     const navigate = useNavigate();
 
     if (status === 'authenticated') {
@@ -23,11 +25,10 @@ export default function LandingPage() {
         >
             <div className="max-w-2xl">
                 <h1 className="text-4xl font-semibold leading-tight md:text-5xl" style={{ color: brand.primary }}>
-                    Scientific illustrations, posters and figures — made fast.
+                    {t('landing.hero.title')}
                 </h1>
                 <p className="mt-5 text-lg" style={{ color: '#5A6B63' }}>
-                    Design publication-ready illustrations and posters, or turn your data into
-                    polished figures. Try it right now — no account needed until you're ready to save.
+                    {t('landing.hero.subtitle')}
                 </p>
                 <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
                     <TryEditorMenu
@@ -39,7 +40,7 @@ export default function LandingPage() {
                                 className="flex items-center gap-2 rounded-2xl px-6 py-3 text-sm font-semibold transition-transform hover:-translate-y-0.5"
                                 style={{ background: brand.primary, color: brand.white }}
                             >
-                                Start creating
+                                {t('landing.cta.startCreating')}
                                 <ChevronDown className="h-4 w-4" style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.18s' }} />
                             </button>
                         )}
@@ -50,7 +51,7 @@ export default function LandingPage() {
                         className="rounded-2xl border px-6 py-3 text-sm font-medium transition-colors"
                         style={{ borderColor: brand.border, color: brand.primary, background: brand.white }}
                     >
-                        Browse templates
+                        {t('landing.cta.browseTemplates')}
                     </button>
                 </div>
             </div>

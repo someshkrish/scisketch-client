@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Mail, LifeBuoy, Copy, Check, Sparkles } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
 
 const SUPPORT_EMAIL = 'scisketchio.dev@gmail.com';
 
@@ -10,6 +11,7 @@ const SUPPORT_EMAIL = 'scisketchio.dev@gmail.com';
  * copy + a direct mailto: rather than a contact form we can't wire to anything yet.
  */
 export default function SupportPage() {
+    const { t } = useI18n();
     const [copied, setCopied] = useState(false);
 
     const handleCopy = () => {
@@ -53,7 +55,7 @@ export default function SupportPage() {
                     color: dashboard.sectionTitle,
                     letterSpacing: '-0.01em',
                 }}>
-                    We're here to help
+                    {t('support.title')}
                 </h1>
 
                 <p style={{
@@ -63,10 +65,7 @@ export default function SupportPage() {
                     lineHeight: 1.6,
                     color: dashboard.sectionSubtitle,
                 }}>
-                    SciSketch is still early, so there's no ticket queue or chatbot standing between
-                    you and an answer — just a small team reading every message ourselves. Stuck on
-                    something, hit a bug, or have an idea for us? Send it over. We read every email
-                    and reply personally.
+                    {t('support.description')}
                 </p>
 
                 <a
@@ -89,7 +88,7 @@ export default function SupportPage() {
                     onMouseLeave={(e) => { e.currentTarget.style.background = brand.primary; }}
                 >
                     <Mail size={16} />
-                    Email {SUPPORT_EMAIL}
+                    {t('support.emailAction', { email: SUPPORT_EMAIL })}
                 </a>
 
                 <button
@@ -109,7 +108,7 @@ export default function SupportPage() {
                     }}
                 >
                     {copied ? <Check size={13} /> : <Copy size={13} />}
-                    {copied ? 'Copied to clipboard' : 'Copy email address'}
+                    {copied ? t('support.copiedToClipboard') : t('support.copyEmailAddress')}
                 </button>
 
                 <div style={{
@@ -130,8 +129,7 @@ export default function SupportPage() {
                         lineHeight: 1.55,
                         color: dashboard.sectionSubtitle,
                     }}>
-                        Tip: the more detail you share — what you were doing, what you expected, and
-                        a screenshot if you have one — the faster we can help.
+                        {t('support.tip')}
                     </span>
                 </div>
             </div>
