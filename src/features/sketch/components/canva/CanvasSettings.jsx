@@ -481,7 +481,6 @@ export default function CanvasSettings({
 
           {mode !== 'poster' && (
             <>
-              <div className="h-5 border-l border-gray-300" />
 
               {/* Sync All button */}
               <Tooltip label="Apply to All Slides">

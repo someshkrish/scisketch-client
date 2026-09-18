@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { getBundle, getLanguagePreference, setLanguagePreference } from '@/services';
+import { runGuarded } from '@/utils/unsavedChangesGuard';
 
 const I18nContext = createContext(null);
 
@@ -110,6 +111,9 @@ export function I18nProvider({ children }) {
     // relying on every consumer to re-render correctly off a live context update.
     // detectInitialLocale() picks the localStorage choice straight back up on the reload,
     // and the mount effect above re-confirms it against the server on top of that.
+    // The reload itself goes through runGuarded() so a page with unsaved changes (e.g.
+    // SketchPage) gets a chance to save first / confirm discarding, instead of the browser's
+    // native "leave site?" prompt firing on an unguarded reload.
     const setLocale = async (code) => {
         if (!SUPPORTED_CODES.includes(code) || code === locale) return;
         try {
@@ -123,7 +127,7 @@ export function I18nProvider({ children }) {
             // Anonymous visitor (401) or a network hiccup -- localStorage still has the
             // choice, and it'll sync to the account next time they're signed in and reload.
         }
-        window.location.reload();
+        await runGuarded(() => window.location.reload());
     };
 
     const t = (key, params) => {

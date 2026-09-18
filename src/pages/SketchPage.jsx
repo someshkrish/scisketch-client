@@ -9,6 +9,7 @@ import { posterReducer, createDefaultPosterState } from '@/features/poster';
 import { useAuth } from '@/features/auth';
 import { keyFor } from '@/features/auth/signupReasons';
 import { useI18n } from '@/features/i18n';
+import { registerUnsavedChangesGuard } from '@/utils/unsavedChangesGuard';
 
 const MAX_ANON_SLIDES = 2;
 const RESUME_ACTION_KEY = 'scisketch:resumeAction';
@@ -318,6 +319,9 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     const [isDirty, setIsDirty]     = useState(false);
     const isDirtyRef        = useRef(false);
     const skipNextDirtyRef  = useRef(false);
+    // Survives React 18 StrictMode's dev-only mount->cleanup->mount so the back-nav
+    // guard below only ever pushes its one starting sentinel, not two.
+    const backNavGuardPushedRef = useRef(false);
 
     // Keep the ref in sync with the state
     useEffect(() => { isOfflineRef.current = isOffline; }, [isOffline]);
@@ -344,6 +348,10 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         pendingLeaveRef.current = action;
         setLeaveDialog({ visible: true, saving: false, saveError: false });
     }, [runSync]);
+
+    // Cross-cutting reload triggers outside this component (e.g. the language switcher)
+    // go through the same guard rather than falling back to the native "leave site?" prompt.
+    useEffect(() => registerUnsavedChangesGuard(requestLeave), [requestLeave]);
 
     const handleLeaveDialogDiscard = useCallback(() => {
         isDirtyRef.current = false;
@@ -512,23 +520,55 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
     }, [requestLeave]);
 
-    // ── Intercept browser back/forward while dirty ────────────────────────────
+    // ── Intercept browser back navigation while dirty ─────────────────────────
+    // A same-URL sentinel absorbs a Back press without changing the route (so
+    // SketchPage stays mounted) while we try to save silently in the
+    // background. Only a failed save asks the user before discarding.
     useEffect(() => {
-        const handlePopState = (e) => {
-            if (!isDirtyRef.current) return;
-            // Push a dummy entry back so the URL doesn't change yet
-            window.history.pushState(null, '', window.location.href);
-            const target = e.state;
-            requestLeave(() => {
-                // Go back/forward only after confirmation
-                window.history.go(target ? -1 : -1);
-            });
+        const pushGuard = () => window.history.pushState(null, '', window.location.href);
+        // Set right before WE drive a `history.go()` ourselves, so the popstate that
+        // move produces isn't mistaken for a fresh Back press and re-guarded.
+        let completingLeave = false;
+        // True while an earlier pop's silent-save is still in flight, so a second,
+        // impatient Back press just re-parks instead of racing its own save/decision.
+        let resolving = false;
+
+        const handlePopState = async () => {
+            if (completingLeave) { completingLeave = false; return; }
+
+            if (!isDirtyRef.current) {
+                // Nothing to protect — finish the Back press our sentinel absorbed.
+                completingLeave = true;
+                window.history.go(-1);
+                return;
+            }
+
+            // Re-park on a fresh guard immediately (before awaiting anything) so a
+            // second Back press while we're deciding can't slip past us.
+            pushGuard();
+            if (resolving) return;
+            resolving = true;
+
+            const leave = () => {
+                completingLeave = true;
+                // -2: past the guard we just re-pushed, and the real entry below it.
+                window.history.go(-2);
+            };
+
+            const ok = await runSync();
+            resolving = false;
+            if (ok) { leave(); return; }
+            pendingLeaveRef.current = leave;
+            setLeaveDialog({ visible: true, saving: false, saveError: true });
         };
-        // Push a sentinel entry so a back/forward action fires popstate
-        window.history.pushState(null, '', window.location.href);
+
+        if (!backNavGuardPushedRef.current) {
+            backNavGuardPushedRef.current = true;
+            pushGuard();
+        }
         window.addEventListener('popstate', handlePopState);
         return () => window.removeEventListener('popstate', handlePopState);
-    }, [requestLeave]);
+    }, [runSync]);
 
     // ── beforeunload: last-resort backstop (close, address-bar nav) ───────────
     // Browser security prevents custom dialogs here — native prompt is unavoidable.
@@ -539,8 +579,8 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
             // Always block — shows native browser "Leave site?" dialog.
             e.preventDefault();
             e.returnValue = navigator.onLine
-                ? 'You have unsaved changes. We will try to save them.'
-                : 'You have unsaved changes. There is no network connection — your changes will be lost if you leave.';
+                ? t('sketch.offline.beforeUnloadWillSave')
+                : t('sketch.offline.beforeUnloadNoNetwork');
             // Attempt a keepalive save even as the page unloads (online only). Anonymous:
             // a synchronous localStorage write instead -- no network keepalive needed,
             // and localStorage is safe to touch during unload unlike an async fetch.
@@ -558,7 +598,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         };
         window.addEventListener('beforeunload', handleBeforeUnload);
         return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-    }, [buildSyncPayload, isAnonymous, mode]);
+    }, [buildSyncPayload, isAnonymous, mode, t]);
 
     // ── Loading / error screens ───────────────────────────────────────────────
     if (loading) {
