@@ -18,11 +18,13 @@ import { brand } from '@/theme/colors';
 import { ColorPickerMenu, NumericInput, Tooltip, AlignButton, RangeSlider, CustomDropdown } from '@/components/ui';
 import { DPI, POSTER_THEMES } from '@/features/poster';
 import TextSettings from './TextSettings';
+import { useI18n } from '@/features/i18n';
 
 
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
 
 const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, selectedIds, onUpdateNodeProperties, onUpdatePosterSettings, onBulkUpdateNodes, onUpdatePosterTheme, onDeleteNode, onAdjustingStateChange }) => {
+    const { t } = useI18n();
     const [isGlobalSettingsOpen, setIsGlobalSettingsOpen] = useState(false);
     const [showFineTune, setShowFineTune] = useState(false);
     const [activeTuneSide, setActiveTuneSide] = useState("top");
@@ -102,7 +104,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                 <div className="px-4 py-2 border-b border-gray-100 flex items-center justify-between text-gray-800">
                     <div className="flex items-center gap-2">
                         <LayoutGrid size={16} className="text-emerald-800" strokeWidth={2.5} />
-                        <span className="font-bold text-[14px]">Poster</span>
+                        <span className="font-bold text-[14px]">{t('poster.sideBar.title')}</span>
                     </div>
 
                     <button 
@@ -117,13 +119,13 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                     
                     {isGlobalSettingsOpen ? (
                         <div className="px-4 py-4 flex flex-col gap-4">
-                            <span className="text-[12px] font-bold text-gray-800 mb-1">Poster Settings</span>
-                            
+                            <span className="text-[12px] font-bold text-gray-800 mb-1">{t('poster.sideBar.posterSettings')}</span>
+
                             <div className="flex flex-col gap-5">
                                 {/* Color Theme */}
                                 <div className="min-h-[32px] flex items-center">
-                                    <CustomDropdown 
-                                        label="Color Theme"
+                                    <CustomDropdown
+                                        label={t('poster.sideBar.colorTheme')}
                                         horizontal={true}
                                         menuAlign="end"
                                         menuWidth={160}
@@ -142,8 +144,8 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                 
                                 {/* Section Margin (GAP) */}
                                 <div className="min-h-[32px] flex items-center">
-                                    <CustomDropdown 
-                                        label="Section Margin"
+                                    <CustomDropdown
+                                        label={t('poster.sideBar.sectionMargin')}
                                         horizontal={true}
                                         menuAlign="end"
                                         options={[
@@ -161,8 +163,8 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
 
                                 {/* Content Margin (Bulk Apply) */}
                                 <div className="min-h-[32px] flex items-center">
-                                    <CustomDropdown 
-                                        label="Content Margin"
+                                    <CustomDropdown
+                                        label={t('poster.sideBar.contentMargin')}
                                         horizontal={true}
                                         menuAlign="end"
                                         options={[
@@ -184,7 +186,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                 {/* Header Height */}
                                 <div className="flex flex-col gap-2">
                                     <div className="flex items-center gap-3 min-h-[32px]">
-                                        <span className="text-[11px] font-medium text-gray-600 w-[90px] whitespace-nowrap">Header Height</span>
+                                        <span className="text-[11px] font-medium text-gray-600 w-[90px] whitespace-nowrap">{t('poster.sideBar.headerHeight')}</span>
                                         <div className="flex items-center gap-3 flex-1">
                                             <RangeSlider 
                                                 min={0.5} max={5} step={0.1}
@@ -208,13 +210,13 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                         <div className="px-4 py-4 flex flex-col gap-5 overflow-y-auto custom-scrollbar">
                             <div className="flex items-center justify-between mb-0">
                                 <span className="text-[16px] font-bold text-gray-800 capitalize">
-                                    {selectedNode.subType === 'imageContainer' ? 'Image' : selectedNode.subType}
+                                    {selectedNode.subType === 'imageContainer' ? t('poster.contentMenu.image') : selectedNode.subType}
                                 </span>
-                                <button 
+                                <button
                                     onClick={() => onDeleteNode(selectedId)}
                                     className="text-[12px] font-medium text-red-500 hover:text-red-600 transition-colors"
                                 >
-                                    Delete
+                                    {t('common.delete')}
                                 </button>
                             </div>
 
@@ -222,16 +224,16 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
 
                             {/* Style Group */}
                             <div className="flex flex-col gap-4">
-                                <span className="text-[12px] font-bold text-gray-800">Style</span>
+                                <span className="text-[12px] font-bold text-gray-800">{t('poster.sideBar.style')}</span>
                                 
                                 <div className="flex flex-col gap-4">
                                     {/* Header Specific Style (Background and Height) */}
                                     {selectedNode.subType === 'header' && parentNode && (
                                         <>
                                             <div className="flex items-center gap-3">
-                                                <span className="text-[11px] font-medium text-gray-600 w-[90px]">Fill color</span>
+                                                <span className="text-[11px] font-medium text-gray-600 w-[90px]">{t('poster.sideBar.fillColor')}</span>
                                                 <div className="flex-1 flex justify-end">
-                                                    <PropertyColorPicker 
+                                                    <PropertyColorPicker
                                                         color={parentNode?.properties?.headerColor || brand.primary}
                                                         onChange={(c) => onUpdateNodeProperties(parentNode.id, { headerColor: c })}
                                                         showTransparentOption={true}
@@ -239,7 +241,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                 </div>
                                             </div>
                                             <div className="flex items-center gap-3">
-                                                <span className="text-[11px] font-medium text-gray-600 w-[90px]">Height</span>
+                                                <span className="text-[11px] font-medium text-gray-600 w-[90px]">{t('poster.sideBar.height')}</span>
                                                 <div className="flex-1 flex justify-end">
                                                     <NumericInput 
                                                         value={(parentNode?.properties?.headerHeight ?? (0.75 * DPI)) / DPI}
@@ -257,7 +259,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                     {['section', 'title', 'text', 'caption', 'imageContainer'].includes(selectedNode.subType) && (
                                         <div className="flex items-center gap-3">
                                             <span className="text-[11px] font-medium text-gray-600 w-[90px]">
-                                                {['section', 'text', 'caption'].includes(selectedNode.subType) ? 'Background' : 'Fill color'}
+                                                {['section', 'text', 'caption'].includes(selectedNode.subType) ? t('poster.sideBar.background') : t('poster.sideBar.fillColor')}
                                             </span>
                                             <div className="flex-1 flex justify-end">
                                                 <PropertyColorPicker 
@@ -280,8 +282,8 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                     {['section', 'title'].includes(selectedNode.subType) && (
                                         <div className="flex flex-col gap-4">
                                             <div className="min-h-[32px] flex items-center">
-                                                <CustomDropdown 
-                                                    label="Content Margin"
+                                                <CustomDropdown
+                                                    label={t('poster.sideBar.contentMargin')}
                                                     horizontal={true}
                                                     labelWidth={90}
                                                     menuAlign="end"
@@ -298,13 +300,13 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                 />
                                             </div>
                                             <div className="min-h-[32px] flex items-center">
-                                                <CustomDropdown 
-                                                    label="Section Gap"
+                                                <CustomDropdown
+                                                    label={t('poster.sideBar.sectionGap')}
                                                     horizontal={true}
                                                     labelWidth={90}
                                                     menuAlign="end"
                                                     options={[
-                                                        { label: "Global", value: undefined },
+                                                        { label: t('poster.sideBar.global'), value: undefined },
                                                         { label: "0\"", value: 0 },
                                                         { label: "0.1\"", value: 0.1 * DPI },
                                                         { label: "0.25\"", value: 0.25 * DPI },
@@ -323,7 +325,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                     {selectedNode.subType === 'imageContainer' && (
                                         <>
                                             <div className="flex items-center gap-3">
-                                                <span className="text-[11px] font-medium text-gray-600 w-[90px]">Image</span>
+                                                <span className="text-[11px] font-medium text-gray-600 w-[90px]">{t('poster.contentMenu.image')}</span>
                                                 <div className="flex-1 flex justify-end">
                                                     <button 
                                                         onClick={() => {
@@ -344,7 +346,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                         }}
                                                         className="px-3 py-1 bg-[#F4F7F5] hover:bg-[#EAF1EC] text-[#2A3F34] text-[11px] font-semibold rounded-md transition-all border border-gray-200/60 shadow-sm"
                                                     >
-                                                        {selectedNode.properties?.url ? 'Change Image' : 'Add Image'}
+                                                        {selectedNode.properties?.url ? t('poster.sideBar.changeImage') : t('poster.sideBar.addImage')}
                                                     </button>
                                                 </div>
                                             </div>
@@ -352,15 +354,15 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                             {selectedNode.properties?.url && (
                                                 <>
                                                     <div className="min-h-[32px] flex items-center">
-                                                        <CustomDropdown 
-                                                            label="Fit"
+                                                        <CustomDropdown
+                                                            label={t('poster.sideBar.fit')}
                                                             horizontal={true}
                                                             labelWidth={90}
                                                             menuAlign="end"
                                                             options={[
-                                                                { label: "Fill", value: "fill" },
-                                                                { label: "Contain", value: "contain" },
-                                                                { label: "Cover", value: "cover" }
+                                                                { label: t('poster.sideBar.fitFill'), value: "fill" },
+                                                                { label: t('poster.sideBar.fitContain'), value: "contain" },
+                                                                { label: t('poster.sideBar.fitCover'), value: "cover" }
                                                             ]}
                                                             value={selectedNode?.properties?.objectFit || "fill"}
                                                             onChange={(v) => updateProperty('objectFit', v)}
@@ -369,7 +371,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
 
                                                     <div className="flex flex-col gap-4">
                                                         <div className="flex items-center gap-3 min-h-[32px]">
-                                                            <span className="text-[11px] font-medium text-gray-600 w-[90px] whitespace-nowrap">Image Size</span>
+                                                            <span className="text-[11px] font-medium text-gray-600 w-[90px] whitespace-nowrap">{t('poster.sideBar.imageSize')}</span>
                                                             <div className="flex items-center gap-3 flex-1">
                                                                 <RangeSlider 
                                                                     min={0.1} max={5} step={0.1}
@@ -386,7 +388,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
 
                                                     <div className="flex flex-col gap-4">
                                                         <div className="flex items-center gap-3 min-h-[32px]">
-                                                            <span className="text-[11px] font-medium text-gray-600 w-[90px] whitespace-nowrap">Offset X</span>
+                                                            <span className="text-[11px] font-medium text-gray-600 w-[90px] whitespace-nowrap">{t('poster.sideBar.offsetX')}</span>
                                                             <div className="flex items-center gap-3 flex-1">
                                                                 <RangeSlider 
                                                                     min={-500} max={500} step={1}
@@ -400,7 +402,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
 
                                                     <div className="flex flex-col gap-4">
                                                         <div className="flex items-center gap-3 min-h-[32px]">
-                                                            <span className="text-[11px] font-medium text-gray-600 w-[90px] whitespace-nowrap">Offset Y</span>
+                                                            <span className="text-[11px] font-medium text-gray-600 w-[90px] whitespace-nowrap">{t('poster.sideBar.offsetY')}</span>
                                                             <div className="flex items-center gap-3 flex-1">
                                                                 <RangeSlider 
                                                                     min={-500} max={500} step={1}
@@ -429,13 +431,13 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                             {/* Border (for sections and titles) */}
                             {['section', 'title'].includes(selectedNode.subType) && (
                                 <div className="flex flex-col gap-4">
-                                    <span className="text-[12px] font-bold text-gray-800">Border</span>
+                                    <span className="text-[12px] font-bold text-gray-800">{t('poster.sideBar.border')}</span>
                                     <div className="flex flex-col gap-4">
                                         <div className="flex items-center gap-3">
-                                            <span className="text-[11px] font-medium text-gray-600 w-[60px]">Position</span>
+                                            <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.sideBar.position')}</span>
                                             <div className="flex-1 flex bg-gray-100/50 p-0.5 rounded-lg">
-                                                <AlignButton 
-                                                    icon={PanelTop} 
+                                                <AlignButton
+                                                    icon={PanelTop}
                                                     active={(selectedNode.properties?.borderEdges || ['top', 'bottom', 'left', 'right']).includes('top')} 
                                                     onClick={() => toggleBorderEdge('top')} 
                                                 />
@@ -457,9 +459,9 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-3">
-                                            <span className="text-[11px] font-medium text-gray-600 w-[90px]">Color</span>
+                                            <span className="text-[11px] font-medium text-gray-600 w-[90px]">{t('poster.textSettings.color')}</span>
                                             <div className="flex-1 flex justify-end">
-                                                <PropertyColorPicker 
+                                                <PropertyColorPicker
                                                     color={selectedNode?.properties?.borderColor || brand.border}
                                                     onChange={(c) => updateProperty('borderColor', c)}
                                                     showTransparentOption={true}
@@ -467,9 +469,9 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-3">
-                                            <span className="text-[11px] font-medium text-gray-600 w-[90px]">Width</span>
+                                            <span className="text-[11px] font-medium text-gray-600 w-[90px]">{t('poster.sideBar.width')}</span>
                                             <div className="flex-1 flex items-center gap-4">
-                                                <RangeSlider 
+                                                <RangeSlider
                                                     min={0} max={10} step={1}
                                                     value={selectedNode?.properties?.borderWidth ?? 1}
                                                     onChange={(v) => updateProperty('borderWidth', v)}
@@ -482,27 +484,27 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                         {/* Fine-tuning for each side */}
                                         <div className="flex flex-col gap-4 mt-1 pt-2 border-t border-gray-50">
                                             <div className="flex items-center justify-between">
-                                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Fine-tune Edges</span>
-                                                <button 
+                                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{t('poster.sideBar.fineTuneEdges')}</span>
+                                                <button
                                                     onClick={() => setShowFineTune(!showFineTune)}
                                                     className="text-[10px] text-emerald-600 font-bold hover:underline"
                                                 >
-                                                    {showFineTune ? 'Hide' : 'Show'}
+                                                    {showFineTune ? t('poster.sideBar.hide') : t('poster.sideBar.show')}
                                                 </button>
                                             </div>
                                             {showFineTune && (
                                                 <div className="flex flex-col gap-4 pl-1">
                                                     <div className="min-h-[28px] flex items-center">
-                                                        <CustomDropdown 
-                                                            label="Side"
+                                                        <CustomDropdown
+                                                            label={t('poster.sideBar.side')}
                                                             horizontal={true}
                                                             labelWidth={90}
                                                             menuAlign="end"
                                                             options={[
-                                                                { label: "Top", value: "top" },
-                                                                { label: "Bottom", value: "bottom" },
-                                                                { label: "Left", value: "left" },
-                                                                { label: "Right", value: "right" }
+                                                                { label: t('poster.textSettings.top'), value: "top" },
+                                                                { label: t('poster.textSettings.bottom'), value: "bottom" },
+                                                                { label: t('poster.textSettings.left'), value: "left" },
+                                                                { label: t('poster.textSettings.right'), value: "right" }
                                                             ]}
                                                             value={activeTuneSide}
                                                             onChange={setActiveTuneSide}
@@ -510,7 +512,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                     </div>
                                                     <div className="flex flex-col gap-4">
                                                         <div className="flex items-center gap-3">
-                                                            <span className="text-[10px] text-gray-500 font-medium w-[90px]">Inset Start (%)</span>
+                                                            <span className="text-[10px] text-gray-500 font-medium w-[90px]">{t('poster.sideBar.insetStart')}</span>
                                                             <div className="flex-1 flex items-center gap-3">
                                                                 <RangeSlider 
                                                                     min={-100} max={100} step={1}
@@ -526,9 +528,9 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                             </div>
                                                         </div>
                                                         <div className="flex items-center gap-3">
-                                                            <span className="text-[10px] text-gray-500 font-medium w-[90px]">Inset End (%)</span>
+                                                            <span className="text-[10px] text-gray-500 font-medium w-[90px]">{t('poster.sideBar.insetEnd')}</span>
                                                             <div className="flex-1 flex items-center gap-3">
-                                                                <RangeSlider 
+                                                                <RangeSlider
                                                                     min={-100} max={100} step={1}
                                                                     value={selectedNode.properties?.[`border${activeTuneSide.charAt(0).toUpperCase() + activeTuneSide.slice(1)}InsetEnd`] ?? 0}
                                                                     onChange={(v) => updateProperty(`border${activeTuneSide.charAt(0).toUpperCase() + activeTuneSide.slice(1)}InsetEnd`, v)}
@@ -552,10 +554,10 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                             {/* Border (for header - updating parent section) */}
                             {selectedNode.subType === 'header' && parentNode && (
                                 <div className="flex flex-col gap-4">
-                                    <span className="text-[12px] font-bold text-gray-800">Border</span>
+                                    <span className="text-[12px] font-bold text-gray-800">{t('poster.sideBar.border')}</span>
                                     <div className="flex flex-col gap-4">
                                         <div className="flex items-center gap-3">
-                                            <span className="text-[11px] font-medium text-gray-600 w-[60px]">Position</span>
+                                            <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.sideBar.position')}</span>
                                             <div className="flex-1 flex bg-gray-100/50 p-0.5 rounded-lg">
                                                 <AlignButton 
                                                     icon={PanelTop} 
@@ -592,9 +594,9 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-3">
-                                            <span className="text-[11px] font-medium text-gray-600 w-[90px]">Color</span>
+                                            <span className="text-[11px] font-medium text-gray-600 w-[90px]">{t('poster.textSettings.color')}</span>
                                             <div className="flex-1 flex justify-end">
-                                                <PropertyColorPicker 
+                                                <PropertyColorPicker
                                                     color={parentNode.properties?.headerBorderColor || 'transparent'}
                                                     onChange={(c) => onUpdateNodeProperties(parentNode.id, { headerBorderColor: c })}
                                                     showTransparentOption={true}
@@ -602,7 +604,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-3">
-                                            <span className="text-[11px] font-medium text-gray-600 w-[90px]">Width</span>
+                                            <span className="text-[11px] font-medium text-gray-600 w-[90px]">{t('poster.sideBar.width')}</span>
                                             <div className="flex-1 flex items-center gap-4">
                                                 <RangeSlider 
                                                     min={0} max={10} step={1}
@@ -617,27 +619,27 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                         {/* Fine-tuning for header side */}
                                         <div className="flex flex-col gap-4 mt-1 pt-2 border-t border-gray-50">
                                             <div className="flex items-center justify-between">
-                                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Fine-tune Edges</span>
-                                                <button 
+                                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{t('poster.sideBar.fineTuneEdges')}</span>
+                                                <button
                                                     onClick={() => setShowFineTuneHeader(!showFineTuneHeader)}
                                                     className="text-[10px] text-emerald-600 font-bold hover:underline"
                                                 >
-                                                    {showFineTuneHeader ? 'Hide' : 'Show'}
+                                                    {showFineTuneHeader ? t('poster.sideBar.hide') : t('poster.sideBar.show')}
                                                 </button>
                                             </div>
                                             {showFineTuneHeader && (
                                                 <div className="flex flex-col gap-4 pl-1">
                                                     <div className="min-h-[28px] flex items-center">
-                                                        <CustomDropdown 
-                                                            label="Side"
+                                                        <CustomDropdown
+                                                            label={t('poster.sideBar.side')}
                                                             horizontal={true}
                                                             labelWidth={90}
                                                             menuAlign="end"
                                                             options={[
-                                                                { label: "Top", value: "top" },
-                                                                { label: "Bottom", value: "bottom" },
-                                                                { label: "Left", value: "left" },
-                                                                { label: "Right", value: "right" }
+                                                                { label: t('poster.textSettings.top'), value: "top" },
+                                                                { label: t('poster.textSettings.bottom'), value: "bottom" },
+                                                                { label: t('poster.textSettings.left'), value: "left" },
+                                                                { label: t('poster.textSettings.right'), value: "right" }
                                                             ]}
                                                             value={activeTuneSideHeader}
                                                             onChange={setActiveTuneSideHeader}
@@ -645,7 +647,7 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                     </div>
                                                     <div className="flex flex-col gap-4">
                                                         <div className="flex items-center gap-3">
-                                                            <span className="text-[10px] text-gray-500 font-medium w-[90px]">Inset Start (%)</span>
+                                                            <span className="text-[10px] text-gray-500 font-medium w-[90px]">{t('poster.sideBar.insetStart')}</span>
                                                             <div className="flex-1 flex items-center gap-3">
                                                                 <RangeSlider 
                                                                     min={-100} max={100} step={1}
@@ -661,9 +663,9 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                             </div>
                                                         </div>
                                                         <div className="flex items-center gap-3">
-                                                            <span className="text-[10px] text-gray-500 font-medium w-[90px]">Inset End (%)</span>
+                                                            <span className="text-[10px] text-gray-500 font-medium w-[90px]">{t('poster.sideBar.insetEnd')}</span>
                                                             <div className="flex-1 flex items-center gap-3">
-                                                                <RangeSlider 
+                                                                <RangeSlider
                                                                     min={-100} max={100} step={1}
                                                                     value={parentNode.properties?.[`headerBorder${activeTuneSideHeader.charAt(0).toUpperCase() + activeTuneSideHeader.slice(1)}InsetEnd`] ?? 0}
                                                                     onChange={(v) => onUpdateNodeProperties(parentNode.id, { [`headerBorder${activeTuneSideHeader.charAt(0).toUpperCase() + activeTuneSideHeader.slice(1)}InsetEnd`]: v })}
@@ -688,21 +690,21 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                         <div className="px-4 py-3 flex flex-col gap-5">
                             {/* Layout Group */}
                             <div className="flex flex-col gap-2">
-                                <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 pl-1">Layout</span>
+                                <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 pl-1">{t('poster.sideBar.layout')}</span>
                                 <div className="grid grid-cols-2 gap-2">
-                                    <ToolButton icon={PanelTop} label="Title" componentType="title" />
-                                    <ToolButton icon={AlignLeft} label="Section" componentType="section" />
+                                    <ToolButton icon={PanelTop} label={t('poster.contentMenu.title')} componentType="title" />
+                                    <ToolButton icon={AlignLeft} label={t('poster.contentMenu.section')} componentType="section" />
                                 </div>
                             </div>
 
                             {/* Content Group */}
                             <div className="flex flex-col gap-2">
-                                <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 pl-1">Content</span>
+                                <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 pl-1">{t('poster.sideBar.content')}</span>
                                 <div className="grid grid-cols-2 gap-2">
-                                    <ToolButton icon={ArrowUpToLine} label="Header" componentType="header" />
-                                    <ToolButton icon={FileText} label="Text" componentType="text" />
-                                    <ToolButton icon={ImageIcon} label="Image" componentType="imageContainer" />
-                                    <ToolButton icon={Subtitles} label="Caption" componentType="caption" />
+                                    <ToolButton icon={ArrowUpToLine} label={t('poster.contentMenu.header')} componentType="header" />
+                                    <ToolButton icon={FileText} label={t('poster.contentMenu.text')} componentType="text" />
+                                    <ToolButton icon={ImageIcon} label={t('poster.contentMenu.image')} componentType="imageContainer" />
+                                    <ToolButton icon={Subtitles} label={t('poster.sideBar.caption')} componentType="caption" />
                                 </div>
                             </div>
                         </div>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronRight, RotateCw, Unlink } from "lucide-react";
 import SharedHeader from "./SharedHeader";
+import { useI18n } from "@/features/i18n";
 
 const sectionCardStyle = {
   borderRadius: 12,
@@ -41,6 +42,7 @@ const SectionHeader = ({ title, isOpen, onToggle }) => (
 // layout so a symbol's recolour UI reads as the same control the rest of
 // the app already uses for fill.
 const SlotRow = ({ slot, resolvedColor, isOverridden, onColorChange, onReset, onNameChange }) => {
+  const { t } = useI18n();
   const [name, setName] = useState(slot.name);
   return (
     <div style={{
@@ -75,7 +77,7 @@ const SlotRow = ({ slot, resolvedColor, isOverridden, onColorChange, onReset, on
       {isOverridden && (
         <button
           onClick={onReset}
-          title="Reset to symbol default"
+          title={t('editPanel.symbolSlots.resetToDefault')}
           style={{ border: "none", background: "transparent", color: "#94A3B8", cursor: "pointer", display: "flex" }}
         >
           <RotateCw size={12} />
@@ -114,6 +116,7 @@ const SymbolSlotsPanel = ({
   onUnassignSlot,
   onRenameSymbol,
 }) => {
+  const { t } = useI18n();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const symbolId = element.symbolId;
   const symbol = sceneGraph?.symbols?.[symbolId];
@@ -150,11 +153,11 @@ const SymbolSlotsPanel = ({
 
       <div className="flex-1 overflow-y-auto p-2">
         <section style={sectionCardStyle}>
-          <SectionHeader title="Colour Slots" isOpen onToggle={() => {}} />
+          <SectionHeader title={t('editPanel.symbolSlots.colourSlots')} isOpen onToggle={() => {}} />
           <div style={{ padding: "2px 10px 10px", display: "flex", flexDirection: "column", gap: 6 }}>
             {!symbol.slots?.length && (
               <p style={{ fontSize: 11.5, color: "#94A3B8", padding: "4px 0" }}>
-                This symbol has no solid-colour fills to recolour.
+                {t('editPanel.symbolSlots.noSolidFills')}
               </p>
             )}
             {(symbol.slots || []).map((slot) => {
@@ -180,12 +183,11 @@ const SymbolSlotsPanel = ({
 
         {!!symbol.slots?.length && (
           <section style={sectionCardStyle}>
-            <SectionHeader title="Advanced" isOpen={advancedOpen} onToggle={() => setAdvancedOpen((v) => !v)} />
+            <SectionHeader title={t('editPanel.symbolSlots.advanced')} isOpen={advancedOpen} onToggle={() => setAdvancedOpen((v) => !v)} />
             {advancedOpen && (
               <div style={{ padding: "2px 10px 10px", display: "flex", flexDirection: "column", gap: 8 }}>
                 <p style={{ fontSize: 10.5, color: "#94A3B8" }}>
-                  Unassign a shape from a slot to give it a fixed colour that
-                  won't change when the slot is recoloured.
+                  {t('editPanel.symbolSlots.unassignHint')}
                 </p>
                 {symbol.slots.map((slot) => (
                   <div key={slot.id}>
@@ -201,7 +203,7 @@ const SymbolSlotsPanel = ({
                         <span style={{ fontSize: 11, color: "#0F172A" }}>{node.type}</span>
                         <button
                           onClick={() => onUnassignSlot(symbolId, node.id)}
-                          title="Unassign from this slot"
+                          title={t('editPanel.symbolSlots.unassignFromSlot')}
                           style={{ border: "none", background: "transparent", color: "#94A3B8", cursor: "pointer", display: "flex" }}
                         >
                           <Unlink size={12} />

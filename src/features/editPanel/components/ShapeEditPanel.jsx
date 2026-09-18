@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { NumSpinnerSlider } from "@/components/ui";
 import SharedHeader from "./SharedHeader";
+import { useI18n } from "@/features/i18n";
 
 const PRESETS = [
   { fill: "#c8c8e8", stroke: "#a0a0c8" },
@@ -104,7 +105,9 @@ const MiniInput = ({ label, value, onChange }) => (
 );
 
 // Segment pill (Solid / Dashed / Dotted etc.)
-const SegmentPill = ({ options, value, onChange }) => (
+const SegmentPill = ({ options, value, onChange }) => {
+  const { t } = useI18n();
+  return (
   <div style={{
     display: "flex", alignItems: "center", gap: 2, padding: 2,
     background: "#F1F5F9", borderRadius: 9,
@@ -113,7 +116,7 @@ const SegmentPill = ({ options, value, onChange }) => (
       const active = opt.value === value;
       return (
         <button
-          key={opt.label}
+          key={opt.value}
           onClick={() => onChange(opt.value)}
           style={{
             flex: 1, height: 26, border: "none",
@@ -128,12 +131,13 @@ const SegmentPill = ({ options, value, onChange }) => (
           onMouseEnter={e => { if (!active) { e.currentTarget.style.background = "#FFFFFF"; e.currentTarget.style.color = "#0F172A"; } }}
           onMouseLeave={e => { if (!active) { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#64748B"; } }}
         >
-          {opt.label}
+          {t(opt.labelKey)}
         </button>
       );
     })}
   </div>
-);
+  );
+};
 
 // Color row: swatch + hex + value label
 const ColorRow = ({ color, onChange, label, opacity }) => (
@@ -181,6 +185,7 @@ const ColorRow = ({ color, onChange, label, opacity }) => (
 
 // Custom opacity slider
 const OpacitySlider = ({ value, onChange }) => {
+  const { t } = useI18n();
   const pct = Math.round(value * 100);
   return (
     <div style={{
@@ -191,7 +196,7 @@ const OpacitySlider = ({ value, onChange }) => {
       padding: 10,
     }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 9 }}>
-        <span style={sectionLabelStyle}>Opacity</span>
+        <span style={sectionLabelStyle}>{t('editPanel.shapePanel.opacity')}</span>
         <span style={{ fontSize: 11.5, fontWeight: 560, fontVariantNumeric: "tabular-nums" }}>{pct}%</span>
       </div>
       <div style={{ position: "relative", height: 13, display: "flex", alignItems: "center" }}>
@@ -244,7 +249,9 @@ const BLEND_MODES = [
   { label: "Luminosity", value: "luminosity" },
 ];
 
-const BlendModeRow = ({ value, onChange }) => (
+const BlendModeRow = ({ value, onChange }) => {
+  const { t } = useI18n();
+  return (
   <div style={{
     borderRadius: 12,
     background: "#F8FAFC",
@@ -253,7 +260,7 @@ const BlendModeRow = ({ value, onChange }) => (
     padding: 10,
     display: "flex", alignItems: "center", justifyContent: "space-between",
   }}>
-    <span style={sectionLabelStyle}>Blend Mode</span>
+    <span style={sectionLabelStyle}>{t('editPanel.shapePanel.blendMode')}</span>
     <select
       value={value || "source-over"}
       onChange={e => onChange(e.target.value)}
@@ -265,7 +272,8 @@ const BlendModeRow = ({ value, onChange }) => (
       {BLEND_MODES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
     </select>
   </div>
-);
+  );
+};
 
 // Toggle switch
 const Toggle = ({ checked, onChange }) => (
@@ -307,6 +315,7 @@ const ShapeEditPanel = ({
   isPinned,
   onTogglePin,
 }) => {
+  const { t } = useI18n();
   const [showMorePresets, setShowMorePresets] = useState(false);
   const visiblePresets = showMorePresets ? PRESETS : PRESETS.slice(0, 12);
 
@@ -322,7 +331,7 @@ const ShapeEditPanel = ({
   const toggleSection = (key) => setSections(s => ({ ...s, [key]: !s[key] }));
 
   const resetAll = () => {
-    if (!window.confirm("Reset all shape styling?")) return;
+    if (!window.confirm(t('editPanel.shapePanel.resetConfirm'))) return;
     updateProperties(element.id, { ...DEFAULT_SHAPE });
   };
 
@@ -365,7 +374,7 @@ const ShapeEditPanel = ({
         {/* ── Style Presets ── */}
         <div style={sectionCardStyle}>
           <div style={sectionHeaderStyle} onClick={() => toggleSection("presets")}>
-            <span style={sectionLabelStyle}>Style Presets</span>
+            <span style={sectionLabelStyle}>{t('editPanel.linePanel.stylePresets')}</span>
             <Chevron open={sections.presets} />
           </div>
           {sections.presets && (
@@ -398,21 +407,21 @@ const ShapeEditPanel = ({
                 onClick={() => setShowMorePresets(!showMorePresets)}
                 style={{ fontSize: 11, color: "#2563EB", background: "none", border: "none", cursor: "pointer", padding: 0 }}
               >
-                {showMorePresets ? "See less" : "See more"}
+                {showMorePresets ? t('editPanel.linePanel.seeLess') : t('editPanel.linePanel.seeMore')}
               </button>
             </div>
           )}
         </div>
 
         {/* ── Appearance (Fill + Stroke style) ── */}
-        <SectionCard title="Appearance" isOpen={sections.appearance} onToggle={() => toggleSection("appearance")}>
+        <SectionCard title={t('editPanel.shapePanel.appearance')} isOpen={sections.appearance} onToggle={() => toggleSection("appearance")}>
           {/* Fill type selector */}
           <SegmentPill
             options={[
-              { label: "None", value: "none" },
-              { label: "Solid", value: "solid" },
-              { label: "Linear", value: "linear" },
-              { label: "Radial", value: "radial" },
+              { labelKey: "editPanel.shapePanel.fillNone", value: "none" },
+              { labelKey: "editPanel.shapePanel.fillSolid", value: "solid" },
+              { labelKey: "editPanel.shapePanel.fillLinear", value: "linear" },
+              { labelKey: "editPanel.shapePanel.fillRadial", value: "radial" },
             ]}
             value={
               fill === "transparent" ? "none" :
@@ -465,9 +474,9 @@ const ShapeEditPanel = ({
           {/* Stroke style */}
           <SegmentPill
             options={[
-              { label: "Solid", value: "Solid" },
-              { label: "Dashed", value: "Dashed" },
-              { label: "Dotted", value: "Dotted" },
+              { labelKey: "editPanel.shapePanel.dashSolid", value: "Solid" },
+              { labelKey: "editPanel.linePanel.dashDashed", value: "Dashed" },
+              { labelKey: "editPanel.linePanel.dashDotted", value: "Dotted" },
             ]}
             value={dashValue}
             onChange={v => {
@@ -478,7 +487,7 @@ const ShapeEditPanel = ({
 
           {/* Stroke width */}
           <NumSpinnerSlider
-            label="Stroke Width"
+            label={t('editPanel.shapePanel.strokeWidth')}
             value={strokeWidth}
             min={0} max={20}
             onChange={v => updateProperties(element.id, { strokeWidth: v })}
@@ -493,9 +502,9 @@ const ShapeEditPanel = ({
           {["rect", "rectangle", "circle", "ellipse"].includes(element.type) && (
             <SegmentPill
               options={[
-                { label: "Inside", value: "inside" },
-                { label: "Center", value: "center" },
-                { label: "Outside", value: "outside" },
+                { labelKey: "editPanel.shapePanel.strokeInside", value: "inside" },
+                { labelKey: "editPanel.shapePanel.strokeCenter", value: "center" },
+                { labelKey: "editPanel.shapePanel.strokeOutside", value: "outside" },
               ]}
               value={element.strokePosition || "center"}
               onChange={v => updateProperties(element.id, { strokePosition: v })}
@@ -517,9 +526,9 @@ const ShapeEditPanel = ({
 
         {/* ── Corner Radius (rect / polygon only) ── */}
         {(element.type === "rect" || element.type === "polygon") && (
-          <SectionCard title="Corner Radius" isOpen={sections.radius} onToggle={() => toggleSection("radius")}>
+          <SectionCard title={t('editPanel.textPanel.cornerRadius')} isOpen={sections.radius} onToggle={() => toggleSection("radius")}>
             <NumSpinnerSlider
-              label="Radius"
+              label={t('editPanel.shapePanel.radius')}
               value={element.cornerRadius ?? 0}
               min={0} max={100}
               onChange={v => updateProperties(element.id, { cornerRadius: v })}
@@ -528,7 +537,7 @@ const ShapeEditPanel = ({
         )}
 
         {/* ── Effects ── */}
-        <SectionCard title="Effects" isOpen={sections.effects} onToggle={() => toggleSection("effects")}>
+        <SectionCard title={t('editPanel.shapePanel.effects')} isOpen={sections.effects} onToggle={() => toggleSection("effects")}>
           {/* Drop Shadow */}
           <div style={{
             height: 32,
@@ -538,7 +547,7 @@ const ShapeEditPanel = ({
             border: "1px solid #E2E8F0",
             borderRadius: 9,
           }}>
-            <span style={{ fontSize: 12 }}>Drop shadow</span>
+            <span style={{ fontSize: 12 }}>{t('editPanel.shapePanel.dropShadow')}</span>
             <Toggle
               checked={dropShadow.enabled}
               onChange={v => updateProperties(element.id, { dropShadow: { ...dropShadow, enabled: v } })}
@@ -561,7 +570,7 @@ const ShapeEditPanel = ({
             border: "1px solid #E2E8F0",
             borderRadius: 9,
           }}>
-            <span style={{ fontSize: 12 }}>Inner shadow</span>
+            <span style={{ fontSize: 12 }}>{t('editPanel.shapePanel.innerShadow')}</span>
             <Toggle
               checked={innerShadow.enabled}
               onChange={v => updateProperties(element.id, { innerShadow: { ...innerShadow, enabled: v } })}
@@ -584,7 +593,7 @@ const ShapeEditPanel = ({
             border: "1px solid #E2E8F0",
             borderRadius: 9,
           }}>
-            <span style={{ fontSize: 12 }}>Glow</span>
+            <span style={{ fontSize: 12 }}>{t('editPanel.shapePanel.glow')}</span>
             <Toggle
               checked={glowEffect.enabled}
               onChange={v => updateProperties(element.id, { glowEffect: { ...glowEffect, enabled: v } })}

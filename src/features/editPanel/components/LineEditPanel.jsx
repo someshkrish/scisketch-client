@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronRight, FlipHorizontal } from "lucide-react";
 import { NumSpinnerSlider } from "@/components/ui";
 import SharedHeader from "./SharedHeader";
+import { useI18n } from "@/features/i18n";
 
 const sectionCardStyle = {
   borderRadius: 12,
@@ -39,24 +40,24 @@ const LINE_TYPES = ["Straight", "Curve", "Elbow", "Polyline", "Wavy", "ZigZag"];
 const EFFECT_OPTIONS = ["None", "Shadow", "Glow", "Outline"];
 
 const BIO_PRESETS = [
-  { label: "Activation", arrowEnd: "filled", dash: [] },
-  { label: "Inhibition", arrowEnd: "tee", dash: [] },
-  { label: "Stimulation", arrowEnd: "open", dash: [] },
-  { label: "Catalysis", arrowEnd: "filled", dash: [8, 5] },
-  { label: "Binding", arrowEnd: "circle", arrowStart: "circle", dash: [] },
-  { label: "Dissociation", arrowEnd: "diamond", dash: [] },
+  { labelKey: "editPanel.linePanel.bioPreset.activation", arrowEnd: "filled", dash: [] },
+  { labelKey: "editPanel.linePanel.bioPreset.inhibition", arrowEnd: "tee", dash: [] },
+  { labelKey: "editPanel.linePanel.bioPreset.stimulation", arrowEnd: "open", dash: [] },
+  { labelKey: "editPanel.linePanel.bioPreset.catalysis", arrowEnd: "filled", dash: [8, 5] },
+  { labelKey: "editPanel.linePanel.bioPreset.binding", arrowEnd: "circle", arrowStart: "circle", dash: [] },
+  { labelKey: "editPanel.linePanel.bioPreset.dissociation", arrowEnd: "diamond", dash: [] },
 ];
 
 const ARROW_STYLES = [
-  { value: "none", label: "None" },
-  { value: "arrow", label: "Arrow" },
-  { value: "filled", label: "Filled" },
-  { value: "open", label: "Open" },
-  { value: "tee", label: "Tee ⊣" },
-  { value: "circle", label: "Circle" },
-  { value: "square", label: "Square" },
-  { value: "diamond", label: "Diamond" },
-  { value: "halfArrow", label: "Half Arrow" },
+  { value: "none", labelKey: "editPanel.linePanel.arrowStyle.none" },
+  { value: "arrow", labelKey: "editPanel.linePanel.arrowStyle.arrow" },
+  { value: "filled", labelKey: "editPanel.linePanel.arrowStyle.filled" },
+  { value: "open", labelKey: "editPanel.linePanel.arrowStyle.open" },
+  { value: "tee", labelKey: "editPanel.linePanel.arrowStyle.tee" },
+  { value: "circle", labelKey: "editPanel.linePanel.arrowStyle.circle" },
+  { value: "square", labelKey: "editPanel.linePanel.arrowStyle.square" },
+  { value: "diamond", labelKey: "editPanel.linePanel.arrowStyle.diamond" },
+  { value: "halfArrow", labelKey: "editPanel.linePanel.arrowStyle.halfArrow" },
 ];
 
 const ArrowIcon = ({ type, flip = false }) => {
@@ -119,6 +120,7 @@ const ArrowIcon = ({ type, flip = false }) => {
 };
 
 const ArrowSelect = ({ value, onChange, flip = false }) => {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return (
     <div className="relative flex-1">
@@ -140,7 +142,7 @@ const ArrowSelect = ({ value, onChange, flip = false }) => {
               className={`w-full flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 transition ${value === style.value ? "bg-blue-50 text-blue-600" : ""}`}
             >
               <ArrowIcon type={style.value} flip={flip} />
-              <span className="text-xs">{style.label}</span>
+              <span className="text-xs">{t(style.labelKey)}</span>
             </button>
           ))}
         </div>
@@ -183,6 +185,7 @@ const LineEditPanel = ({
   isPinned,
   onTogglePin,
 }) => {
+  const { t } = useI18n();
   const [showMorePresets, setShowMorePresets] = useState(false);
   const [sections, setSections] = useState({
     style: true,
@@ -195,7 +198,7 @@ const LineEditPanel = ({
   const toggleSection = (key) => setSections(s => ({ ...s, [key]: !s[key] }));
 
   const resetAll = () => {
-    if (!window.confirm("Reset all line styling?")) return;
+    if (!window.confirm(t('editPanel.linePanel.resetConfirm'))) return;
     updateProperties(element.id, { ...DEFAULT_LINE });
   };
 
@@ -241,11 +244,11 @@ const LineEditPanel = ({
 
         {/* STYLE / PRESETS */}
         <section style={sectionCardStyle}>
-          <SectionHeader title="Style Presets" isOpen={sections.style} onToggle={() => toggleSection('style')} />
+          <SectionHeader title={t('editPanel.linePanel.stylePresets')} isOpen={sections.style} onToggle={() => toggleSection('style')} />
           {sections.style && (
             <div className="space-y-3 animate-fadeIn" style={{ padding: "2px 10px 10px" }}>
               <div className="flex justify-between items-center mb-1 text-xs text-gray-400">
-                <span>Color presets</span>
+                <span>{t('editPanel.linePanel.colorPresets')}</span>
               </div>
               <div className="grid grid-cols-6 gap-2">
                 {visiblePresets.map((color, i) => (
@@ -262,10 +265,10 @@ const LineEditPanel = ({
                 ))}
               </div>
               <button onClick={() => setShowMorePresets(!showMorePresets)} className="text-blue-500 text-xs hover:underline">
-                {showMorePresets ? "See less" : "See more"}
+                {showMorePresets ? t('editPanel.linePanel.seeLess') : t('editPanel.linePanel.seeMore')}
               </button>
               <div className="pt-2">
-                <NumSpinnerSlider label="Transparency" value={Math.round(opacity * 100)} min={0} max={100} onChange={(v) => updateProperties(element.id, { opacity: v / 100 })} />
+                <NumSpinnerSlider label={t('editPanel.textPanel.transparency')} value={Math.round(opacity * 100)} min={0} max={100} onChange={(v) => updateProperties(element.id, { opacity: v / 100 })} />
               </div>
             </div>
           )}
@@ -273,7 +276,7 @@ const LineEditPanel = ({
 
         {/* LINE */}
         <section style={sectionCardStyle}>
-          <SectionHeader title="Line" isOpen={sections.line} onToggle={() => toggleSection('line')} />
+          <SectionHeader title={t('editPanel.linePanel.line')} isOpen={sections.line} onToggle={() => toggleSection('line')} />
           {sections.line && (
             <div className="space-y-4 animate-fadeIn" style={{ padding: "2px 10px 10px" }}>
               <div className="grid grid-cols-[80px_1fr] items-center gap-2">
@@ -289,26 +292,26 @@ const LineEditPanel = ({
                 />
               </div>
 
-              <NumSpinnerSlider label="Width" value={strokeWidth} min={0.5} max={20} step={0.5} onChange={(v) => updateProperties(element.id, { strokeWidth: v })} />
+              <NumSpinnerSlider label={t('editPanel.textPanel.width')} value={strokeWidth} min={0.5} max={20} step={0.5} onChange={(v) => updateProperties(element.id, { strokeWidth: v })} />
 
               <div>
-                <span className="text-xs text-gray-500 mb-1 block">Dash type</span>
+                <span className="text-xs text-gray-500 mb-1 block">{t('editPanel.linePanel.dashType')}</span>
                 <div className="flex border border-gray-200 rounded-lg overflow-hidden">
                   {[
-                    { label: "None", dash: [] },
-                    { label: "Dashed", dash: [8, 8] },
-                    { label: "Dotted", dash: [2, 6] },
-                    { label: "Custom", dash: [-1] } // Marker for custom UI
+                    { id: "none", labelKey: "editPanel.linePanel.dashNone", dash: [] },
+                    { id: "dashed", labelKey: "editPanel.linePanel.dashDashed", dash: [8, 8] },
+                    { id: "dotted", labelKey: "editPanel.linePanel.dashDotted", dash: [2, 6] },
+                    { id: "custom", labelKey: "editPanel.linePanel.dashCustom", dash: [-1] } // Marker for custom UI
                   ].map(opt => {
                     const isCustom = dashInfo.length > 2 || (dashInfo.length === 2 && !((dashInfo[0] === 8 && dashInfo[1] === 8) || (dashInfo[0] === 2 && dashInfo[1] === 6)));
-                    const isActive = opt.label === "Custom" ? isCustom : (dashInfo.join(',') === opt.dash.join(',') || (dashInfo.length === 0 && opt.label === "None"));
+                    const isActive = opt.id === "custom" ? isCustom : (dashInfo.join(',') === opt.dash.join(',') || (dashInfo.length === 0 && opt.id === "none"));
                     return (
                       <button
-                        key={opt.label}
+                        key={opt.id}
                         onClick={() => updateProperties(element.id, { dash: opt.dash[0] === -1 ? [10, 5] : opt.dash })}
                         className={`flex-1 py-1 text-xs text-center hover:bg-gray-50 ${isActive ? "bg-blue-50 text-blue-600 font-medium" : "text-gray-500"}`}
                       >
-                        {opt.label}
+                        {t(opt.labelKey)}
                       </button>
                     )
                   })}
@@ -316,10 +319,10 @@ const LineEditPanel = ({
                 {(dashInfo.length > 2 || (dashInfo.length === 2 && !((dashInfo[0] === 8 && dashInfo[1] === 8) || (dashInfo[0] === 2 && dashInfo[1] === 6)))) && (
                   <div className="flex gap-2 mt-2">
                     <div className="flex-1">
-                      <NumSpinnerSlider label="Length" value={dashInfo[0] ?? 10} min={1} max={50} onChange={v => updateProperties(element.id, { dash: [v, dashInfo[1] ?? 5] })} />
+                      <NumSpinnerSlider label={t('editPanel.linePanel.length')} value={dashInfo[0] ?? 10} min={1} max={50} onChange={v => updateProperties(element.id, { dash: [v, dashInfo[1] ?? 5] })} />
                     </div>
                     <div className="flex-1">
-                      <NumSpinnerSlider label="Gap" value={dashInfo[1] ?? 5} min={1} max={50} onChange={v => updateProperties(element.id, { dash: [dashInfo[0] ?? 10, v] })} />
+                      <NumSpinnerSlider label={t('editPanel.linePanel.gap')} value={dashInfo[1] ?? 5} min={1} max={50} onChange={v => updateProperties(element.id, { dash: [dashInfo[0] ?? 10, v] })} />
                     </div>
                   </div>
                 )}
@@ -327,21 +330,21 @@ const LineEditPanel = ({
 
               {!isFreehand && (
                 <div>
-                  <span className="text-xs text-gray-500 mb-1 block">Type</span>
+                  <span className="text-xs text-gray-500 mb-1 block">{t('editPanel.linePanel.type')}</span>
                   <div className="flex border border-gray-200 rounded-lg overflow-hidden flex-wrap">
-                    {LINE_TYPES.map(t => (
+                    {LINE_TYPES.map(lt => (
                       <button
-                        key={t}
-                        onClick={() => updateProperties(element.id, { lineType: t.toLowerCase() })}
-                        className={`flex-1 py-1 text-xs text-center hover:bg-gray-50 ${lineType === t.toLowerCase() ? "bg-blue-50 text-blue-600 font-medium" : "text-gray-500"}`}
+                        key={lt}
+                        onClick={() => updateProperties(element.id, { lineType: lt.toLowerCase() })}
+                        className={`flex-1 py-1 text-xs text-center hover:bg-gray-50 ${lineType === lt.toLowerCase() ? "bg-blue-50 text-blue-600 font-medium" : "text-gray-500"}`}
                       >
-                        {t}
+                        {t(`editPanel.linePanel.lineType.${lt.toLowerCase()}`)}
                       </button>
                     ))}
                   </div>
                   {lineType === "elbow" && (
                     <div className="mt-3">
-                      <NumSpinnerSlider label="Corner Radius" value={element.cornerRadius ?? 10} min={0} max={50} onChange={(v) => updateProperties(element.id, { cornerRadius: v })} />
+                      <NumSpinnerSlider label={t('editPanel.textPanel.cornerRadius')} value={element.cornerRadius ?? 10} min={0} max={50} onChange={(v) => updateProperties(element.id, { cornerRadius: v })} />
                     </div>
                   )}
                 </div>
@@ -349,21 +352,21 @@ const LineEditPanel = ({
 
               {!isFreehand && (
                 <div>
-                  <span className="text-xs text-gray-500 mb-1 block">Effect</span>
+                  <span className="text-xs text-gray-500 mb-1 block">{t('editPanel.linePanel.effect')}</span>
                   <select
                     className="h-8 w-full text-xs border border-gray-200 rounded-md px-2 focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
                     value={effect}
                     onChange={(e) => updateProperties(element.id, { lineEffect: e.target.value })}
                   >
-                    {EFFECT_OPTIONS.map(ef => <option key={ef} value={ef.toLowerCase()}>{ef}</option>)}
+                    {EFFECT_OPTIONS.map(ef => <option key={ef} value={ef.toLowerCase()}>{t(`editPanel.linePanel.effectType.${ef.toLowerCase()}`)}</option>)}
                   </select>
                   {(effect === "shadow" || effect === "glow" || effect === "outline") && (
                     <div className="flex gap-2 items-start mt-3">
                       <div className="flex-1">
-                        <NumSpinnerSlider label="Intensity" value={effectIntensity} min={0} max={100} onChange={v => updateProperties(element.id, { lineEffectIntensity: v })} />
+                        <NumSpinnerSlider label={t('editPanel.linePanel.intensity')} value={effectIntensity} min={0} max={100} onChange={v => updateProperties(element.id, { lineEffectIntensity: v })} />
                       </div>
                       <div className="pt-4 mt-1.5 text-center flex flex-col justify-end">
-                        <span className="text-[10px] text-gray-400 leading-none mb-1">Color</span>
+                        <span className="text-[10px] text-gray-400 leading-none mb-1">{t('editPanel.textPanel.color')}</span>
                         <input type="color" value={effectColor} onChange={e => updateProperties(element.id, { lineEffectColor: e.target.value })} className="w-7 h-7 p-0.5 rounded border border-gray-200 cursor-pointer shrink-0 bg-white" />
                       </div>
                     </div>
@@ -378,36 +381,36 @@ const LineEditPanel = ({
         {!isFreehand && (
           <>
             <section style={sectionCardStyle}>
-              <SectionHeader title="Arrow Heads" isOpen={sections.arrows} onToggle={() => toggleSection('arrows')} />
+              <SectionHeader title={t('editPanel.linePanel.arrowHeads')} isOpen={sections.arrows} onToggle={() => toggleSection('arrows')} />
               {sections.arrows && (
                 <div className="space-y-4 animate-fadeIn" style={{ padding: "2px 10px 10px" }}>
                   <div className="flex items-center justify-between text-xs text-gray-500">
-                    <span>Start / End</span>
+                    <span>{t('editPanel.linePanel.startEnd')}</span>
                     <button
                       onClick={() => updateProperties(element.id, { arrowStart: arrowEnd, arrowEnd: arrowStart, arrowStartSize: arrowEndSize, arrowEndSize: arrowStartSize })}
                       className="flex items-center gap-1 text-xs text-blue-500 hover:text-blue-600 hover:underline transition font-medium"
                     >
                       <FlipHorizontal size={13} />
-                      Flip Heads
+                      {t('editPanel.linePanel.flipHeads')}
                     </button>
                   </div>
                   <div className="flex gap-2">
                     <ArrowSelect value={arrowStart} onChange={(v) => updateProperties(element.id, { arrowStart: v })} flip />
                     <ArrowSelect value={arrowEnd} onChange={(v) => updateProperties(element.id, { arrowEnd: v })} />
                   </div>
-                  <NumSpinnerSlider label="Start size (%)" value={arrowStartSize} min={20} max={300} onChange={(v) => updateProperties(element.id, { arrowStartSize: v })} />
-                  <NumSpinnerSlider label="End size (%)" value={arrowEndSize} min={20} max={300} onChange={(v) => updateProperties(element.id, { arrowEndSize: v })} />
+                  <NumSpinnerSlider label={t('editPanel.linePanel.startSize')} value={arrowStartSize} min={20} max={300} onChange={(v) => updateProperties(element.id, { arrowStartSize: v })} />
+                  <NumSpinnerSlider label={t('editPanel.linePanel.endSize')} value={arrowEndSize} min={20} max={300} onChange={(v) => updateProperties(element.id, { arrowEndSize: v })} />
                 </div>
               )}
             </section>
 
             <section style={sectionCardStyle}>
-              <SectionHeader title="Biology Presets" isOpen={sections.bio ?? true} onToggle={() => toggleSection('bio')} />
+              <SectionHeader title={t('editPanel.linePanel.biologyPresets')} isOpen={sections.bio ?? true} onToggle={() => toggleSection('bio')} />
               {(sections.bio ?? true) && (
                 <div className="grid grid-cols-2 gap-2 animate-fadeIn" style={{ padding: "2px 10px 10px" }}>
                   {BIO_PRESETS.map(preset => (
                     <button
-                      key={preset.label}
+                      key={preset.labelKey}
                       onClick={() => updateProperties(element.id, {
                         arrowEnd: preset.arrowEnd,
                         arrowStart: preset.arrowStart || 'none',
@@ -417,7 +420,7 @@ const LineEditPanel = ({
                       })}
                       className="py-1.5 px-2 text-xs border border-gray-200 rounded hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition text-gray-600"
                     >
-                      {preset.label}
+                      {t(preset.labelKey)}
                     </button>
                   ))}
                 </div>

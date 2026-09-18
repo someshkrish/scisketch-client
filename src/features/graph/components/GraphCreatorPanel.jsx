@@ -15,6 +15,7 @@ import { MdAdd, MdRefresh } from "react-icons/md";
 import CustomDropdown from "@/components/ui/CustomDropdown";
 import MultiSelectDropdown from "@/components/ui/MultiSelectDropdown";
 import { brand } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
 
 // ─── Design tokens (SciSketch brand) ─────────────────────────────────────────
 const T = {
@@ -37,73 +38,75 @@ const T = {
 // grouping: whether a "Group By" column is available
 const CHART_TYPES = [
   {
-    id: 'column', label: 'Column Chart', multiY: true, grouping: true,
-    description: 'Compare values across categories',
+    id: 'column', labelKey: 'graph.chartType.column.label', multiY: true, grouping: true,
+    descKey: 'graph.chartType.column.description',
     icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><rect x="2" y="14" width="6" height="16" rx="1.5"/><rect x="13" y="6" width="6" height="24" rx="1.5"/><rect x="24" y="10" width="6" height="20" rx="1.5"/></svg>,
   },
   {
-    id: 'box', label: 'Box Plot', multiY: true, grouping: true,
-    description: 'Distribution, median and spread',
+    id: 'box', labelKey: 'graph.chartType.box.label', multiY: true, grouping: true,
+    descKey: 'graph.chartType.box.description',
     icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" width="22" height="22"><rect x="7" y="8" width="8" height="16" rx="1" fill="currentColor" fillOpacity="0.15"/><line x1="11" y1="8" x2="11" y2="4"/><line x1="11" y1="24" x2="11" y2="28"/><line x1="8" y1="15" x2="16" y2="15" strokeWidth="2.5"/><rect x="19" y="10" width="8" height="14" rx="1" fill="currentColor" fillOpacity="0.15"/><line x1="23" y1="10" x2="23" y2="5"/><line x1="23" y1="24" x2="23" y2="28"/><line x1="20" y1="18" x2="28" y2="18" strokeWidth="2.5"/></svg>,
   },
   {
-    id: 'violin', label: 'Violin Plot', multiY: true, grouping: true,
-    description: 'Distribution shape with density',
+    id: 'violin', labelKey: 'graph.chartType.violin.label', multiY: true, grouping: true,
+    descKey: 'graph.chartType.violin.description',
     icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><ellipse cx="10" cy="16" rx="6" ry="13" opacity="0.9"/><ellipse cx="22" cy="16" rx="5" ry="11" opacity="0.6"/></svg>,
   },
   {
-    id: 'mean_point', label: 'Mean/Median Point Plot', multiY: true, grouping: true,
-    description: 'Plot mean or median points for comparison',
+    id: 'mean_point', labelKey: 'graph.chartType.meanPoint.label', multiY: true, grouping: true,
+    descKey: 'graph.chartType.meanPoint.description',
     icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" width="22" height="22"><circle cx="8" cy="22" r="3" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="3" fill="currentColor" stroke="none"/><circle cx="24" cy="18" r="3" fill="currentColor" stroke="none"/><line x1="8" y1="14" x2="8" y2="30"/><line x1="16" y1="4" x2="16" y2="20"/><line x1="24" y1="10" x2="24" y2="26"/></svg>,
   },
   {
-    id: 'mean_line', label: 'Mean/Median Line Plot', multiY: true, grouping: true,
-    description: 'Plot mean or median values connected by lines',
+    id: 'mean_line', labelKey: 'graph.chartType.meanLine.label', multiY: true, grouping: true,
+    descKey: 'graph.chartType.meanLine.description',
     icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" width="22" height="22"><polyline points="4,22 16,12 28,18"/><circle cx="4" cy="22" r="2.5" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2.5" fill="currentColor" stroke="none"/><circle cx="28" cy="18" r="2.5" fill="currentColor" stroke="none"/><line x1="4" y1="14" x2="4" y2="30"/><line x1="16" y1="4" x2="16" y2="20"/><line x1="28" y1="10" x2="28" y2="26"/></svg>,
   },
   {
-    id: 'scatter', label: 'Scatter Plot', multiY: true, grouping: true,
-    description: 'Correlate two numeric variables',
+    id: 'scatter', labelKey: 'graph.chartType.scatter.label', multiY: true, grouping: true,
+    descKey: 'graph.chartType.scatter.description',
     icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><circle cx="6" cy="24" r="3"/><circle cx="12" cy="14" r="3"/><circle cx="18" cy="20" r="3"/><circle cx="24" cy="8" r="3"/><circle cx="28" cy="18" r="3"/></svg>,
   },
   {
-    id: 'doseresponse', label: 'Dose Response Curve', multiY: false, grouping: true,
-    description: 'Fit 4PL curve to concentration-response data',
+    id: 'doseresponse', labelKey: 'graph.chartType.doseresponse.label', multiY: false, grouping: true,
+    descKey: 'graph.chartType.doseresponse.description',
     icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" width="22" height="22"><path d="M2,28 Q10,28 16,16 T30,4"/></svg>,
   },
   {
-    id: 'line', label: 'Line Plot', multiY: true, grouping: true,
-    description: 'Show trends over a continuous variable',
+    id: 'line', labelKey: 'graph.chartType.line.label', multiY: true, grouping: true,
+    descKey: 'graph.chartType.line.description',
     icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" width="22" height="22"><polyline points="2,26 10,14 18,18 26,6 30,10"/><circle cx="10" cy="14" r="2.5" fill="currentColor" stroke="none"/><circle cx="18" cy="18" r="2.5" fill="currentColor" stroke="none"/><circle cx="26" cy="6" r="2.5" fill="currentColor" stroke="none"/></svg>,
   },
   {
-    id: 'pie', label: 'Pie Chart', multiY: false, grouping: false,
-    description: 'Show proportional distribution',
+    id: 'pie', labelKey: 'graph.chartType.pie.label', multiY: false, grouping: false,
+    descKey: 'graph.chartType.pie.description',
     icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><path d="M16 2 A14 14 0 0 1 28 22 L16 16 Z" fill="#2F8F6A"/><path d="M28 22 A14 14 0 0 1 4 22 L16 16 Z" fill="#4CAF8E"/><path d="M4 22 A14 14 0 0 1 16 2 L16 16 Z" fill="#2D4A3E"/></svg>,
   },
   {
-    id: 'donut', label: 'Donut Chart', multiY: false, grouping: false,
-    description: 'Show proportional distribution with a hollow center',
+    id: 'donut', labelKey: 'graph.chartType.donut.label', multiY: false, grouping: false,
+    descKey: 'graph.chartType.donut.description',
     icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="4.5" width="22" height="22"><circle cx="16" cy="16" r="10" stroke="#2F8F6A" strokeDasharray="30 15 18 10" /></svg>,
   },
   {
-    id: 'heatmap', label: 'Heatmap', multiY: false, grouping: false,
-    description: 'Two-dimensional data intensity',
+    id: 'heatmap', labelKey: 'graph.chartType.heatmap.label', multiY: false, grouping: false,
+    descKey: 'graph.chartType.heatmap.description',
     icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><rect x="2" y="2" width="6" height="6" rx="1" opacity="0.2"/><rect x="10" y="2" width="6" height="6" rx="1" opacity="0.6"/><rect x="18" y="2" width="6" height="6" rx="1" opacity="1"/><rect x="2" y="10" width="6" height="6" rx="1" opacity="0.8"/><rect x="10" y="10" width="6" height="6" rx="1" opacity="0.4"/><rect x="18" y="10" width="6" height="6" rx="1" opacity="0.7"/><rect x="2" y="18" width="6" height="6" rx="1" opacity="0.5"/><rect x="10" y="18" width="6" height="6" rx="1" opacity="1"/><rect x="18" y="18" width="6" height="6" rx="1" opacity="0.3"/></svg>,
   },
   {
-    id: 'well_plate', label: 'Well Plate Heat Map', multiY: false, grouping: false,
-    description: 'Circular grid well plate heatmap representation',
+    id: 'well_plate', labelKey: 'graph.chartType.wellPlate.label', multiY: false, grouping: false,
+    descKey: 'graph.chartType.wellPlate.description',
     icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><circle cx="6" cy="6" r="3" opacity="0.4"/><circle cx="16" cy="6" r="3" opacity="0.8"/><circle cx="26" cy="6" r="3" opacity="1"/><circle cx="6" cy="16" r="3" opacity="0.9"/><circle cx="16" cy="16" r="3" opacity="0.5"/><circle cx="26" cy="16" r="3" opacity="0.7"/><circle cx="6" cy="26" r="3" opacity="0.6"/><circle cx="16" cy="26" r="3" opacity="1"/><circle cx="26" cy="26" r="3" opacity="0.3"/></svg>,
   }
 ];
 
 // ─── Single-select column picker ─────────────────────────────────────────────
-const ColSelect = ({ label, value, onChange, columns, optional }) => (
+const ColSelect = ({ label, value, onChange, columns, optional }) => {
+  const { t } = useI18n();
+  return (
   <div style={{ marginBottom: 10 }}>
     <label style={{ display: 'block', fontSize: 14, fontWeight: 600, color: T.textMuted, textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4, fontFamily: T.font }}>
       {label}
-      {optional && <span style={{ fontWeight: 400, color: T.textHint, marginLeft: 4 }}>(optional)</span>}
+      {optional && <span style={{ fontWeight: 400, color: T.textHint, marginLeft: 4 }}>{t('graph.creator.optionalSuffix')}</span>}
     </label>
     <select
       value={value || ''}
@@ -118,14 +121,16 @@ const ColSelect = ({ label, value, onChange, columns, optional }) => (
       onFocus={e => { e.target.style.borderColor = T.accent; e.target.style.boxShadow = `0 0 0 3px rgba(47,143,106,0.12)`; }}
       onBlur={e => { e.target.style.borderColor = T.border; e.target.style.boxShadow = 'none'; }}
     >
-      <option value="">{optional ? '— none —' : '— select column —'}</option>
+      <option value="">{optional ? t('graph.creator.noneOption') : t('graph.creator.selectColumnOption')}</option>
       {columns.map(c => <option key={c} value={c}>{c}</option>)}
     </select>
   </div>
-);
+  );
+};
 
 // ─── Multi-select Y-axis picker ───────────────────────────────────────────────
 const MultiYSelect = ({ label, selected, onChange, columns }) => {
+  const { t } = useI18n();
   const toggle = (col) => {
     if (selected.includes(col)) {
       onChange(selected.filter(c => c !== col));
@@ -138,10 +143,10 @@ const MultiYSelect = ({ label, selected, onChange, columns }) => {
     <div style={{ marginBottom: 10 }}>
       <label style={{ display: 'block', fontSize: 14, fontWeight: 600, color: T.textMuted, textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6, fontFamily: T.font }}>
         {label}
-        <span style={{ fontWeight: 400, color: T.textHint, marginLeft: 4 }}>(select one or more)</span>
+        <span style={{ fontWeight: 400, color: T.textHint, marginLeft: 4 }}>{t('graph.creator.selectOneOrMoreSuffix')}</span>
       </label>
       {columns.length === 0 && (
-        <p style={{ fontSize: 14.5, color: T.textHint, fontStyle: 'italic', fontFamily: T.font }}>No columns available</p>
+        <p style={{ fontSize: 14.5, color: T.textHint, fontStyle: 'italic', fontFamily: T.font }}>{t('graph.creator.noColumnsAvailable')}</p>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 130, overflowY: 'auto', paddingRight: 2 }}>
         {columns.map(col => {
@@ -193,7 +198,7 @@ const MultiYSelect = ({ label, selected, onChange, columns }) => {
             onClick={() => onChange([])}
             style={{ fontSize: 14, color: T.textHint, background: 'none', border: 'none', cursor: 'pointer', padding: '2px 4px', fontFamily: T.font }}
           >
-            clear
+            {t('graph.creator.clearSelection')}
           </button>
         </div>
       )}
@@ -215,6 +220,7 @@ const GraphCreatorPanel = ({
   getColumnsByType,
   activeItem,
 }) => {
+  const { t } = useI18n();
   const currentDataset = datasets?.[activeDatasetIndex];
 
   const normColsLocal = (cols, fallbackRow = {}) => {
@@ -285,17 +291,17 @@ const GraphCreatorPanel = ({
       <div style={{ padding: '16px 18px 12px', borderBottom: `1px solid ${T.border}`, background: T.sectionBg, flexShrink: 0 }}>
         <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: T.primary, display: 'flex', alignItems: 'center', gap: 7 }}>
           <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path d="M2 11h3v7H2v-7zm6-5h3v12H8V6zm6-3h3v15h-3V3z"/></svg>
-          Create Graph
+          {t('graph.rightSidebar.createGraphTitle')}
         </h3>
         <p style={{ margin: '4px 0 0', fontSize: 14.5, color: T.textMuted }}>
-          {hasData ? `${activeSheet.data.length} rows · ${columns.length} columns` : 'No dataset loaded'}
+          {hasData ? t('graph.creator.datasetSummary', { rows: activeSheet.data.length, columns: columns.length }) : t('graph.creator.noDatasetLoaded')}
         </p>
       </div>
 
       <div style={{ padding: '16px 16px', flex: 1 }}>
         {/* ── Chart type grid ─────────────────────────── */}
         <p style={{ fontSize: 14.5, fontWeight: 700, color: T.textMuted, textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 8px' }}>
-          Chart Type
+          {t('graph.creator.chartTypeLabel')}
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 16 }}>
           {CHART_TYPES.map(chart => {
@@ -322,7 +328,7 @@ const GraphCreatorPanel = ({
                 onMouseLeave={e => { if (!isActive) { e.currentTarget.style.borderColor = T.border; e.currentTarget.style.background = T.bg; }}}
               >
                 <span style={{ color: isActive ? T.accent : '#9aaf9a', display: 'flex' }}>{chart.icon}</span>
-                {chart.label}
+                {t(chart.labelKey)}
               </button>
             );
           })}
@@ -331,7 +337,7 @@ const GraphCreatorPanel = ({
         {/* Description */}
         {selectedChart && (
           <p style={{ fontSize: 14, color: T.textMuted, margin: '-6px 0 16px', padding: '8px 12px', background: T.surface, borderRadius: 6, borderLeft: `3.5px solid ${T.accent}` }}>
-            {selectedChart.description}
+            {t(selectedChart.descKey)}
           </p>
         )}
 
@@ -339,31 +345,31 @@ const GraphCreatorPanel = ({
         {selectedChart && (
           <>
             <p style={{ fontSize: 14.5, fontWeight: 700, color: T.textMuted, textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 8px' }}>
-              Configure Axes
+              {t('graph.creator.configureAxes')}
             </p>
 
             {/* Pie & Donut — category + value */}
             {['pie', 'donut'].includes(selectedChart.id) && (
               <>
-                <ColSelect label="Label Column" value={graphConfig.category || ''} onChange={v => updateConfig('category', v)} columns={columns} />
-                <ColSelect label="Value Column" value={graphConfig.value || ''} onChange={v => updateConfig('value', v)} columns={columns} />
+                <ColSelect label={t('graph.creator.labelColumn')} value={graphConfig.category || ''} onChange={v => updateConfig('category', v)} columns={columns} />
+                <ColSelect label={t('graph.creator.valueColumn')} value={graphConfig.value || ''} onChange={v => updateConfig('value', v)} columns={columns} />
               </>
             )}
 
             {/* Heatmap & Well Plate Heat Map — x + y */}
             {['heatmap', 'well_plate'].includes(selectedChart.id) && (
               <>
-                <ColSelect label="X Column" value={graphConfig.xAxis || ''} onChange={v => updateConfig('xAxis', v)} columns={columns} />
-                <ColSelect label="Y Column" value={graphConfig.yAxis || ''} onChange={v => updateConfig('yAxis', v)} columns={columns} />
-                <ColSelect label="Value Column" value={graphConfig.value || ''} onChange={v => updateConfig('value', v)} columns={columns} />
+                <ColSelect label={t('graph.creator.xColumn')} value={graphConfig.xAxis || ''} onChange={v => updateConfig('xAxis', v)} columns={columns} />
+                <ColSelect label={t('graph.creator.yColumn')} value={graphConfig.yAxis || ''} onChange={v => updateConfig('yAxis', v)} columns={columns} />
+                <ColSelect label={t('graph.creator.valueColumn')} value={graphConfig.value || ''} onChange={v => updateConfig('value', v)} columns={columns} />
               </>
             )}
 
             {/* Dose-Response */}
             {selectedChart.id === 'doseresponse' && (
               <>
-                <ColSelect label="Concentration Column" value={graphConfig.xAxis || ''} onChange={v => updateConfig('xAxis', v)} columns={columns} />
-                <ColSelect label="Response Column" value={graphConfig.yAxis || ''} onChange={v => updateConfig('yAxis', v)} columns={columns} />
+                <ColSelect label={t('graph.creator.concentrationColumn')} value={graphConfig.xAxis || ''} onChange={v => updateConfig('xAxis', v)} columns={columns} />
+                <ColSelect label={t('graph.creator.responseColumn')} value={graphConfig.yAxis || ''} onChange={v => updateConfig('yAxis', v)} columns={columns} />
               </>
             )}
 
@@ -371,13 +377,13 @@ const GraphCreatorPanel = ({
             {selectedChart.multiY && (
               <>
                 <ColSelect
-                  label="X Axis (category)"
+                  label={t('graph.creator.xAxisCategory')}
                   value={graphConfig.xAxis || ''}
                   onChange={v => updateConfig('xAxis', v)}
                   columns={columns}
                 />
                 <MultiYSelect
-                  label="Y Axis"
+                  label={t('graph.creator.yAxisLabel')}
                   selected={yAxes}
                   onChange={vals => updateConfig('yAxes', vals)}
                   columns={columns.filter(c => c !== graphConfig.xAxis)}
@@ -388,7 +394,7 @@ const GraphCreatorPanel = ({
             {/* Grouping (only for charts that support it, and only when single Y is selected) */}
             {selectedChart.grouping && (
               <ColSelect
-                label="Group By"
+                label={t('graph.creator.groupBy')}
                 value={graphConfig.grouping || ''}
                 onChange={v => updateConfig('grouping', v)}
                 columns={columns.filter(c => c !== graphConfig.xAxis && !yAxes.includes(c))}
@@ -418,12 +424,12 @@ const GraphCreatorPanel = ({
           onMouseEnter={e => { if (selectedGraphType && !isCreating && hasData) { e.currentTarget.style.background = `linear-gradient(135deg, ${T.primaryHover} 0%, ${T.primary} 100%)`; e.currentTarget.style.transform = 'translateY(-1px)'; }}}
           onMouseLeave={e => { if (selectedGraphType && !isCreating && hasData) { e.currentTarget.style.background = `linear-gradient(135deg, ${T.primary} 0%, #3a6354 100%)`; e.currentTarget.style.transform = 'translateY(0)'; }}}
         >
-          {isCreating ? '⏳ Generating…' : '▶ Create Graph'}
+          {isCreating ? t('graph.creator.generating') : t('graph.creator.createGraphButton')}
         </button>
 
         {!hasData && (
           <p style={{ fontSize: 14.5, color: T.textHint, textAlign: 'center', marginTop: 10, fontFamily: T.font }}>
-            Upload or select a dataset to create a graph.
+            {t('graph.creator.uploadDatasetHint')}
           </p>
         )}
       </div>

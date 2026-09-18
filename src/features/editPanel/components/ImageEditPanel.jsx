@@ -3,6 +3,7 @@ import { ChevronRight, CopyPlus, RefreshCw, ChevronDown, Copy, Check } from "luc
 import { NumSpinnerSlider } from "@/components/ui";
 import { describeImageAdjustments, formatAdjustmentSummary } from "@/utils/adjustmentProvenance";
 import SharedHeader from "./SharedHeader";
+import { useI18n } from "@/features/i18n";
 
 const sectionCardStyle = {
   borderRadius: 12,
@@ -129,6 +130,7 @@ const ImageEditPanel = ({
   isPinned,
   onTogglePin,
 }) => {
+  const { t } = useI18n();
   const [sections, setSections] = useState({
     layers: true,
     style: true,
@@ -138,7 +140,7 @@ const ImageEditPanel = ({
   const toggleSection = (key) => setSections(s => ({ ...s, [key]: !s[key] }));
 
   const resetAll = () => {
-    if (!window.confirm("Reset all image styling?")) return;
+    if (!window.confirm(t('editPanel.imagePanel.resetConfirm'))) return;
     updateProperties(element.id, { ...DEFAULT_IMAGE });
   };
 
@@ -278,13 +280,13 @@ const ImageEditPanel = ({
         {/* LAYERS */}
         {isSVG && layers.length === 0 && (
           <section style={{ ...sectionCardStyle, padding: 10 }}>
-            <p className="text-xs text-gray-400">No SVG layers detected.</p>
+            <p className="text-xs text-gray-400">{t('editPanel.imagePanel.noSvgLayers')}</p>
             <button
               onClick={handleReparseLayers}
               className="flex items-center gap-2 text-xs text-blue-500 hover:text-blue-700 hover:underline"
             >
               <RefreshCw size={12} />
-              Parse SVG Layers
+              {t('editPanel.imagePanel.parseSvgLayers')}
             </button>
           </section>
         )}
@@ -292,7 +294,7 @@ const ImageEditPanel = ({
           <section style={sectionCardStyle}>
             <div className="flex items-center justify-between">
               <SectionHeader
-                title="Icon Layers"
+                title={t('editPanel.imagePanel.iconLayers')}
                 isOpen={sections.layers}
                 onToggle={() => toggleSection('layers')}
               />
@@ -300,7 +302,7 @@ const ImageEditPanel = ({
                 <button
                   onClick={handleReparseLayers}
                   className="p-1 text-gray-400 hover:text-blue-500 transition"
-                  title="Re-parse SVG layers"
+                  title={t('editPanel.imagePanel.reparseSvgLayers')}
                 >
                   <RefreshCw size={12} />
                 </button>
@@ -311,7 +313,7 @@ const ImageEditPanel = ({
 
                 {/* Edit all layers toggle */}
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-500">Edit all layers</span>
+                  <span className="text-xs text-gray-500">{t('editPanel.imagePanel.editAllLayers')}</span>
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input
                       type="checkbox"
@@ -375,8 +377,8 @@ const ImageEditPanel = ({
                           />
                           <span className="text-xs truncate flex-1">
                             {isSinglePath
-                              ? representativeLayer.name || `Layer ${representativeLayer.id}`
-                              : `${group.layers.length} paths`}
+                              ? representativeLayer.name || t('editPanel.imagePanel.layerFallback', { id: representativeLayer.id })
+                              : t('editPanel.imagePanel.pathsCount', { count: group.layers.length })}
                           </span>
                           {!isSinglePath && (
                             <span className="text-[10px] text-gray-400 flex items-center gap-0.5">
@@ -417,7 +419,7 @@ const ImageEditPanel = ({
                                     style={{ backgroundColor: swatchColor }}
                                   />
                                   <span className="text-[10px] truncate flex-1">
-                                    {layer.name || `Layer ${layer.id}`}
+                                    {layer.name || t('editPanel.imagePanel.layerFallback', { id: layer.id })}
                                   </span>
                                   <span className="text-[9px] text-gray-400">
                                     {Math.round(overrideOpacity * 100)}%
@@ -438,8 +440,8 @@ const ImageEditPanel = ({
                     <div className="flex justify-between items-center">
                       <p className="text-[10px] text-gray-400 uppercase font-semibold">
                         {element.selectedGroupColor
-                          ? `Group Edit (${layerGroups.find(g => g.color === element.selectedGroupColor)?.layers.length ?? ''} paths)`
-                          : "Layer Edit"}
+                          ? t('editPanel.imagePanel.groupEdit', { count: layerGroups.find(g => g.color === element.selectedGroupColor)?.layers.length ?? '' })
+                          : t('editPanel.imagePanel.layerEdit')}
                       </p>
                       {/* Reset: clears all layers in the group or just the single layer */}
                       {(element.selectedGroupColor
@@ -463,14 +465,14 @@ const ImageEditPanel = ({
                             updateProperties(element.id, { colorOverrides: newOverrides });
                           }}
                         >
-                          Reset Color
+                          {t('editPanel.imagePanel.resetColor')}
                         </button>
                       )}
                     </div>
 
                     {isCurrentColorLayer && (
                       <p className="text-[10px] text-amber-500 bg-amber-50 rounded px-2 py-1">
-                        This layer uses <code>currentColor</code>. Setting a fill below will pin it to a fixed color.
+                        {t('editPanel.imagePanel.currentColorHintPrefix')} <code>currentColor</code>{t('editPanel.imagePanel.currentColorHintSuffix')}
                       </p>
                     )}
 
@@ -478,7 +480,7 @@ const ImageEditPanel = ({
 
                       {/* Fill */}
                       <div className="space-y-1.5">
-                        <span className="text-xs text-gray-500 font-medium">Fill</span>
+                        <span className="text-xs text-gray-500 font-medium">{t('editPanel.imagePanel.fill')}</span>
                         <div className="grid grid-cols-[80px_1fr] items-center gap-2">
                           <input
                             type="color"
@@ -504,7 +506,7 @@ const ImageEditPanel = ({
                               }
                               className="px-2 text-[10px] font-medium border border-gray-200 rounded hover:bg-gray-100"
                             >
-                              None
+                              {t('editPanel.imagePanel.none')}
                             </button>
                           </div>
                         </div>
@@ -512,7 +514,7 @@ const ImageEditPanel = ({
 
                       {/* Stroke */}
                       <div className="space-y-1.5">
-                        <span className="text-xs text-gray-500 font-medium">Border</span>
+                        <span className="text-xs text-gray-500 font-medium">{t('editPanel.imagePanel.border')}</span>
                         <div className="grid grid-cols-[80px_1fr] items-center gap-2">
                           <input
                             type="color"
@@ -538,14 +540,14 @@ const ImageEditPanel = ({
                               }
                               className="px-2 text-[10px] font-medium border border-gray-200 rounded hover:bg-gray-100"
                             >
-                              None
+                              {t('editPanel.imagePanel.none')}
                             </button>
                           </div>
                         </div>
 
                         <div className="pt-1">
                           <NumSpinnerSlider
-                            label="Width"
+                            label={t('editPanel.textPanel.width')}
                             value={layerStrokeWidth}
                             min={0}
                             max={20}
@@ -559,7 +561,7 @@ const ImageEditPanel = ({
                       {/* Opacity */}
                       <div className="space-y-1.5 pt-1">
                         <NumSpinnerSlider
-                          label="Opacity"
+                          label={t('editPanel.shapePanel.opacity')}
                           value={Math.round(layerOpacity * 100)}
                           min={0}
                           max={100}
@@ -582,7 +584,7 @@ const ImageEditPanel = ({
                     className="w-full text-xs font-medium border border-blue-200 text-blue-600 rounded-lg py-1.5 hover:bg-blue-50 flex items-center justify-center gap-1.5 transition"
                   >
                     <CopyPlus size={14} />
-                    Select all same
+                    {t('editPanel.imagePanel.selectAllSame')}
                   </button>
                 )}
               </div>
@@ -593,7 +595,7 @@ const ImageEditPanel = ({
         {/* STYLE */}
         <section style={sectionCardStyle}>
           <SectionHeader
-            title="Style"
+            title={t('editPanel.textPanel.style')}
             isOpen={sections.style}
             onToggle={() => toggleSection('style')}
           />
@@ -602,14 +604,14 @@ const ImageEditPanel = ({
 
               {/* Color Overlay */}
               <div>
-                <p className="text-xs text-gray-500 mb-2">Color Overlay</p>
+                <p className="text-xs text-gray-500 mb-2">{t('editPanel.imagePanel.colorOverlay')}</p>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <button
                     onClick={() => updateProperties(element.id, { colorOverlay: null })}
                     className="h-6 px-2 rounded-md border border-gray-200 text-xs text-gray-500 hover:bg-gray-50 transition"
                     style={{ borderColor: colorOverlay === null ? "#1d4ed8" : "" }}
                   >
-                    None
+                    {t('editPanel.imagePanel.none')}
                   </button>
                   {COLOR_OVERLAYS.map((color) => (
                     <button
@@ -630,20 +632,20 @@ const ImageEditPanel = ({
                       updateProperties(element.id, { colorOverlay: e.target.value })
                     }
                     className="w-6 h-6 p-0 rounded-md border border-gray-200 cursor-pointer overflow-hidden"
-                    title="Custom color"
+                    title={t('editPanel.imagePanel.customColor')}
                   />
                 </div>
               </div>
 
               <NumSpinnerSlider
-                label="Opacity"
+                label={t('editPanel.shapePanel.opacity')}
                 value={Math.round(opacity * 100)}
                 min={0} max={100}
                 onChange={(v) => updateProperties(element.id, { opacity: v / 100 })}
               />
 
               <NumSpinnerSlider
-                label="Saturation"
+                label={t('editPanel.imagePanel.saturation')}
                 value={saturation}
                 min={0} max={200}
                 onChange={(v) => updateProperties(element.id, { saturation: v })}
@@ -652,14 +654,14 @@ const ImageEditPanel = ({
               <div className="flex gap-2 items-start">
                 <div className="flex-1">
                   <NumSpinnerSlider
-                    label="Glow intensity"
+                    label={t('editPanel.imagePanel.glowIntensity')}
                     value={glow}
                     min={0} max={100}
                     onChange={(v) => updateProperties(element.id, { glow: v })}
                   />
                 </div>
                 <div className="pt-4 mt-1.5 text-center flex flex-col justify-end">
-                  <span className="text-[10px] text-gray-400 leading-none mb-1">Color</span>
+                  <span className="text-[10px] text-gray-400 leading-none mb-1">{t('editPanel.textPanel.color')}</span>
                   <input
                     type="color"
                     value={glowColor}
@@ -672,7 +674,7 @@ const ImageEditPanel = ({
               </div>
 
               <NumSpinnerSlider
-                label="Blur"
+                label={t('editPanel.imagePanel.blur')}
                 value={blur}
                 min={0} max={20}
                 onChange={(v) => updateProperties(element.id, { blur: v })}
@@ -688,7 +690,7 @@ const ImageEditPanel = ({
             journal policy draws between enhancement and manipulation. */}
         <section style={sectionCardStyle}>
           <SectionHeader
-            title="Scientific adjustments"
+            title={t('editPanel.imagePanel.scientificAdjustments')}
             isOpen={sections.appearance}
             onToggle={() => toggleSection('appearance')}
           />
@@ -703,7 +705,7 @@ const ImageEditPanel = ({
               <div className="rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-2">
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
-                    Adjustments
+                    {t('editPanel.imagePanel.adjustmentsLabel')}
                   </span>
                   {adjustmentSummary.length > 0 && (
                     <button
@@ -711,54 +713,54 @@ const ImageEditPanel = ({
                       className="flex items-center gap-1 text-[10px] text-blue-500 hover:text-blue-700"
                     >
                       {summaryCopied ? <Check size={11} /> : <Copy size={11} />}
-                      {summaryCopied ? "Copied" : "Copy"}
+                      {summaryCopied ? t('editPanel.imagePanel.copied') : t('editPanel.imagePanel.copy')}
                     </button>
                   )}
                 </div>
                 <p className="text-[11px] text-gray-600 leading-snug">
                   {adjustmentSummary.length > 0
                     ? formatAdjustmentSummary(adjustmentSummary)
-                    : "No adjustments"}
+                    : t('editPanel.imagePanel.noAdjustments')}
                 </p>
               </div>
 
               <NumSpinnerSlider
-                label="Brightness"
+                label={t('editPanel.imagePanel.brightness')}
                 value={brightness}
                 min={-100} max={100}
                 onChange={(v) => updateProperties(element.id, { brightness: v })}
               />
 
               <NumSpinnerSlider
-                label="Contrast"
+                label={t('editPanel.imagePanel.contrast')}
                 value={contrast}
                 min={-100} max={100}
                 onChange={(v) => updateProperties(element.id, { contrast: v })}
               />
 
               <NumSpinnerSlider
-                label="Enhance"
+                label={t('editPanel.imagePanel.enhance')}
                 value={enhance}
                 min={-100} max={100}
                 onChange={(v) => updateProperties(element.id, { enhance: v })}
               />
 
               <NumSpinnerSlider
-                label="Hue"
+                label={t('editPanel.imagePanel.hue')}
                 value={hue}
                 min={-180} max={180}
                 onChange={(v) => updateProperties(element.id, { hue: v })}
               />
 
               <NumSpinnerSlider
-                label="Luminance"
+                label={t('editPanel.imagePanel.luminance')}
                 value={luminance}
                 min={-100} max={100}
                 onChange={(v) => updateProperties(element.id, { luminance: v })}
               />
 
               <div className="flex items-center justify-between">
-                <span className="text-xs text-gray-500 font-medium">Grayscale</span>
+                <span className="text-xs text-gray-500 font-medium">{t('editPanel.imagePanel.grayscale')}</span>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input
                     type="checkbox"
@@ -771,7 +773,7 @@ const ImageEditPanel = ({
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-xs text-gray-500 font-medium">Invert</span>
+                <span className="text-xs text-gray-500 font-medium">{t('editPanel.imagePanel.invert')}</span>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input
                     type="checkbox"

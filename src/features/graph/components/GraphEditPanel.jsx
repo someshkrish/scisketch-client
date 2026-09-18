@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CustomDropdown, ColorPickerMenu, RangeSlider } from '@/components/ui';
+import { useI18n } from '@/features/i18n';
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 const T = {
@@ -23,52 +24,52 @@ const T = {
 const PALETTES = [
   {
     id: 'scisketch',
-    label: 'SciSketch Forest',
+    labelKey: 'graph.palette.scisketchForest',
     colors: ['#2D4A3E', '#2F8F6A', '#4CAF8E', '#2ACC8B', '#5A6B63'],
   },
   {
     id: 'scisketch_ocean',
-    label: 'SciSketch Ocean',
+    labelKey: 'graph.palette.scisketchOcean',
     colors: ['#1E3A8A', '#3B82F6', '#60A5FA', '#93C5FD', '#1D4ED8'],
   },
   {
     id: 'scisketch_coral',
-    label: 'SciSketch Coral',
+    labelKey: 'graph.palette.scisketchCoral',
     colors: ['#9C2A2A', '#E05A47', '#F0806E', '#F7B2A9', '#7C1F1F'],
   },
   {
     id: 'scisketch_amber',
-    label: 'SciSketch Amber',
+    labelKey: 'graph.palette.scisketchAmber',
     colors: ['#744210', '#D69E2E', '#ECC94B', '#F6E05E', '#975A16'],
   },
   {
     id: 'pastel_candy',
-    label: 'Pastel Candy',
+    labelKey: 'graph.palette.pastelCandy',
     colors: ['#FFB7B2', '#FFDAC1', '#E2F0CB', '#B5EAD7', '#C7CEEA'],
   },
   {
     id: 'pastel_spring',
-    label: 'Pastel Spring',
+    labelKey: 'graph.palette.pastelSpring',
     colors: ['#FBC4AB', '#FFD8BE', '#ECE4B7', '#A9DEF9', '#E4C1F9'],
   },
   {
     id: 'pastel_forest',
-    label: 'Pastel Forest',
+    labelKey: 'graph.palette.pastelForest',
     colors: ['#D8E2DC', '#FFE5D9', '#FFCAD4', '#F4ACB7', '#9D8189'],
   },
   {
     id: 'ocean',
-    label: 'Classic Ocean',
+    labelKey: 'graph.palette.classicOcean',
     colors: ['#2563EB', '#0891B2', '#0284C7', '#6366F1', '#7C3AED'],
   },
   {
     id: 'warm',
-    label: 'Classic Warm',
+    labelKey: 'graph.palette.classicWarm',
     colors: ['#DC2626', '#D97706', '#B45309', '#9333EA', '#E07272'],
   },
   {
     id: 'muted',
-    label: 'Classic Muted',
+    labelKey: 'graph.palette.classicMuted',
     colors: ['#378ADD', '#E07272', '#3BAD7A', '#D47AC8', '#E09020'],
   },
 ];
@@ -159,17 +160,20 @@ const NumberInput = ({ value, onChange, min, max, label, unit }) => (
   </div>
 );
 
-const SelectInput = ({ value, onChange, options, label }) => (
+const SelectInput = ({ value, onChange, options, label }) => {
+  const { t } = useI18n();
+  return (
   <div style={{ marginBottom: 12 }}>
     {label && <Label>{label}</Label>}
     <CustomDropdown
       options={options}
       value={value}
       onChange={onChange}
-      placeholder="Select..."
+      placeholder={t('graph.editPanel.selectPlaceholder')}
     />
   </div>
-);
+  );
+};
 
 const ColorPickerWrapper = ({ color, onChange, showTransparentOption = false }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -284,6 +288,7 @@ const AccordionSection = ({ title, id, activeId, setActiveId, children }) => {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
+  const { t } = useI18n();
   const [activeSection, setActiveSection] = useState('text');
   const [style, setStyle] = useState({
     title: '',
@@ -435,7 +440,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
           <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14" style={{ color: T.textMuted }}>
             <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z"/>
           </svg>
-          Edit Graph Style
+          {t('graph.editPanel.title')}
           {isSaving && (
             <span style={{
               fontSize: 11,
@@ -450,7 +455,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
               gap: 4,
             }}>
               <span className="animate-pulse" style={{ width: 6, height: 6, borderRadius: '50%', background: T.accent }} />
-              Updating...
+              {t('graph.editPanel.updating')}
             </span>
           )}
         </h3>
@@ -460,59 +465,59 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto' }} className="custom-dropdown-scrollbar">
-        <AccordionSection title="Text & Labels" id="text" activeId={activeSection} setActiveId={setActiveSection}>
-          <Label>Chart Title</Label>
+        <AccordionSection title={t('graph.editPanel.section.textLabels')} id="text" activeId={activeSection} setActiveId={setActiveSection}>
+          <Label>{t('graph.editPanel.chartTitle')}</Label>
           <TextInput
             value={style.title}
             onChange={v => update('title', v)}
-            placeholder="Chart title…"
+            placeholder={t('graph.editPanel.chartTitlePlaceholder')}
           />
 
           {['pie', 'donut'].includes(currentGraph.type) ? (
             <>
-              <Label>Category Label</Label>
+              <Label>{t('graph.editPanel.categoryLabel')}</Label>
               <TextInput
                 value={style.categoryLabel}
                 onChange={v => update('categoryLabel', v)}
-                placeholder={currentGraph.config?.category || 'Category'}
+                placeholder={currentGraph.config?.category || t('graph.editPanel.categoryFallback')}
               />
 
-              <Label>Value Label</Label>
+              <Label>{t('graph.editPanel.valueLabel')}</Label>
               <TextInput
                 value={style.valueLabel}
                 onChange={v => update('valueLabel', v)}
-                placeholder={currentGraph.config?.value || 'Value'}
+                placeholder={currentGraph.config?.value || t('graph.editPanel.valueFallback')}
               />
             </>
           ) : (
             <>
-              <Label>X-Axis Label</Label>
+              <Label>{t('graph.editPanel.xAxisLabel')}</Label>
               <TextInput
                 value={style.xLabel}
                 onChange={v => update('xLabel', v)}
-                placeholder={currentGraph.config?.xAxis || 'X Axis'}
+                placeholder={currentGraph.config?.xAxis || t('graph.editPanel.xAxisFallback')}
               />
 
-              <Label>Y-Axis Label</Label>
+              <Label>{t('graph.editPanel.yAxisLabel')}</Label>
               <TextInput
                 value={style.yLabel}
                 onChange={v => update('yLabel', v)}
-                placeholder={currentGraph.config?.yAxis || 'Y Axis'}
+                placeholder={currentGraph.config?.yAxis || t('graph.editPanel.yAxisFallback')}
               />
             </>
           )}
         </AccordionSection>
 
-        <AccordionSection title="Fonts Style" id="fonts_style" activeId={activeSection} setActiveId={setActiveSection}>
+        <AccordionSection title={t('graph.editPanel.section.fontsStyle')} id="fonts_style" activeId={activeSection} setActiveId={setActiveSection}>
           {/* Font Family Selection */}
           <SelectInput
-            label="Font Family"
+            label={t('graph.editPanel.fontFamily')}
             value={style.fontFamily}
             onChange={v => update('fontFamily', v)}
             options={[
-              { value: 'sans-serif', label: 'Sans-Serif (Default)' },
-              { value: 'serif', label: 'Serif' },
-              { value: 'monospace', label: 'Monospace' },
+              { value: 'sans-serif', label: t('graph.editPanel.sansSerifDefault') },
+              { value: 'serif', label: t('graph.editPanel.serif') },
+              { value: 'monospace', label: t('graph.editPanel.monospace') },
               { value: 'DejaVu Sans', label: 'DejaVu Sans' },
               { value: 'Roboto', label: 'Roboto' },
               { value: 'Source Code Pro', label: 'Source Code Pro' },
@@ -522,18 +527,18 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
 
           {/* Font Style Selection */}
           <SelectInput
-            label="Font Italic style"
+            label={t('graph.editPanel.fontItalicStyle')}
             value={style.fontStyle}
             onChange={v => update('fontStyle', v)}
             options={[
-              { value: 'normal', label: 'Normal / Upright' },
-              { value: 'italic', label: 'Italic' },
+              { value: 'normal', label: t('graph.editPanel.normalUpright') },
+              { value: 'italic', label: t('graph.editPanel.italic') },
             ]}
           />
 
           {/* Font Color Selection */}
           <div style={{ marginBottom: 16 }}>
-            <Label>Font Color</Label>
+            <Label>{t('graph.editPanel.fontColor')}</Label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <ColorPickerWrapper
                 color={style.textColor}
@@ -547,50 +552,50 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
 
           {/* Sizes and weights subheaders */}
           <NumberInput
-            label="Title font size"
+            label={t('graph.editPanel.titleFontSize')}
             value={style.titleFontSize}
             onChange={v => update('titleFontSize', v)}
             min={8} max={24} unit="pt"
           />
           <SelectInput
-            label="Title font weight"
+            label={t('graph.editPanel.titleFontWeight')}
             value={style.titleFontWeight}
             onChange={v => update('titleFontWeight', v)}
             options={[
-              { value: 'normal', label: 'Normal' },
-              { value: 'bold', label: 'Bold' },
+              { value: 'normal', label: t('graph.editPanel.normal') },
+              { value: 'bold', label: t('graph.editPanel.bold') },
             ]}
           />
 
           <div style={{ borderTop: `1px dashed ${T.border}`, margin: '14px 0' }} />
 
           <NumberInput
-            label="Axis label font size"
+            label={t('graph.editPanel.axisLabelFontSize')}
             value={style.axisFontSize}
             onChange={v => update('axisFontSize', v)}
             min={7} max={20} unit="pt"
           />
           <SelectInput
-            label="Axis label weight"
+            label={t('graph.editPanel.axisLabelWeight')}
             value={style.axisFontWeight}
             onChange={v => update('axisFontWeight', v)}
             options={[
-              { value: 'normal', label: 'Normal' },
-              { value: 'bold', label: 'Bold' },
+              { value: 'normal', label: t('graph.editPanel.normal') },
+              { value: 'bold', label: t('graph.editPanel.bold') },
             ]}
           />
 
           <div style={{ borderTop: `1px dashed ${T.border}`, margin: '14px 0' }} />
 
           <NumberInput
-            label="Tick label font size"
+            label={t('graph.editPanel.tickLabelFontSize')}
             value={style.tickFontSize}
             onChange={v => update('tickFontSize', v)}
             min={6} max={18} unit="pt"
           />
         </AccordionSection>
 
-        <AccordionSection title="Color Palette" id="colors" activeId={activeSection} setActiveId={setActiveSection}>
+        <AccordionSection title={t('graph.editPanel.section.colorPalette')} id="colors" activeId={activeSection} setActiveId={setActiveSection}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7, marginBottom: 10 }}>
             {PALETTES.map(p => {
               const isActive = style.selectedPalette === p.id;
@@ -617,7 +622,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
                     ))}
                   </div>
                   <span style={{ fontSize: 13, fontWeight: isActive ? 600 : 500, color: isActive ? T.accent : T.textMuted, fontFamily: T.font }}>
-                    {p.label}
+                    {t(p.labelKey)}
                   </span>
                 </button>
               );
@@ -635,7 +640,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
           </div>
         </AccordionSection>
 
-        <AccordionSection title="Legend" id="legend" activeId={activeSection} setActiveId={setActiveSection}>
+        <AccordionSection title={t('graph.editPanel.section.legend')} id="legend" activeId={activeSection} setActiveId={setActiveSection}>
           {(() => {
             const getLegendMode = (pos) => {
               if (pos === 'none') return 'none';
@@ -672,9 +677,9 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
                 {/* Mode Selector */}
                 <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
                   {[
-                    { value: 'none', label: 'Hide' },
-                    { value: 'inside', label: 'Inside' },
-                    { value: 'outside', label: 'Outside' }
+                    { value: 'none', label: t('graph.editPanel.hide') },
+                    { value: 'inside', label: t('graph.editPanel.inside') },
+                    { value: 'outside', label: t('graph.editPanel.outside') }
                   ].map(m => {
                     const isSel = currentMode === m.value;
                     return (
@@ -707,8 +712,8 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
                 {currentMode !== 'none' && (
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '10px 0 5px' }}>
                     <div style={{ alignSelf: 'stretch', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                      <Label>Alignment Position</Label>
-                      
+                      <Label>{t('graph.editPanel.alignmentPosition')}</Label>
+
                       {currentMode === 'inside' && (
                         <button
                           type="button"
@@ -726,7 +731,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
                             transition: 'all 0.12s',
                           }}
                         >
-                          Auto / Best
+                          {t('graph.editPanel.autoBest')}
                         </button>
                       )}
                     </div>
@@ -761,7 +766,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
                                   userSelect: 'none',
                                 }}
                               >
-                                Plot
+                                {t('graph.editPanel.plot')}
                               </div>
                             );
                           }
@@ -803,9 +808,9 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
           })()}
         </AccordionSection>
 
-        <AccordionSection title="Background & Grid" id="grid" activeId={activeSection} setActiveId={setActiveSection}>
+        <AccordionSection title={t('graph.editPanel.section.backgroundGrid')} id="grid" activeId={activeSection} setActiveId={setActiveSection}>
           <div style={{ marginBottom: 14 }}>
-            <Label>Background</Label>
+            <Label>{t('graph.editPanel.background')}</Label>
             <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
               {['transparent', 'color'].map(mode => {
                 const isSel = mode === 'transparent' ? style.bgColor === 'transparent' : style.bgColor !== 'transparent';
@@ -829,7 +834,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
                       transition: 'all 0.15s ease',
                     }}
                   >
-                    {mode === 'transparent' ? 'None / Transparent' : 'Color'}
+                    {mode === 'transparent' ? t('graph.editPanel.noneTransparent') : t('graph.editPanel.color')}
                   </button>
                 );
               })}
@@ -847,7 +852,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
           </div>
 
           <div style={{ marginBottom: 10 }}>
-            <Label>Grid</Label>
+            <Label>{t('graph.editPanel.grid')}</Label>
             <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
               {['none', 'color'].map(mode => {
                 const isSel = mode === 'none' ? !style.showGrid : style.showGrid;
@@ -871,7 +876,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
                       transition: 'all 0.15s ease',
                     }}
                   >
-                    {mode === 'none' ? 'None' : 'Color'}
+                    {mode === 'none' ? t('graph.editPanel.none') : t('graph.editPanel.color')}
                   </button>
                 );
               })}

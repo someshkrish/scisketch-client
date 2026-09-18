@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, ImagePlus, Loader2, AlertCircle } from 'lucide-react';
 import { listUploads } from '@/services';
 import { uploadAndBuildImageShape, buildImageShapeFromExistingUpload } from '@/utils/imageIngest';
+import { useI18n } from '@/features/i18n';
 
 const ACCEPT = 'image/png,image/jpeg,image/webp,image/svg+xml';
 
@@ -10,6 +11,7 @@ const ACCEPT = 'image/png,image/jpeg,image/webp,image/svg+xml';
 const placementOffset = () => ({ x: 100 + Math.random() * 50, y: 100 + Math.random() * 50 });
 
 export const UploadsPanel = ({ isOpen, isClosing = false, onAddShape, onClose }) => {
+    const { t } = useI18n();
     const [uploads, setUploads] = useState([]);
     const [loadingList, setLoadingList] = useState(true);
     const [uploading, setUploading] = useState(false);
@@ -48,7 +50,7 @@ export const UploadsPanel = ({ isOpen, isClosing = false, onAddShape, onClose })
             ]);
         } catch (err) {
             console.error('Upload failed', err);
-            setError(err.message || 'Upload failed');
+            setError(err.message || t('sketch.uploadsPanel.uploadFailed'));
         } finally {
             setUploading(false);
         }
@@ -62,7 +64,7 @@ export const UploadsPanel = ({ isOpen, isClosing = false, onAddShape, onClose })
             placeAndClose({ ...shape, ...placementOffset() });
         } catch (err) {
             console.error('Failed to place upload', err);
-            setError(err.message || 'Failed to place image');
+            setError(err.message || t('sketch.uploadsPanel.placeFailed'));
         } finally {
             setPlacingFileId(null);
         }
@@ -95,10 +97,10 @@ export const UploadsPanel = ({ isOpen, isClosing = false, onAddShape, onClose })
                 <div style={{ padding: '18px 20px 0', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
                     <div>
                         <div style={{ fontSize: 15, fontWeight: 620, letterSpacing: '-0.01em', color: '#0F172A' }}>
-                            Uploads
+                            {t('sketch.uploadsPanel.title')}
                         </div>
                         <div style={{ fontSize: 12, color: '#64748B', marginTop: 3 }}>
-                            Bring your own image onto the canvas
+                            {t('sketch.uploadsPanel.subtitle')}
                         </div>
                     </div>
                     <button
@@ -143,13 +145,13 @@ export const UploadsPanel = ({ isOpen, isClosing = false, onAddShape, onClose })
                         {uploading ? (
                             <>
                                 <Loader2 size={20} className="animate-spin" />
-                                <span style={{ fontSize: 12, fontWeight: 560 }}>Uploading…</span>
+                                <span style={{ fontSize: 12, fontWeight: 560 }}>{t('sketch.uploadsPanel.uploading')}</span>
                             </>
                         ) : (
                             <>
                                 <ImagePlus size={20} strokeWidth={1.5} />
-                                <span style={{ fontSize: 12, fontWeight: 560 }}>Click to upload an image</span>
-                                <span style={{ fontSize: 10.5, color: '#94A3B8' }}>PNG, JPEG, WebP or SVG</span>
+                                <span style={{ fontSize: 12, fontWeight: 560 }}>{t('sketch.uploadsPanel.clickToUpload')}</span>
+                                <span style={{ fontSize: 10.5, color: '#94A3B8' }}>{t('sketch.uploadsPanel.formats')}</span>
                             </>
                         )}
                     </button>
@@ -168,17 +170,17 @@ export const UploadsPanel = ({ isOpen, isClosing = false, onAddShape, onClose })
                 )}
 
                 <div style={{ padding: '14px 20px 0', fontSize: 11, fontWeight: 620, letterSpacing: '.05em', textTransform: 'uppercase', color: '#64748B' }}>
-                    Your uploads
+                    {t('sketch.uploadsPanel.yourUploads')}
                 </div>
 
                 <div style={{ flex: 1, overflowY: 'auto', padding: '10px 20px 20px' }}>
                     {loadingList ? (
                         <div style={{ textAlign: 'center', color: '#94A3B8', fontSize: 12.5, paddingTop: 24 }}>
-                            Loading…
+                            {t('sketch.uploadsPanel.loading')}
                         </div>
                     ) : uploads.length === 0 ? (
                         <div style={{ textAlign: 'center', color: '#94A3B8', fontSize: 12.5, paddingTop: 24 }}>
-                            No uploads yet
+                            {t('sketch.uploadsPanel.noUploads')}
                         </div>
                     ) : (
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>

@@ -3,6 +3,7 @@ import { X, Globe, RefreshCw, AlertCircle, Check } from 'lucide-react';
 import { getSketchPublications, publishSketch, listPredefinedCategories, fetchSketchMeta } from '@/services';
 import { brand } from '@/theme/colors';
 import CustomDropdown from '@/components/ui/CustomDropdown';
+import { useI18n } from '@/features/i18n';
 
 const ILLUSTRATION_CATEGORIES = [
     'AI & Drug Discovery',
@@ -18,6 +19,23 @@ const ILLUSTRATION_CATEGORIES = [
 
 const POSTER_LAYOUTS = ['Landscape', 'Portrait', 'Square'];
 
+// Reuses TemplatesHeader's already-translated templates.category.*/templates.layout.* keys --
+// same fixed category set, same English values used as the backend filter/publish value.
+// listPredefinedCategories() can return admin-added categories outside this set; those render
+// untranslated (the raw value) rather than crash, same tradeoff as everywhere else user/admin
+// data feeds a label.
+const CATEGORY_LABEL_KEY_BY_VALUE = {
+    'AI & Drug Discovery': 'templates.category.aiDrugDiscovery',
+    'Top Disease Mechanisms': 'templates.category.topDiseaseMechanisms',
+    'Activity Sheets': 'templates.category.activitySheets',
+    'Agriculture & Plants': 'templates.category.agriculturePlants',
+    'Anatomy & Clinical': 'templates.category.anatomyClinical',
+    'Cancer': 'templates.category.cancer',
+    'Chemistry': 'templates.category.chemistry',
+    'E-Cards': 'templates.category.eCards',
+    'Ecology': 'templates.category.ecology',
+};
+
 export default function PublishModal({
     isOpen,
     onClose,
@@ -26,6 +44,7 @@ export default function PublishModal({
     sketchName,
     activeSlideIndex = 0
 }) {
+    const { t } = useI18n();
     const isIllustration = mode === 'illustration';
 
     const [loading, setLoading] = useState(true);
@@ -124,7 +143,7 @@ export default function PublishModal({
     const handlePublish = async (e) => {
         e.preventDefault();
         if (!description.trim()) {
-            setError("Description is required");
+            setError(t('publish.template.descriptionRequired'));
             return;
         }
 
@@ -156,7 +175,7 @@ export default function PublishModal({
                 onClose();
             }, 1500);
         } catch (err) {
-            setError(err.message || "An error occurred during publishing");
+            setError(err.message || t('publish.template.genericError'));
             setSubmitting(false);
         }
     };
@@ -181,7 +200,10 @@ export default function PublishModal({
     const selectedSlideObj = displaySlides.find(s => s.slideId === selectedSlideId) || displaySlides[0];
 
     // Format options for CustomDropdown
-    const categoryDropdownOptions = illustrationCategories.map(cat => ({ value: cat, label: cat }));
+    const categoryDropdownOptions = illustrationCategories.map(cat => ({
+        value: cat,
+        label: CATEGORY_LABEL_KEY_BY_VALUE[cat] ? t(CATEGORY_LABEL_KEY_BY_VALUE[cat]) : cat,
+    }));
     const slideDropdownOptions = displaySlides.map(slide => ({
         value: slide.slideId,
         label: slide.slideName
@@ -194,7 +216,7 @@ export default function PublishModal({
                 <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-gray-50/50">
                     <div className="flex items-center gap-2">
                         <Globe size={18} className="text-[#2F8F6A]" />
-                        <h3 className="font-semibold text-[15px] text-gray-800">Publish as Template</h3>
+                        <h3 className="font-semibold text-[15px] text-gray-800">{t('publish.template.title')}</h3>
                     </div>
                     <button
                         onClick={onClose}
@@ -209,7 +231,7 @@ export default function PublishModal({
                     /* Loading State */
                     <div className="flex flex-col items-center justify-center py-16 gap-3">
                         <RefreshCw size={24} className="text-[#2F8F6A] animate-spin" />
-                        <span className="text-[13px] text-gray-500 font-medium">Checking publication status...</span>
+                        <span className="text-[13px] text-gray-500 font-medium">{t('publish.template.checkingStatus')}</span>
                     </div>
                 ) : success ? (
                     /* Success State */
@@ -217,11 +239,11 @@ export default function PublishModal({
                         <div className="w-12 h-12 rounded-full bg-[#EAF7F2] text-[#2F8F6A] flex items-center justify-center mb-1">
                             <Check size={24} strokeWidth={2.5} />
                         </div>
-                        <h4 className="font-semibold text-[15px] text-gray-800">Template Published!</h4>
+                        <h4 className="font-semibold text-[15px] text-gray-800">{t('publish.template.publishedTitle')}</h4>
                         <p className="text-[13px] text-gray-500">
-                            {publishType === 'republish' 
-                                ? 'Existing publication updated successfully.' 
-                                : 'Successfully created a new community template.'}
+                            {publishType === 'republish'
+                                ? t('publish.template.republishSuccess')
+                                : t('publish.template.newSuccess')}
                         </p>
                     </div>
                 ) : (
@@ -234,7 +256,7 @@ export default function PublishModal({
                                     <div className="flex items-start gap-2">
                                         <AlertCircle size={16} className="text-[#D97706] mt-0.5 flex-shrink-0" />
                                         <div className="text-[12px] text-gray-700 leading-normal">
-                                            This sketch is already published as a community template.
+                                            {t('publish.template.alreadyPublished')}
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-4 mt-1 border-t border-[#FBE3B5]/50 pt-2 pl-6">
@@ -246,7 +268,7 @@ export default function PublishModal({
                                                 onChange={() => handlePublishTypeChange('republish')}
                                                 className="accent-[#2F8F6A]"
                                             />
-                                            <span>Republish existing</span>
+                                            <span>{t('publish.template.republishExisting')}</span>
                                         </label>
                                         <label className="flex items-center gap-2 cursor-pointer text-[12px] text-gray-700 font-medium">
                                             <input
@@ -256,7 +278,7 @@ export default function PublishModal({
                                                 onChange={() => handlePublishTypeChange('new')}
                                                 className="accent-[#2F8F6A]"
                                             />
-                                            <span>Publish as new</span>
+                                            <span>{t('publish.template.publishAsNew')}</span>
                                         </label>
                                     </div>
                                 </div>
@@ -274,20 +296,20 @@ export default function PublishModal({
                                 <Globe size={15} className="text-blue-500 flex-shrink-0" />
                                 <span>
                                     {isIllustration
-                                        ? `Scope: Only the selected slide (${selectedSlideObj?.slideName || 'Slide 1'}) will be published.`
-                                        : "Scope: The entire poster layout will be published."}
+                                        ? t('publish.template.scopeIllustration', { slideName: selectedSlideObj?.slideName || t('publish.template.defaultSlideName') })
+                                        : t('publish.template.scopePoster')}
                                 </span>
                             </div>
 
                             {/* Description Field */}
                             <div className="flex flex-col gap-1.5">
-                                <label className="text-[12px] font-semibold text-gray-700">Description *</label>
+                                <label className="text-[12px] font-semibold text-gray-700">{t('publish.template.descriptionLabel')}</label>
                                 <textarea
                                     required
                                     rows={3}
                                     value={description}
                                     onChange={e => setDescription(e.target.value)}
-                                    placeholder="Briefly describe what this scientific template represents..."
+                                    placeholder={t('publish.template.descriptionPlaceholder')}
                                     className="border border-gray-200 rounded-lg px-3 py-2 text-[13px] text-gray-800 placeholder-gray-400 outline-none focus:border-[#2F8F6A] transition-colors resize-none font-sans"
                                 />
                             </div>
@@ -296,7 +318,7 @@ export default function PublishModal({
                             {isIllustration && (
                                 <div className="flex flex-col gap-1.5">
                                     <label className="text-[12px] font-semibold text-gray-700">
-                                        Illustration Category *
+                                        {t('publish.template.categoryLabel')}
                                     </label>
                                     <CustomDropdown
                                         value={category}
@@ -312,7 +334,7 @@ export default function PublishModal({
                             {isIllustration && (
                                 <div className="flex flex-col gap-1.5">
                                     <label className="text-[12px] font-semibold text-gray-700">
-                                        Select Slide to Publish *
+                                        {t('publish.template.slideLabel')}
                                     </label>
                                     <CustomDropdown
                                         value={selectedSlideId || ''}
@@ -327,12 +349,12 @@ export default function PublishModal({
                             {/* Illustration References Field */}
                             {isIllustration && (
                                 <div className="flex flex-col gap-1.5">
-                                    <label className="text-[12px] font-semibold text-gray-700">Literature References</label>
+                                    <label className="text-[12px] font-semibold text-gray-700">{t('publish.template.referencesLabel')}</label>
                                     <textarea
                                         rows={2}
                                         value={references}
                                         onChange={e => setReferences(e.target.value)}
-                                        placeholder="Add literature references / DOI citations (optional)..."
+                                        placeholder={t('publish.template.referencesPlaceholder')}
                                         className="border border-gray-200 rounded-lg px-3 py-2 text-[13px] text-gray-800 placeholder-gray-400 outline-none focus:border-[#2F8F6A] transition-colors resize-none font-sans"
                                     />
                                 </div>
@@ -341,12 +363,12 @@ export default function PublishModal({
                             {/* Poster Acknowledgements Field */}
                             {!isIllustration && (
                                 <div className="flex flex-col gap-1.5">
-                                    <label className="text-[12px] font-semibold text-gray-700">Acknowledgements</label>
+                                    <label className="text-[12px] font-semibold text-gray-700">{t('publish.template.acknowledgementsLabel')}</label>
                                     <textarea
                                         rows={2}
                                         value={acknowledgements}
                                         onChange={e => setAcknowledgements(e.target.value)}
-                                        placeholder="Add funding details or contributor acknowledgements (optional)..."
+                                        placeholder={t('publish.template.acknowledgementsPlaceholder')}
                                         className="border border-gray-200 rounded-lg px-3 py-2 text-[13px] text-gray-800 placeholder-gray-400 outline-none focus:border-[#2F8F6A] transition-colors resize-none font-sans"
                                     />
                                 </div>
@@ -361,7 +383,7 @@ export default function PublishModal({
                                 className="px-4 py-2 border border-gray-200 bg-white text-gray-600 rounded-lg text-[13px] font-semibold hover:bg-gray-50 transition-colors"
                                 disabled={submitting}
                             >
-                                Cancel
+                                {t('common.cancel')}
                             </button>
                             <button
                                 type="submit"
@@ -370,7 +392,7 @@ export default function PublishModal({
                                 disabled={submitting}
                             >
                                 {submitting && <RefreshCw size={14} className="animate-spin" />}
-                                Publish Template
+                                {t('publish.template.submit')}
                             </button>
                         </div>
                     </form>

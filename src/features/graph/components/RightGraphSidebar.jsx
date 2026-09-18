@@ -4,6 +4,7 @@ import { brand } from '@/theme/colors';
 import GraphCreatorPanel from '@/features/graph/components/GraphCreatorPanel';
 import GraphEditPanel from '@/features/graph/components/GraphEditPanel';
 import { fetchGraphs } from '@/services';
+import { useI18n } from '@/features/i18n';
 
 const RightGraphSidebar = ({
   datasets,
@@ -28,6 +29,7 @@ const RightGraphSidebar = ({
   onCreateGraphClick,
   projectId,
 }) => {
+  const { t } = useI18n();
   const [panelView, setPanelView] = useState('list'); // 'list', 'create', 'edit'
 
   const activeDataset = datasets?.[activeDatasetIndex];
@@ -143,7 +145,7 @@ const RightGraphSidebar = ({
           >
             <MdArrowBack size={20} />
           </button>
-          <h2 className="text-base font-bold text-gray-800">Create Graph</h2>
+          <h2 className="text-base font-bold text-gray-800">{t('graph.rightSidebar.createGraphTitle')}</h2>
         </div>
         <div className="flex-1 overflow-hidden relative">
           <GraphCreatorPanel
@@ -180,7 +182,7 @@ const RightGraphSidebar = ({
           >
             <MdArrowBack size={20} />
           </button>
-          <h2 className="text-base font-bold text-gray-800 text-truncate">{currentGraph.name || 'Edit Graph'}</h2>
+          <h2 className="text-base font-bold text-gray-800 text-truncate">{currentGraph.name || t('graph.rightSidebar.editGraphFallback')}</h2>
         </div>
         <div className="flex-1 overflow-hidden relative">
           <GraphEditPanel
@@ -198,7 +200,7 @@ const RightGraphSidebar = ({
     <div className="flex flex-col h-full w-[320px] flex-shrink-0 bg-white rounded-2xl border border-gray-100 shadow-[0_4px_20px_rgba(0,0,0,0.04)] overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 shrink-0 z-10">
-        <h2 className="text-base font-bold text-gray-800">Graphs ({totalCount})</h2>
+        <h2 className="text-base font-bold text-gray-800">{t('graph.rightSidebar.graphsCount', { count: totalCount })}</h2>
       </div>
 
       {/* Graph List */}
@@ -210,7 +212,7 @@ const RightGraphSidebar = ({
               <line x1="3" y1="9" x2="21" y2="9"></line>
               <line x1="9" y1="21" x2="9" y2="9"></line>
             </svg>
-            <p className="text-sm">No graphs found for this sheet.</p>
+            <p className="text-sm">{t('graph.rightSidebar.noGraphs')}</p>
           </div>
         ) : (
           <>
@@ -219,7 +221,7 @@ const RightGraphSidebar = ({
                 <div className="flex justify-between items-start mb-2">
                   <div className="flex flex-col min-w-0">
                     <span className="text-sm font-semibold text-gray-800 truncate">{g.name}</span>
-                    <span className="text-xs text-gray-500 capitalize">{g.type} Graph</span>
+                    <span className="text-xs text-gray-500 capitalize">{t('graph.rightSidebar.typeGraph', { type: g.type })}</span>
                   </div>
                   <button 
                     onClick={() => handleDeleteClick(g)}
@@ -233,14 +235,14 @@ const RightGraphSidebar = ({
                   onClick={() => handleEditClick(g)}
                   className="w-full flex items-center justify-center gap-1 py-1.5 rounded bg-gray-50 hover:bg-gray-100 text-xs font-semibold text-gray-600 transition-colors border border-gray-200"
                 >
-                  <MdEdit size={14} /> Edit graph
+                  <MdEdit size={14} /> {t('graph.rightSidebar.editGraph')}
                 </button>
               </div>
             ))}
             {/* Sentinel for infinite scroll */}
             {hasMore && (
               <div ref={sentinelRef} className="h-8 flex items-center justify-center text-xs text-gray-400">
-                {isFetching ? 'Loading more...' : ''}
+                {isFetching ? t('graph.rightSidebar.loadingMore') : ''}
               </div>
             )}
           </>
@@ -256,7 +258,7 @@ const RightGraphSidebar = ({
           onMouseEnter={(e) => e.currentTarget.style.background = '#1f352c'}
           onMouseLeave={(e) => e.currentTarget.style.background = brand.primary}
         >
-          <MdAdd size={18} /> Create graph
+          <MdAdd size={18} /> {t('graph.rightSidebar.createGraph')}
         </button>
       </div>
     </div>

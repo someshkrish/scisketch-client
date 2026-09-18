@@ -11,6 +11,7 @@ import React, { useState, useEffect, useRef } from "react";
 import MessageBox from "@/components/ui/MessageBox";
 import { triggerExport, pollExportStatus } from "@/services";
 import { useEntitlement } from "@/features/entitlements";
+import { useI18n } from "@/features/i18n";
 
 import {
   X, Download, Shield, ChevronDown,
@@ -26,9 +27,9 @@ const DPI_MARKERS  = [72, 150, 300, 600];
 const COLOR_SPACES = ["RGB (Screen)", "Grayscale"];
 
 const EXPORT_MODES = [
-  { id: "images", label: "Images",      icon: FileImage,    desc: "PNG / JPEG per slide as ZIP"      },
-  { id: "pdf",    label: "PDF",         icon: FileText,     desc: "All slides in one PDF file"       },
-  { id: "pptx",   label: "PowerPoint", icon: Presentation, desc: "Fully editable PPTX (no raster)"  },
+  { id: "images", labelKey: "export.modal.mode.images.label",      icon: FileImage,    descKey: "export.modal.mode.images.desc"      },
+  { id: "pdf",    labelKey: "export.modal.mode.pdf.label",         icon: FileText,     descKey: "export.modal.mode.pdf.desc"       },
+  { id: "pptx",   labelKey: "export.modal.mode.pptx.label", icon: Presentation, descKey: "export.modal.mode.pptx.desc"  },
 ];
 
 const EMU_PER_INCH = 914400;
@@ -165,6 +166,7 @@ const CustomSelect = ({ value, onChange, options }) => {
 // higher resolutions exist. This is presentation only: ExportService clamps
 // server-side regardless of what this slider allows.
 const DpiSlider = ({ dpi, onChange, maxDpi = 600 }) => {
+  const { t } = useI18n();
   const min = 72, max = 600;
   const pct = ((dpi - min) / (max - min)) * 100;
   const allowedPct = ((maxDpi - min) / (max - min)) * 100;
@@ -190,7 +192,7 @@ const DpiSlider = ({ dpi, onChange, maxDpi = 600 }) => {
           return (
             <button type="button" key={m} disabled={locked}
               onClick={() => !locked && onChange(m)}
-              title={locked ? `${m} DPI needs a higher plan` : undefined}
+              title={locked ? t('export.modal.dpiNeedsHigherPlan', { dpi: m }) : undefined}
               className={`absolute text-[10px] font-medium -translate-x-1/2 transition-colors ${
                 locked
                   ? "text-gray-300 cursor-not-allowed"
@@ -206,20 +208,22 @@ const DpiSlider = ({ dpi, onChange, maxDpi = 600 }) => {
   );
 };
 
-const SlideSelector = ({ slides, selected, onToggle, previews }) => (
+const SlideSelector = ({ slides, selected, onToggle, previews }) => {
+  const { t } = useI18n();
+  return (
   <div className="space-y-2">
     <div className="flex items-center justify-between mb-1">
       <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">
-        Slides to include
+        {t('export.modal.slidesToInclude')}
       </label>
       <div className="flex gap-2">
         <button type="button"
           onClick={() => slides.forEach((s) => !selected.has(s.id) && onToggle(s.id))}
-          className="text-[11px] text-[#2F8F6A] hover:text-[#1f352c] font-medium">All</button>
+          className="text-[11px] text-[#2F8F6A] hover:text-[#1f352c] font-medium">{t('export.modal.selectAll')}</button>
         <span className="text-gray-300">·</span>
         <button type="button"
           onClick={() => [...selected].forEach((id) => onToggle(id))}
-          className="text-[11px] text-gray-400 hover:text-gray-600 font-medium">None</button>
+          className="text-[11px] text-gray-400 hover:text-gray-600 font-medium">{t('export.modal.selectNone')}</button>
       </div>
     </div>
     <div className="flex flex-col gap-1.5 max-h-[300px] overflow-y-auto pr-1">
@@ -237,8 +241,8 @@ const SlideSelector = ({ slides, selected, onToggle, previews }) => (
                 : <div className="w-full h-full bg-gray-100 animate-pulse" />}
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-xs font-semibold text-gray-700 truncate">{slide.title || `Slide ${i + 1}`}</div>
-              <div className="text-[10px] text-gray-400">Slide {i + 1}</div>
+              <div className="text-xs font-semibold text-gray-700 truncate">{slide.title || t('export.modal.slideNumber', { number: i + 1 })}</div>
+              <div className="text-[10px] text-gray-400">{t('export.modal.slideNumber', { number: i + 1 })}</div>
             </div>
             <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
               on ? "border-[#2F8F6A] bg-[#2F8F6A]" : "border-gray-300 bg-white"
@@ -249,9 +253,10 @@ const SlideSelector = ({ slides, selected, onToggle, previews }) => (
         );
       })}
     </div>
-    <div className="text-[11px] text-gray-400">{selected.size} of {slides.length} selected</div>
+    <div className="text-[11px] text-gray-400">{t('export.modal.selectedCount', { selected: selected.size, total: slides.length })}</div>
   </div>
-);
+  );
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ExportModal
@@ -271,6 +276,7 @@ const ExportModal = ({
 }) => {
   // Phase 4e -- read from the one entitlement channel; never re-derive a
   // licence answer locally.
+  const { t } = useI18n();
   const { can, maxExportDpi, planName } = useEntitlement();
   const canExportPptx = can('export-pptx');
 
@@ -365,12 +371,12 @@ const ExportModal = ({
 
   // ── Export handler ──────────────────────────────────────────────────────────
   const handleExport = async () => {
-    if (!selected.size) { alert("Select at least one slide."); return; }
+    if (!selected.size) { alert(t('export.modal.selectAtLeastOneSlide')); return; }
 
     const name = safeName(illustrationName);
 
     if (!sketchId || sketchId === 'new') {
-      alert("Please save the sketch before exporting.");
+      alert(t('export.modal.saveBeforeExporting'));
       return;
     }
 
@@ -379,7 +385,7 @@ const ExportModal = ({
     // save first so the two agree; a stale save here is exactly how
     // "Slide slide-<id> not found" happened.
     if (onEnsureSaved) {
-      setProgress({ current: 0, total: 1, label: "Saving your changes..." });
+      setProgress({ current: 0, total: 1, label: t('export.modal.savingChanges') });
       const { ok, reason } = await onEnsureSaved();
       if (!ok) {
         setProgress(null);
@@ -387,8 +393,8 @@ const ExportModal = ({
         // that would just flash over the navigation that's already underway.
         if (reason === 'signup-required') return;
         alert(reason === 'offline'
-          ? "You're offline with unsaved changes. Reconnect and try again before exporting."
-          : "Couldn't save your changes. Please try again before exporting.");
+          ? t('export.modal.offlineUnsavedChanges')
+          : t('export.modal.saveFailedRetry'));
         return;
       }
     }
@@ -396,7 +402,7 @@ const ExportModal = ({
     const orderedIds = slides.filter((s) => selected.has(s.id)).map(s => s.id);
 
     try {
-      setProgress({ current: 0, total: 1, label: `Requesting ${mode.toUpperCase()} export...` });
+      setProgress({ current: 0, total: 1, label: t('export.modal.requestingExport', { format: mode.toUpperCase() }) });
 
       const data = await triggerExport(sketchId, {
         format: mode,
@@ -421,14 +427,14 @@ const ExportModal = ({
 
       while (status === 'PENDING' || status === 'RUNNING') {
         if (Date.now() - startTime > MAX_TIMEOUT_MS) {
-          throw new Error('Export job timed out after 5 minutes');
+          throw new Error(t('export.modal.exportTimedOut'));
         }
 
         await new Promise(r => setTimeout(r, 2000));
         const pollData = await pollExportStatus(jobId);
         status = pollData.status;
 
-        setProgress({ current: 0, total: 1, label: `Status: ${status}...` });
+        setProgress({ current: 0, total: 1, label: t('export.modal.statusLabel', { status }) });
 
         if (status === 'COMPLETED') {
           downloadUrl = pollData.downloadUrl;
@@ -443,19 +449,19 @@ const ExportModal = ({
           }
           break;
         } else if (status === 'FAILED') {
-          throw new Error('Download initiation failed. Try again later');
+          throw new Error(t('export.modal.downloadInitiationFailed'));
         }
       }
 
       if (downloadUrl) {
-        setProgress({ current: 1, total: 1, label: 'Downloading file...' });
+        setProgress({ current: 1, total: 1, label: t('export.modal.downloadingFile') });
         triggerDownload(downloadUrl, `${name}.${downloadExt}`);
       }
 
       setProgress(null);
     } catch (err) {
       console.error("Export failed:", err);
-      setErrorDialog(err.message || "An unknown error occurred.");
+      setErrorDialog(err.message || t('export.modal.unknownError'));
       setProgress(null);
     }
   };
@@ -478,7 +484,7 @@ const ExportModal = ({
       >
         {/* ── LEFT: Slide selector ──────────────────────────────────────────── */}
         <div className="w-[300px] shrink-0 bg-gray-50 border-r border-gray-100 flex flex-col p-5 overflow-y-auto">
-          <div className="text-sm font-bold text-gray-700 mb-4">Slides</div>
+          <div className="text-sm font-bold text-gray-700 mb-4">{t('export.modal.slides')}</div>
           <SlideSelector slides={slides} selected={selected} onToggle={toggleSlide} previews={previews} />
         </div>
 
@@ -487,7 +493,7 @@ const ExportModal = ({
 
           {/* Header */}
           <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-bold text-gray-900">Export Publication</h2>
+            <h2 className="text-xl font-bold text-gray-900">{t('export.modal.title')}</h2>
             <button type="button" onClick={onClose} disabled={isExporting}
               className="p-2 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 disabled:opacity-40 transition-colors">
               <X size={18} />
@@ -497,12 +503,12 @@ const ExportModal = ({
           {/* Mode tabs */}
           <div className="mb-6">
             <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-2">
-              Export As
+              {t('export.modal.exportAs')}
             </label>
             <div className={`grid ${sketchMode === "poster" ? "grid-cols-2" : "grid-cols-3"} gap-2`}>
               {EXPORT_MODES
                 .filter(({ id }) => !(sketchMode === "poster" && id === "pptx"))
-                .map(({ id, label, icon: Icon, desc }) => {
+                .map(({ id, labelKey, icon: Icon, descKey }) => {
                   // Phase 4e -- PPTX is a gated feature rather than a
                   // watermark target: it is editable OOXML with no raster to
                   // stamp (Salt's call, 2026-08-20). Shown-but-disabled, not
@@ -511,16 +517,16 @@ const ExportModal = ({
                   return (
                   <button type="button" key={id} disabled={locked}
                     onClick={() => !locked && setMode(id)}
-                    title={locked ? `Editable PowerPoint export is not included in your${planName ? ` ${planName}` : ""} plan` : undefined}
+                    title={locked ? t('export.modal.pptxNotInPlan', { planSuffix: planName ? ` ${planName}` : "" }) : undefined}
                     className={`flex flex-col items-center gap-2 p-3 rounded-xl border-2 transition-all text-center relative ${
                       locked
                         ? "border-gray-100 bg-gray-50 opacity-60 cursor-not-allowed"
                         : mode === id ? "border-[#2F8F6A] bg-[#F2FBF7]" : "border-gray-100 hover:border-gray-200 bg-gray-50"
                     }`}>
                     <Icon size={22} className={locked ? "text-gray-300" : mode === id ? "text-[#2F8F6A]" : "text-gray-400"} />
-                    <span className={`text-xs font-bold ${locked ? "text-gray-400" : mode === id ? "text-[#2D4A3E]" : "text-gray-600"}`}>{label}</span>
+                    <span className={`text-xs font-bold ${locked ? "text-gray-400" : mode === id ? "text-[#2D4A3E]" : "text-gray-600"}`}>{t(labelKey)}</span>
                     <span className="text-[10px] text-gray-400 leading-tight">
-                      {locked ? "Not in your plan" : desc}
+                      {locked ? t('export.modal.notInPlan') : t(descKey)}
                     </span>
                   </button>
                   );
@@ -532,11 +538,11 @@ const ExportModal = ({
           {mode === "images" && (
             <div className="mb-5 grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-2">Image Format</label>
+                <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-2">{t('export.modal.imageFormat')}</label>
                 <CustomSelect value={imgFormat} onChange={setImgFormat} options={["PNG", "JPEG"]} />
               </div>
               <div>
-                <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-2">Color Space</label>
+                <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-2">{t('export.modal.colorSpace')}</label>
                 <CustomSelect value={colorSpace} onChange={setColorSpace} options={COLOR_SPACES} />
               </div>
             </div>
@@ -545,7 +551,7 @@ const ExportModal = ({
           {/* Colour space (PDF and PPTX) */}
           {(mode === "pdf" || mode === "pptx") && (
             <div className="mb-5">
-              <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-2">Color Space</label>
+              <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-2">{t('export.modal.colorSpace')}</label>
               <CustomSelect value={colorSpace} onChange={setColorSpace} options={COLOR_SPACES} />
             </div>
           )}
@@ -553,7 +559,7 @@ const ExportModal = ({
           {/* PDF quality */}
           {mode === "pdf" && (
             <div className="mb-5">
-              <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-2">PDF Quality</label>
+              <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-2">{t('export.modal.pdfQuality')}</label>
               <CustomSelect value={pdfQuality} onChange={setPdfQuality} options={PDF_QUALITY_OPTIONS} />
             </div>
           )}
@@ -562,16 +568,16 @@ const ExportModal = ({
           {mode !== "pptx" && (
             <div className="mb-6">
               <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">Resolution</label>
-                <span className="bg-[#2D4A3E] text-white text-xs font-bold px-2.5 py-1 rounded-md">{dpi} DPI</span>
+                <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">{t('export.modal.resolution')}</label>
+                <span className="bg-[#2D4A3E] text-white text-xs font-bold px-2.5 py-1 rounded-md">{t('export.modal.dpiValue', { dpi })}</span>
               </div>
               <p className="text-[11px] text-gray-400 mb-3">
-                150 DPI for screen · 300 DPI for print / journals · 600 DPI for high-fidelity output
+                {t('export.modal.dpiHint')}
               </p>
               <DpiSlider dpi={dpi} onChange={setDpi} maxDpi={maxExportDpi} />
               {maxExportDpi < 600 && (
                 <p className="text-[11px] text-gray-500 mt-2">
-                  Your{planName ? ` ${planName}` : ""} plan exports up to <strong>{maxExportDpi} DPI</strong>, and exports carry a watermark.
+                  {t('export.modal.planDpiLimitPrefix', { planSuffix: planName ? ` ${planName}` : "" })}<strong>{t('export.modal.dpiValue', { dpi: maxExportDpi })}</strong>{t('export.modal.planDpiLimitSuffix')}
                 </p>
               )}
             </div>
@@ -580,8 +586,7 @@ const ExportModal = ({
           {/* PPTX info banner */}
           {mode === "pptx" && (
             <div className="mb-4 text-[11px] text-[#2D4A3E] bg-[#F2FBF7] border border-[#D1D5D0] rounded-xl px-3 py-2.5 leading-relaxed">
-              Exports fully editable shapes — text, rectangles, ellipses, lines and arrows
-              become native PowerPoint objects. Opens on Mac and Windows without a repair prompt.
+              {t('export.modal.pptxInfoBanner')}
             </div>
           )}
 
@@ -614,19 +619,19 @@ const ExportModal = ({
                   <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeOpacity="0.3"/>
                   <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/>
                 </svg>
-                Exporting {selected.size} slide{selected.size !== 1 ? "s" : ""}…
+                {t('export.modal.exportingSlides', { count: selected.size })}
               </>
             ) : (
               <>
                 <Download size={17} />
-                Export {selected.size} slide{selected.size !== 1 ? "s" : ""} as {exportLabel}
+                {t('export.modal.exportSlidesAs', { count: selected.size, format: exportLabel })}
               </>
             )}
           </button>
 
           <div className="flex items-center justify-center gap-1.5 mt-3 text-[11px] text-gray-400">
             <Shield size={11} />
-            <span className="uppercase tracking-widest font-medium">Optimised for Peer Review</span>
+            <span className="uppercase tracking-widest font-medium">{t('export.modal.optimisedForPeerReview')}</span>
           </div>
         </div>
       </div>
@@ -635,7 +640,7 @@ const ExportModal = ({
         mode="toast"
         position="top-right"
         type="error"
-        title="Export Failed"
+        title={t('export.modal.exportFailedTitle')}
         message={errorDialog}
         onClose={() => setErrorDialog(null)}
         duration={5000}

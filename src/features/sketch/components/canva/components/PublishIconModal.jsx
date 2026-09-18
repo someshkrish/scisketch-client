@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { IconTaxonomyFields } from '@/components/ui';
 import { fetchIconTaxonomy } from '@/services';
 import { listSymbolPartCandidates } from '@/utils';
+import { useI18n } from '@/features/i18n';
 
 // Phase 11f -- one row per candidate group node in the symbol master.
 // Local `draft` state so the checkbox's disabled condition reacts to what
@@ -10,6 +11,7 @@ import { listSymbolPartCandidates } from '@/utils';
 // rename itself only commits on blur/Enter (LayersPanel's own pattern)
 // so typing doesn't spam a history entry per keystroke.
 function PartRow({ candidate, onToggle, onRename }) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState(candidate.name);
   useEffect(() => { setDraft(candidate.name); }, [candidate.name]);
 
@@ -26,7 +28,7 @@ function PartRow({ candidate, onToggle, onRename }) {
         disabled={!draft.trim()}
         onChange={e => onToggle(e.target.checked)}
         style={{ flexShrink: 0, cursor: draft.trim() ? 'pointer' : 'not-allowed' }}
-        title={draft.trim() ? undefined : 'Name this group before marking it as a part'}
+        title={draft.trim() ? undefined : t('publish.icon.namePartTooltip')}
       />
       <input
         type="text"
@@ -34,7 +36,7 @@ function PartRow({ candidate, onToggle, onRename }) {
         onChange={e => setDraft(e.target.value)}
         onBlur={commitName}
         onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}
-        placeholder="Unnamed group"
+        placeholder={t('publish.icon.unnamedGroup')}
         style={{ ...inputStyle, padding: '6px 8px', fontSize: '12px', flex: 1 }}
       />
     </div>
@@ -60,6 +62,7 @@ export default function PublishIconModal({
   symbolName, symbol, publishing, error, onSubmit, onCancel, republish = false,
   onToggleNodePart, onRenameNode,
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState(symbolName || '');
   const [categorySlug, setCategorySlug] = useState('');
   const [subcategorySlug, setSubcategorySlug] = useState('');
@@ -89,12 +92,12 @@ export default function PublishIconModal({
       }} onClick={e => e.stopPropagation()}>
         <div>
           <h3 style={{ margin: 0, fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '16px', color: '#1E3D2F' }}>
-            {republish ? 'Republish icon' : 'Publish icon'}
+            {republish ? t('publish.icon.republishTitle') : t('publish.icon.publishTitle')}
           </h3>
           <p style={{ margin: '4px 0 0', fontFamily: 'Inter, sans-serif', fontSize: '12px', color: '#64748B' }}>
             {republish
-              ? `This replaces the published bytes of "${symbolName}" — its name and category stay the same.`
-              : 'Publishes this symbol as an icon "published by SciSketch," visible to every user.'}
+              ? t('publish.icon.republishDescription', { name: symbolName })
+              : t('publish.icon.publishDescription')}
           </p>
         </div>
 
@@ -104,7 +107,7 @@ export default function PublishIconModal({
               id="publish-icon-name-input"
               type="text"
               autoFocus
-              placeholder="Display name"
+              placeholder={t('publish.icon.displayNamePlaceholder')}
               value={name}
               onChange={e => setName(e.target.value)}
               style={inputStyle}
@@ -127,11 +130,11 @@ export default function PublishIconModal({
         {symbol && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-              Parts (optional)
+              {t('publish.icon.partsOptional')}
             </span>
             {partCandidates.length === 0 ? (
               <span style={{ fontSize: '12px', color: '#94A3B8' }}>
-                No groups inside this symbol — group the shapes you want to publish separately first.
+                {t('publish.icon.noGroups')}
               </span>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '140px', overflowY: 'auto' }}>
@@ -154,7 +157,7 @@ export default function PublishIconModal({
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
           <button onClick={onCancel} disabled={publishing} style={{ ...secondaryBtnStyle, opacity: publishing ? 0.6 : 1 }}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             id="publish-icon-confirm-btn"
@@ -162,7 +165,7 @@ export default function PublishIconModal({
             disabled={!canSubmit}
             style={{ ...primaryBtnStyle, opacity: canSubmit ? 1 : 0.6 }}
           >
-            {publishing ? 'Publishing…' : (republish ? 'Republish' : 'Publish')}
+            {publishing ? t('publish.icon.publishing') : (republish ? t('publish.icon.republish') : t('publish.icon.publish'))}
           </button>
         </div>
       </div>

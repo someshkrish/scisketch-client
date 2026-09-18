@@ -5,6 +5,7 @@ import { BsFileEarmarkBarGraphFill } from "react-icons/bs";
 import { FiChevronDown, FiChevronRight, FiChevronsLeft, FiChevronsRight, FiPlus } from "react-icons/fi";
 import { KebabMenu } from "@/components";
 import { tw, brand } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
 
 const Sidebar = ({ 
     isSidebarOpen, 
@@ -25,6 +26,7 @@ const Sidebar = ({
     handleContextMenu,
     showContent
 }) => {
+    const { t } = useI18n();
     const fileInputRef = useRef(null);
     const [showAddMenu, setShowAddMenu] = useState(false);
     const addMenuRef = useRef(null);
@@ -57,7 +59,7 @@ const Sidebar = ({
                             <button 
                                 onClick={() => setShowAddMenu(v => !v)}
                                 className={`text-black hover:bg-black/5 p-1.5 rounded-full transition-colors`}
-                                title="Add Dataset"
+                                title={t('graph.sidebar.addDataset')}
                             >
                                 <FiPlus size={20}/>
                             </button>
@@ -70,7 +72,7 @@ const Sidebar = ({
                                             onClick={() => { handleCreateEmptySheet(); setShowAddMenu(false); }}
                                         >
                                             <FiPlus size={14} className="text-gray-500" />
-                                            New Empty Sheet
+                                            {t('graph.sidebar.newEmptySheet')}
                                         </button>
                                         <div className="border-t border-gray-100" />
                                         <button
@@ -81,7 +83,7 @@ const Sidebar = ({
                                                 <path d="M2 12L2 13C2 13.5523 2.44772 14 3 14H13C13.5523 14 14 13.5523 14 13V12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
                                                 <path d="M8 2V10M8 2L5 5M8 2L11 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                                             </svg>
-                                            Upload File
+                                            {t('graph.sidebar.uploadFile')}
                                         </button>
                                     </div>
                                 </>
@@ -234,7 +236,7 @@ const Sidebar = ({
                                                         <button
                                                             className={`px-1.5 py-0.5 text-base opacity-0 group-hover:opacity-100 transition-opacity rounded ${isGraphActive ? tw.textSecondary : 'text-black'}`}
                                                             onClick={(e) => { e.stopPropagation(); handleContextMenu(e, 'graph', datasetIndex, itemIndex, gIndex); }}
-                                                            title="Graph options"
+                                                            title={t('graph.sidebar.graphOptions')}
                                                         >&#8942;</button>
                                                     </div>
                                                     );

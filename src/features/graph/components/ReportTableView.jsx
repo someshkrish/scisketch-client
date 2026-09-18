@@ -2,11 +2,13 @@ import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react'
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { useI18n } from '@/features/i18n';
 
 /**
  * Read-only report table.
  */
 export default function ReportTableView({ data: dataProp = [] }) {
+  const { t } = useI18n();
   const [data, setData] = useState(dataProp);
 
   // Reset when a new report is passed in
@@ -48,9 +50,9 @@ export default function ReportTableView({ data: dataProp = [] }) {
     const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
     doc.setFontSize(11);
     doc.setTextColor(20, 77, 53);
-    doc.text('SciSketch Report', 40, 36);
+    doc.text(t('graph.report.pdfTitle'), 40, 36);
 
-    const head = [['#', 'Parameter', ...yColumns]];
+    const head = [['#', t('graph.report.parameter'), ...yColumns]];
     const body = visibleRows.map((row, i) => {
       if (isSectionHeader(row)) {
         return [{ content: `${i + 1}`, styles: { fillColor: [220, 245, 230], textColor: [20, 77, 53], fontStyle: 'bold' } },
@@ -75,7 +77,7 @@ export default function ReportTableView({ data: dataProp = [] }) {
 
   const downloadExcel = useCallback(() => {
     const wsData = [
-      ['#', 'Parameter', ...yColumns],
+      ['#', t('graph.report.parameter'), ...yColumns],
       ...visibleRows.map((row, i) => [i + 1, row.param ?? '', ...yColumns.map(c => row[c] ?? '')]),
     ];
     const ws = XLSX.utils.aoa_to_sheet(wsData);
@@ -93,8 +95,8 @@ export default function ReportTableView({ data: dataProp = [] }) {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px', borderBottom: '1px solid #d4eddd', background: '#fff', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#2F8F6A' }} />
-          <span style={{ fontSize: 12, fontWeight: 600, color: '#144d35', letterSpacing: '0.01em' }}>Report</span>
-          <span style={{ fontSize: 11, color: '#a3c4b5', marginLeft: 2 }}>{visibleRows.length} rows</span>
+          <span style={{ fontSize: 12, fontWeight: 600, color: '#144d35', letterSpacing: '0.01em' }}>{t('graph.report.title')}</span>
+          <span style={{ fontSize: 11, color: '#a3c4b5', marginLeft: 2 }}>{t('graph.report.rowsCount', { count: visibleRows.length })}</span>
         </div>
 
         {/* Dropdown */}
@@ -114,7 +116,7 @@ export default function ReportTableView({ data: dataProp = [] }) {
             onMouseLeave={e => { if (!dropOpen) { e.currentTarget.style.borderColor = '#c5e8d5'; e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.06)'; } }}
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2F8F6A" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Export
+            {t('graph.report.export')}
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#2F8F6A" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" style={{ transform: dropOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}><polyline points="6 9 12 15 18 9"/></svg>
           </button>
 
@@ -127,16 +129,16 @@ export default function ReportTableView({ data: dataProp = [] }) {
               minWidth: 200, zIndex: 200,
               padding: '6px',
             }}>
-              <div style={{ padding: '4px 10px 8px', fontSize: 10, fontWeight: 700, color: '#a3c4b5', letterSpacing: '0.1em', textTransform: 'uppercase' }}>Save report as</div>
+              <div style={{ padding: '4px 10px 8px', fontSize: 10, fontWeight: 700, color: '#a3c4b5', letterSpacing: '0.1em', textTransform: 'uppercase' }}>{t('graph.report.saveAs')}</div>
               {[{
-                label: 'Excel Spreadsheet',
+                label: t('graph.report.excelSpreadsheet'),
                 ext: '.xlsx',
                 onClick: () => { downloadExcel(); setDropOpen(false); },
                 bg: '#e8f5e9',
                 iconColor: '#2F8F6A',
                 icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>,
               }, {
-                label: 'PDF Document',
+                label: t('graph.report.pdfDocument'),
                 ext: '.pdf',
                 onClick: () => { downloadPDF(); setDropOpen(false); },
                 bg: '#e8f0ee',
@@ -168,7 +170,7 @@ export default function ReportTableView({ data: dataProp = [] }) {
           <thead>
             <tr style={{ background: '#1a3a2e', position: 'sticky', top: 0, zIndex: 10 }}>
               <th style={{ ...thBase, width: 36, minWidth: 36, maxWidth: 36, color: '#9ca3af', fontWeight: 400, fontSize: 11 }}>#</th>
-              <th style={{ ...thBase, textAlign: 'left', minWidth: 180, color: '#ffffff' }}>Parameter</th>
+              <th style={{ ...thBase, textAlign: 'left', minWidth: 180, color: '#ffffff' }}>{t('graph.report.parameter')}</th>
               {yColumns.map(col => (
                 <th key={col} style={{ ...thBase, textAlign: 'center' }}>{col}</th>
               ))}

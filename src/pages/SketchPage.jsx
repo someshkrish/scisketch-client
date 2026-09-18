@@ -731,8 +731,8 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                         <line x1="12" y1="17" x2="12.01" y2="17"/>
                     </svg>
                     <div>
-                        <div style={{ fontWeight: 600, marginBottom: '2px', color: '#fff' }}>No network connection</div>
-                        <div style={{ color: '#b8c9bf', lineHeight: '1.5' }}>Unsaved changes cannot be saved right now. If you leave or refresh, your changes will be lost.</div>
+                        <div style={{ fontWeight: 600, marginBottom: '2px', color: '#fff' }}>{t('sketch.offline.noNetworkConnection')}</div>
+                        <div style={{ color: '#b8c9bf', lineHeight: '1.5' }}>{t('sketch.offline.unsavedChangesWarning')}</div>
                     </div>
                 </div>
             )}
@@ -742,15 +742,15 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 visible={leaveDialog.visible}
                 variant={leaveDialog.saveError ? 'error' : 'warning'}
                 saving={leaveDialog.saving}
-                title={leaveDialog.saveError ? "Couldn't save your changes" : 'No network connection'}
+                title={leaveDialog.saveError ? t('sketch.offline.saveFailedTitle') : t('sketch.offline.noNetworkConnection')}
                 message={
                     leaveDialog.saveError
-                        ? 'The server could not be reached. Your changes cannot be saved right now.'
-                        : 'There is no network connection. Your changes will be lost if you leave now.'
+                        ? t('sketch.offline.serverUnreachable')
+                        : t('sketch.offline.leaveWithoutNetwork')
                 }
                 actions={[
-                    { label: 'Stay on page',  variant: 'secondary', onClick: handleLeaveDialogStay },
-                    { label: 'Discard & leave', variant: 'danger',  onClick: handleLeaveDialogDiscard },
+                    { label: t('sketch.offline.stayOnPage'),  variant: 'secondary', onClick: handleLeaveDialogStay },
+                    { label: t('sketch.offline.discardAndLeave'), variant: 'danger',  onClick: handleLeaveDialogDiscard },
                 ]}
             />
 

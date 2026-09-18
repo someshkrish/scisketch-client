@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 're
 import { createPortal } from 'react-dom';
 import { X, Plus, Trash2, Check, ChevronDown, Search } from 'lucide-react';
 import CustomDropdown from '@/components/ui/CustomDropdown';
+import { useI18n } from '@/features/i18n';
 
 // SciSketch design tokens (matching GraphEditPanel styling)
 const T = {
@@ -27,8 +28,8 @@ const MultiSelectDropdown = ({
   parentData,
   selectedValues,
   onChange,
-  placeholder = "Select values..."
 }) => {
+  const { t } = useI18n();
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [position, setPosition] = useState({ top: 0, left: 0, width: 0, maxHeight: "240px" });
@@ -144,11 +145,11 @@ const MultiSelectDropdown = ({
   };
 
   const displayLabel = useMemo(() => {
-    if (!column) return "Select a column first";
-    if (isAllSelected) return "All values";
+    if (!column) return t('graph.filterModal.selectColumnFirst');
+    if (isAllSelected) return t('graph.filterModal.allValues');
     if (selectedValues.length === 1) return selectedValues[0];
-    return `${selectedValues.length} selected`;
-  }, [column, selectedValues, isAllSelected]);
+    return t('graph.filterModal.countSelected', { count: selectedValues.length });
+  }, [column, selectedValues, isAllSelected, t]);
 
   return (
     <div className="w-full flex flex-col gap-1" ref={dropdownRef}>
@@ -207,7 +208,7 @@ const MultiSelectDropdown = ({
                 <Search size={12} className="text-gray-400" />
                 <input
                   type="text"
-                  placeholder="Search values..."
+                  placeholder={t('graph.filterModal.searchValuesPlaceholder')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full text-xs bg-transparent border-none outline-none text-gray-700 placeholder-gray-400 py-0.5"
@@ -231,14 +232,14 @@ const MultiSelectDropdown = ({
                   <div className={`w-3.5 h-3.5 border rounded flex items-center justify-center transition-all ${isAllSelected ? 'bg-[#2F8F6A] border-[#2F8F6A]' : 'border-gray-300 bg-white'}`}>
                     {isAllSelected && <Check size={10} className="text-white stroke-[3px]" />}
                   </div>
-                  <span>Select All</span>
+                  <span>{t('graph.filterModal.selectAll')}</span>
                 </button>
               )}
 
               {/* Unique Values */}
               {filteredUniqueValues.length === 0 ? (
                 <div className="px-3 py-3 text-center text-xs text-gray-400">
-                  No values found
+                  {t('graph.filterModal.noValuesFound')}
                 </div>
               ) : (
                 filteredUniqueValues.map((val, index) => {
@@ -255,7 +256,7 @@ const MultiSelectDropdown = ({
                       <div className={`w-3.5 h-3.5 border rounded flex items-center justify-center transition-all ${isChecked ? 'bg-[#2F8F6A] border-[#2F8F6A]' : 'border-gray-300 bg-white'}`}>
                         {isChecked && <Check size={10} className="text-white stroke-[3px]" />}
                       </div>
-                      <span className="truncate">{val === "" ? "(blank)" : val}</span>
+                      <span className="truncate">{val === "" ? t('graph.filterModal.blankValue') : val}</span>
                     </button>
                   );
                 })
@@ -277,6 +278,7 @@ export default function FilterYourDataModal({
   initialFilters = [],
   onApply
 }) {
+  const { t } = useI18n();
   const [filters, setFilters] = useState([]);
 
   // Load initial filters when modal opens
@@ -337,21 +339,21 @@ export default function FilterYourDataModal({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
           <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-gray-800 tracking-wide">Filter your data</h2>
+            <h2 className="text-base font-bold text-gray-800 tracking-wide">{t('graph.filterModal.title')}</h2>
             {filters.length > 0 && (
               <span className="px-2 py-0.5 text-[10px] font-bold bg-[#E8F5EF] text-[#2F8F6A] rounded-full">
-                {filters.length} {filters.length === 1 ? 'filter' : 'filters'}
+                {t('graph.filterModal.filterCount', { count: filters.length })}
               </span>
             )}
           </div>
-          
+
           <div className="flex items-center gap-4">
             {filters.length > 0 && (
               <button
                 onClick={handleClearAll}
                 className="text-xs font-semibold text-red-500 hover:text-red-700 transition-colors"
               >
-                Clear all
+                {t('graph.filterModal.clearAll')}
               </button>
             )}
             <button 
@@ -372,8 +374,8 @@ export default function FilterYourDataModal({
                   <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
                 </svg>
               </div>
-              <p className="text-sm font-medium text-gray-500">No filters applied yet</p>
-              <p className="text-xs text-gray-400 mt-1">Add filters to subset your dataset before generating graphs.</p>
+              <p className="text-sm font-medium text-gray-500">{t('graph.filterModal.noFiltersYet')}</p>
+              <p className="text-xs text-gray-400 mt-1">{t('graph.filterModal.addFiltersHint')}</p>
             </div>
           ) : (
             <div className="flex flex-col gap-3.5">
@@ -385,13 +387,13 @@ export default function FilterYourDataModal({
                       options={columns.map(c => ({ label: c, value: c }))}
                       value={filter.column}
                       onChange={(val) => handleColumnChange(filter.id, val)}
-                      placeholder="Select variable"
+                      placeholder={t('graph.filterModal.selectVariablePlaceholder')}
                     />
                   </div>
 
                   {/* "is" label */}
                   <span className="text-xs text-gray-400 font-semibold uppercase tracking-wider select-none shrink-0 w-4 text-center">
-                    is
+                    {t('graph.filterModal.isLabel')}
                   </span>
 
                   {/* MultiSelect Dropdown */}
@@ -408,7 +410,7 @@ export default function FilterYourDataModal({
                   <button
                     onClick={() => handleDeleteFilter(filter.id)}
                     className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors shrink-0"
-                    title="Remove filter"
+                    title={t('graph.filterModal.removeFilter')}
                   >
                     <Trash2 size={16} />
                   </button>
@@ -425,7 +427,7 @@ export default function FilterYourDataModal({
             className="flex items-center gap-1.5 text-xs font-bold text-[#2D4A3E] hover:text-[#1f352c] px-3 py-1.5 rounded-lg border border-gray-200 bg-white shadow-sm hover:bg-gray-50 transition-all"
           >
             <Plus size={14} className="stroke-[3px]" />
-            <span>Add filter</span>
+            <span>{t('graph.filterModal.addFilter')}</span>
           </button>
 
           <div className="flex items-center gap-3">
@@ -433,13 +435,13 @@ export default function FilterYourDataModal({
               onClick={onClose}
               className="px-4 py-2 text-xs font-semibold text-gray-600 hover:text-gray-800 transition-colors"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               onClick={handleApply}
               className="px-5 py-2 text-xs font-bold text-white bg-[#2D4A3E] hover:bg-[#1f352c] rounded-xl shadow-[0_4px_12px_rgba(45,74,62,0.15)] hover:translate-y-[-1px] transition-all"
             >
-              Apply filters
+              {t('graph.filterModal.applyFilters')}
             </button>
           </div>
         </div>

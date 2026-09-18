@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { tw } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
 
 /* ── Canvas background ──────────────────────────────────────────────────────
    Renders the Matplotlib PNG on a canvas-style background that looks like
@@ -7,6 +8,7 @@ import { tw } from '@/theme/colors';
    The image can be panned (drag) and zoomed (scroll).
 ────────────────────────────────────────────────────────────────────────── */
 const GraphView = ({ currentGraph }) => {
+  const { t } = useI18n();
   const [transform, setTransform] = useState({ x: 0, y: 0, scale: 1 });
   const [isPanning, setIsPanning] = useState(false);
   const panStart = useRef(null);
@@ -81,7 +83,7 @@ const GraphView = ({ currentGraph }) => {
       >
         {/* Zoom out */}
         <button
-          title="Zoom out"
+          title={t('graph.view.zoomOut')}
           onClick={() => setTransform(p => ({ ...p, scale: Math.max(0.2, p.scale * 0.8) }))}
           style={btnStyle}
         >
@@ -91,7 +93,7 @@ const GraphView = ({ currentGraph }) => {
         </button>
         {/* Scale readout + reset */}
         <button
-          title="Reset view"
+          title={t('graph.view.resetView')}
           onClick={resetView}
           style={{ ...btnStyle, minWidth: 46, fontSize: 11, fontWeight: 700, letterSpacing: '-0.01em', fontFamily: 'Inter, sans-serif' }}
         >
@@ -99,7 +101,7 @@ const GraphView = ({ currentGraph }) => {
         </button>
         {/* Zoom in */}
         <button
-          title="Zoom in"
+          title={t('graph.view.zoomIn')}
           onClick={() => setTransform(p => ({ ...p, scale: Math.min(5, p.scale * 1.25) }))}
           style={btnStyle}
         >
@@ -193,7 +195,7 @@ const GraphView = ({ currentGraph }) => {
             <rect x="4" y="8" width="40" height="32" rx="4" stroke="#D1D5D0" strokeWidth="2"/>
             <path d="M8 32 L16 20 L24 26 L32 14 L40 22" stroke="#D1D5D0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
-          <p style={{ fontSize: 13, color: '#8D988F' }}>No graph image available</p>
+          <p style={{ fontSize: 13, color: '#8D988F' }}>{t('graph.view.noImage')}</p>
         </div>
       )}
 
@@ -204,7 +206,7 @@ const GraphView = ({ currentGraph }) => {
         background: 'rgba(255,255,255,0.7)', borderRadius: 6, padding: '3px 10px',
         pointerEvents: 'none',
       }}>
-        Drag to pan · Scroll to zoom
+        {t('graph.view.panZoomHint')}
       </div>
     </div>
   );

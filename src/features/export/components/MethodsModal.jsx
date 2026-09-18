@@ -9,8 +9,10 @@
 import React, { useMemo, useState } from "react";
 import { X, Copy, Check, FileText } from "lucide-react";
 import { buildMethodsParagraph } from "@/utils/adjustmentProvenance";
+import { useI18n } from "@/features/i18n";
 
 const MethodsModal = ({ slides, onClose }) => {
+  const { t } = useI18n();
   const paragraph = useMemo(() => buildMethodsParagraph(slides), [slides]);
   const [copied, setCopied] = useState(false);
 
@@ -33,7 +35,7 @@ const MethodsModal = ({ slides, onClose }) => {
         <div className="flex items-center justify-between px-6 pt-6 pb-4">
           <div className="flex items-center gap-2">
             <FileText size={18} className="text-gray-500" />
-            <h2 className="text-lg font-bold text-gray-900">Adjustments for your methods section</h2>
+            <h2 className="text-lg font-bold text-gray-900">{t('export.methods.title')}</h2>
           </div>
           <button
             type="button"
@@ -45,7 +47,7 @@ const MethodsModal = ({ slides, onClose }) => {
         </div>
 
         <div className="px-6 pb-2 text-xs text-gray-400">
-          Every whole-image adjustment made anywhere in this figure, in one copyable block.
+          {t('export.methods.description')}
         </div>
 
         <div className="mx-6 mb-6 mt-2 flex-1 overflow-y-auto rounded-xl border border-gray-200 bg-gray-50 p-4">
@@ -60,7 +62,7 @@ const MethodsModal = ({ slides, onClose }) => {
             style={{ background: "#23493E", color: "#FFFFFF" }}
           >
             {copied ? <Check size={15} /> : <Copy size={15} />}
-            {copied ? "Copied" : "Copy paragraph"}
+            {copied ? t('export.methods.copied') : t('export.methods.copyParagraph')}
           </button>
         </div>
       </div>

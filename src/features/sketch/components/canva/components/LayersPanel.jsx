@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { tw } from '@/theme/colors';
 import { nameForNode } from '@/utils/SceneGraphUtils';
+import { useI18n } from '@/features/i18n';
 
 // Phase 9a -- a persistent right-side dock over the active slide's scene
 // graph tree, walked from root.children down. Front-most (last-drawn, i.e.
@@ -16,6 +17,7 @@ function LayerRow({
   node, depth, index, siblingCount, isSelected, isCollapsed, sceneGraph,
   onToggleCollapse, onSelect, onToggleVisible, onToggleLocked, onRename, onReorder,
 }) {
+  const { t } = useI18n();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const isGroup = node.type === 'group';
@@ -78,7 +80,7 @@ function LayerRow({
         <button
           className="p-0.5 text-gray-400 hover:text-gray-700 disabled:opacity-20 disabled:hover:text-gray-400"
           disabled={index === siblingCount - 1}
-          title="Move up"
+          title={t('sketch.layersPanel.moveUp')}
           onClick={(e) => { e.stopPropagation(); onReorder(node.id, 'forward'); }}
         >
           <ArrowUp size={11} />
@@ -86,7 +88,7 @@ function LayerRow({
         <button
           className="p-0.5 text-gray-400 hover:text-gray-700 disabled:opacity-20 disabled:hover:text-gray-400"
           disabled={index === 0}
-          title="Move down"
+          title={t('sketch.layersPanel.moveDown')}
           onClick={(e) => { e.stopPropagation(); onReorder(node.id, 'backward'); }}
         >
           <ArrowDown size={11} />
@@ -95,14 +97,14 @@ function LayerRow({
 
       <button
         className={`p-0.5 shrink-0 ${locked ? 'text-gray-600' : 'text-gray-300 hover:text-gray-600 hidden group-hover/row:block'}`}
-        title={locked ? 'Unlock' : 'Lock'}
+        title={locked ? t('editPanel.sharedHeader.unlock') : t('editPanel.sharedHeader.lockAction')}
         onClick={(e) => { e.stopPropagation(); onToggleLocked(node.id, !locked); }}
       >
         {locked ? <Lock size={12} /> : <Unlock size={12} />}
       </button>
       <button
         className={`p-0.5 shrink-0 ${!visible ? 'text-gray-600' : 'text-gray-300 hover:text-gray-600 hidden group-hover/row:block'}`}
-        title={visible ? 'Hide' : 'Show'}
+        title={visible ? t('poster.sideBar.hide') : t('poster.sideBar.show')}
         onClick={(e) => { e.stopPropagation(); onToggleVisible(node.id, !visible); }}
       >
         {visible ? <Eye size={12} /> : <EyeOff size={12} />}
@@ -146,6 +148,7 @@ function LayerTree({ sceneGraph, nodeIds, depth, ...rowProps }) {
 }
 
 export default function LayersPanel({ sceneGraph, selectedIds, updateSelection, onUpdateNodeProperties, onReorder, showRuler, editingMasterInstanceId }) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(true);
   const [collapsedIds, setCollapsedIds] = useState(() => new Set());
 
@@ -203,7 +206,7 @@ export default function LayersPanel({ sceneGraph, selectedIds, updateSelection, 
       <div className="flex items-center justify-between px-3 h-9 select-none border-b border-gray-200/60 shrink-0">
         <div className="flex items-center gap-1.5 text-sm text-gray-800">
           <Layers size={14} />
-          <span>Layers</span>
+          <span>{t('sketch.layersPanel.title')}</span>
         </div>
         <button
           className="p-1 rounded-md text-gray-600 hover:bg-gray-100"
@@ -216,7 +219,7 @@ export default function LayersPanel({ sceneGraph, selectedIds, updateSelection, 
       {expanded && (
         <div className="overflow-y-auto py-1 px-1">
           {rootChildren.length === 0 ? (
-            <div className="px-3 py-4 text-xs text-gray-400 text-center">Nothing on this slide yet</div>
+            <div className="px-3 py-4 text-xs text-gray-400 text-center">{t('sketch.layersPanel.empty')}</div>
           ) : (
             <LayerTree sceneGraph={sceneGraph} nodeIds={rootChildren} depth={0} {...rowProps} />
           )}

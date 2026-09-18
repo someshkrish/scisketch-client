@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { BiologicalBrushes } from '@/utils/brushUtils';
+import { useI18n } from '@/features/i18n';
 
 const svgContext = require.context('./Assets/Assets', true, /\.svg$/);
 const allSvgs = {};
@@ -64,6 +65,7 @@ export const BrushPanel = ({
     pinnedBrushIds = [],
     onTogglePinnedBrush
 }) => {
+    const { t } = useI18n();
     const [searchTerm, setSearchTerm] = useState('');
     const [activeTab, setActiveTab] = useState('All');
 
@@ -146,10 +148,10 @@ export const BrushPanel = ({
                 <div style={{ padding: '18px 20px 0', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
                     <div>
                         <div style={{ fontSize: 15, fontWeight: 620, letterSpacing: '-0.01em', color: '#0F172A' }}>
-                            Brushes
+                            {t('sketch.brushPanel.title')}
                         </div>
                         <div style={{ fontSize: 12, color: '#64748B', marginTop: 3 }}>
-                            Vector strokes for membranes, gradients and textures
+                            {t('sketch.brushPanel.subtitle')}
                         </div>
                     </div>
                     <button
@@ -182,7 +184,7 @@ export const BrushPanel = ({
                         <SearchIcon />
                         <input
                             type="text"
-                            placeholder={`Search ${BiologicalBrushes.length} brushes`}
+                            placeholder={t('sketch.brushPanel.searchPlaceholder', { count: BiologicalBrushes.length })}
                             value={searchTerm}
                             onChange={e => setSearchTerm(e.target.value)}
                             style={{
@@ -207,7 +209,7 @@ export const BrushPanel = ({
                     {/* Pinned star */}
                     <button
                         onClick={() => setActiveTab(activeTab === 'Pinned' ? 'All' : 'Pinned')}
-                        title="Show pinned only"
+                        title={t('sketch.brushPanel.showPinnedOnly')}
                         style={{
                             height: 28, padding: '0 10px',
                             border: 'none',
@@ -249,7 +251,7 @@ export const BrushPanel = ({
                 <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px 20px' }}>
                     {filteredBrushes.length === 0 ? (
                         <div style={{ textAlign: 'center', color: '#94A3B8', fontSize: 12.5, paddingTop: 32 }}>
-                            No brushes found
+                            {t('sketch.brushPanel.noBrushesFound')}
                         </div>
                     ) : (
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
@@ -346,7 +348,7 @@ export const BrushPanel = ({
                                                     transition: 'opacity 0.15s ease',
                                                 }}
                                                 className="pin-btn"
-                                                title={isPinned ? 'Unpin' : 'Pin'}
+                                                title={isPinned ? t('sketch.brushPanel.unpin') : t('sketch.brushPanel.pin')}
                                             >
                                                 <StarIcon filled={isPinned} />
                                             </button>
@@ -379,7 +381,7 @@ export const BrushPanel = ({
                         {selectedBrush.isLineFigure && (
                             <div style={{ marginBottom: 10 }}>
                                 <div style={{ fontSize: 11, fontWeight: 620, letterSpacing: '.05em', textTransform: 'uppercase', color: '#64748B', marginBottom: 7 }}>
-                                    Color
+                                    {t('editPanel.textPanel.color')}
                                 </div>
                                 <div style={{
                                     height: 36, display: 'flex', alignItems: 'center', gap: 8,
@@ -406,7 +408,7 @@ export const BrushPanel = ({
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                    <span style={{ fontSize: 11.5, color: '#64748B' }}>Mode</span>
+                                    <span style={{ fontSize: 11.5, color: '#64748B' }}>{t('sketch.brushPanel.mode')}</span>
                                     <div style={{ display: 'flex', gap: 2, padding: 2, background: '#E2E8F0', borderRadius: 8 }}>
                                         {['freehand', 'shape'].map(mode => {
                                             const active = (selectedBrush.drawMode || 'freehand') === mode;
@@ -425,7 +427,7 @@ export const BrushPanel = ({
                                                         textTransform: 'capitalize',
                                                     }}
                                                 >
-                                                    {mode}
+                                                    {mode === 'freehand' ? t('sketch.brushPanel.modeFreehand') : t('sketch.brushPanel.modeShape')}
                                                 </button>
                                             );
                                         })}
@@ -445,7 +447,7 @@ export const BrushPanel = ({
                                 onMouseEnter={e => { e.currentTarget.style.background = '#1D4ED8'; }}
                                 onMouseLeave={e => { e.currentTarget.style.background = BLUE; }}
                             >
-                                Use brush
+                                {t('sketch.brushPanel.useBrush')}
                             </button>
                         </div>
 
@@ -467,7 +469,7 @@ export const BrushPanel = ({
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                                 </svg>
-                                Delete selected stroke
+                                {t('sketch.brushPanel.deleteSelectedStroke')}
                             </button>
                         )}
                     </div>
@@ -483,8 +485,8 @@ export const BrushPanel = ({
                     fontStyle: 'italic',
                 }}>
                     {selectedBrush
-                        ? `${selectedBrush.name} active — click canvas to draw`
-                        : 'Select a brush, then click on the canvas to draw'}
+                        ? t('sketch.brushPanel.brushActive', { name: selectedBrush.name })
+                        : t('sketch.brushPanel.selectBrushHint')}
                 </div>
             </div>
 

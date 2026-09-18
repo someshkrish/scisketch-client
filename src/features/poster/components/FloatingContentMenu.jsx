@@ -9,6 +9,7 @@ import {
   AlignLeft,
 } from 'lucide-react';
 import { brand } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
 
 const MENU_GAP = 12;       // px between anchor and menu
 const VIEWPORT_MARGIN = 8; // px from screen edge
@@ -16,17 +17,17 @@ const VIEWPORT_MARGIN = 8; // px from screen edge
 const CONTENT_ITEMS = [
   {
     type: 'header',
-    label: 'Header',
+    labelKey: 'poster.contentMenu.header',
     Icon: ArrowUpToLine,
   },
   {
     type: 'text',
-    label: 'Text',
+    labelKey: 'poster.contentMenu.text',
     Icon: FileText,
   },
   {
     type: 'imageContainer',
-    label: 'Image',
+    labelKey: 'poster.contentMenu.image',
     Icon: ImageIcon,
   },
 ];
@@ -34,12 +35,12 @@ const CONTENT_ITEMS = [
 const LAYOUT_ITEMS = [
   {
     type: 'title',
-    label: 'Title',
+    labelKey: 'poster.contentMenu.title',
     Icon: PanelTop,
   },
   {
     type: 'section',
-    label: 'Section',
+    labelKey: 'poster.contentMenu.section',
     Icon: AlignLeft,
   },
 ];
@@ -62,6 +63,7 @@ export default function FloatingContentMenu({
   onSelect,
   onClose,
 }) {
+  const { t } = useI18n();
   const menuRef = useRef(null);
   const [pos, setPos] = useState({ top: -9999, left: -9999, ready: false });
 
@@ -168,8 +170,8 @@ export default function FloatingContentMenu({
         zIndex: -1,
       }} />
 
-      {items.map(({ type, label, Icon }) => (
-        <Tooltip key={type} label={label}>
+      {items.map(({ type, labelKey, Icon }) => (
+        <Tooltip key={type} label={t(labelKey)}>
           <button
             onClick={() => { onSelect(type); onClose(); }}
             style={{

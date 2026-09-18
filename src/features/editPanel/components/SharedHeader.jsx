@@ -2,6 +2,7 @@ import { Square, Circle, Type, Minus, ImageIcon, Lock, LockOpen, FlipHorizontal,
 import { useState, useEffect } from "react";
 import { useFavorites } from "@/utils/useFavorites";
 import { isNodeLocked } from "@/utils/SceneGraphUtils";
+import { useI18n } from "@/features/i18n";
 
 function getDisplaySize(element) {
     if (element.radius !== undefined) {
@@ -55,18 +56,18 @@ const ElementIcon = ({ type }) => {
     }
 };
 
-const typeLabel = (type) => {
+const typeLabel = (type, t) => {
     const map = {
-        rect: 'Rectangle',
-        circle: 'Circle',
-        ellipse: 'Ellipse',
-        text: 'Text',
-        label: 'Label',
-        line: 'Line',
-        arrow: 'Arrow',
-        image: 'Image',
+        rect: 'editPanel.elementType.rectangle',
+        circle: 'editPanel.elementType.circle',
+        ellipse: 'editPanel.elementType.ellipse',
+        text: 'editPanel.elementType.text',
+        label: 'editPanel.elementType.label',
+        line: 'editPanel.elementType.line',
+        arrow: 'editPanel.elementType.arrow',
+        image: 'editPanel.elementType.image',
     };
-    return map[type] || (type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Shape');
+    return map[type] ? t(map[type]) : (type ? type.charAt(0).toUpperCase() + type.slice(1) : t('editPanel.elementType.shape'));
 };
 
 // Tiny icon button used in header
@@ -101,9 +102,11 @@ const IconBtn = ({ onClick, title, active = false, danger = false, children }) =
 );
 
 // Pill-style input used in the transform grid
-const PillInput = ({ label, value, onChange, onBlur, onKeyDown, type = "number", focused, onFocus, disabled = false }) => (
+const PillInput = ({ label, value, onChange, onBlur, onKeyDown, type = "number", focused, onFocus, disabled = false }) => {
+    const { t } = useI18n();
+    return (
     <div
-        title={disabled ? 'Locked -- unlock to edit' : undefined}
+        title={disabled ? t('editPanel.sharedHeader.lockedTooltip') : undefined}
         style={{
             height: 30,
             display: 'flex',
@@ -142,7 +145,8 @@ const PillInput = ({ label, value, onChange, onBlur, onKeyDown, type = "number",
             }}
         />
     </div>
-);
+    );
+};
 
 const SharedHeader = ({
     element,
@@ -160,6 +164,7 @@ const SharedHeader = ({
     onTogglePin,
     onRename,
 }) => {
+    const { t } = useI18n();
     const isTextType = ["text", "label"].includes(element?.type);
     const effectiveHideSize = hideSize || isTextType;
 
@@ -236,7 +241,7 @@ const SharedHeader = ({
         }
     };
 
-    const layerLabel = element.zIndex != null ? `Layer ${element.zIndex}` : typeLabel(element.type);
+    const layerLabel = element.zIndex != null ? t('editPanel.sharedHeader.layer', { index: element.zIndex }) : typeLabel(element.type, t);
 
     return (
         <div style={{
@@ -284,35 +289,35 @@ const SharedHeader = ({
                             <div
                                 style={{ fontSize: 12.5, fontWeight: 600, color: '#0F172A', lineHeight: 1.2, cursor: onRename ? 'text' : 'default' }}
                                 onDoubleClick={onRename ? startEditingName : undefined}
-                                title={onRename ? 'Double-click to rename' : undefined}
+                                title={onRename ? t('editPanel.sharedHeader.doubleClickRename') : undefined}
                             >
-                                {element.name || typeLabel(element.type)}
+                                {element.name || typeLabel(element.type, t)}
                             </div>
                         )}
                         <div style={{ fontSize: 11, color: '#64748B', lineHeight: 1.3 }}>
-                            {typeLabel(element.type)} · {layerLabel}
+                            {typeLabel(element.type, t)} · {layerLabel}
                         </div>
                     </div>
                 </div>
 
                 {/* Action buttons */}
                 <div style={{ display: 'flex', gap: 2 }}>
-                    <IconBtn onClick={toggleFavorite} title={activeFav ? "Remove from Favorites" : "Add to Favorites"} active={activeFav}>
+                    <IconBtn onClick={toggleFavorite} title={activeFav ? t('editPanel.sharedHeader.removeFavorite') : t('editPanel.sharedHeader.addFavorite')} active={activeFav}>
                         <Star size={14} fill={activeFav ? "currentColor" : "none"} />
                     </IconBtn>
                     {onReset && (
-                        <IconBtn onClick={onReset} title="Reset all styles">
+                        <IconBtn onClick={onReset} title={t('editPanel.sharedHeader.resetAllStyles')}>
                             <RotateCw size={13} />
                         </IconBtn>
                     )}
                     <IconBtn
                         onClick={() => onTogglePin?.()}
-                        title={isPinned ? "Unpin editor" : "Pin editor"}
+                        title={isPinned ? t('editPanel.sharedHeader.unpinEditor') : t('editPanel.sharedHeader.pinEditor')}
                         active={isPinned}
                     >
                         <Pin size={13} />
                     </IconBtn>
-                    <IconBtn onClick={() => onClose?.()} title="Close">
+                    <IconBtn onClick={() => onClose?.()} title={t('editPanel.sharedHeader.close')}>
                         <X size={14} />
                     </IconBtn>
                 </div>
@@ -339,7 +344,7 @@ const SharedHeader = ({
                     fontSize: 11.5, fontWeight: 560, color: '#2563EB',
                 }}>
                     <Lock size={12} />
-                    <span>Locked -- unlock to edit</span>
+                    <span>{t('editPanel.sharedHeader.lockedTooltip')}</span>
                 </div>
             )}
 
@@ -427,7 +432,7 @@ const SharedHeader = ({
                         }}>
                             <button
                                 onClick={() => !locked && (onFlip ? onFlip('horizontal') : updateTransform(element.id, { scaleX: -(element.scaleX ?? 1) }))}
-                                title={locked ? 'Locked -- unlock to edit' : 'Flip Horizontal'}
+                                title={locked ? t('editPanel.sharedHeader.lockedTooltip') : t('editPanel.sharedHeader.flipHorizontal')}
                                 disabled={locked}
                                 style={{
                                     flex: 1, height: 26, border: 'none',
@@ -443,7 +448,7 @@ const SharedHeader = ({
                             </button>
                             <button
                                 onClick={() => !locked && (onFlip ? onFlip('vertical') : updateTransform(element.id, { scaleY: -(element.scaleY ?? 1) }))}
-                                title={locked ? 'Locked -- unlock to edit' : 'Flip Vertical'}
+                                title={locked ? t('editPanel.sharedHeader.lockedTooltip') : t('editPanel.sharedHeader.flipVertical')}
                                 disabled={locked}
                                 style={{
                                     flex: 1, height: 26, border: 'none',
@@ -472,15 +477,15 @@ const SharedHeader = ({
                             borderRadius: 9,
                         }}>
                             {[
-                                { icon: <ArrowUpToLine size={11} />, action: () => onArrange?.(element.id, 'front'), title: 'Bring to Front' },
-                                { icon: <ArrowUp size={11} />, action: () => onArrange?.(element.id, 'forward'), title: 'Bring Forward' },
-                                { icon: <ArrowDown size={11} />, action: () => onArrange?.(element.id, 'backward'), title: 'Send Backward' },
-                                { icon: <ArrowDownToLine size={11} />, action: () => onArrange?.(element.id, 'back'), title: 'Send to Back' },
+                                { icon: <ArrowUpToLine size={11} />, action: () => onArrange?.(element.id, 'front'), title: t('editPanel.sharedHeader.bringToFront') },
+                                { icon: <ArrowUp size={11} />, action: () => onArrange?.(element.id, 'forward'), title: t('editPanel.sharedHeader.bringForward') },
+                                { icon: <ArrowDown size={11} />, action: () => onArrange?.(element.id, 'backward'), title: t('editPanel.sharedHeader.sendBackward') },
+                                { icon: <ArrowDownToLine size={11} />, action: () => onArrange?.(element.id, 'back'), title: t('editPanel.sharedHeader.sendToBack') },
                             ].map((btn, i) => (
                                 <button
                                     key={i}
                                     onClick={() => !locked && btn.action()}
-                                    title={locked ? 'Locked -- unlock to edit' : btn.title}
+                                    title={locked ? t('editPanel.sharedHeader.lockedTooltip') : btn.title}
                                     disabled={locked}
                                     style={{
                                         flex: 1, height: 26, border: 'none',
@@ -504,7 +509,7 @@ const SharedHeader = ({
                     <div style={{ display: 'flex', gap: 6, marginTop: 6, alignItems: 'center' }}>
                         <button
                             onClick={() => updateProperties(element.id, { locked: !element.locked })}
-                            title={element.locked ? 'Unlock' : 'Lock'}
+                            title={element.locked ? t('editPanel.sharedHeader.unlock') : t('editPanel.sharedHeader.lockAction')}
                             style={{
                                 height: 30, flex: 1,
                                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
@@ -518,11 +523,11 @@ const SharedHeader = ({
                             }}
                         >
                             {element.locked ? <Lock size={11} /> : <LockOpen size={11} />}
-                            <span>{element.locked ? 'Locked' : 'Lock'}</span>
+                            <span>{element.locked ? t('editPanel.sharedHeader.lockedState') : t('editPanel.sharedHeader.lockAction')}</span>
                         </button>
                         <button
                             onClick={() => onDuplicate?.(element.id)}
-                            title="Duplicate"
+                            title={t('editPanel.sharedHeader.duplicate')}
                             style={{
                                 height: 30, flex: 1,
                                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
@@ -538,11 +543,11 @@ const SharedHeader = ({
                             onMouseLeave={e => { e.currentTarget.style.background = '#FFFFFF'; }}
                         >
                             <Copy size={11} />
-                            <span>Duplicate</span>
+                            <span>{t('editPanel.sharedHeader.duplicate')}</span>
                         </button>
                         <button
                             onClick={() => !locked && onDelete?.(element.id)}
-                            title={locked ? 'Locked -- unlock to delete' : 'Delete'}
+                            title={locked ? t('editPanel.sharedHeader.lockedUnlockToDelete') : t('common.delete')}
                             disabled={locked}
                             style={{
                                 height: 30, flex: 1,
@@ -560,7 +565,7 @@ const SharedHeader = ({
                             onMouseLeave={e => { e.currentTarget.style.background = '#FFFFFF'; }}
                         >
                             <Trash2 size={11} />
-                            <span>Delete</span>
+                            <span>{t('common.delete')}</span>
                         </button>
                     </div>
                 </div>

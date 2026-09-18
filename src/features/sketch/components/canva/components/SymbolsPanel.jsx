@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Component, ChevronDown, ChevronUp, Download, Upload, Pencil } from 'lucide-react';
 import { tw } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
 
 // Phase 9c -- a small toggleable library panel over sceneGraph.symbols,
 // click-to-place. Deliberately NOT another always-on fixed dock stacked at
@@ -9,6 +10,7 @@ import { tw } from '@/theme/colors';
 // clear of both, and opens on demand like the sidebar's own asset panels
 // (IconsTemplatesPanel et al) rather than competing for the same real estate.
 export default function SymbolsPanel({ symbols, onPlaceInstance, onPublishIcon, onImportIcon, onRenameSymbol }) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState('');
@@ -50,14 +52,14 @@ export default function SymbolsPanel({ symbols, onPlaceInstance, onPublishIcon, 
           onClick={() => setExpanded((v) => !v)}
         >
           <Component size={14} />
-          Symbols{list.length ? ` (${list.length})` : ''}
+          {t('sketch.symbolsPanel.title')}{list.length ? ` (${list.length})` : ''}
           <span className="ml-auto flex items-center">
             {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           </span>
         </button>
         <button
           className="w-7 h-7 shrink-0 flex items-center justify-center rounded-md text-gray-500 hover:bg-gray-100/60 hover:text-gray-800"
-          title="Import icon (.json)"
+          title={t('sketch.symbolsPanel.importIcon')}
           onClick={() => fileInputRef.current?.click()}
         >
           <Upload size={14} />
@@ -68,8 +70,7 @@ export default function SymbolsPanel({ symbols, onPlaceInstance, onPublishIcon, 
         <div className="max-h-64 overflow-y-auto border-t border-gray-200/60 py-1 px-1">
           {list.length === 0 ? (
             <div className="px-3 py-4 text-xs text-gray-400 text-center">
-              No symbols yet — select a group or multiple shapes and choose
-              "Create symbol" from the right-click menu.
+              {t('sketch.symbolsPanel.emptyHint')}
             </div>
           ) : (
             list.map((symbol) => (
@@ -90,7 +91,7 @@ export default function SymbolsPanel({ symbols, onPlaceInstance, onPublishIcon, 
                   <button
                     className={`flex-1 min-w-0 flex items-center justify-between gap-2 h-full text-left text-xs text-gray-700 ${tw.hoverTextPrimary}`}
                     onClick={() => onPlaceInstance(symbol.id)}
-                    title={`Place an instance of "${symbol.name}"`}
+                    title={t('sketch.symbolsPanel.placeInstance', { name: symbol.name })}
                   >
                     <span className="truncate">{symbol.name}</span>
                     <span className="text-[10px] text-gray-400 shrink-0">rev {symbol.rev}</span>
@@ -98,14 +99,14 @@ export default function SymbolsPanel({ symbols, onPlaceInstance, onPublishIcon, 
                 )}
                 <button
                   className="w-6 h-6 shrink-0 flex items-center justify-center rounded text-gray-400 hover:bg-gray-200 hover:text-gray-700"
-                  title="Rename"
+                  title={t('common.rename')}
                   onClick={() => startEditing(symbol)}
                 >
                   <Pencil size={12} />
                 </button>
                 <button
                   className="w-6 h-6 shrink-0 flex items-center justify-center rounded text-gray-400 hover:bg-gray-200 hover:text-gray-700"
-                  title="Publish as icon (JSON + SVG)"
+                  title={t('sketch.symbolsPanel.publishAsIcon')}
                   onClick={() => onPublishIcon(symbol.id)}
                 >
                   <Download size={12} />

@@ -6,6 +6,7 @@ import { useFavorites } from '@/utils/useFavorites';
 import { svgStringToPathDescriptors } from '@/utils/PathGeometry';
 import { iconArtifactToSvgString, extractPartArtifact } from '@/utils';
 import { fetchPublishedIcons, fetchIconTaxonomy } from '@/services';
+import { useI18n } from '@/features/i18n';
 
 // Phase 8e -- turn a parsed SVG import ({ descriptors, width, height } from
 // svgStringToPathDescriptors) into the shape object addNodeToSceneGraph
@@ -122,6 +123,7 @@ const getFavoritePreview = (config) => {
 };
 
 const AssetItem = ({ item, onClick, onDragStart }) => {
+    const { t } = useI18n();
     const [src, setSrc] = useState(item.url || null);
     const [isVisible, setIsVisible] = useState(false);
     const [svgImport, setSvgImport] = useState(null);
@@ -228,7 +230,7 @@ const AssetItem = ({ item, onClick, onDragStart }) => {
                 <button
                     onClick={(e) => { e.stopPropagation(); item.onRemoveFavorite(item.id); }}
                     className="absolute top-1 right-1 p-0.5 bg-red-50 text-red-500 rounded hover:bg-red-500 hover:text-white z-10 opacity-0 group-hover:opacity-100 transition-all shadow-sm"
-                    title="Remove from favorites"
+                    title={t('sketch.iconsPanel.removeFromFavorites')}
                 >
                     <X size={12} strokeWidth={3} />
                 </button>
@@ -240,7 +242,7 @@ const AssetItem = ({ item, onClick, onDragStart }) => {
             {item.isPart && (
                 <span
                     className="absolute top-1 left-1 flex items-center justify-center w-4 h-4 rounded-full bg-white/90 text-gray-500 shadow-sm z-10"
-                    title={`Part of "${item.parentName}"`}
+                    title={t('sketch.iconsPanel.partOf', { name: item.parentName })}
                 >
                     <Puzzle size={10} />
                 </span>
@@ -268,6 +270,7 @@ const AssetItem = ({ item, onClick, onDragStart }) => {
 };
 
 const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, category = 'icons' }) => {
+    const { t } = useI18n();
     const [activeTab, setActiveTab] = useState("All");
     const [searchTerm, setSearchTerm] = useState("");
 
@@ -464,8 +467,8 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
         return items;
     }, [activeTab, searchTerm, sourceData, category]);
 
-    const title = category === 'icons' ? 'Icons and Templates' :
-        category === 'shapes' ? 'Shapes' : 'Lines';
+    const title = category === 'icons' ? t('sketch.iconsPanel.title.icons') :
+        category === 'shapes' ? t('sketch.iconsPanel.title.shapes') : t('sketch.iconsPanel.title.lines');
 
     const handleItemClick = async (itemPayload) => {
         if (!onAddShape) return;
@@ -592,7 +595,7 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
                     />
                     <input
                         type="text"
-                        placeholder={`Search ${category}...`}
+                        placeholder={t('sketch.iconsPanel.searchPlaceholder', { category })}
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         className="w-full pl-9 pr-3 py-1.5 border border-gray-200 rounded-md
@@ -627,7 +630,7 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
             <div className="panel-section panel-delay-4 flex-1 p-3 overflow-y-auto bg-gray-50/50">
                 {filteredItems.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-full text-gray-400 text-sm">
-                        <p>No items found</p>
+                        <p>{t('sketch.iconsPanel.noItemsFound')}</p>
                     </div>
                 ) : (
                     <div className="grid grid-cols-3 gap-2">

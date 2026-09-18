@@ -12,6 +12,7 @@ import {
   X, Download, Shield, ChevronDown, Check,
   FileSpreadsheet, FileImage, Layers
 } from "lucide-react";
+import { useI18n } from "@/features/i18n";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -131,6 +132,7 @@ const AnalysisExportModal = ({
   datasets = [],
   sketchId,
 }) => {
+  const { t } = useI18n();
   const [selectedItem, setSelectedItem] = useState(null);
   const [imgFormat,    setImgFormat]    = useState("PNG");
   const [colorSpace,   setColorSpace]   = useState("RGB (Screen)");
@@ -250,25 +252,25 @@ const AnalysisExportModal = ({
     try {
       while (status === "PENDING" || status === "RUNNING") {
         if (Date.now() - startTime > MAX_TIMEOUT_MS) {
-          throw new Error("Export job timed out after 5 minutes");
+          throw new Error(t('export.modal.exportTimedOut'));
         }
 
         await new Promise((r) => setTimeout(r, 2000));
         const pollData = await pollExportStatus(jobId);
         status = pollData.status;
 
-        setProgressLabel(`Status: ${status}...`);
+        setProgressLabel(t('export.modal.statusLabel', { status }));
 
         if (status === "COMPLETED") {
           downloadUrl = pollData.downloadUrl;
           break;
         } else if (status === "FAILED") {
-          throw new Error(pollData.errorMessage || "Download initiation failed. Try again later");
+          throw new Error(pollData.errorMessage || t('export.modal.downloadInitiationFailed'));
         }
       }
 
       if (downloadUrl) {
-        setProgressLabel("Downloading file...");
+        setProgressLabel(t('export.modal.downloadingFile'));
         await triggerDownload(downloadUrl, downloadFilename);
       }
     } catch (err) {
@@ -280,11 +282,11 @@ const AnalysisExportModal = ({
 
   const handleExportDataset = async (item) => {
     if (!sketchId) {
-      alert("Please save the sketch before exporting.");
+      alert(t('export.modal.saveBeforeExporting'));
       return;
     }
     setIsExporting(true);
-    setProgressLabel("Initiating dataset export...");
+    setProgressLabel(t('export.analysisModal.initiatingDatasetExport'));
     try {
       const data = await triggerExport(sketchId, {
         format: "csv",
@@ -299,18 +301,18 @@ const AnalysisExportModal = ({
       await pollJobStatus(jobId, `${safeName(item.name)}.csv`);
     } catch (err) {
       console.error(err);
-      setErrorDialog(err.message || "An error occurred while exporting the dataset.");
+      setErrorDialog(err.message || t('export.analysisModal.datasetExportError'));
       setIsExporting(false);
     }
   };
 
   const handleExportGraph = async (item) => {
     if (!sketchId) {
-      alert("Please save the sketch before exporting.");
+      alert(t('export.modal.saveBeforeExporting'));
       return;
     }
     setIsExporting(true);
-    setProgressLabel("Initiating graph export...");
+    setProgressLabel(t('export.analysisModal.initiatingGraphExport'));
     try {
       const data = await triggerExport(sketchId, {
         format: imgFormat.toLowerCase(),
@@ -328,7 +330,7 @@ const AnalysisExportModal = ({
       await pollJobStatus(jobId, `${safeName(item.name)}.${ext}`);
     } catch (err) {
       console.error(err);
-      setErrorDialog(err.message || "An error occurred while exporting the graph.");
+      setErrorDialog(err.message || t('export.analysisModal.graphExportError'));
       setIsExporting(false);
     }
   };
@@ -341,7 +343,7 @@ const AnalysisExportModal = ({
     if (previewRows.length === 0) {
       return (
         <div className="flex flex-col items-center justify-center p-8 border border-dashed border-gray-200 rounded-2xl bg-gray-50/70 text-gray-400 text-xs font-semibold">
-          No preview data available
+          {t('export.analysisModal.noPreviewData')}
         </div>
       );
     }
@@ -356,7 +358,7 @@ const AnalysisExportModal = ({
                   <th key={col} className="px-4 py-2.5 border-r border-gray-100/50 truncate max-w-[140px]">{col}</th>
                 ))}
                 {(item.columns || []).length > 5 && (
-                  <th className="px-4 py-2.5 text-gray-400 font-medium">+{item.columns.length - 5} more</th>
+                  <th className="px-4 py-2.5 text-gray-400 font-medium">{t('export.analysisModal.moreColumns', { count: item.columns.length - 5 })}</th>
                 )}
               </tr>
             </thead>
@@ -376,7 +378,7 @@ const AnalysisExportModal = ({
         </div>
         {(item.data || []).length > 5 && (
           <div className="px-4 py-2 bg-gray-50/40 text-[10px] text-gray-400 text-right font-medium border-t border-gray-100/50">
-            Showing 5 of {item.data.length} rows
+            {t('export.analysisModal.showingRows', { count: item.data.length })}
           </div>
         )}
       </div>
@@ -415,11 +417,11 @@ const AnalysisExportModal = ({
           <div className="mb-6">
             <div className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-1.5 select-none">
               <Layers size={13} className="text-gray-400" />
-              <span>Datasets</span>
+              <span>{t('export.analysisModal.datasets')}</span>
             </div>
             {datasetsList.length === 0 ? (
               <div className="text-xs text-gray-400 italic p-2 bg-white rounded-xl border border-gray-100 text-center">
-                No datasets available
+                {t('export.analysisModal.noDatasets')}
               </div>
             ) : (
               <div className="flex flex-col gap-1">
@@ -447,7 +449,7 @@ const AnalysisExportModal = ({
                           {item.name}
                         </div>
                         <div className="text-[10px] text-gray-400">
-                          {item.type === "dataset" ? "Primary dataset" : "Sub-dataset"}
+                          {item.type === "dataset" ? t('export.analysisModal.primaryDataset') : t('export.analysisModal.subDataset')}
                         </div>
                       </div>
                     </button>
@@ -461,11 +463,11 @@ const AnalysisExportModal = ({
           <div>
             <div className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-1.5 select-none">
               <FileImage size={13} className="text-gray-400" />
-              <span>Graphs</span>
+              <span>{t('export.analysisModal.graphs')}</span>
             </div>
             {graphsList.length === 0 ? (
               <div className="text-xs text-gray-400 italic p-3 bg-white rounded-xl border border-gray-100/50 text-center">
-                No graphs created yet
+                {t('export.analysisModal.noGraphs')}
               </div>
             ) : (
               <div className="flex flex-col gap-1">
@@ -510,7 +512,7 @@ const AnalysisExportModal = ({
         <div className="flex-1 flex flex-col px-8 py-7 overflow-y-auto min-w-0">
           {/* Header */}
           <div className="flex items-center justify-between mb-5">
-            <h2 className="text-lg font-bold text-gray-900 tracking-tight">Export Workspace Asset</h2>
+            <h2 className="text-lg font-bold text-gray-900 tracking-tight">{t('export.analysisModal.title')}</h2>
             <button
               type="button"
               onClick={onClose}
@@ -527,11 +529,11 @@ const AnalysisExportModal = ({
               <div>
                 <div className="mb-4">
                   <div className="text-[10px] font-bold text-[#2F8F6A] bg-[#E8F2EC] px-2 py-0.5 rounded w-fit uppercase tracking-wider mb-1.5 select-none">
-                    {selectedItem.type === "dataset" || selectedItem.type === "item" ? "Spreadsheet Data" : "Graph Plot"}
+                    {selectedItem.type === "dataset" || selectedItem.type === "item" ? t('export.analysisModal.spreadsheetData') : t('export.analysisModal.graphPlot')}
                   </div>
                   <h3 className="text-base font-bold text-gray-800 leading-snug truncate">{selectedItem.name}</h3>
                   {selectedItem.datasetName && (
-                    <p className="text-xs text-gray-400 mt-0.5">Parent Dataset: {selectedItem.datasetName}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">{t('export.analysisModal.parentDataset', { name: selectedItem.datasetName })}</p>
                   )}
                 </div>
 
@@ -540,15 +542,15 @@ const AnalysisExportModal = ({
                   /* DATASET CONFIG & PREVIEW */
                   <div className="space-y-4">
                     <div>
-                      <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-1.5 select-none">Export Format</label>
+                      <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-1.5 select-none">{t('export.analysisModal.exportFormat')}</label>
                       <div className="flex items-center gap-2 p-3 bg-gray-50 border border-gray-100 rounded-xl w-fit">
                         <FileSpreadsheet size={16} className="text-[#2F8F6A]" />
-                        <span className="text-xs font-bold text-gray-700">CSV (Comma-Separated Values)</span>
+                        <span className="text-xs font-bold text-gray-700">{t('export.analysisModal.csvFormatLabel')}</span>
                       </div>
                     </div>
 
                     <div>
-                      <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-2 select-none">Table Preview</label>
+                      <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-2 select-none">{t('export.analysisModal.tablePreview')}</label>
                       {renderTablePreview(selectedItem)}
                     </div>
                   </div>
@@ -558,11 +560,11 @@ const AnalysisExportModal = ({
                     {/* Format + color space */}
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-1.5 select-none">Image Format</label>
+                        <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-1.5 select-none">{t('export.modal.imageFormat')}</label>
                         <CustomSelect value={imgFormat} onChange={setImgFormat} options={["PNG", "JPEG"]} />
                       </div>
                       <div>
-                        <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-1.5 select-none">Color Space</label>
+                        <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-1.5 select-none">{t('export.modal.colorSpace')}</label>
                         <CustomSelect value={colorSpace} onChange={setColorSpace} options={COLOR_SPACES} />
                       </div>
                     </div>
@@ -570,18 +572,18 @@ const AnalysisExportModal = ({
                     {/* Resolution (DPI) */}
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest select-none">Resolution</label>
-                        <span className="bg-[#2D4A3E] text-white text-[10px] font-bold px-2 py-0.5 rounded">{dpi} DPI</span>
+                        <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest select-none">{t('export.modal.resolution')}</label>
+                        <span className="bg-[#2D4A3E] text-white text-[10px] font-bold px-2 py-0.5 rounded">{t('export.modal.dpiValue', { dpi })}</span>
                       </div>
                       <p className="text-[10px] text-gray-400 mb-2">
-                        150 DPI screen standard · 300 DPI publication quality · 600 DPI ultra-definition
+                        {t('export.analysisModal.dpiHint')}
                       </p>
                       <DpiSlider dpi={dpi} onChange={setDpi} />
                     </div>
 
                     {/* Image Preview Card */}
                     <div>
-                      <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-1.5 select-none">Preview</label>
+                      <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-1.5 select-none">{t('export.analysisModal.preview')}</label>
                       <div className="aspect-[16/9] w-full bg-gray-50 border border-gray-100 rounded-2xl flex items-center justify-center p-4 overflow-hidden relative">
                         {selectedItem.image ? (
                           <img
@@ -592,7 +594,7 @@ const AnalysisExportModal = ({
                             }`}
                           />
                         ) : (
-                          <span className="text-xs text-gray-400">Preview not available</span>
+                          <span className="text-xs text-gray-400">{t('export.analysisModal.previewNotAvailable')}</span>
                         )}
                       </div>
                     </div>
@@ -615,25 +617,25 @@ const AnalysisExportModal = ({
                         <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeOpacity="0.3" />
                         <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
                       </svg>
-                      <span>{progressLabel || "Processing export..."}</span>
+                      <span>{progressLabel || t('export.analysisModal.processingExport')}</span>
                     </>
                   ) : (
                     <>
                       <Download size={16} />
-                      <span>Export as {exportLabel}</span>
+                      <span>{t('export.analysisModal.exportAs', { format: exportLabel })}</span>
                     </>
                   )}
                 </button>
 
                 <div className="flex items-center justify-center gap-1.5 mt-2.5 text-[10px] text-gray-400">
                   <Shield size={10} />
-                  <span className="uppercase tracking-widest font-semibold">Processed Securely on Backend</span>
+                  <span className="uppercase tracking-widest font-semibold">{t('export.analysisModal.processedSecurely')}</span>
                 </div>
               </div>
             </div>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
-              <p className="text-sm text-gray-400">No assets available to export</p>
+              <p className="text-sm text-gray-400">{t('export.analysisModal.noAssetsAvailable')}</p>
             </div>
           )}
         </div>
@@ -644,7 +646,7 @@ const AnalysisExportModal = ({
         mode="toast"
         position="top-right"
         type="error"
-        title="Export Failed"
+        title={t('export.modal.exportFailedTitle')}
         message={errorDialog}
         onClose={() => setErrorDialog(null)}
         duration={5000}

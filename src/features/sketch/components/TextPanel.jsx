@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Type } from 'lucide-react';
+import { useI18n } from '@/features/i18n';
 
 export const TextPanel = ({
     isOpen,
@@ -7,6 +8,7 @@ export const TextPanel = ({
     onAddText,
     onClose,
 }) => {
+    const { t } = useI18n();
     const [textInput, setTextInput] = useState('');
     const [fontSize, setFontSize] = useState(16);
     const [fontFamily, setFontFamily] = useState('Arial');
@@ -18,7 +20,7 @@ export const TextPanel = ({
 
     const handleAddText = () => {
         if (!textInput.trim()) {
-            alert('Please enter some text');
+            alert(t('sketch.textPanel.enterSomeTextAlert'));
             return;
         }
 
@@ -76,7 +78,7 @@ export const TextPanel = ({
             <div className="panel-section panel-delay-1 flex items-center justify-between border-b border-gray-200 p-3">
                 <h2 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
                     <Type size={18} />
-                    Add Text
+                    {t('sketch.textPanel.addText')}
                 </h2>
                 <button
                     onClick={onClose}
@@ -89,11 +91,11 @@ export const TextPanel = ({
             <div className="panel-section panel-delay-2 space-y-3 border-b border-gray-200 p-3">
                 {/* Text Input */}
                 <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Text</label>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">{t('poster.textSettings.text')}</label>
                     <textarea
                         value={textInput}
                         onChange={(e) => setTextInput(e.target.value)}
-                        placeholder="Enter your text here..."
+                        placeholder={t('sketch.textPanel.enterTextPlaceholder')}
                         className="w-full rounded-md border border-gray-200 p-2 text-sm text-gray-700 outline-none focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100 resize-none"
                         rows={3}
                     />
@@ -101,7 +103,7 @@ export const TextPanel = ({
 
                 {/* Font Size */}
                 <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Font Size</label>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">{t('sketch.textPanel.fontSize')}</label>
                     <select
                         value={fontSize}
                         onChange={(e) => setFontSize(Number(e.target.value))}
@@ -117,7 +119,7 @@ export const TextPanel = ({
 
                 {/* Font Family */}
                 <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Font</label>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">{t('poster.textSettings.font')}</label>
                     <select
                         value={fontFamily}
                         onChange={(e) => setFontFamily(e.target.value)}
@@ -133,13 +135,13 @@ export const TextPanel = ({
 
                 {/* Font Style */}
                 <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Style</label>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">{t('editPanel.textPanel.style')}</label>
                     <div className="flex gap-2">
                         {[
-                            { id: 'normal', label: 'Normal' },
-                            { id: 'bold', label: 'Bold' },
-                            { id: 'italic', label: 'Italic' },
-                            { id: 'bold-italic', label: 'Bold Italic' },
+                            { id: 'normal', labelKey: 'graph.editPanel.normal' },
+                            { id: 'bold', labelKey: 'graph.editPanel.bold' },
+                            { id: 'italic', labelKey: 'graph.editPanel.italic' },
+                            { id: 'bold-italic', labelKey: 'sketch.textPanel.boldItalic' },
                         ].map((style) => (
                             <button
                                 key={style.id}
@@ -150,7 +152,7 @@ export const TextPanel = ({
                                         : 'border-gray-200 text-gray-600 hover:bg-gray-100'
                                 }`}
                             >
-                                {style.label}
+                                {t(style.labelKey)}
                             </button>
                         ))}
                     </div>
@@ -158,7 +160,7 @@ export const TextPanel = ({
 
                 {/* Font Color */}
                 <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Color</label>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">{t('editPanel.textPanel.color')}</label>
                     <div className="flex gap-2 items-center">
                         <input
                             type="color"
@@ -179,7 +181,7 @@ export const TextPanel = ({
                 {/* Preview */}
                 {textInput && (
                     <div className="mt-2 p-2 bg-gray-50 rounded-md border border-gray-200">
-                        <p className="text-xs text-gray-600 mb-1">Preview:</p>
+                        <p className="text-xs text-gray-600 mb-1">{t('sketch.textPanel.previewLabel')}</p>
                         <div
                             style={{
                                 fontSize: `${fontSize}px`,
@@ -202,13 +204,13 @@ export const TextPanel = ({
                     onClick={handleAddText}
                     className="flex-1 rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-800"
                 >
-                    Add Text
+                    {t('sketch.textPanel.addText')}
                 </button>
                 <button
                     onClick={onClose}
                     className="flex-1 rounded-md border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
                 >
-                    Cancel
+                    {t('common.cancel')}
                 </button>
             </div>
         </div>

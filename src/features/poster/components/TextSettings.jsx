@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { ColorPickerMenu, NumericInput, CustomDropdown, AlignButton } from '@/components/ui';
 import { DPI } from '@/features/poster/posterConstants';
+import { useI18n } from '@/features/i18n';
 
 const FONT_FAMILIES = [
     { label: 'Roboto', value: 'Roboto' },
@@ -25,14 +26,16 @@ const FONT_FAMILIES = [
     { label: 'Helvetica', value: 'Helvetica' },
 ];
 
-const LINE_SPACINGS = [
-    { label: 'Single', value: 1 },
+const LINE_SPACING_KEYS = [
+    { labelKey: 'poster.textSettings.lineSpacingSingle', value: 1 },
     { label: '1.15', value: 1.15 },
     { label: '1.5', value: 1.5 },
-    { label: 'Double', value: 2 },
+    { labelKey: 'poster.textSettings.lineSpacingDouble', value: 2 },
 ];
 
 const TextSettings = ({ properties, onUpdate }) => {
+    const { t } = useI18n();
+    const LINE_SPACINGS = LINE_SPACING_KEYS.map(s => ({ value: s.value, label: s.labelKey ? t(s.labelKey) : s.label }));
     const {
         fontFamily = 'Roboto',
         fontSize = 30,
@@ -63,12 +66,12 @@ const TextSettings = ({ properties, onUpdate }) => {
 
     return (
         <div className="flex flex-col gap-4">
-            <span className="text-[12px] font-bold text-gray-800">Text</span>
-            
+            <span className="text-[12px] font-bold text-gray-800">{t('poster.textSettings.text')}</span>
+
             <div className="flex flex-col gap-3">
                 {/* Font Family */}
                 <div className="flex items-center gap-3">
-                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">Font</span>
+                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.textSettings.font')}</span>
                     <div className="flex-1">
                         <CustomDropdown 
                             options={FONT_FAMILIES}
@@ -81,7 +84,7 @@ const TextSettings = ({ properties, onUpdate }) => {
 
                 {/* Font Size */}
                 <div className="flex items-center gap-3">
-                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">Size</span>
+                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.textSettings.size')}</span>
                     <div className="flex-1 flex justify-end">
                         <NumericInput 
                             value={fontSize}
@@ -94,7 +97,7 @@ const TextSettings = ({ properties, onUpdate }) => {
 
                 {/* Text Color */}
                 <div className="flex items-center gap-3">
-                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">Color</span>
+                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.textSettings.color')}</span>
                     <div className="flex-1 flex justify-end">
                         <PropertyColorPicker 
                             color={textColor}
@@ -105,7 +108,7 @@ const TextSettings = ({ properties, onUpdate }) => {
 
                 {/* Line Spacing */}
                 <div className="flex items-center gap-3">
-                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">Ln spc</span>
+                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.textSettings.lineSpacing')}</span>
                     <div className="flex-1">
                         <CustomDropdown 
                             options={LINE_SPACINGS}
@@ -118,7 +121,7 @@ const TextSettings = ({ properties, onUpdate }) => {
 
                 {/* Horizontal Alignment */}
                 <div className="flex items-center gap-3">
-                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">H Align</span>
+                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.textSettings.hAlign')}</span>
                     <div className="flex-1 flex bg-gray-100/50 p-0.5 rounded-lg">
                         <AlignButton 
                             icon={AlignLeft} 
@@ -145,7 +148,7 @@ const TextSettings = ({ properties, onUpdate }) => {
 
                 {/* Vertical Alignment */}
                 <div className="flex items-center gap-3">
-                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">V Align</span>
+                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.textSettings.vAlign')}</span>
                     <div className="flex-1 flex bg-gray-100/50 p-0.5 rounded-lg">
                         <AlignButton 
                             icon={AlignStartVertical} 
@@ -167,7 +170,7 @@ const TextSettings = ({ properties, onUpdate }) => {
 
                 {/* List Style */}
                 <div className="flex items-center gap-3">
-                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">List style</span>
+                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.textSettings.listStyle')}</span>
                     <div className="flex-1 flex bg-gray-100/50 p-0.5 rounded-lg">
                         <AlignButton 
                             icon={List} 
@@ -192,7 +195,7 @@ const TextSettings = ({ properties, onUpdate }) => {
 
                 {/* Decoration */}
                 <div className="flex items-center gap-3">
-                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">Decoration</span>
+                    <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.textSettings.decoration')}</span>
                     <div className="flex-1 flex bg-gray-100/50 p-0.5 rounded-lg">
                         <AlignButton 
                             label="B"
@@ -214,10 +217,10 @@ const TextSettings = ({ properties, onUpdate }) => {
 
                 {/* Padding */}
                 <div className="flex flex-col gap-3 mt-1 pt-3 border-t border-gray-100">
-                    <span className="text-[12px] font-bold text-gray-800">Inner Padding</span>
-                    
+                    <span className="text-[12px] font-bold text-gray-800">{t('poster.textSettings.innerPadding')}</span>
+
                     <div className="flex items-center gap-3">
-                        <span className="text-[11px] font-medium text-gray-600 w-[60px]">Top</span>
+                        <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.textSettings.top')}</span>
                         <div className="flex-1 flex justify-end">
                             <NumericInput 
                                 value={Number((paddingTop / DPI).toFixed(2))}
@@ -228,7 +231,7 @@ const TextSettings = ({ properties, onUpdate }) => {
                     </div>
                     
                     <div className="flex items-center gap-3">
-                        <span className="text-[11px] font-medium text-gray-600 w-[60px]">Bottom</span>
+                        <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.textSettings.bottom')}</span>
                         <div className="flex-1 flex justify-end">
                             <NumericInput 
                                 value={Number((paddingBottom / DPI).toFixed(2))}
@@ -239,7 +242,7 @@ const TextSettings = ({ properties, onUpdate }) => {
                     </div>
 
                     <div className="flex items-center gap-3">
-                        <span className="text-[11px] font-medium text-gray-600 w-[60px]">Left</span>
+                        <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.textSettings.left')}</span>
                         <div className="flex-1 flex justify-end">
                             <NumericInput 
                                 value={Number((paddingLeft / DPI).toFixed(2))}
@@ -250,7 +253,7 @@ const TextSettings = ({ properties, onUpdate }) => {
                     </div>
 
                     <div className="flex items-center gap-3">
-                        <span className="text-[11px] font-medium text-gray-600 w-[60px]">Right</span>
+                        <span className="text-[11px] font-medium text-gray-600 w-[60px]">{t('poster.textSettings.right')}</span>
                         <div className="flex-1 flex justify-end">
                             <NumericInput 
                                 value={Number((paddingRight / DPI).toFixed(2))}

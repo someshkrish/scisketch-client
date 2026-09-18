@@ -1,6 +1,7 @@
 import React from 'react';
 import { MdOutlineRemoveRedEye, MdAdd } from 'react-icons/md';
 import { brand } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
 
 const VariablesSidebar = ({
   columns = [],
@@ -9,6 +10,7 @@ const VariablesSidebar = ({
   showVariables = true,
   onHide,
 }) => {
+  const { t } = useI18n();
   // Simple deterministic color map for variables
   const colors = [
     '#3B82F6', // blue
@@ -23,11 +25,11 @@ const VariablesSidebar = ({
     <div className={`absolute top-0 bottom-0 w-[240px] bg-white rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100 flex flex-col overflow-hidden z-10 transition-all duration-300 ease-in-out ${showVariables ? 'left-0 opacity-100' : '-left-[260px] opacity-0 pointer-events-none'}`}>
       {/* Header */}
       <div className="flex items-center justify-between px-4 pt-5 pb-3">
-        <h2 className="text-base font-bold text-gray-800">Variables</h2>
-        <button 
+        <h2 className="text-base font-bold text-gray-800">{t('graph.variables.title')}</h2>
+        <button
           onClick={onHide}
           className="text-gray-400 hover:text-gray-600 transition-colors"
-          title="Hide Variables"
+          title={t('graph.variables.hideTooltip')}
         >
           <MdOutlineRemoveRedEye size={18} />
         </button>
@@ -48,7 +50,7 @@ const VariablesSidebar = ({
           onMouseEnter={(e) => e.currentTarget.style.background = '#1f352c'}
           onMouseLeave={(e) => e.currentTarget.style.background = brand.primary}
         >
-          Re-detect variables
+          {t('graph.variables.redetect')}
         </button>
       </div>
 
@@ -67,7 +69,7 @@ const VariablesSidebar = ({
               <div className="flex flex-col">
                 <span className="text-sm font-semibold text-gray-700">{col}</span>
                 {/* Placeholder for variable type/range */}
-                <span className="text-[10px] text-gray-400 mt-0.5">Numeric / Text</span>
+                <span className="text-[10px] text-gray-400 mt-0.5">{t('graph.variables.numericText')}</span>
               </div>
             </div>
             <div className="text-gray-300 group-hover:text-gray-500 transition-colors">
@@ -79,7 +81,7 @@ const VariablesSidebar = ({
         ))}
         {columns.length === 0 && (
           <div className="text-center text-gray-400 text-sm mt-8 px-4">
-            No variables found. Add a dataset to see variables.
+            {t('graph.variables.empty')}
           </div>
         )}
       </div>
