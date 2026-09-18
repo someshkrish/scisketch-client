@@ -75,12 +75,27 @@ export default function AuthPage() {
 
     return (
         <div
-            className="flex min-h-screen items-center justify-center px-6 py-8 md:px-10 lg:px-16"
+            className="relative flex min-h-screen items-center justify-center overflow-hidden px-6 py-8 md:px-10 lg:px-16"
             style={{
                 background: 'linear-gradient(135deg, #F2F6F3 0%, #D9E7E0 42%, #EDF2E8 100%)',
             }}
         >
-                <section className="w-full max-w-md mx-auto">
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                        backgroundImage: [
+                            "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cg fill='none' stroke='%232D4A3E' stroke-opacity='0.06' stroke-width='1'%3E%3Cpath d='M0 110 L110 0 L220 110 L110 220 Z'/%3E%3Cpath d='M110 0 L220 110 L110 220 L0 110 Z' transform='translate(0 0) scale(0.55)' transform-origin='110 110'/%3E%3C/g%3E%3C/svg%3E\")",
+                            'radial-gradient(circle at 12% 15%, rgba(47,143,106,0.16) 0%, rgba(47,143,106,0) 55%)',
+                            'radial-gradient(circle at 88% 20%, rgba(45,74,62,0.14) 0%, rgba(45,74,62,0) 50%)',
+                            'radial-gradient(circle at 85% 85%, rgba(76,175,142,0.18) 0%, rgba(76,175,142,0) 55%)',
+                            'radial-gradient(circle at 8% 90%, rgba(45,74,62,0.12) 0%, rgba(45,74,62,0) 50%)',
+                        ].join(', '),
+                        backgroundSize: '220px 220px, auto, auto, auto, auto',
+                        backgroundRepeat: 'repeat, no-repeat, no-repeat, no-repeat, no-repeat',
+                    }}
+                />
+                <section className="relative w-full max-w-md mx-auto">
                     <div className="w-full max-w-md">
                         <div className="rounded-[28px] border border-black/5 bg-white p-6 shadow-[0_18px_60px_rgba(0,0,0,0.08)]">
                             <div className="flex justify-between items-center">
