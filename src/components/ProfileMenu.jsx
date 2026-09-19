@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LogOut, User2, ShieldCheck } from 'lucide-react';
+import { LogOut, Settings, Building2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
+import { useI18n } from '@/features/i18n';
+import { WorkspacePickerPopup } from '@/features/organization';
+import { runGuarded } from '@/utils/unsavedChangesGuard';
 import { brand, profile as profileColors } from '@/theme/colors';
 
 function getInitials(name) {
@@ -17,18 +20,13 @@ function getInitials(name) {
 export default function ProfileMenu({ profile, className = '', screenRightOffset = 16 }) {
     const navigate = useNavigate();
     const { logout } = useAuth();
+    const { t } = useI18n();
     const [open, setOpen] = useState(false);
+    const [workspacePickerOpen, setWorkspacePickerOpen] = useState(false);
     const menuRef = useRef(null);
     const buttonRef = useRef(null);
     const panelRef = useRef(null);
     const [panelPosition, setPanelPosition] = useState({ top: 0, right: screenRightOffset });
-
-    const providerLabel = useMemo(() => {
-        if (!profile?.providers?.length) return 'Manual';
-        return profile.providers
-            .map(provider => provider.charAt(0) + provider.slice(1).toLowerCase())
-            .join(', ');
-    }, [profile]);
 
     useEffect(() => {
         const handlePointerDown = (event) => {
@@ -72,6 +70,16 @@ export default function ProfileMenu({ profile, className = '', screenRightOffset
         navigate('/login', { replace: true });
     };
 
+    const goToAccountSettings = () => {
+        setOpen(false);
+        runGuarded(() => navigate('/dashboard/account'));
+    };
+
+    const openSwitchWorkspace = () => {
+        setOpen(false);
+        runGuarded(() => setWorkspacePickerOpen(true));
+    };
+
     return (
         <div className={`relative z-[60] ${className}`} ref={menuRef}>
             <button
@@ -105,8 +113,7 @@ export default function ProfileMenu({ profile, className = '', screenRightOffset
                 )}
             </button>
 
-            {open && (
-                createPortal(
+            {open && createPortal(
                     <div
                         ref={panelRef}
                         className="fixed w-[280px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border z-[140]"
@@ -151,15 +158,26 @@ export default function ProfileMenu({ profile, className = '', screenRightOffset
                             </div>
                         </div>
 
-                        <div className="px-4 py-2.5 space-y-1.5">
-                            <div className="flex items-center gap-2.5 text-[11px]" style={{ color: profileColors.menuSubtext }}>
-                                <User2 className="w-3 h-3" style={{ color: profileColors.menuMetaIcon }} />
-                                <span>Signed in profile</span>
-                            </div>
-                            <div className="flex items-center gap-2.5 text-[11px]" style={{ color: profileColors.menuSubtext }}>
-                                <ShieldCheck className="w-3 h-3" style={{ color: profileColors.menuMetaIcon }} />
-                                <span>{providerLabel}</span>
-                            </div>
+                        <div className="mx-4 h-px" style={{ background: profileColors.menuRule }} />
+
+                        <div className="px-2 py-2">
+                            {[
+                                { icon: <Settings className="w-3.5 h-3.5" />, label: t('commandPalette.accountSettings'), onClick: goToAccountSettings },
+                                { icon: <Building2 className="w-3.5 h-3.5" />, label: t('nav.switchWorkspace'), onClick: openSwitchWorkspace },
+                            ].map(item => (
+                                <button
+                                    key={item.label}
+                                    type="button"
+                                    onClick={item.onClick}
+                                    className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-[0.8rem] font-medium transition-colors text-left"
+                                    style={{ background: 'transparent', color: profileColors.menuText }}
+                                    onMouseEnter={(event) => { event.currentTarget.style.background = profileColors.menuItemHoverBg; }}
+                                    onMouseLeave={(event) => { event.currentTarget.style.background = 'transparent'; }}
+                                >
+                                    {item.icon}
+                                    <span>{item.label}</span>
+                                </button>
+                            ))}
                         </div>
 
                         <div className="mx-4 h-px" style={{ background: profileColors.menuRule }} />
@@ -181,12 +199,19 @@ export default function ProfileMenu({ profile, className = '', screenRightOffset
                                 }}
                             >
                                 <LogOut className="w-3.5 h-3.5" />
-                                Sign out
+                                {t('nav.signOut')}
                             </button>
                         </div>
                     </div>,
                     document.body
-                )
+                )}
+
+            {workspacePickerOpen && createPortal(
+                <WorkspacePickerPopup
+                    onClose={() => setWorkspacePickerOpen(false)}
+                    onSwitched={() => { setWorkspacePickerOpen(false); navigate('/dashboard'); }}
+                />,
+                document.body
             )}
         </div>
     );

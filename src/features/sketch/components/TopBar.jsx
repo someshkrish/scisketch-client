@@ -1,10 +1,9 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { AiOutlineCloudUpload, AiOutlineCloudSync, AiOutlineCloud } from "react-icons/ai";
 import { IoMdRedo, IoMdUndo } from "react-icons/io";
 import { MdOutlineMenu } from "react-icons/md";
 import { Download, RefreshCw, Globe, FileText } from "lucide-react";
 import { useAuth } from "@/features/auth";
-import { brand } from "@/theme/colors";
 import ProfileMenu from "@/components/ProfileMenu";
 import { Tooltip } from "@/components/ui";
 import { useNavigate } from "react-router-dom";
@@ -183,8 +182,6 @@ export default function TopNav({
                 className={`absolute ${showRuler ? "top-6" : "top-3"} ${showRuler ? "right-6" : "right-3"} z-40 flex h-[42px] items-center gap-3 rounded-xl px-2 py-2 backdrop-blur-2xl shadow-[0_0_12px_0_rgba(0,0,0,0.15)]`}
                 style={{ background: 'rgba(255,255,255,0.78)' }}
             >
-                <LanguageSwitcher menuAlign="end" />
-
                 {onPublishClick && (
                     <button
                         type="button"
@@ -219,6 +216,8 @@ export default function TopNav({
                     <Download size={14} />
                     Export
                 </button>
+
+                <LanguageSwitcher menuAlign="end" iconOnly />
 
                 {/* No account yet while anonymous -- profile is null until AuthContext's
                     getMe() resolves against a real session, nothing to show here. */}

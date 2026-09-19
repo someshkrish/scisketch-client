@@ -1,22 +1,19 @@
 import { useState, useRef, useEffect } from 'react';
-import { Search, ChevronDown, LogOut, User, Building2 } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useAuth } from '@/features/auth';
-import { WorkspacePickerPopup } from '@/features/organization';
 import { useCommandPalette } from '@/features/commandPalette';
 import { useI18n, LanguageSwitcher } from '@/features/i18n';
 import { useNavigate, useLocation } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
+import ProfileMenu from '@/components/ProfileMenu';
 
 export default function TopNavBar() {
-    const { profile, logout } = useAuth();
+    const { profile } = useAuth();
     const { openPalette } = useCommandPalette();
     const { t } = useI18n();
     const navigate = useNavigate();
     const location = useLocation();
-    const [profileOpen, setProfileOpen] = useState(false);
-    const [workspacePickerOpen, setWorkspacePickerOpen] = useState(false);
-    const profileRef = useRef(null);
 
     const navLinks = [
         { labelKey: 'nav.gallery',            activeOn: ['/dashboard'] },
@@ -57,23 +54,7 @@ export default function TopNavBar() {
         return () => window.removeEventListener('resize', updateUnderline);
     }, [activeIndex]);
 
-    useEffect(() => {
-        function handleClickOutside(e) {
-            if (profileRef.current && !profileRef.current.contains(e.target)) {
-                setProfileOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
-
-    const handleLogout = async () => {
-        await logout();
-        navigate('/login');
-    };
-
     return (
-        <>
         <header style={{
             position: 'fixed',
             top: 0,
@@ -191,148 +172,9 @@ export default function TopNavBar() {
                 <NotificationBell />
 
                 {/* Profile */}
-                <div ref={profileRef} style={{ position: 'relative' }}>
-                    <button
-                        id="topbar-profile-btn"
-                        onClick={() => setProfileOpen(v => !v)}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            background: dashboard.sidebarBg,
-                            border: 'none',
-                            cursor: 'pointer',
-                            borderRadius: '20px',
-                            padding: '5px 10px 5px 5px',
-                            transition: 'background 0.15s',
-                        }}
-                        onMouseEnter={e => e.currentTarget.style.background = dashboard.sidebarActiveBg}
-                        onMouseLeave={e => e.currentTarget.style.background = dashboard.sidebarBg}
-                    >
-                        {profile?.avatarUrl ? (
-                            <img
-                                src={profile.avatarUrl}
-                                alt="Profile"
-                                style={{
-                                    width: '28px',
-                                    height: '28px',
-                                    borderRadius: '50%',
-                                    objectFit: 'cover',
-                                }}
-                            />
-                        ) : (
-                            <div style={{
-                                width: '28px',
-                                height: '28px',
-                                borderRadius: '50%',
-                                background: `linear-gradient(135deg, ${brand.accent}, ${brand.primary})`,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                            }}>
-                                <span style={{
-                                    fontFamily: 'Manrope, sans-serif',
-                                    fontSize: '11px',
-                                    fontWeight: 700,
-                                    color: '#fff',
-                                }}>
-                                    {profile?.displayName?.[0]?.toUpperCase() ?? 'U'}
-                                </span>
-                            </div>
-                        )}
-                        <span style={{
-                            fontFamily: 'Inter, sans-serif',
-                            fontSize: '13px',
-                            fontWeight: 500,
-                            color: brand.primary,
-                            maxWidth: '90px',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                        }}>
-                            {profile?.displayName ?? 'Account'}
-                        </span>
-                        <ChevronDown size={12} color={brand.primary} style={{ opacity: 0.6 }} />
-                    </button>
-
-                    {profileOpen && (
-                        <div style={{
-                            position: 'absolute',
-                            top: 'calc(100% + 8px)',
-                            right: 0,
-                            background: dashboard.menuBg,
-                            borderRadius: '10px',
-                            boxShadow: dashboard.menuShadow,
-                            minWidth: '180px',
-                            overflow: 'hidden',
-                            zIndex: 200,
-                        }}>
-                            <div style={{ padding: '12px 16px', borderBottom: `1px solid ${brand.border}` }}>
-                                <p style={{ margin: 0, fontFamily: 'Manrope, sans-serif', fontSize: '13px', fontWeight: 600, color: brand.primary }}>
-                                    {profile?.displayName}
-                                </p>
-                                <p style={{ margin: '2px 0 0', fontFamily: 'Inter, sans-serif', fontSize: '12px', color: dashboard.sidebarInactiveText }}>
-                                    {profile?.email}
-                                </p>
-                            </div>
-                            <div style={{ padding: '6px' }}>
-                                {[
-                                    { icon: <User size={14} />, labelKey: 'commandPalette.accountSettings', onClick: () => { setProfileOpen(false); navigate('/dashboard/account'); } },
-                                    { icon: <Building2 size={14} />, labelKey: 'nav.switchWorkspace', onClick: () => { setProfileOpen(false); setWorkspacePickerOpen(true); } },
-                                ].map(item => (
-                                    <button key={item.labelKey} onClick={item.onClick} style={menuItemStyle(false)}>
-                                        {item.icon}
-                                        <span>{t(item.labelKey)}</span>
-                                    </button>
-                                ))}
-                                <button onClick={handleLogout} style={menuItemStyle(true)}>
-                                    <LogOut size={14} />
-                                    <span>{t('nav.signOut')}</span>
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                </div>
+                {profile && <ProfileMenu profile={profile} screenRightOffset={16} />}
             </div>
         </header>
-        {workspacePickerOpen && (
-            <WorkspacePickerPopup
-                onClose={() => setWorkspacePickerOpen(false)}
-                onSwitched={() => { setWorkspacePickerOpen(false); navigate('/dashboard'); }}
-            />
-        )}
-        </>
     );
 }
 
-const iconBtnStyle = {
-    background: 'none',
-    border: 'none',
-    cursor: 'pointer',
-    width: '34px',
-    height: '34px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: '8px',
-    transition: 'background 0.15s',
-};
-
-function menuItemStyle(danger) {
-    return {
-        display: 'flex',
-        alignItems: 'center',
-        gap: '10px',
-        width: '100%',
-        background: 'none',
-        border: 'none',
-        cursor: 'pointer',
-        padding: '9px 12px',
-        borderRadius: '6px',
-        fontFamily: 'Inter, sans-serif',
-        fontSize: '13px',
-        color: danger ? dashboard.menuDanger : brand.primary,
-        textAlign: 'left',
-        transition: 'background 0.12s',
-    };
-}

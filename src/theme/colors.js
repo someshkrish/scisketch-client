@@ -284,6 +284,7 @@ export const profile = {
   menuSubtext: '#5E6C65',
   menuRule: '#E3E9E3',
   menuMetaIcon: '#6B7B72',
+  menuItemHoverBg: '#EEF3EE',
   actionBg: brand.primary,
   actionHover: brand.primaryHover,
   actionText: brand.white,

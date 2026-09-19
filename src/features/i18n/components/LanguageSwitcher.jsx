@@ -15,7 +15,7 @@ import { useI18n } from '@/features/i18n/I18nContext';
  * container (the "Try our editor" dropdown earlier this session clipped for exactly
  * this reason when left un-aligned).
  */
-export default function LanguageSwitcher({ menuAlign = 'end', buttonClassName = '' }) {
+export default function LanguageSwitcher({ menuAlign = 'end', buttonClassName = '', iconOnly = false }) {
     const { locale, locales, setLocale } = useI18n();
     const [open, setOpen] = useState(false);
     const [position, setPosition] = useState({ top: 0, left: 0, width: 0 });
@@ -81,7 +81,20 @@ export default function LanguageSwitcher({ menuAlign = 'end', buttonClassName = 
                 type="button"
                 onClick={() => setOpen(v => !v)}
                 className={buttonClassName}
-                style={{
+                aria-label={`Language: ${current.nativeName}`}
+                title={`Language: ${current.nativeName}`}
+                style={iconOnly ? {
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: dashboard.searchBg,
+                    border: 'none',
+                    borderRadius: '999px',
+                    width: '32px',
+                    height: '32px',
+                    cursor: 'pointer',
+                    color: dashboard.searchText,
+                } : {
                     display: 'flex',
                     alignItems: 'center',
                     gap: '6px',
@@ -97,12 +110,16 @@ export default function LanguageSwitcher({ menuAlign = 'end', buttonClassName = 
                 }}
             >
                 <Languages size={14} color={dashboard.searchText} />
-                <span>{current.nativeName}</span>
-                <ChevronDown size={12} color={dashboard.searchText} style={{
-                    opacity: 0.7,
-                    transform: open ? 'rotate(180deg)' : 'none',
-                    transition: 'transform 0.18s',
-                }} />
+                {!iconOnly && (
+                    <>
+                        <span>{current.nativeName}</span>
+                        <ChevronDown size={12} color={dashboard.searchText} style={{
+                            opacity: 0.7,
+                            transform: open ? 'rotate(180deg)' : 'none',
+                            transition: 'transform 0.18s',
+                        }} />
+                    </>
+                )}
             </button>
 
             {open && createPortal(
