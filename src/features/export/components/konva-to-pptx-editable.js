@@ -55,11 +55,11 @@ const solidFillXml = (color, opacity=1, grayscale=false) => {
 /* Raster helpers                           */
 /* ───────────────────────────────────────── */
 
-const konvaNodeToPng = (node, grayscale = false) => {
+const konvaNodeToPng = (node, grayscale = false, pixelRatio = 2) => {
   return new Promise((resolve) => {
     let dataURL = node.toDataURL({
       mimeType: "image/png",
-      pixelRatio: 2
+      pixelRatio
     });
 
     if (grayscale) {
@@ -345,7 +345,8 @@ export const generateEditableSlideXml = async (
   stage,
   EMU_W,
   EMU_H,
-  grayscale = false
+  grayscale = false,
+  pixelRatio = 2
 ) => {
 
 
@@ -387,7 +388,7 @@ export const generateEditableSlideXml = async (
       type === "Wedge" ||
       type === "Arc"
     ) {
-      const bytesAsBase64 = await konvaNodeToPng(node, grayscale);
+      const bytesAsBase64 = await konvaNodeToPng(node, grayscale, pixelRatio);
 
       mediaCounter++;
       const rId = `rId${mediaCounter + 1}`;

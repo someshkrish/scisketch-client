@@ -578,7 +578,7 @@ export const ExportRendererPage = () => {
         };
       },
 
-      capturePptxSlide: async ({ grayscale }) => {
+      capturePptxSlide: async ({ grayscale, pixelRatio }) => {
         if (!stageRef.current) {
            throw new Error('Stage not ready in capturePptxSlide.');
         }
@@ -602,7 +602,8 @@ export const ExportRendererPage = () => {
           stage,
           EMU_W,
           EMU_H,
-          grayscale
+          grayscale,
+          pixelRatio
         );
 
         return { xml, mediaFiles };

@@ -24,6 +24,13 @@ import {
 
 const SCREEN_DPI   = 96;
 const DPI_MARKERS  = [72, 150, 300, 600];
+const PPTX_QUALITY_MARKERS = [96, 192, 300, 600];
+const PPTX_QUALITY_LABEL_KEYS = {
+  96:  "export.modal.pptxQuality.standard",
+  192: "export.modal.pptxQuality.high",
+  300: "export.modal.pptxQuality.presentationPrint",
+  600: "export.modal.pptxQuality.maximum",
+};
 const COLOR_SPACES = ["RGB (Screen)", "Grayscale"];
 
 const EXPORT_MODES = [
@@ -165,11 +172,22 @@ const CustomSelect = ({ value, onChange, options }) => {
 // are shown but disabled rather than hidden, so a free user can SEE that
 // higher resolutions exist. This is presentation only: ExportService clamps
 // server-side regardless of what this slider allows.
-const DpiSlider = ({ dpi, onChange, maxDpi = 600 }) => {
+const nearestMarker = (value, markers) =>
+  markers.reduce((best, m) => (Math.abs(m - value) < Math.abs(best - value) ? m : best), markers[0]);
+
+const DpiSlider = ({ dpi, onChange, maxDpi = 600, markers = DPI_MARKERS, labelForMarker = null, discrete = false }) => {
   const { t } = useI18n();
   const min = 72, max = 600;
-  const pct = ((dpi - min) / (max - min)) * 100;
-  const allowedPct = ((maxDpi - min) / (max - min)) * 100;
+  const unlocked = markers.filter((m) => m <= maxDpi);
+  // Discrete tiers are laid out as evenly spaced stops (index scale) rather than on the
+  // 72-600 numeric scale, where 96/192/300 crowd together and their labels collide.
+  const lastIdx = markers.length - 1;
+  const stopPct = (i) => (lastIdx > 0 ? (i / lastIdx) * 100 : 0);
+  const activeIdx = discrete ? markers.indexOf(nearestMarker(dpi, markers)) : 0;
+  const pct = discrete ? stopPct(activeIdx) : ((dpi - min) / (max - min)) * 100;
+  const allowedPct = discrete
+    ? stopPct(Math.max(unlocked.length - 1, 0))
+    : ((maxDpi - min) / (max - min)) * 100;
   return (
     <div className="space-y-3">
       <div className="relative h-1.5 rounded-full bg-gray-200">
@@ -179,27 +197,39 @@ const DpiSlider = ({ dpi, onChange, maxDpi = 600 }) => {
             style={{ left: `${allowedPct}%`, right: 0 }} />
         )}
         <div className="absolute top-0 left-0 h-full rounded-full bg-[#2F8F6A]" style={{ width: `${pct}%` }} />
-        <input type="range" min={min} max={maxDpi} value={dpi}
-          onChange={(e) => onChange(Number(e.target.value))}
-          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+        {discrete ? (
+          <input type="range" min={0} max={lastIdx} step={1} value={activeIdx}
+            onChange={(e) => {
+              const i = Math.min(Number(e.target.value), Math.max(unlocked.length - 1, 0));
+              onChange(markers[i]);
+            }}
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+        ) : (
+          <input type="range" min={min} max={maxDpi} value={dpi}
+            onChange={(e) => onChange(Number(e.target.value))}
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+        )}
         <div className="absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-[3px] border-[#2F8F6A] shadow-md pointer-events-none"
           style={{ left: `calc(${pct}% - 8px)` }} />
       </div>
-      <div className="relative h-4">
-        {DPI_MARKERS.map((m) => {
-          const mp = ((m - min) / (max - min)) * 100;
+      <div className={`relative ${discrete ? "h-8" : "h-4"}`}>
+        {markers.map((m, i) => {
+          const mp = discrete ? stopPct(i) : ((m - min) / (max - min)) * 100;
           const locked = m > maxDpi;
+          const anchor = !discrete ? "-translate-x-1/2"
+            : i === 0 ? "text-left" : i === lastIdx ? "-translate-x-full text-right" : "-translate-x-1/2 text-center";
+          const label = labelForMarker ? labelForMarker(m) : `${m}${m === 300 ? " ★" : ""}`;
           return (
             <button type="button" key={m} disabled={locked}
               onClick={() => !locked && onChange(m)}
-              title={locked ? t('export.modal.dpiNeedsHigherPlan', { dpi: m }) : undefined}
-              className={`absolute text-[10px] font-medium -translate-x-1/2 transition-colors ${
+              title={locked ? (labelForMarker ? t('export.modal.pptxQualityLocked', { tier: label }) : t('export.modal.dpiNeedsHigherPlan', { dpi: m })) : undefined}
+              className={`absolute text-[10px] font-medium transition-colors ${discrete ? "max-w-[5.5rem] leading-tight" : ""} ${anchor} ${
                 locked
                   ? "text-gray-300 cursor-not-allowed"
                   : dpi === m ? "text-[#2F8F6A] font-bold" : "text-gray-400 hover:text-[#2F8F6A]"
               }`}
               style={{ left: `${mp}%` }}>
-              {m}{m === 300 ? " ★" : ""}
+              {label}
             </button>
           );
         })}
@@ -301,6 +331,16 @@ const ExportModal = ({
   const [progress,   setProgress]   = useState(null);
   const [pdfQuality, setPdfQuality] = useState("High");
   const [errorDialog, setErrorDialog] = useState(null);
+
+  // Entering pptx mode snaps the shared dpi to the displayed quality tier, so
+  // what is shown is exactly what gets sent (150 → nearest marker → 192 "High").
+  // Snaps to the nearest *unlocked* tier — never a clamped non-tier value.
+  useEffect(() => {
+    if (mode === 'pptx') {
+      const unlocked = PPTX_QUALITY_MARKERS.filter((m) => m <= maxExportDpi);
+      setDpi((d) => nearestMarker(d, unlocked.length ? unlocked : [PPTX_QUALITY_MARKERS[0]]));
+    }
+  }, [mode, maxExportDpi]);
 
   const PDF_QUALITY_OPTIONS = ["High", "Medium", "Compact"];
   const PDF_QUALITY_MAP     = { High: 0.92, Medium: 0.85, Compact: 0.75 };
@@ -564,24 +604,34 @@ const ExportModal = ({
             </div>
           )}
 
-          {/* DPI — hidden for pptx (editable mode has no raster, DPI irrelevant) */}
-          {mode !== "pptx" && (
-            <div className="mb-6">
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">{t('export.modal.resolution')}</label>
-                <span className="bg-[#2D4A3E] text-white text-xs font-bold px-2.5 py-1 rounded-md">{t('export.modal.dpiValue', { dpi })}</span>
-              </div>
-              <p className="text-[11px] text-gray-400 mb-3">
-                {t('export.modal.dpiHint')}
-              </p>
-              <DpiSlider dpi={dpi} onChange={setDpi} maxDpi={maxExportDpi} />
-              {maxExportDpi < 600 && (
-                <p className="text-[11px] text-gray-500 mt-2">
-                  {t('export.modal.planDpiLimitPrefix', { planSuffix: planName ? ` ${planName}` : "" })}<strong>{t('export.modal.dpiValue', { dpi: maxExportDpi })}</strong>{t('export.modal.planDpiLimitSuffix')}
-                </p>
-              )}
+          {/* Quality — tier-based for pptx, numeric DPI otherwise */}
+          <div className="mb-6">
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">
+                {mode === "pptx" ? t('export.modal.pptxQualityHeading') : t('export.modal.resolution')}
+              </label>
+              <span className="bg-[#2D4A3E] text-white text-xs font-bold px-2.5 py-1 rounded-md">
+                {mode === "pptx" && PPTX_QUALITY_LABEL_KEYS[dpi]
+                  ? t(PPTX_QUALITY_LABEL_KEYS[dpi])
+                  : t('export.modal.dpiValue', { dpi })}
+              </span>
             </div>
-          )}
+            <p className="text-[11px] text-gray-400 mb-3">
+              {mode === "pptx" ? t('export.modal.pptxQualityHint') : t('export.modal.dpiHint')}
+            </p>
+            {mode === "pptx" ? (
+              <DpiSlider dpi={dpi} onChange={setDpi} maxDpi={maxExportDpi} discrete
+                markers={PPTX_QUALITY_MARKERS}
+                labelForMarker={(m) => t(PPTX_QUALITY_LABEL_KEYS[m])} />
+            ) : (
+              <DpiSlider dpi={dpi} onChange={setDpi} maxDpi={maxExportDpi} />
+            )}
+            {maxExportDpi < 600 && (
+              <p className="text-[11px] text-gray-500 mt-2">
+                {t('export.modal.planDpiLimitPrefix', { planSuffix: planName ? ` ${planName}` : "" })}<strong>{t('export.modal.dpiValue', { dpi: maxExportDpi })}</strong>{t('export.modal.planDpiLimitSuffix')}
+              </p>
+            )}
+          </div>
 
           {/* PPTX info banner */}
           {mode === "pptx" && (

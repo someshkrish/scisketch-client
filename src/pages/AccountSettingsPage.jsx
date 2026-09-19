@@ -1,12 +1,19 @@
-import { useMemo, useRef, useState } from 'react';
-import { Camera, Check, Lock, Mail, KeyRound } from 'lucide-react';
+import { useMemo, useRef, useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
+import { Camera, Check, Lock, Mail, KeyRound, HardDrive } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useAuth } from '@/features/auth';
 import { OAUTH_PROVIDERS, providerLabel } from '@/features/auth/providerIcons';
 import { evaluatePassword, strengthLabelKey, PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from '@/features/auth/passwordPolicy';
-import { setPassword as setPasswordApi, uploadAvatar as uploadAvatarApi } from '@/services';
+import {
+    setPassword as setPasswordApi,
+    uploadAvatar as uploadAvatarApi,
+    getCloudConnections,
+    disconnectCloud,
+    startCloudConnect,
+} from '@/services';
 import { useI18n, LanguageSwitcher } from '@/features/i18n';
-import { PasswordStrengthMeter } from '@/components/ui';
+import { ConfirmDialog, MessageBox, PasswordStrengthMeter } from '@/components/ui';
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
@@ -144,6 +151,79 @@ function PasswordField({ value, onChange, placeholder }) {
     );
 }
 
+/** One provider row inside the "Connected storage" card. `configured=false` means the
+ * backend has no credentials for it (feature off) — show it but disable the action.
+ * `icon` is a rendered node (not a component) so lint sees it as used. */
+function CloudStorageRow({ icon, label, connected, configured, accountEmail, isLast, onConnect, onDisconnect }) {
+    const { t } = useI18n();
+    return (
+        <div style={{
+            display: 'flex', alignItems: 'center', gap: '14px', padding: '16px 24px',
+            borderBottom: isLast ? 'none' : `1px solid ${brand.border}`,
+        }}>
+            <div style={{
+                width: '34px', height: '34px', borderRadius: '9px', flexShrink: 0,
+                background: dashboard.searchBg, display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+                {icon}
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '13.5px', color: dashboard.sectionTitle }}>
+                    {label}
+                </div>
+                {connected && accountEmail && (
+                    <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '11.5px', color: dashboard.sectionSubtitle, marginTop: '2px' }}>
+                        {accountEmail}
+                    </div>
+                )}
+                {!configured && (
+                    <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '11.5px', color: dashboard.sectionSubtitle, marginTop: '2px' }}>
+                        {t('cloud.notConfigured')}
+                    </div>
+                )}
+            </div>
+            {connected ? (
+                <>
+                    <span style={{
+                        display: 'flex', alignItems: 'center', gap: '5px',
+                        fontFamily: 'Inter, sans-serif', fontSize: '12px', fontWeight: 600, color: brand.accent,
+                        background: 'rgba(47,143,106,0.12)', borderRadius: '999px', padding: '4px 10px',
+                    }}>
+                        <Check size={12} strokeWidth={2.5} /> {t('cloud.connected')}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={onDisconnect}
+                        style={{
+                            fontFamily: 'Inter, sans-serif', fontSize: '12px', fontWeight: 600,
+                            color: '#B91C1C', background: 'transparent', border: `1px solid ${brand.border}`,
+                            borderRadius: '9px', padding: '6px 12px', cursor: 'pointer',
+                        }}
+                    >
+                        {t('cloud.disconnect')}
+                    </button>
+                </>
+            ) : (
+                <button
+                    type="button"
+                    onClick={onConnect}
+                    disabled={!configured}
+                    style={{
+                        fontFamily: 'Inter, sans-serif', fontSize: '12px', fontWeight: 600,
+                        color: configured ? '#fff' : dashboard.sectionSubtitle,
+                        background: configured ? brand.primary : 'transparent',
+                        border: `1px solid ${configured ? brand.primary : brand.border}`,
+                        borderRadius: '9px', padding: '6px 14px',
+                        cursor: configured ? 'pointer' : 'not-allowed', opacity: configured ? 1 : 0.6,
+                    }}
+                >
+                    {t('cloud.connect')}
+                </button>
+            )}
+        </div>
+    );
+}
+
 /**
  * Account Settings -- linked OAuth accounts (read-only, from AuthProfile.providers) plus
  * a set-or-change-password form (see AuthService.setOrChangePassword). One form serves
@@ -155,18 +235,83 @@ function PasswordField({ value, onChange, placeholder }) {
 export default function AccountSettingsPage() {
     const { profile, refreshSession } = useAuth();
     const { t } = useI18n();
+    const location = useLocation();
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
+    // Stores which message to show (not the translated text): after the OAuth redirect this page
+    // mounts before the i18n bundle has loaded, so a string translated in an effect would stick as a raw key.
+    const [cloudNotice, setCloudNotice] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [avatarUploading, setAvatarUploading] = useState(false);
     const [avatarCacheBust, setAvatarCacheBust] = useState(null);
+    const [cloudConnections, setCloudConnections] = useState([]);
+    const [disconnectTarget, setDisconnectTarget] = useState(null);
+    const [cloudBusy, setCloudBusy] = useState(false);
     const passwordCheck = useMemo(
         () => evaluatePassword(newPassword, { email: profile?.email, displayName: profile?.displayName }),
         [newPassword, profile?.email, profile?.displayName]
     );
+
+    // OAuth round trip lands back on /dashboard/account?cloud=connected|error&provider=… —
+    // surface it once, then strip the params so a refresh doesn't replay the banner.
+    useEffect(() => {
+        const params = new URLSearchParams(location.search);
+        const cloudStatus = params.get('cloud');
+        if (cloudStatus === 'connected') {
+            setCloudNotice({ type: 'success', key: 'cloud.connectSuccess', provider: params.get('provider') });
+        } else if (cloudStatus === 'error') {
+            setCloudNotice({ type: 'error', key: 'cloud.connectError', provider: params.get('provider') });
+        }
+        if (cloudStatus) {
+            window.history.replaceState({}, '', location.pathname);
+            refreshCloudConnections();
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.pathname]);
+
+    const refreshCloudConnections = async () => {
+        try {
+            setCloudConnections(await getCloudConnections());
+        } catch {
+            // Feature unconfigured / network issue — rows just show their default state.
+            setCloudConnections([]);
+        }
+    };
+
+    useEffect(() => {
+        if (profile) refreshCloudConnections();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [profile?.id]);
+
+    const cloudProviderLabel = (provider) =>
+        t(String(provider).toUpperCase().startsWith('ONE') ? 'cloud.provider.oneDrive' : 'cloud.provider.googleDrive');
+
+    const cloudRow = (providerName) => cloudConnections.find((c) => c.provider === providerName) || {};
+
+    const handleConnect = (provider) => {
+        setCloudBusy(true);
+        startCloudConnect(provider, '/dashboard/account');
+    };
+
+    const handleDisconnect = async () => {
+        if (!disconnectTarget) return;
+        setCloudBusy(true);
+        setCloudNotice(null);
+        const target = disconnectTarget;
+        try {
+            await disconnectCloud(target);
+            setCloudNotice({ type: 'success', key: 'cloud.disconnectSuccess', provider: target });
+            await refreshCloudConnections();
+        } catch {
+            setCloudNotice({ type: 'error', key: 'cloud.disconnectError', provider: target });
+        } finally {
+            setCloudBusy(false);
+            setDisconnectTarget(null);
+        }
+    };
 
     if (!profile) {
         return (
@@ -276,6 +421,17 @@ export default function AccountSettingsPage() {
                     </div>
                 )}
 
+                {cloudNotice && (
+                    <MessageBox
+                        visible
+                        mode="toast"
+                        type={cloudNotice.type}
+                        position="top-right"
+                        message={t(cloudNotice.key, { provider: cloudProviderLabel(cloudNotice.provider) })}
+                        onClose={() => setCloudNotice(null)}
+                    />
+                )}
+
                 <SectionCard title={t('account.linkedAccounts.title')} description={t('account.linkedAccounts.description')}>
                     {OAUTH_PROVIDERS.map(({ id, label, icon: Icon }) => (
                         <LinkedAccountRow
@@ -321,12 +477,47 @@ export default function AccountSettingsPage() {
                     </form>
                 </SectionCard>
 
+                <SectionCard title={t('cloud.title')} description={t('cloud.description')}>
+                    <CloudStorageRow
+                        icon={<HardDrive className="h-4 w-4" />}
+                        label={t('cloud.provider.googleDrive')}
+                        connected={!!cloudRow('GOOGLE_DRIVE').connected}
+                        configured={cloudRow('GOOGLE_DRIVE').configured !== false}
+                        accountEmail={cloudRow('GOOGLE_DRIVE').accountEmail}
+                        isLast={false}
+                        onConnect={() => handleConnect('GOOGLE_DRIVE')}
+                        onDisconnect={() => setDisconnectTarget('GOOGLE_DRIVE')}
+                    />
+                    <CloudStorageRow
+                        icon={<HardDrive className="h-4 w-4" />}
+                        label={t('cloud.provider.oneDrive')}
+                        connected={!!cloudRow('ONEDRIVE').connected}
+                        configured={!!cloudRow('ONEDRIVE').configured}
+                        isLast
+                        onConnect={() => {}}
+                        onDisconnect={() => {}}
+                    />
+                </SectionCard>
+
                 <SectionCard title={t('account.language.title')} description={t('account.language.description')}>
                     <div style={{ padding: '16px 24px' }}>
                         <LanguageSwitcher menuAlign="start" />
                     </div>
                 </SectionCard>
             </div>
+
+            <ConfirmDialog
+                visible={!!disconnectTarget}
+                variant="warning"
+                title={t('cloud.disconnectConfirmTitle', { provider: cloudProviderLabel(disconnectTarget) })}
+                message={t('cloud.disconnectConfirmMessage', { provider: cloudProviderLabel(disconnectTarget) })}
+                saving={cloudBusy}
+                onBackdropClick={() => !cloudBusy && setDisconnectTarget(null)}
+                actions={[
+                    { label: t('common.cancel'), variant: 'secondary', onClick: () => setDisconnectTarget(null) },
+                    { label: t('cloud.disconnect'), variant: 'danger', onClick: handleDisconnect },
+                ]}
+            />
         </div>
     );
 }
