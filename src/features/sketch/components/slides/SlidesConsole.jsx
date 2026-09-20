@@ -2,6 +2,8 @@ import { useState, useCallback } from "react";
 import { Plus, Play, ChevronUp, ChevronDown } from "lucide-react";
 import SlidesList from "./SlidesList";
 import { tw } from '@/theme/colors';
+import { Tooltip } from '@/components/ui';
+import { useI18n } from '@/features/i18n';
 
 export default function SlidesConsole({
   slides = [],
@@ -13,8 +15,10 @@ export default function SlidesConsole({
   onSelect,
   onDelete,
   onMove,
-  onRename
+  onRename,
+  onPlay
 }) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(true);
   const [openMenuSlideId, setOpenMenuSlideId] = useState(null);
     
@@ -61,7 +65,9 @@ export default function SlidesConsole({
         {/* 3. THE ICONS: shrink-0 ensures they never get squashed */}
         <div className="flex items-center gap-1 shrink-0">
           <IconButton onClick={onAdd}><Plus size={16} /></IconButton>
-          <IconButton><Play size={14} /></IconButton>
+          <Tooltip label={t('slides.play.tooltip')}>
+            <IconButton onClick={onPlay}><Play size={14} /></IconButton>
+          </Tooltip>
           <IconButton onClick={() => setExpanded(v => !v)}>
             {expanded ? <ChevronUp size={21} /> : <ChevronDown size={21} />}
           </IconButton>

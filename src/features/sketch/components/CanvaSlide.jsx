@@ -48,6 +48,7 @@ export function CanvaSlide({
   stageRef,
   adminMode = false,
   editIconFileId = null,
+  onPlay,
 }) {
 
   // ── Derived state ───────────────────────────────────────────────────────────
@@ -291,6 +292,7 @@ export function CanvaSlide({
           onDelete={(id)         => dispatch(SketchActions.removeSlide(id))}
           onMove={(from, to)     => dispatch(SketchActions.reorderSlides(from, to))}
           onRename={(id, title)  => dispatch(SketchActions.renameSlide(id, title))}
+          onPlay={onPlay}
         />
       )}
 

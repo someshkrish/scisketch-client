@@ -11,9 +11,10 @@ import {
     getCloudConnections,
     disconnectCloud,
     startCloudConnect,
+    setSlidesProvider,
 } from '@/services';
 import { useI18n, LanguageSwitcher } from '@/features/i18n';
-import { ConfirmDialog, MessageBox, PasswordStrengthMeter } from '@/components/ui';
+import { ConfirmDialog, CustomDropdown, MessageBox, PasswordStrengthMeter } from '@/components/ui';
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
@@ -248,6 +249,8 @@ export default function AccountSettingsPage() {
     const [avatarUploading, setAvatarUploading] = useState(false);
     const [avatarCacheBust, setAvatarCacheBust] = useState(null);
     const [cloudConnections, setCloudConnections] = useState([]);
+    const [askSlidesProvider, setAskSlidesProvider] = useState(false);
+    const askDismissedRef = useRef(false);
     const [disconnectTarget, setDisconnectTarget] = useState(null);
     const [cloudBusy, setCloudBusy] = useState(false);
     const passwordCheck = useMemo(
@@ -288,6 +291,29 @@ export default function AccountSettingsPage() {
 
     const cloudProviderLabel = (provider) =>
         t(String(provider).toUpperCase().startsWith('ONE') ? 'cloud.provider.oneDrive' : 'cloud.provider.googleDrive');
+
+    const connectedClouds = cloudConnections.filter((c) => c.connected);
+    const slidesProvider = connectedClouds.find((c) => c.preferredForSlides)?.provider || '';
+    const slidesProviderLabel = (p) => t(p === 'ONEDRIVE' ? 'cloud.slidesProvider.microsoft' : 'cloud.slidesProvider.google');
+
+    // Both drives connected and nothing chosen yet: ask right away (once per visit) which one Play should use.
+    useEffect(() => {
+        if (connectedClouds.length > 1 && !slidesProvider && !askDismissedRef.current) setAskSlidesProvider(true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cloudConnections]);
+
+    const chooseSlidesProvider = async (provider) => {
+        setAskSlidesProvider(false);
+        askDismissedRef.current = true;
+        setCloudNotice(null);
+        try {
+            await setSlidesProvider(provider);
+            await refreshCloudConnections();
+            setCloudNotice({ type: 'success', key: 'cloud.slidesProvider.saved', provider });
+        } catch {
+            setCloudNotice({ type: 'error', key: 'cloud.slidesProvider.saveFailed', provider });
+        }
+    };
 
     const cloudRow = (providerName) => cloudConnections.find((c) => c.provider === providerName) || {};
 
@@ -492,11 +518,30 @@ export default function AccountSettingsPage() {
                         icon={<HardDrive className="h-4 w-4" />}
                         label={t('cloud.provider.oneDrive')}
                         connected={!!cloudRow('ONEDRIVE').connected}
-                        configured={!!cloudRow('ONEDRIVE').configured}
+                        configured={cloudRow('ONEDRIVE').configured !== false}
+                        accountEmail={cloudRow('ONEDRIVE').accountEmail}
                         isLast
-                        onConnect={() => {}}
-                        onDisconnect={() => {}}
+                        onConnect={() => handleConnect('ONEDRIVE')}
+                        onDisconnect={() => setDisconnectTarget('ONEDRIVE')}
                     />
+                    {connectedClouds.length > 1 && (
+                        <div style={{ padding: '16px 24px', borderTop: `1px solid ${brand.border}` }}>
+                            <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '13.5px', color: dashboard.sectionTitle }}>
+                                {t('cloud.slidesProvider.label')}
+                            </div>
+                            <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '11.5px', color: dashboard.sectionSubtitle, margin: '2px 0 10px' }}>
+                                {t('cloud.slidesProvider.description')}
+                            </div>
+                            <div style={{ maxWidth: '320px' }}>
+                                <CustomDropdown
+                                    value={slidesProvider}
+                                    placeholder={t('cloud.slidesProvider.placeholder')}
+                                    onChange={chooseSlidesProvider}
+                                    options={connectedClouds.map((c) => ({ value: c.provider, label: slidesProviderLabel(c.provider) }))}
+                                />
+                            </div>
+                        </div>
+                    )}
                 </SectionCard>
 
                 <SectionCard title={t('account.language.title')} description={t('account.language.description')}>
@@ -505,6 +550,25 @@ export default function AccountSettingsPage() {
                     </div>
                 </SectionCard>
             </div>
+
+            <ConfirmDialog
+                visible={askSlidesProvider}
+                variant="default"
+                title={t('cloud.slidesProvider.askTitle')}
+                message={t('cloud.slidesProvider.askMessage')}
+                onBackdropClick={() => { setAskSlidesProvider(false); askDismissedRef.current = true; }}
+                actions={[
+                    { label: t('cloud.slidesProvider.notNow'), variant: 'secondary', onClick: () => { setAskSlidesProvider(false); askDismissedRef.current = true; } },
+                    {
+                        label: t('cloud.slidesProvider.choose'), variant: 'primary',
+                        menu: connectedClouds.map((c) => ({
+                            label: slidesProviderLabel(c.provider),
+                            description: c.accountEmail || undefined,
+                            onClick: () => chooseSlidesProvider(c.provider),
+                        })),
+                    },
+                ]}
+            />
 
             <ConfirmDialog
                 visible={!!disconnectTarget}

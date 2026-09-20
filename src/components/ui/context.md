@@ -12,6 +12,14 @@ This folder contains reusable primitives used across canvas settings and dataset
 	- optional sub-label display
 - Used heavily by graph creator configuration.
 
+### `ConfirmDialog.jsx`
+- Centered modal dialog (icon badge, title, message, action row). Props: `visible`, `title`, `message` (string / ReactNode), `variant` (`default|warning|error|success`), `icon`, `actions`, `saving`, `onBackdropClick`.
+- `actions`: `[{ label, onClick?, variant?: 'primary'|'secondary'|'danger', disabled?, menu?: [{ label, description?, onClick, disabled? }] }]`.
+	- **Dropdown action:** give an action a `menu` (and no `onClick`) to group several related choices behind ONE button — label + chevron opens a floating list (portal, flips upward when there is no room, closes on outside click / Esc / selection). Use it instead of showing three or more competing buttons.
+	- **Split action:** give it both `onClick` and `menu` — the label runs `onClick`, the chevron opens the alternatives.
+	- Menu items may carry a one-line `description` shown under the label.
+- Used by: account settings (disconnect, preferred slides provider), slides Play (connect / choose drive), cloud folder dialogs (`features/cloud/GoogleFolderChoice.jsx` groups "create new" / "choose existing" in a dropdown action).
+
 ### `MultiSelectDropdown.jsx`
 - Multi-select variant with count summary and select-all behavior.
 - Emits full selected array via `onChange`.

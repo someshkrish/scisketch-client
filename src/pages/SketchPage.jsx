@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import '../App.css';
 import { TopBar as TopNav, CanvaSlide, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState, makeLocalId, isLocalId, readAnonDraft, writeAnonDraft, clearAnonDraft } from '@/features/sketch';
 import { ExportModal, MethodsModal } from '@/features/export';
+import { usePlaySlides } from '@/features/cloud';
 import { ShortcutsHelp, MessageBox, ConfirmDialog } from '@/components/ui';
 import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail, syncSceneGraphKeepalive, getSketch } from '@/services';
 import { posterReducer, createDefaultPosterState } from '@/features/poster';
@@ -205,7 +206,8 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 }
                 setSyncStatus('idle');
                 const resumeAction = sessionStorage.getItem(RESUME_ACTION_KEY);
-                sessionStorage.removeItem(RESUME_ACTION_KEY);
+                // 'play' is consumed by usePlaySlides once the new sketch id is in place.
+                if (resumeAction !== 'play') sessionStorage.removeItem(RESUME_ACTION_KEY);
                 if (resumeAction === 'export') setShowExportModal(true);
                 else if (resumeAction === 'publish') setShowPublishModal(true);
             } catch (err) {
@@ -430,6 +432,15 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         const ok = await runSync();
         return { ok, reason: ok ? null : 'save-failed' };
     }, [runSync, isAnonymous, goToSignup]);
+
+    const { handlePlay, portal: playPortal } = usePlaySlides({
+        sketchId,
+        slides: state.slides || [],
+        isAnonymous,
+        goToSignup,
+        ensureSaved: ensureSavedForExport,
+        ready: authResolved && !loading,
+    });
 
     // Anonymous "Sync" click: still writes the local draft (harmless, genuinely
     // useful), but softly nudges toward signup rather than doing nothing -- editing
@@ -670,7 +681,10 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 stageRef={stageRef}
                 adminMode={adminMode}
                 editIconFileId={editIconFileId}
+                onPlay={handlePlay}
             />
+
+            {playPortal}
 
             <ShortcutsHelp showRuler={showRuler} />
 

@@ -9,13 +9,15 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import MessageBox from "@/components/ui/MessageBox";
+import CustomDropdown from "@/components/ui/CustomDropdown";
 import { triggerExport, pollExportStatus } from "@/services";
 import { useEntitlement } from "@/features/entitlements";
 import { useI18n } from "@/features/i18n";
+import { useCloudConnections, useCloudFolderPicker, runCloudExport } from "@/features/cloud";
 
 import {
   X, Download, Shield, ChevronDown,
-  FileImage, FileText, Presentation, Check,
+  FileImage, FileText, Presentation, Check, FolderOpen,
 } from "lucide-react";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -332,6 +334,21 @@ const ExportModal = ({
   const [pdfQuality, setPdfQuality] = useState("High");
   const [errorDialog, setErrorDialog] = useState(null);
 
+  // Cloud destination: DOWNLOAD (default) or a connected provider enum. The chosen folder is only
+  // needed for a first export or an explicit "change folder"; the server remembers it afterwards.
+  const { connectedProviders } = useCloudConnections(isOpen);
+  const { pickFolder: pickCloudFolder, portal: folderPickerPortal } = useCloudFolderPicker();
+  const [destination, setDestination] = useState("DOWNLOAD");
+  const [chosenFolder, setChosenFolder] = useState(null);
+  const [cloudResult, setCloudResult] = useState(null);
+  const isCloud = destination !== "DOWNLOAD";
+  const providerName = (p) => t(p === "ONEDRIVE" ? "export.modal.destination.oneDrive" : "export.modal.destination.googleDrive");
+
+  useEffect(() => {
+    if (destination !== "DOWNLOAD" && !connectedProviders.includes(destination)) setDestination("DOWNLOAD");
+  }, [connectedProviders, destination]);
+  useEffect(() => { setChosenFolder(null); setCloudResult(null); }, [destination, isOpen]);
+
   // Entering pptx mode snaps the shared dpi to the displayed quality tier, so
   // what is shown is exactly what gets sent (150 → nearest marker → 192 "High").
   // Snaps to the nearest *unlocked* tier — never a clamped non-tier value.
@@ -409,6 +426,52 @@ const ExportModal = ({
 
 
 
+  const exportOptions = () => ({
+    dpi,
+    colorSpace,
+    imgFormat,
+    ...(mode === "pdf" && { pdfQuality: PDF_QUALITY_MAP[pdfQuality] }),
+  });
+
+  const handleChooseFolder = async () => {
+    try {
+      const folder = await pickCloudFolder(destination);
+      if (folder) setChosenFolder(folder);
+    } catch (err) {
+      console.error("Folder picker failed:", err);
+      setErrorDialog(t('export.modal.pickerFailed'));
+    }
+  };
+
+  const handleCloudExport = async (orderedIds) => {
+    const provider = providerName(destination);
+    try {
+      setCloudResult(null);
+      setProgress({ current: 0, total: 1, label: t('export.modal.savingToCloud', { provider }) });
+      const { externalFileUrl } = await runCloudExport({
+        sketchId,
+        format: mode,
+        slideIds: orderedIds,
+        options: exportOptions(),
+        provider: destination,
+        initialFolder: chosenFolder,
+        pickFolder: () => pickCloudFolder(destination),
+        onStatus: (status) => setProgress({ current: 0, total: 1, label: t('export.modal.statusLabel', { status }) }),
+      });
+      setChosenFolder(null);
+      setCloudResult({ url: externalFileUrl, provider: destination, format: mode });
+    } catch (err) {
+      const code = err?.code;
+      if (code === 'CLOUD_CANCELLED') return;
+      console.error("Cloud export failed:", err);
+      const key = `cloud.error.${code}`;
+      const text = code ? t(key, { provider }) : '';
+      setErrorDialog(text && text !== key ? text : t('cloud.error.generic'));
+    } finally {
+      setProgress(null);
+    }
+  };
+
   // ── Export handler ──────────────────────────────────────────────────────────
   const handleExport = async () => {
     if (!selected.size) { alert(t('export.modal.selectAtLeastOneSlide')); return; }
@@ -440,6 +503,11 @@ const ExportModal = ({
     }
 
     const orderedIds = slides.filter((s) => selected.has(s.id)).map(s => s.id);
+
+    if (isCloud) {
+      await handleCloudExport(orderedIds);
+      return;
+    }
 
     try {
       setProgress({ current: 0, total: 1, label: t('export.modal.requestingExport', { format: mode.toUpperCase() }) });
@@ -529,7 +597,7 @@ const ExportModal = ({
         </div>
 
         {/* ── RIGHT: Controls ───────────────────────────────────────────────── */}
-        <div className="flex-1 flex flex-col px-8 py-7 overflow-y-auto min-w-0">
+        <div className="flex-1 flex flex-col px-8 py-7 overflow-y-auto min-w-0 [&>*]:shrink-0">
 
           {/* Header */}
           <div className="flex items-center justify-between mb-6">
@@ -640,7 +708,57 @@ const ExportModal = ({
             </div>
           )}
 
+          {/* Destination: download (default) or a connected cloud drive */}
+          <div className="mb-5">
+            <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest block mb-2">{t('export.modal.destination')}</label>
+            <CustomDropdown
+              value={destination}
+              onChange={setDestination}
+              options={[
+                { value: "DOWNLOAD", label: t('export.modal.destination.download') },
+                ...connectedProviders.map((p) => ({ value: p, label: providerName(p) })),
+              ]}
+              direction="up"
+            />
+            {!connectedProviders.length && (
+              <a href="/dashboard/account" className="block text-[11px] text-[#2F8F6A] hover:underline mt-2">
+                {t('export.modal.destinationConnectHint')}
+              </a>
+            )}
+            {isCloud && (
+              <div className="mt-2 flex items-start justify-between gap-3">
+                <span className="text-[11px] text-gray-500 min-w-0 leading-snug">
+                  {chosenFolder ? t('export.modal.folderChosen', { name: chosenFolder.name }) : t('export.modal.folderRemembered')}
+                </span>
+                <button type="button" onClick={handleChooseFolder} disabled={isExporting}
+                  className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-[#2F8F6A] hover:underline disabled:opacity-50">
+                  <FolderOpen size={12} />
+                  {chosenFolder ? t('export.modal.changeFolder') : t('export.modal.chooseFolder')}
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="flex-1" />
+
+          {cloudResult && (
+            <MessageBox
+              visible
+              mode="inline"
+              type="success"
+              message={t('export.modal.savedToCloud', { provider: providerName(cloudResult.provider) })}
+              className="mb-4"
+              onClose={() => setCloudResult(null)}
+              actions={[{
+                label: cloudResult.format === "pptx" && cloudResult.provider === "GOOGLE_DRIVE"
+                  ? t('export.modal.openInSlides')
+                  : t('export.modal.openInProvider', { provider: providerName(cloudResult.provider) }),
+                variant: "primary",
+                closeOnClick: false,
+                onClick: () => window.open(cloudResult.url, "_blank", "noopener"),
+              }]}
+            />
+          )}
 
           {/* Progress bar */}
           {progress && (
@@ -685,6 +803,7 @@ const ExportModal = ({
           </div>
         </div>
       </div>
+      {folderPickerPortal}
       <MessageBox
         visible={!!errorDialog}
         mode="toast"

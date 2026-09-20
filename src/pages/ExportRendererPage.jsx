@@ -588,25 +588,42 @@ export const ExportRendererPage = () => {
         const W = bg ? bg.width() : stage.width();
         const H = bg ? bg.height() : stage.height();
 
-        const EMU_W = Math.round((W / 96) * 914400);
-        const EMU_H = Math.round((H / 96) * 914400);
+        // PowerPoint rejects pages larger than 56in (5376px @96dpi). Positions are computed as
+        // (px / slideW) * EMU_W, so capping the page size scales the content down with it.
+        const MAX_PAGE_PX = 5376;
+        const fit = Math.min(1, MAX_PAGE_PX / Math.max(W, H));
+        const EMU_W = Math.round(((W * fit) / 96) * 914400);
+        const EMU_H = Math.round(((H * fit) / 96) * 914400);
 
         const stageJson = JSON.parse(stage.toJSON());
         const title = stateRef.current.activeSlide?.title || 'Slide';
 
-        const { xml, mediaFiles } = await generateEditableSlideXml(
-          stageJson,
-          W,
-          H,
-          title,
-          stage,
-          EMU_W,
-          EMU_H,
-          grayscale,
-          pixelRatio
-        );
+        // This page draws the slide centred inside a larger stage (stage.x/y != 0), but every PPTX
+        // coordinate must be relative to the slide's own top-left corner. Shifting the stage so the
+        // slide sits at the origin makes all the exporter's absolute positions slide-relative;
+        // it is put back afterwards so the page itself is unchanged.
+        const origin = bg ? bg.getClientRect({ skipTransform: false }) : { x: 0, y: 0 };
+        const prevX = stage.x();
+        const prevY = stage.y();
+        stage.position({ x: prevX - origin.x, y: prevY - origin.y });
 
-        return { xml, mediaFiles };
+        try {
+          const { xml, mediaFiles } = await generateEditableSlideXml(
+            stageJson,
+            W,
+            H,
+            title,
+            stage,
+            EMU_W,
+            EMU_H,
+            grayscale,
+            pixelRatio
+          );
+
+          return { xml, mediaFiles, emuW: EMU_W, emuH: EMU_H };
+        } finally {
+          stage.position({ x: prevX, y: prevY });
+        }
       }
     };
   }, []); // Run only once!

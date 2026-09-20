@@ -359,25 +359,127 @@ export const generateEditableSlideXml = async (
   const mediaFiles = [];
   const xmlParts = [];
 
-  const allNodes = stage.find(
-    "Shape, Rect, Circle, Ellipse, Line, Arrow, Text, Image, Path, RegularPolygon, Star, Wedge, Arc"
-  );
+  const NODE_SELECTOR =
+    "Shape, Rect, Circle, Ellipse, Line, Arrow, Text, Image, Path, RegularPolygon, Star, Wedge, Arc";
+  const allNodes = stage.find(NODE_SELECTOR);
+
+  // ── Group flattening ──────────────────────────────────────────────────────
+  // Rasterizing every path on its own explodes for imported illustrations (hundreds of paths per
+  // slide -> hundreds of canvases and embedded pictures, which crashes the headless browser).
+  // Instead, a group made only of raster-type shapes becomes ONE picture; a mixed group with a
+  // large number of raster shapes is flattened too so its paths still can't multiply.
+  const RASTER_TYPES = new Set(["Image", "Path", "Shape", "RegularPolygon", "Star", "Wedge", "Arc"]);
+  const NATIVE_TYPES = new Set(["Text", "Rect", "Circle", "Ellipse", "Arrow"]);
+  const MANY_RASTER = 30;
+
+  const groupCounts = new Map();
+  const countsOf = (group) => {
+    if (!groupCounts.has(group)) {
+      let native = 0;
+      let raster = 0;
+      group.find(NODE_SELECTOR).forEach((n) => {
+        if (NATIVE_TYPES.has(n.className)) native++;
+        else if (RASTER_TYPES.has(n.className)) raster++;
+      });
+      groupCounts.set(group, { native, raster });
+    }
+    return groupCounts.get(group);
+  };
+
+  // Highest ancestor group with only raster shapes, else the lowest one with too many of them.
+  const flattenRoot = (node) => {
+    let highestPure = null;
+    let lowestMany = null;
+    // Konva Groups carry `nodeType` but no `className`, so className can't be used to recognise them.
+    for (let p = node.getParent(); p && p.nodeType === "Group"; p = p.getParent()) {
+      const { native, raster } = countsOf(p);
+      if (native === 0) highestPure = p;
+      else if (!lowestMany && raster > MANY_RASTER) lowestMany = p;
+    }
+    return highestPure || lowestMany;
+  };
+
+  const flattenedGroups = new Set();
+  for (const node of allNodes) {
+    if (node.isVisible() && RASTER_TYPES.has(node.className)) {
+      const root = flattenRoot(node);
+      if (root) flattenedGroups.add(root);
+    }
+  }
+
+  const flattenedOwner = (node) => {
+    let owner = null;
+    for (let p = node.getParent(); p; p = p.getParent()) {
+      if (flattenedGroups.has(p)) owner = p;
+    }
+    return owner;
+  };
+
+  const emittedGroups = new Set();
+
+  // The export page also mounts editor chrome (selection/transformer handles, guides) parked far
+  // outside the slide -- e.g. at x = -100,000,000 px. They are invisible on the slide, but written
+  // out they overflow PowerPoint's 32-bit coordinates and the whole file is rejected as corrupt.
+  // Anything wholly outside the slide (or with non-finite bounds) is therefore skipped.
+  const isOffSlide = (n) => {
+    const r = n.getClientRect({ skipTransform: false });
+    const sum = r.x + r.y + r.width + r.height;
+    return !Number.isFinite(sum)
+      || r.x + r.width < 0 || r.y + r.height < 0
+      || r.x > slideW || r.y > slideH;
+  };
+
+  // Editor-only chrome (a Transformer's resize/rotate anchors) must never be exported.
+  const insideTransformer = (n) => {
+    for (let p = n.getParent && n.getParent(); p; p = p.getParent && p.getParent()) {
+      if (p.className === "Transformer") return true;
+    }
+    return false;
+  };
+
+  // Last line of defence: any generated shape whose geometry is not a sane 32-bit EMU value (or lies
+  // absurdly far outside the page) would make PowerPoint reject the whole file as corrupt.
+  const geometrySane = (xmlPart) => {
+    const limit = Math.max(EMU_W, EMU_H) * 4;
+    const re = /<a:(?:off\s+x|ext\s+cx)="(-?\d+)"\s+(?:y|cy)="(-?\d+)"/g;
+    let m;
+    while ((m = re.exec(xmlPart)) !== null) {
+      if (Math.abs(Number(m[1])) > limit || Math.abs(Number(m[2])) > limit) return false;
+    }
+    return true;
+  };
+
+  const pushIfSane = (part) => { if (geometrySane(part)) xmlParts.push(part); };
 
   for (const node of allNodes) {
 
     if (!node.isVisible()) continue;
+    if (insideTransformer(node)) continue;
 
     const type = node.className;
+
+    let rasterTarget = node;
+    const owner = flattenedOwner(node);
+    if (owner) {
+      // Inside a flattened group: only the first raster descendant emits the group's single picture.
+      if (emittedGroups.has(owner) || !RASTER_TYPES.has(type)) continue;
+      emittedGroups.add(owner);
+      if (isOffSlide(owner)) continue;
+      rasterTarget = owner;
+    } else if (isOffSlide(node)) {
+      continue;
+    }
+
     id++;
 
     if (type === "Text") {
-      xmlParts.push(buildText(node, slideW, slideH, id, EMU_W, EMU_H, grayscale));
+      pushIfSane(buildText(node, slideW, slideH, id, EMU_W, EMU_H, grayscale));
     }
     else if (type === "Rect") {
-      xmlParts.push(buildRect(node, slideW, slideH, id, EMU_W, EMU_H, grayscale));
+      pushIfSane(buildRect(node, slideW, slideH, id, EMU_W, EMU_H, grayscale));
     }
     else if (type === "Circle" || type === "Ellipse") {
-      xmlParts.push(buildEllipse(node, slideW, slideH, id, EMU_W, EMU_H, grayscale));
+      pushIfSane(buildEllipse(node, slideW, slideH, id, EMU_W, EMU_H, grayscale));
     }
     else if (
       type === "Image" ||
@@ -388,17 +490,18 @@ export const generateEditableSlideXml = async (
       type === "Wedge" ||
       type === "Arc"
     ) {
-      const bytesAsBase64 = await konvaNodeToPng(node, grayscale, pixelRatio);
+      const bytesAsBase64 = await konvaNodeToPng(rasterTarget, grayscale, pixelRatio);
 
       mediaCounter++;
       const rId = `rId${mediaCounter + 1}`;
       const name = `image${mediaCounter}.png`;
 
       mediaFiles.push({ name, bytesAsBase64, rId });
-      xmlParts.push(buildImage(node, slideW, slideH, id, rId, EMU_W, EMU_H));
+      const imgXml = buildImage(rasterTarget, slideW, slideH, id, rId, EMU_W, EMU_H);
+      if (geometrySane(imgXml)) xmlParts.push(imgXml);
     }
     else if (type === "Arrow") {
-      xmlParts.push(buildArrow(node, slideW, slideH, id, EMU_W, EMU_H, grayscale));
+      pushIfSane(buildArrow(node, slideW, slideH, id, EMU_W, EMU_H, grayscale));
     }
   }
 
