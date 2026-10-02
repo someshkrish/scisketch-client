@@ -48,6 +48,16 @@ scisketch-client/
 └── package.json            # Dependencies and project scripts
 ```
 
+## Adding a New Object / Shape / Line Type
+
+Every object type is rendered by several independent consumers (palette, Konva canvas, SVG slide thumbnail, edit-panel registry, PPTX export). Use the checklist in [`src/utils/ShapeGuide.md`](src/utils/ShapeGuide.md) — it lists the exact file and function for each step, per category (geometric shape, line/brush, path, image, creation tool), plus gotchas and a 2-minute verification recipe. Summary:
+
+1. Palette entry — `src/data/shapesAndLines.jsx`
+2. Canvas case — `KonvaShapeRenderer.render` in `src/utils/ShapeUtils.jsx`
+3. Geometry (thumbnail, convert-to-path) — `shapeToPathDescriptors` + `CONVERTIBLE_SHAPE_TYPES` in `src/utils/PathGeometry.js` (lines/brushes: `src/utils/svgLineShapes.jsx`)
+4. Edit panel — `editPanelRegistry.js`
+5. Layer name / PPTX — only if needed
+
 ## Import & Barrel Rules
 
 To maintain clean and predictable module resolution, the project enforces the following rules:

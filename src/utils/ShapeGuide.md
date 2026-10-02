@@ -1,193 +1,117 @@
-# Shape Utilities - Usage Guide
+# Adding a New Object / Shape / Line Type
 
-## Overview
-The `shapeUtils.js` file contains all shared shape rendering logic for both SVG (thumbnails) and Konva (canvas). This eliminates code duplication and ensures consistency.
+Every drawable thing in SciSketch is a **scene-graph node** (`{ type, transform, properties }`) rendered by
+**several independent renderers**. Forgetting one gives the classic bugs: object missing from the slide
+thumbnail, wrong in export, no edit panel, unnamed in Layers. Follow the checklist for the kind of thing
+you are adding, then run the verification recipe at the bottom.
 
-## File Structure
+> Renderers that read a node's `type`: **Konva canvas** (`KonvaShapeRenderer`, also used by the headless
+> `/export-renderer` page) · **SVG thumbnail** (`SVGShapeRenderer`) · **PPTX export** (`konva-to-pptx-editable.js`,
+> keyed on the *Konva class*, not our type) · **edit panel** (`editPanelRegistry`) · **Layers panel** (`nameForNode`).
 
-```
-/utils/shapeUtils.js          - Shared utilities
-/slides/SlideThumbnail.jsx    - SVG renderer (thumbnails)
-/canva/CanvasArea.jsx          - Konva renderer (main canvas)
-```
+## 0. Pick the category
 
-## How to Use in CanvasArea.jsx
+| You are adding… | Category | Go to |
+| :--- | :--- | :--- |
+| A closed outline defined by parameters (polygon, star, flowchart box, bio shape…) | **A. Geometric shape** | §A |
+| A stroke defined by `points` (line, arrow, connector, brush stroke) or a new line style / arrowhead | **B. Line-like** | §B |
+| Arbitrary vector geometry (pen tool, imported SVG) | **C. Path** | §C — usually *nothing to register*, emit a `path` node |
+| A raster / embedded asset | **D. Image** | §D |
+| A new *tool* that creates objects over a drag/stroke | **E. Creation tool** | §E |
 
-### 1. Update Imports
-Replace the old imports with:
+## A. Geometric shape (e.g. `star`, `heart`, `bioCell`)
 
-```javascript
-import { KonvaShapeRenderer, getArrowBBox, getNodeBox } from '../utils/shapeUtils';
-```
+1. **Palette entry** — `src/data/shapesAndLines.jsx` → add to `SHAPES_DATA` (or `LINES_DATA`):
+   `{ id, name, category?, preview: P(<svg…/>), config: { type: 'myShape', width, height, fill: F, stroke: S, strokeWidth: 2, …defaults } }`.
+   Put **every** default the renderer reads into `config` (e.g. `sides` for polygons — see gotchas).
+2. **Canvas (Konva)** — `src/utils/ShapeUtils.jsx` → `KonvaShapeRenderer.render` switch: add `case 'myShape'`.
+   Spread `commonProps` onto the root node. Prefer an existing Konva primitive (`Path`, `RegularPolygon`, `Star`, …)
+   so PPTX export works with no extra code.
+3. **Geometry (drives thumbnail, Convert-to-path, boolean ops)** — `src/utils/PathGeometry.js`:
+   add a `case 'myShape'` to `shapeToPathDescriptors` returning `[{ d, closed, ...style(shape) }]` **and** add the
+   type to `CONVERTIBLE_SHAPE_TYPES`. The formulas/origin **must mirror the Konva case exactly**.
+   The slide thumbnail picks this up automatically (`renderGeometricShapeSVG` in `svgLineShapes.jsx`).
+4. **Edit panel** — `src/features/editPanel/components/editPanelRegistry.js`: map `myShape: ShapeEditPanel`
+   (or the line/text/image panel if it fits one).
+5. **Layer name** *(optional)* — `DEFAULT_NODE_NAMES` in `src/utils/SceneGraphUtils.js`. Without an entry the
+   type name is capitalised (`myShape` → `MyShape`); add one for a friendlier name.
+6. **PPTX export** — only if step 2 used a Konva primitive **not** already handled in
+   `src/features/export/components/konva-to-pptx-editable.js` (it branches on Konva class: Text, Rect, Circle,
+   Image, Path, Shape, RegularPolygon, Star, Wedge, Arc, Arrow). Otherwise nothing to do.
+7. **Gradients/effects** work through `commonProps`/`GradientUtils` — no per-shape code. (The thumbnail shows
+   gradient fills as the first stop colour.)
 
-### 2. Simplify renderShape Function
+## B. Line-like (line / polyline / connector / arrow / brush)
 
-**BEFORE (old code):**
-```javascript
-const renderShape = (shape) => {
-  // ... 200+ lines of switch cases ...
-  
-  switch (shape.type) {
-    case "rect":
-      return <Rect {...commonProps} stroke={"transparent"} />;
-    
-    case "circle": {
-      const radius = Number(shape.radius);
-      if (!Number.isFinite(radius)) return null;
-      const fillProps = GradientUtils.getKonvaGradientProps(shape);
-      return <Circle {...commonProps} radius={radius} {...fillProps} stroke={"transparent"} />;
-    }
-    
-    // ... many more cases ...
-  }
-};
-```
+- **New line style (`lineType`)**: add the geometry in **both** `KonvaLineComponent` (`ShapeUtils.jsx`) **and**
+  `renderPointsLineSVG` (`src/utils/svgLineShapes.jsx`). Keep them in sync.
+- **New arrowhead**: add to **both** `renderEndpoint` (`ShapeUtils.jsx`) and `endpointSVG` (`svgLineShapes.jsx`);
+  expose it in the edit panel's endpoint picker.
+- **New brush**: pencil styles live in the `pencil` case (Konva) / `renderPencilSVG`; icon-stamp brushes use
+  `pattern-line` (`computePatternStamps` is shared, so spacing/angle cannot drift).
+- **New palette line**: `LINES_DATA` entry whose `config` is `{ type: 'line'|'arrow', points: [...], lineType, arrowStart, arrowEnd, dash? }`.
+- New *type* of line node (not just a style): treat like §A (palette, Konva case, SVG case in `SVGShapeRenderer`,
+  edit panel registry → `LineEditPanel`).
 
-**AFTER (new code):**
-```javascript
-const renderShape = (shape) => {
-  const isHovered = hoveredId === shape.id;
-  const isSelected = selectedIds.includes(shape.id);
+## C. Path (pen tool, imported SVG icons)
 
-  const commonProps = {
-    key: shape.id,
-    id: shape.id,
-    name: "selectable",
-    ...shape,
-    draggable: !shape.locked,
-    onDragStart: (e) => handleDragStart(e, shape.id),
-    onDragMove: (e) => { /* ... drag logic ... */ },
-    onDragEnd: (e) => { /* ... drag end logic ... */ },
-    onTransformEnd: (e) => handleTransform(e, shape.id),
-    onClick: (e) => handleSelect(e, shape.id),
-    onMouseEnter: (e) => { /* ... hover logic ... */ },
-    onMouseLeave: () => { /* ... hover logic ... */ },
-    shadowForStrokeEnabled: false,
-    onContextMenu: (e) => { /* ... context menu logic ... */ }
-  };
+Emit `{ type: 'path', pathData, fill, stroke, strokeWidth, closed, segments? }` — rendered by the Konva `Path`
+case and `renderPathSVG`. Nothing to register. Multi-path SVGs become a `group` of `path` children
+(`buildSvgImportShape` in `IconsTemplatesPanel.jsx`).
 
-  // Use the shared renderer!
-  return KonvaShapeRenderer.render(shape, commonProps);
-};
-```
+## D. Image-like
 
-### 3. Use Shared Utilities
+Konva: `KonvaImageComponent`; thumbnail: `image`/`img` case in `SVGShapeRenderer`; edit panel: `ImageEditPanel`.
+A Konva `Image` paints `fill` *behind* the bitmap — only an explicit `shape.fill` is forwarded (see the component).
 
-**Already exported and ready to use:**
-- `getArrowBBox(points)` - Calculate arrow bounding box
-- `getNodeBox(node, shape)` - Get node dimensions
-- `GradientUtils` - If you need gradient utilities directly
+## E. Creation tool (anything that builds nodes from a gesture)
 
-## Benefits
+- Commit with `pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph, historyLabel })`.
+- Continuous gestures that don't re-render the canvas per tick must use `{ deferRender: true }` — that also feeds
+  the **live thumbnail side channel** (`features/sketch/store/liveSceneGraph.js`); the next normal commit clears it.
+  (Brush/pen *in-progress* strokes and live text typing are **not** published yet — see TODO below.)
+- Any user-facing label goes through i18n (`CLAUDE.md` convention 7) — palette `name`s in `shapesAndLines.jsx`
+  are currently literal English; do not copy that for new UI chrome.
 
-### ✅ Single Source of Truth
-- Add a new shape type once in `shapeUtils.js`
-- Automatically works in both thumbnail and canvas
+## Gotchas (all bit us before)
 
-### ✅ Consistency
-- Shapes render identically in thumbnails and canvas
-- No discrepancies between preview and actual canvas
+- **Fill is tri-state**: `string` paints · `null` = deliberately no fill · `undefined` falls back to
+  `shapes.fallbackFill` (`#000`). Open pen paths must use `null`.
+- **Origin conventions differ**: most shapes draw about their centre; `rect`/`image` about their top-left.
+  Mirror whatever the Konva case does.
+- **Line nodes** are drawn by Konva centred at `x − mid` (group offset applied to already-centred points).
+  `renderPointsLineSVG` reproduces this deliberately so thumbnail == canvas; if that quirk is ever fixed in
+  `KonvaLineComponent`, change the final `translate` there too.
+- **Hexagon/pentagon/triangle** in Konva read `shape.sides` (default 3) — palette `config` must set it.
+- Konva `pencil` ignores `shape.tension` (hard-coded 0.4); the SVG mirror does the same.
+- The thumbnail renders from *committed* state; drag-move is deferred (BF6) and published via the side channel.
 
-### ✅ Maintainability
-- Change shape behavior in one place
-- No need to update two separate files
+## Verification recipe (≈2 minutes, no login needed)
 
-### ✅ Less Code
-- Eliminated ~200 lines of duplicate code from CanvasArea
-- Thumbnail component reduced from 300+ to ~50 lines
+1. `npx eslint <touched files>`; optionally `npx webpack --mode production --output-path /tmp/x`.
+2. Open `http://localhost:3000/illustration` (anonymous editor). In the console inject a node into the draft and reload:
+   ```js
+   const k='scisketch:anonDraft:illustration', d=JSON.parse(localStorage.getItem(k));
+   const sg=d.state.layers[0].sceneGraph, root=sg.nodes[sg.root];
+   sg.nodes.t1={id:'t1',type:'myShape',parent:sg.root,children:[],
+     transform:{x:200,y:200,rotation:0,scaleX:1,scaleY:1,skewX:0,skewY:0},
+     properties:{/* same fields as the palette config */ opacity:1,visible:true,draggable:true,locked:false},metadata:{}};
+   root.children.push('t1'); localStorage.setItem(k,JSON.stringify(d)); location.reload();
+   ```
+3. Compare the **canvas** and the **right-hand slide thumbnail**: same position, size, fill, stroke, rotation.
+   Numeric check: read the thumbnail `<svg viewBox="0 0 960 672">` children's `getBoundingClientRect()` and map back to canvas units.
+4. Select it: edit panel opens, Layers row has a sensible name, Export → PPTX/PNG looks right.
 
-## Adding a New Shape Type
+## PR checklist (copy into the description)
 
-Just update `shapeUtils.js`:
+- [ ] Palette entry (`shapesAndLines.jsx`) with complete defaults
+- [ ] Konva case (`KonvaShapeRenderer`) — or `KonvaLineComponent`/`renderEndpoint` for lines
+- [ ] Geometry in `shapeToPathDescriptors` + `CONVERTIBLE_SHAPE_TYPES` (shapes) / SVG mirror in `svgLineShapes.jsx` (lines)
+- [ ] `editPanelRegistry` mapping
+- [ ] Layer name (optional) · PPTX branch (only for a new Konva primitive)
+- [ ] Verified canvas vs thumbnail vs export; docs updated if the pipeline changed
 
-```javascript
-// In SVGShapeRenderer.render()
-case 'triangle':
-  return (
-    <polygon
-      {...commonProps}
-      points={`${shape.x1},${shape.y1} ${shape.x2},${shape.y2} ${shape.x3},${shape.y3}`}
-      transform={transform}
-    />
-  );
+## TODO (known gaps)
 
-// In KonvaShapeRenderer.render()
-case 'triangle':
-  return (
-    <Line
-      {...commonProps}
-      points={[shape.x1, shape.y1, shape.x2, shape.y2, shape.x3, shape.y3]}
-      closed={true}
-    />
-  );
-```
-
-That's it! Both thumbnail and canvas will support triangles.
-
-## Example: Complete CanvasArea Integration
-
-```javascript
-import { KonvaShapeRenderer, getArrowBBox, getNodeBox } from '../utils/shapeUtils';
-
-const CanvasArea = ({ ... }) => {
-  // ... all your existing hooks and functions ...
-
-  const renderShape = (shape) => {
-    // Build commonProps with all your event handlers
-    const commonProps = {
-      key: shape.id,
-      id: shape.id,
-      name: "selectable",
-      ...shape,
-      draggable: !shape.locked,
-      onDragStart: (e) => handleDragStart(e, shape.id),
-      onDragEnd: (e) => {
-        const node = e.target;
-        setIsDragging(false);
-        
-        if (shape.type === "text") {
-          handleDragEnd({ target: { position: () => ({ x: node.x(), y: node.y() }) } }, shape.id);
-          return;
-        }
-
-        const { width, height } = getNodeBox(node, shape);
-        handleDragEnd(
-          { target: { position: () => ({ x: node.x() - width / 2, y: node.y() - height / 2 }) } },
-          shape.id
-        );
-      },
-      onClick: (e) => handleSelect(e, shape.id),
-      onMouseEnter: (e) => { /* hover logic */ },
-      onMouseLeave: () => { /* hover logic */ },
-      onContextMenu: (e) => { /* context menu logic */ }
-    };
-
-    // That's it! Let the shared renderer handle the rest
-    return KonvaShapeRenderer.render(shape, commonProps);
-  };
-
-  return (
-    <Stage>
-      <Layer>
-        {figure?.map(shape => renderShape(shape))}
-      </Layer>
-    </Stage>
-  );
-};
-```
-
-## Migration Checklist
-
-- [ ] Create `/utils/shapeUtils.js` with the provided code
-- [ ] Update `SlideThumbnail.jsx` to use `SVGShapeRenderer`
-- [ ] Update `CanvasArea.jsx` imports
-- [ ] Replace `renderShape` switch statement with `KonvaShapeRenderer.render()`
-- [ ] Test all shape types render correctly
-- [ ] Test interactions (drag, select, transform) still work
-- [ ] Verify thumbnails match canvas appearance
-
-## Notes
-
-- The `commonProps` object in CanvasArea contains your interaction logic (drag, click, etc.)
-- The shared renderer only handles the visual rendering
-- This separation keeps your business logic separate from rendering logic
+- Live thumbnail sync for in-progress brush/pen strokes and text typing.
+- Thumbnail gradients are flat; `sprite` and symbol-instance thumbnails untested.

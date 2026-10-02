@@ -4,7 +4,7 @@ import useImage from "use-image";
 import Konva from "konva";
 import { shapes as shapeColors } from '@/theme/colors';
 import { overrideSVGColorsToDataUrl } from './svgColors';
-import { renderPencilSVG, renderPatternLineSVG, renderPointsLineSVG, computePatternStamps } from './svgLineShapes';
+import { renderPencilSVG, renderPatternLineSVG, renderPointsLineSVG, renderPathSVG, renderGeometricShapeSVG, computePatternStamps } from './svgLineShapes';
 
 // ============================================================================
 // SHARED GRADIENT UTILITIES
@@ -301,14 +301,8 @@ export const SVGShapeRenderer = {
         return renderPencilSVG(shape);
 
       case 'path':
-        return (
-          <path
-            {...commonProps}
-            key={shape.id}
-            d={shape.d}
-            transform={transform}
-          />
-        );
+      case 'bioPath':
+        return renderPathSVG(shape);
 
       case 'text': {
         const textValue = typeof shape.text === 'string' ? shape.text : '';
@@ -388,7 +382,8 @@ export const SVGShapeRenderer = {
       }
 
       default:
-        return null;
+        // Remaining geometric types (polygons, star, wedge, ring, arc, flowchart/bio shapes ...).
+        return renderGeometricShapeSVG(shape) ?? null;
     }
   }
 };

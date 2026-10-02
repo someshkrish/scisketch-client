@@ -1,3 +1,6 @@
+import { shapes as shapeColors } from '@/theme/colors';
+import { shapeToPathDescriptors } from './PathGeometry';
+
 /**
  * SVG counterparts of the Konva line-like renderers (pencil/freehand, pattern-line brush,
  * and points-based line/polyline/connector/arrow). They feed the slide thumbnail
@@ -264,6 +267,97 @@ export function renderPointsLineSVG(shape) {
             />
             {endpointSVG(shape.arrowStart, sx, sy, startAngle, shape.arrowStartSize ?? shape.pointerWidth, color, strokeWidth, 'start')}
             {endpointSVG(arrowEnd, ex, ey, endAngle, shape.arrowEndSize ?? shape.pointerLength, color, strokeWidth, 'end')}
+        </g>
+    );
+}
+
+/**
+ * `path` / `bioPath` -- pen-tool output and imported SVG icons (single path, or one child of
+ * an imported multi-path group). Mirrors the Konva <Path>: data lives in `pathData`, the node
+ * origin is (x, y), and fill is tri-state -- a string paints, `null` is a deliberate "no fill"
+ * (open pen paths), and unset falls back to shapes.fallbackFill, exactly as the canvas does.
+ */
+export function renderPathSVG(shape) {
+    const d = shape.pathData || shape.data || shape.d || '';
+    if (!d) return null;
+    const fill = typeof shape.fill === 'string'
+        ? shape.fill
+        : (shape.fill === null ? 'none' : shapeColors.fallbackFill);
+    const hasStroke = typeof shape.stroke === 'string' && shape.stroke !== '';
+    return (
+        <path
+            key={shape.id}
+            d={d}
+            transform={originTransform(shape)}
+            fill={fill}
+            stroke={hasStroke ? shape.stroke : 'none'}
+            strokeWidth={hasStroke ? (shape.strokeWidth ?? 1) : undefined}
+            strokeDasharray={dashArray(shape.dash)}
+            opacity={shape.opacity ?? 1}
+        />
+    );
+}
+
+const num = (v) => Math.round(v * 1000) / 1000;
+
+/** Konva <Ring>: annulus around the node origin (even-odd hole). */
+function ringD(inner, outer) {
+    const circle = (r, sweep) => `M${r} 0A${r} ${r} 0 1 ${sweep} ${-r} 0A${r} ${r} 0 1 ${sweep} ${r} 0Z`;
+    return `${circle(outer, 0)}${circle(inner, 1)}`;
+}
+
+/** Konva <Arc>: annular sector from angle 0 sweeping `angle` degrees clockwise. */
+function arcD(inner, outer, angle) {
+    const a = (Math.min(angle, 359.99) * Math.PI) / 180;
+    const large = angle > 180 ? 1 : 0;
+    const p = (r) => `${num(r * Math.cos(a))} ${num(r * Math.sin(a))}`;
+    return `M${outer} 0A${outer} ${outer} 0 ${large} 1 ${p(outer)}L${p(inner)}A${inner} ${inner} 0 ${large} 0 ${inner} 0Z`;
+}
+
+/** First colour of a gradient fill config, used as the flat stand-in when the thumbnail can't define gradients. */
+function gradientFallback(shape) {
+    const stops = shape.fillConfig?.stops || shape.fillConfig?.colorStops;
+    const first = Array.isArray(stops) ? (typeof stops[0] === 'object' ? stops[0]?.color : stops[1]) : null;
+    return typeof first === 'string' ? first : '#c8c8e8';
+}
+
+/**
+ * Every shape type the Konva renderer builds from geometry (polygons, star, wedge, ring, arc,
+ * flowchart + bio shapes, ...). Geometry comes from shapeToPathDescriptors (the same source
+ * "Convert to path" uses, which mirrors the Konva formulas), drawn about the node origin like
+ * Konva does. Returns undefined when the type isn't geometric so the caller can fall through.
+ */
+export function renderGeometricShapeSVG(shape) {
+    let descriptors;
+    if (shape.type === 'ring') {
+        descriptors = [{ d: ringD(shape.innerRadius || 30, shape.outerRadius || 50), fill: shape.fill, stroke: shape.stroke, strokeWidth: shape.strokeWidth, fillRule: 'evenodd' }];
+    } else if (shape.type === 'arc') {
+        descriptors = [{ d: arcD(shape.innerRadius || 30, shape.outerRadius || 50, shape.angle || 60), fill: shape.fill, stroke: shape.stroke, strokeWidth: shape.strokeWidth }];
+    } else {
+        descriptors = shapeToPathDescriptors(shape);
+    }
+    if (!descriptors) return undefined;
+
+    return (
+        <g key={shape.id} transform={originTransform(shape)} opacity={shape.opacity ?? 1}>
+            {descriptors.filter((desc) => desc.d).map((desc, i) => {
+                const fill = typeof desc.fill === 'string'
+                    ? desc.fill
+                    : (desc.fill === null ? 'none' : (shape.fillConfig ? gradientFallback(shape) : shapeColors.fallbackFill));
+                const hasStroke = typeof desc.stroke === 'string' && desc.stroke !== '';
+                return (
+                    <path
+                        key={i}
+                        d={desc.d}
+                        fill={fill}
+                        fillRule={desc.fillRule}
+                        stroke={hasStroke ? desc.stroke : 'none'}
+                        strokeWidth={hasStroke ? (desc.strokeWidth ?? 1) : undefined}
+                        strokeDasharray={dashArray(shape.dash)}
+                        opacity={desc.opacity ?? 1}
+                    />
+                );
+            })}
         </g>
     );
 }
