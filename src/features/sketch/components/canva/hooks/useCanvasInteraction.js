@@ -6,6 +6,8 @@ import {
   updateNodeTransform,
 } from '@/utils';
 
+import { clearLiveSceneGraph } from '../../../store/liveSceneGraph';
+
 import {
   collectAlignmentPositions,
   computeSnapOffset,
@@ -167,6 +169,7 @@ const useCanvasInteraction = ({
     // history-tracked push. Re-rendering the whole canvas subtree on every
     // pointer-move (the old unconditional pushSceneGraphUpdate) was the
     // actual cost, not Konva's own paint -- see handoff.md BF6.
+    // (deferRender also feeds the thumbnail's live side channel -- see pushSceneGraphUpdate.)
     pushSceneGraphUpdate(sceneGraph, { trackHistory: false, deferRender: true });
   }, [enableSnapping, snapContextRef, stageRef, gridSize, offsetX, offsetY, guides, shapes, canvaDimensionsRef, activeSlide?.sceneGraph, activeSnapTargets, setActiveSnapTargets, draggingTransformerRef, latestSceneGraphRef, pushSceneGraphUpdate, getSelectedDragEntityIds, snapToGrid, showGrid, snapToRuler, showRuler, snapToGuidelines, showGuidelines, dragChangedRef, selectedTopLevelIds]);
 
@@ -181,7 +184,8 @@ const useCanvasInteraction = ({
     }
     dragHistoryStartRef.current = null;
     dragChangedRef.current = false;
-  }, [setIsDragging, setActiveSnapTargets, draggingTransformerRef, dragChangedRef, dragHistoryStartRef, latestSceneGraphRef, pushSceneGraphUpdate, snapContextRef]);
+    clearLiveSceneGraph(activeSlide?.id);
+  }, [activeSlide?.id, setIsDragging, setActiveSnapTargets, draggingTransformerRef, dragChangedRef, dragHistoryStartRef, latestSceneGraphRef, pushSceneGraphUpdate, snapContextRef]);
 
   const handleTransformStart = useCallback(() => {
     if (transformActiveRef.current) return;

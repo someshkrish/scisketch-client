@@ -3,6 +3,7 @@ import { MoreHorizontal } from "lucide-react";
 import SlideMenu from "./SlideMenu";
 import SlideThumbnail from "./SlideThumbnail";
 import { tw } from '@/theme/colors';
+import { useLiveSceneGraph } from '../../store/liveSceneGraph';
 
 export default function SlideCard({
   slide,
@@ -19,6 +20,10 @@ export default function SlideCard({
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(slide.title);
   const btnRef = useRef();
+  // In-flight drag preview: while an object is being dragged on this slide the committed
+  // scene graph is stale, so the thumbnail renders the live one instead.
+  const liveSceneGraph = useLiveSceneGraph(slide.id);
+  const thumbSlide = liveSceneGraph ? { ...slide, sceneGraph: liveSceneGraph } : slide;
 
   const commitRename = () => {
     setEditing(false);
@@ -88,7 +93,7 @@ export default function SlideCard({
       >
         {/* UPDATED: Pass slide object instead of figure */}
         <SlideThumbnail 
-          slide={slide}
+          slide={thumbSlide}
           canvasWidth={slide.width} 
           canvasHeight={slide.height} 
           colour={slide.colour} 

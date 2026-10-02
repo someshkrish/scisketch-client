@@ -101,6 +101,7 @@ import {
   FloatingContentMenu
 } from '@/features/poster';
 import { EditorPanel, EDITOR_PANEL_LEFT, EDITOR_PANEL_WIDTH } from '@/features/editPanel';
+import { publishLiveSceneGraph, clearLiveSceneGraph } from '../../store/liveSceneGraph';
 
 //  Theme Colours (from centralized theme) 
 const SELECTION_FILL          = C.selectionFill;
@@ -576,7 +577,14 @@ const CanvasArea = ({
     // Used during drag-move, where Konva has already painted the node at
     // its new position and nothing else needs a render until drag-end
     // pushes the real, history-tracked update from this same ref.
-    if (options.deferRender) return;
+    // The slide thumbnail renders from committed state, so a deferred update is also published
+    // on the live side channel (rAF-coalesced; only thumbnails re-render). Any later real
+    // commit supersedes it, so that clears the preview.
+    if (options.deferRender) {
+      publishLiveSceneGraph(activeSlide?.id, newSg);
+      return;
+    }
+    clearLiveSceneGraph(activeSlide?.id);
     const effectiveOptions = editingMasterInstanceIdRef.current ? { ...options, trackHistory: false } : options;
     setSceneGraph(activeSlide?.id, newSg, effectiveOptions);
   }, [setSceneGraph, activeSlide?.id]);

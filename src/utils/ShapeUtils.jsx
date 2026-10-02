@@ -4,6 +4,7 @@ import useImage from "use-image";
 import Konva from "konva";
 import { shapes as shapeColors } from '@/theme/colors';
 import { overrideSVGColorsToDataUrl } from './svgColors';
+import { renderPencilSVG, renderPatternLineSVG, renderPointsLineSVG, computePatternStamps } from './svgLineShapes';
 
 // ============================================================================
 // SHARED GRADIENT UTILITIES
@@ -268,7 +269,19 @@ export const SVGShapeRenderer = {
           />
         );
 
+      case 'pencil':
+        return renderPencilSVG(shape);
+
+      case 'pattern-line':
+        return renderPatternLineSVG(shape);
+
+      case 'polyline':
+      case 'connector':
+        return renderPointsLineSVG(shape);
+
       case 'line':
+        // Brush/pen lines carry `points`; legacy lines carry x1/y1/x2/y2.
+        if (Array.isArray(shape.points) && shape.points.length >= 4) return renderPointsLineSVG(shape);
         return (
           <line
             {...commonProps}
@@ -281,48 +294,11 @@ export const SVGShapeRenderer = {
           />
         );
 
-      case 'arrow': {
-        if (!shape.points || shape.points.length < 4) return null;
-        const [x1, y1, x2, y2] = shape.points;
-        const markerId = `arrow-${shape.id}`;
-        return (
-          <line
-            {...commonProps}
-            key={shape.id}
-            x1={x1 + shape.x}
-            y1={y1 + shape.y}
-            x2={x2 + shape.x}
-            y2={y2 + shape.y}
-            transform={transform}
-            markerEnd={`url(#${markerId})`}
-            stroke={shape.stroke}
-            strokeWidth={shape.strokeWidth}
-            opacity={shape.opacity ?? 1}
-          />
-        );
-      }
+      case 'arrow':
+        return renderPointsLineSVG(shape);
 
-      case 'freehand': {
-        if (!shape.points || shape.points.length < 4) return null;
-        const pts = shape.points;
-        const pointsStr = [];
-        for (let i = 0; i < pts.length - 1; i += 2) {
-          pointsStr.push(`${pts[i] + (shape.x || 0)},${pts[i + 1] + (shape.y || 0)}`);
-        }
-        return (
-          <polyline
-            key={shape.id}
-            points={pointsStr.join(' ')}
-            fill="none"
-            stroke={shape.stroke || '#232323'}
-            strokeWidth={shape.strokeWidth || 2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            opacity={shape.opacity ?? 1}
-            transform={transform}
-          />
-        );
-      }
+      case 'freehand':
+        return renderPencilSVG(shape);
 
       case 'path':
         return (
@@ -715,6 +691,11 @@ const KonvaImageComponent = ({ shape, commonProps }) => {
       {...commonProps}
       key={shape.id}
       image={img}
+      // GradientUtils.getKonvaGradientProps falls back to shapeColors.fallbackFill ('#000') for any
+      // shape without an explicit fill, and a Konva Image paints its fill BEHIND the bitmap -- so every
+      // transparent PNG (protein snapshots, cut-outs) rendered on a black box. Only honour a fill the
+      // user actually set.
+      fill={typeof shape.fill === 'string' ? shape.fill : undefined}
       width={shape.width}
       height={shape.height}
       crop={shape.crop}
@@ -1080,38 +1061,7 @@ const PatternBrushLineComponent = ({ shape, commonProps }) => {
   const iconWidth = Math.max(8, Number(shape.iconWidth) || 30);
   const iconHeight = Math.max(8, Number(shape.iconHeight) || 30);
 
-  const stamps = React.useMemo(() => {
-    const samples = [];
-    let carry = 0;
-
-    for (let i = 0; i < points.length - 2; i += 2) {
-      const x1 = points[i];
-      const y1 = points[i + 1];
-      const x2 = points[i + 2];
-      const y2 = points[i + 3];
-      const dx = x2 - x1;
-      const dy = y2 - y1;
-      const len = Math.hypot(dx, dy);
-      if (!len) continue;
-
-      let dist = carry === 0 ? 0 : spacing - carry;
-      const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-
-      while (dist <= len) {
-        const t = dist / len;
-        samples.push({ x: x1 + dx * t, y: y1 + dy * t, angle });
-        dist += spacing;
-      }
-
-      carry = (len + carry) % spacing;
-    }
-
-    if (!samples.length) {
-      samples.push({ x: points[0], y: points[1], angle: 0 });
-    }
-
-    return samples;
-  }, [points, spacing]);
+  const stamps = React.useMemo(() => computePatternStamps(points, spacing), [points, spacing]);
 
   return (
     <Group {...commonProps} key={shape.id}>
