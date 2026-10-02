@@ -16,6 +16,7 @@ import FilterYourDataModal from '@/features/graph/components/FilterYourDataModal
 import { tw, chart } from '@/theme/colors';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import MessageBox from '@/components/ui/MessageBox';
+import { useI18n } from '@/features/i18n';
 import MountOnFirstOpen from '@/utils/MountOnFirstOpen';
 
 const AnalysisExportModal = lazy(() => import('@/features/export/components/AnalysisExportModal'));
@@ -798,6 +799,7 @@ const mapGraphFromEditContext = (editContext) => {
 };
 
 const DatasetAndGraphIllustrationPage = () => {
+  const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
   const params = new URLSearchParams(location.search);
@@ -1159,6 +1161,22 @@ const DatasetAndGraphIllustrationPage = () => {
     }
   }, [isWorkspaceLoaded, workspaceGraphCount, queryView, projectId, navigate]);
 
+  // Sheet-native undo/redo shortcuts (the top-bar buttons already do the same). Skipped while a
+  // text field is focused so the browser's own text undo keeps working inside inputs.
+  useEffect(() => {
+    if (viewMode !== 'table') return undefined;
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || e.target?.isContentEditable) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); dispatch({ type: 'UNDO' }); }
+      else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); dispatch({ type: 'REDO' }); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [viewMode]);
+
   const handleCreateNewGraphClick = () => {
     setCurrentGraph(null);
     setSelectedGraphType('column');
@@ -1276,6 +1294,7 @@ const DatasetAndGraphIllustrationPage = () => {
       setSelectedGraphType(mappedGraph.type || 'column');
       setGraphConfig(mappedGraph.config);
 
+      openingSavedGraphRef.current = targetDsIdx !== activeDatasetIndex || selectedSubsheetIndex !== 'main';
       setActiveDatasetIndex(targetDsIdx);
       setSelectedSubsheetIndex('main');
       setActiveItem(null);
@@ -1284,7 +1303,7 @@ const DatasetAndGraphIllustrationPage = () => {
       navigate(`/analysis?projectId=${projectId}&view=graphedit&graphId=${mappedGraph.id}`);
     } catch (err) {
       console.error("Failed to load graph context:", err);
-      setNotification("Failed to load graph configuration.");
+      setNotification("Failed to load graph configuration.", 'error');
       setTimeout(() => setNotification(null), 3000);
     }
   };
@@ -1402,14 +1421,19 @@ const DatasetAndGraphIllustrationPage = () => {
       });
     });
 
-    console.log("[parentSheetColumns] Raw columns:", rawCols);
-    console.log("[parentSheetColumns] Filtered columns (non-empty):", filteredCols);
-    console.log("[parentSheetColumns] Parent sheet data rows:", parentSheetData.length);
 
     return filteredCols;
   }, [columnsMetadata, datasets, activeDatasetIndex, selectedSubsheetIndex, parentSheetData]);
 
+  // Set right before programmatically opening a saved graph so the index change that follows
+  // doesn't wipe the mapping we just restored (see openingSavedGraphRef usages).
+  const openingSavedGraphRef = useRef(false);
+
   useEffect(() => {
+    if (openingSavedGraphRef.current) {
+      openingSavedGraphRef.current = false;
+      return;
+    }
     setGraphConfig({
       xAxis: "",
       yAxis: "",
@@ -1535,6 +1559,14 @@ const DatasetAndGraphIllustrationPage = () => {
       }
   };
 
+  // A value column feeds sums/colour scales, so only offer numeric columns (falls back to all
+  // columns when type metadata isn't available yet).
+  const valueColumnOptions = useMemo(() => {
+    const numeric = new Set(getColumnsByType('continuous'));
+    const picked = parentSheetColumns.filter(c => numeric.has(c));
+    return picked.length > 0 ? picked : parentSheetColumns;
+  }, [parentSheetColumns, getColumnsByType]);
+
   const handleCreateGraph = async () => {
     if (!selectedGraphType || !parentSheetData?.length) return;
 
@@ -1572,26 +1604,69 @@ const DatasetAndGraphIllustrationPage = () => {
       });
     }
 
-    const chartTitle = `My Graph`;
-    
-    // Default style with colorless/transparent background
+    // Editing an open graph updates that graph (and its own sub-sheet) in place; only the
+    // "Create new graph" entry point makes a new one.
+    const isEditing = queryView === 'graphedit' && !!currentGraph?.id;
+    let editOverrides = null;
+    if (isEditing) {
+      const prevCfg = currentGraph.config || {};
+      editOverrides = { ...(currentGraph.styleOverrides || {}) };
+      // A label tied to a column the user just swapped would be stale; drop it so it re-derives.
+      if ((graphConfig.xAxis || '') !== (prevCfg.xAxis || '')) delete editOverrides.xLabel;
+      if ((graphConfig.yAxis || graphConfig.yAxes?.[0] || '') !== (prevCfg.yAxis || prevCfg.yAxes?.[0] || '')) delete editOverrides.yLabel;
+      if ((graphConfig.category || '') !== (prevCfg.category || '')) delete editOverrides.categoryLabel;
+      if ((graphConfig.value || '') !== (prevCfg.value || '')) delete editOverrides.valueLabel;
+    }
+
+    // After a reload the in-memory item list only holds some of the dataset's sub-sheets, so
+    // numbering from it alone reused names like "SubData 1" that already belong to another
+    // graph and merged the two. Also reserve every name the server already has.
+    const reservedSubNames = new Set();
+    try {
+      const existing = await fetchGraphs({
+        projectId,
+        datasetId: datasets[activeDatasetIndex]?.id || '',
+        page: 0,
+        size: 1000,
+        sortBy: 'createdAt',
+        sortDir: 'asc',
+      });
+      (existing?.content || []).forEach(g => g.sub_dataset_name && reservedSubNames.add(g.sub_dataset_name));
+    } catch (e) {
+      console.error('Could not read existing sub-sheet names:', e);
+    }
+    const isSubNameTaken = (items, name) =>
+      reservedSubNames.has(name) || (items || []).some(item => (item.name || item.subdatasetname) === name);
+
+    // Same numbering the new graph gets below, so the title baked into the image matches the
+    // "Chart Title" field instead of a hardcoded placeholder.
+    const chartTitle = isEditing ? (editOverrides.title || currentGraph.name) : (() => {
+      const items = datasets[activeDatasetIndex]?.items || [];
+      let count = items.length + 1;
+      while (isSubNameTaken(items, `SubData ${count}`)) count++;
+      return `Graph ${count}`;
+    })();
+
+    // Default style with colorless/transparent background (an edited graph keeps its own style)
+    const eo = editOverrides || {};
+    const defaultColors = ['#2D4A3E', '#2F8F6A', '#4CAF8E', '#2ACC8B', '#5A6B63'];
     const style = {
-      title_fontsize: 14,
-      title_fontweight: 'bold',
-      axis_fontsize: 12,
-      axis_fontweight: 'normal',
-      tick_fontsize: 10,
-      bg_color: 'transparent',
-      grid_color: '#dddddd',
-      show_grid: true,
-      colors: ['#2D4A3E', '#2F8F6A', '#4CAF8E', '#2ACC8B', '#5A6B63'],
-      legendPosition: (selectedGraphType === 'pie' || selectedGraphType === 'donut') ? 'none' : 'best',
-      text_color: '#222222',
-      font_family: 'sans-serif',
-      font_style: 'normal',
+      title_fontsize: eo.titleFontSize ?? 14,
+      title_fontweight: eo.titleFontWeight ?? 'bold',
+      axis_fontsize: eo.axisFontSize ?? 12,
+      axis_fontweight: eo.axisFontWeight ?? 'normal',
+      tick_fontsize: eo.tickFontSize ?? 10,
+      bg_color: eo.bgColor ?? 'transparent',
+      grid_color: eo.gridColor ?? '#dddddd',
+      show_grid: eo.showGrid ?? true,
+      colors: eo.colors?.length ? eo.colors : defaultColors,
+      legendPosition: eo.legendPosition ?? ((selectedGraphType === 'pie' || selectedGraphType === 'donut') ? 'none' : 'best'),
+      text_color: eo.textColor ?? '#222222',
+      font_family: eo.fontFamily ?? 'sans-serif',
+      font_style: eo.fontStyle ?? 'normal',
     };
 
-    const payload = buildGraphPayload(selectedGraphType, data, graphConfig, chartTitle, undefined, undefined, style);
+    const payload = buildGraphPayload(selectedGraphType, data, graphConfig, chartTitle, eo.xLabel, eo.yLabel, style);
 
     if (!payload) {
       setNotification("Could not build chart payload. Check column selections.");
@@ -1614,6 +1689,92 @@ const DatasetAndGraphIllustrationPage = () => {
         finalConfig.grouping = '';
       }
 
+      if (isEditing) {
+        const items = datasets[activeDatasetIndex]?.items || [];
+        // The graph's sub-sheet is addressed by id, never by name.
+        let ownSubId = currentGraph.subdatasetId || null;
+        let itemIdx = ownSubId
+          ? items.findIndex(it => (it.subdatasetId || it.id) === ownSubId)
+          : -1;
+        let serverSub = null;
+        if (itemIdx === -1) {
+          // Not in memory (e.g. after a reload): load it from the server, then update it.
+          try {
+            const ctx = await fetchGraphEditContext(currentGraph.id);
+            serverSub = ctx?.sub_dataset || null;
+          } catch (loadErr) {
+            console.error('Could not load the graph\'s sub-sheet:', loadErr);
+          }
+          if (!serverSub?.id) {
+            setNotification(t('graph.notify.updateFailed'), 'error');
+            setTimeout(() => setNotification(null), 4000);
+            return;
+          }
+          ownSubId = serverSub.id;
+        }
+        const updatedGraph = {
+          ...currentGraph,
+          subdatasetId: ownSubId,
+          image: json.image,
+          type: selectedGraphType,
+          config: finalConfig,
+          styleOverrides: editOverrides,
+          filters: dataFilters,
+        };
+        const targetDataset = { ...datasets[activeDatasetIndex] };
+        let nextItems = [...items];
+        const ownItem = itemIdx === -1
+          ? {
+              subdatasetname: serverSub.name,
+              tableFormat: serverSub.table_format || targetDataset.tableFormat || 'xy',
+              expanded: true,
+              isInternal: true,
+              analyses: [],
+              sourceSheetName: currentGraph.sourceSheetName || 'main',
+            }
+          : items[itemIdx];
+        const updatedItem = {
+          ...ownItem,
+          subdatasetId: ownSubId,
+          subdatasetcolumnname: filteredColumns,
+          subdatasetdata: subDatasetData,
+          graphs: [updatedGraph],
+        };
+        if (itemIdx === -1) {
+          // Drop any id-less in-memory copy of the same sheet so it isn't sent twice.
+          nextItems = nextItems.filter(it => (it.subdatasetId || it.id) || (it.name || it.subdatasetname) !== serverSub.name);
+          nextItems.push(updatedItem);
+        } else {
+          nextItems[itemIdx] = updatedItem;
+        }
+        targetDataset.items = nextItems;
+        targetDataset.dirty = true;
+        const nextDatasets = [...datasets];
+        nextDatasets[activeDatasetIndex] = targetDataset;
+        setDatasets(nextDatasets);
+        try {
+          await updateDataset(targetDataset.id, {
+            name: targetDataset.name,
+            project_metadata: {
+              columns: targetDataset.columns,
+              columnTypes: targetDataset.columnTypes || [],
+              tableFormat: targetDataset.tableFormat || 'xy',
+              items: nextItems,
+            },
+            data: targetDataset.data,
+          });
+        } catch (saveErr) {
+          console.error('Failed to save graph update:', saveErr);
+          setNotification(t('graph.notify.updateFailed'), 'error');
+          setTimeout(() => setNotification(null), 4000);
+          return;
+        }
+        setCurrentGraph(updatedGraph);
+        setNotification(t('graph.notify.graphUpdated'));
+        setTimeout(() => setNotification(null), 3000);
+        return;
+      }
+
       const newGraph = {
         id: `graph_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         createdAt: new Date().toISOString(),
@@ -1631,7 +1792,7 @@ const DatasetAndGraphIllustrationPage = () => {
       if (selectedSubsheetIndex === 'main') {
         let count = (targetDataset.items ? targetDataset.items.length : 0) + 1;
         let newItemName = `SubData ${count}`;
-        while (targetDataset.items && targetDataset.items.some(item => (item.name || item.subdatasetname) === newItemName)) {
+        while (isSubNameTaken(targetDataset.items, newItemName)) {
           count++;
           newItemName = `SubData ${count}`;
         }
@@ -1663,7 +1824,7 @@ const DatasetAndGraphIllustrationPage = () => {
 
         let count = (targetDataset.items ? targetDataset.items.length : 0) + 1;
         let newItemName = `SubData ${count}`;
-        while (targetDataset.items && targetDataset.items.some(item => (item.name || item.subdatasetname) === newItemName)) {
+        while (isSubNameTaken(targetDataset.items, newItemName)) {
           count++;
           newItemName = `SubData ${count}`;
         }
@@ -1718,7 +1879,7 @@ const DatasetAndGraphIllustrationPage = () => {
       setTimeout(() => setNotification(null), 3000);
     } catch (err) {
       console.error('Chart generation failed:', err);
-      setNotification("Failed to generate graph.");
+      setNotification("Failed to generate graph.", 'error');
       setTimeout(() => setNotification(null), 4000);
     }
   };
@@ -1869,7 +2030,13 @@ const DatasetAndGraphIllustrationPage = () => {
   const rowsPerPage = 50;
   const [editingCell, setEditingCell] = useState(null);
   const [editValue, setEditValue] = useState("");
-  const [notification, setNotification] = useState(null);
+  const [notification, setNotificationRaw] = useState(null);
+  const [notificationType, setNotificationType] = useState('success');
+  // Errors used to render with the success toast's green check; callers pass 'error' explicitly.
+  const setNotification = useCallback((message, type = 'success') => {
+    setNotificationType(type);
+    setNotificationRaw(message);
+  }, []);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [showRightSidebar, setShowRightSidebar] = useState(false);
 
@@ -2057,6 +2224,7 @@ const DatasetAndGraphIllustrationPage = () => {
             setCurrentGraph(mappedGraph);
             setSelectedGraphType(mappedGraph.type || 'column');
             setGraphConfig(mappedGraph.config);
+            openingSavedGraphRef.current = targetDsIdx !== activeDatasetIndex || selectedSubsheetIndex !== 'main';
             setActiveDatasetIndex(targetDsIdx);
 
             setSelectedSubsheetIndex('main');
@@ -2252,6 +2420,15 @@ const DatasetAndGraphIllustrationPage = () => {
     const file = event.target.files[0];
     if (!file) return;
 
+    // Without a project the server can't attach the dataset anywhere and answers 200 anyway,
+    // which used to look like a silent no-op.
+    if (!projectId) {
+        setNotification(t('graph.notify.uploadNoProject'), 'error');
+        setTimeout(() => setNotification(null), 3000);
+        event.target.value = null;
+        return;
+    }
+
     const formData = new FormData();
     formData.append('file', file);
 
@@ -2264,13 +2441,13 @@ const DatasetAndGraphIllustrationPage = () => {
         if (!res.ok) {
             throw new Error(`Upload failed (${res.status})`);
         }
-        setNotification("File uploaded and processed successfully");
+        setNotification(t('graph.notify.uploadSuccess'));
         setTimeout(() => setNotification(null), 3000);
         setActiveDatasetIndex(0);
         reloadWorkspaceDatasets();
     } catch (err) {
         console.error("File upload failed:", err);
-        setNotification("Upload failed: " + err.message);
+        setNotification(t('graph.notify.uploadFailed', { message: err.message }), 'error');
         setTimeout(() => setNotification(null), 3000);
     } finally {
         setSyncStatus('idle');
@@ -2369,6 +2546,20 @@ const DatasetAndGraphIllustrationPage = () => {
       navigate(`/analysis?projectId=${projectId}&view=graphedit&graphId=${graph.id}`);
   };
 
+    // Structural edits (insert/delete rows or columns, header rename) replace the sheet shape
+    // wholesale, so snapshot it first -- the cell-level undo history can't revert those.
+    const recordSnapshot = () => {
+        const d = datasets[activeDatasetIndex];
+        if (!d) return;
+        dispatch({
+            type: 'PUSH_SNAPSHOT',
+            payload: {
+                sheetIndex: activeDatasetIndex,
+                before: { data: d.data, columns: d.columns, items: d.items, columnTypes: d.columnTypes }
+            }
+        });
+    };
+
     const handleSaveCell = (rowIndex, colKey, saveType = 'data', directValue) => {
         if (!editingCell && directValue === undefined) return;
 
@@ -2392,6 +2583,8 @@ const DatasetAndGraphIllustrationPage = () => {
             const subItemIndex = dataset.items?.findIndex(
                 item => (item.name || item.subdatasetname) === activeItem
             ) ?? -1;
+
+            recordSnapshot();
 
             const renameColumnInRows = (rows, oldKey, newKey) => {
                 return (rows || []).map((row) => {
@@ -2451,21 +2644,22 @@ const DatasetAndGraphIllustrationPage = () => {
         setEditValue("");
     };
 
-    const handleBatchSaveCells = (cells) => {
+    const handleBatchSaveCells = (cells, ensureColumns) => {
         if (!cells || cells.length === 0) return;
         dispatch({
             type: 'UPDATE_CELL_BATCH',
             payload: {
                 sheetIndex: activeDatasetIndex,
-                changes: cells
+                changes: cells,
+                ensureColumns
             }
         });
     };
-
     const handleDeleteRows = (rowIndices) => {
         if (!rowIndices || rowIndices.length === 0) return;
         const dataset = datasets[activeDatasetIndex];
         if (!dataset) return;
+        recordSnapshot();
         const indexSet = new Set(rowIndices);
         const subItemIndex = dataset.items?.findIndex(
             item => (item.name || item.subdatasetname) === activeItem
@@ -2480,13 +2674,14 @@ const DatasetAndGraphIllustrationPage = () => {
             }
             return { ...d, data: (d.data || []).filter((_, ri) => !indexSet.has(ri)) };
         }));
-        setNotification('Row(s) deleted'); setTimeout(() => setNotification(null), 3000);
+        setNotification(t('graph.notify.rowsDeleted')); setTimeout(() => setNotification(null), 3000);
     };
 
     const handleDeleteCols = (colKeys) => {
         if (!colKeys || colKeys.length === 0) return;
         const dataset = datasets[activeDatasetIndex];
         if (!dataset) return;
+        recordSnapshot();
         const keySet = new Set(colKeys);
         const subItemIndex = dataset.items?.findIndex(
             item => (item.name || item.subdatasetname) === activeItem
@@ -2514,7 +2709,7 @@ const DatasetAndGraphIllustrationPage = () => {
                 data: (d.data || []).map(stripRow),
             };
         }));
-        setNotification('Column(s) deleted'); setTimeout(() => setNotification(null), 3000);
+        setNotification(t('graph.notify.columnsDeleted')); setTimeout(() => setNotification(null), 3000);
     };
 
     // Insert empty row(s) above or below the reference row index
@@ -2522,6 +2717,7 @@ const DatasetAndGraphIllustrationPage = () => {
         if (rowIndex == null) return;
         const dataset = datasets[activeDatasetIndex];
         if (!dataset) return;
+        recordSnapshot();
         const insertAt = position === 'below' ? rowIndex + 1 : rowIndex;
         const subItemIndex = dataset.items?.findIndex(
             item => (item.name || item.subdatasetname) === activeItem
@@ -2540,7 +2736,7 @@ const DatasetAndGraphIllustrationPage = () => {
             rows.splice(insertAt, 0, {});
             return { ...d, data: rows };
         }));
-        setNotification('Row inserted'); setTimeout(() => setNotification(null), 3000);
+        setNotification(t('graph.notify.rowInserted')); setTimeout(() => setNotification(null), 3000);
     };
 
     // Insert an empty column before or after the reference column key
@@ -2548,6 +2744,7 @@ const DatasetAndGraphIllustrationPage = () => {
         if (!colKey) return;
         const dataset = datasets[activeDatasetIndex];
         if (!dataset) return;
+        recordSnapshot();
         const subItemIndex = dataset.items?.findIndex(
             item => (item.name || item.subdatasetname) === activeItem
         ) ?? -1;
@@ -2577,7 +2774,7 @@ const DatasetAndGraphIllustrationPage = () => {
             currentCols.splice(insertAt, 0, newName);
             return { ...d, columns: currentCols };
         }));
-        setNotification('Column inserted'); setTimeout(() => setNotification(null), 3000);
+        setNotification(t('graph.notify.columnInserted')); setTimeout(() => setNotification(null), 3000);
     };
 
     // Insert blank cells (shift existing cells down or right)
@@ -2585,6 +2782,7 @@ const DatasetAndGraphIllustrationPage = () => {
         if (!rowIndices?.length || !colKeys?.length) return;
         const dataset = datasets[activeDatasetIndex];
         if (!dataset) return;
+        recordSnapshot();
         const subItemIndex = dataset.items?.findIndex(
             item => (item.name || item.subdatasetname) === activeItem
         ) ?? -1;
@@ -2596,38 +2794,71 @@ const DatasetAndGraphIllustrationPage = () => {
                 ? (d.items[subItemIndex]?.subdatasetcolumnname || Object.keys(srcRows[0] || {}))
                 : normCols(d.columns, srcRows[0]);
             let newRows = srcRows.map(r => ({ ...r }));
+            let nextCols = allCols;
             if (direction === 'down') {
-                // For each col, shift values at/below selected rows downward and insert empty
+                // For each col, shift values at/below selected rows downward and insert empty.
+                // Values pushed past the last row extend the sheet instead of being dropped.
                 const minRow = Math.min(...rowIndices);
+                const shifted = {};
+                let neededRows = srcRows.length;
                 for (const ck of colKeys) {
                     const vals = newRows.map(r => r[ck] ?? '');
-                    const before = vals.slice(0, minRow);
-                    const after  = vals.slice(minRow);
-                    const inserted = [...before, ...Array(rowIndices.length).fill(''), ...after].slice(0, vals.length);
-                    newRows = newRows.map((r, ri) => ({ ...r, [ck]: inserted[ri] }));
+                    const inserted = [...vals.slice(0, minRow), ...Array(rowIndices.length).fill(''), ...vals.slice(minRow)];
+                    // Only grow as far as the last non-empty value that moved past the old end
+                    let last = inserted.length - 1;
+                    while (last >= srcRows.length && inserted[last] === '') last--;
+                    neededRows = Math.max(neededRows, last + 1);
+                    shifted[ck] = inserted;
+                }
+                while (newRows.length < neededRows) newRows.push({});
+                for (const ck of colKeys) {
+                    newRows = newRows.map((r, ri) => ({ ...r, [ck]: shifted[ck][ri] ?? '' }));
                 }
             } else {
-                // For each row, shift values at/right of selected cols rightward and insert empty
+                // For each row, shift values at/right of selected cols rightward and insert empty.
+                // Values pushed past the last column go into new "Column N" columns.
                 const colSet = new Set(colKeys);
                 const firstColIdx = allCols.findIndex(c => colSet.has(c));
+                const insertedByRow = {};
+                let neededCols = allCols.length;
                 for (const ri of rowIndices) {
                     if (!newRows[ri]) continue;
                     const before = allCols.slice(0, firstColIdx).map(c => newRows[ri][c] ?? '');
                     const after  = allCols.slice(firstColIdx).map(c => newRows[ri][c] ?? '');
-                    const inserted = [...before, ...Array(colKeys.length).fill(''), ...after].slice(0, allCols.length);
+                    const inserted = [...before, ...Array(colKeys.length).fill(''), ...after];
+                    let last = inserted.length - 1;
+                    while (last >= allCols.length && inserted[last] === '') last--;
+                    neededCols = Math.max(neededCols, last + 1);
+                    insertedByRow[ri] = inserted;
+                }
+                if (neededCols > allCols.length) {
+                    const taken = new Set(allCols);
+                    const extra = [];
+                    let n = allCols.length + 1;
+                    while (allCols.length + extra.length < neededCols) {
+                        while (taken.has(`Column ${n}`)) n++;
+                        extra.push(`Column ${n}`); taken.add(`Column ${n}`); n++;
+                    }
+                    nextCols = [...allCols, ...extra];
+                }
+                for (const ri of Object.keys(insertedByRow).map(Number)) {
                     const newRow = {};
-                    allCols.forEach((c, ci) => { newRow[c] = inserted[ci] ?? ''; });
+                    nextCols.forEach((c, ci) => { newRow[c] = insertedByRow[ri][ci] ?? ''; });
                     newRows[ri] = newRow;
                 }
             }
             if (subItemIndex !== -1) {
                 const newItems = [...d.items];
-                newItems[subItemIndex] = { ...newItems[subItemIndex], subdatasetdata: newRows };
+                newItems[subItemIndex] = {
+                    ...newItems[subItemIndex],
+                    subdatasetdata: newRows,
+                    ...(nextCols !== allCols ? { subdatasetcolumnname: nextCols } : {}),
+                };
                 return { ...d, items: newItems };
             }
-            return { ...d, data: newRows };
+            return { ...d, data: newRows, ...(nextCols !== allCols ? { columns: nextCols } : {}) };
         }));
-        setNotification('Cell(s) inserted'); setTimeout(() => setNotification(null), 3000);
+        setNotification(t('graph.notify.cellsInserted')); setTimeout(() => setNotification(null), 3000);
     };
 
     // direction: 'up' — shift cells up in column | 'left' — shift cells left in row
@@ -2635,6 +2866,7 @@ const DatasetAndGraphIllustrationPage = () => {
         if (!rowIndices?.length || !colKeys?.length) return;
         const dataset = datasets[activeDatasetIndex];
         if (!dataset) return;
+        recordSnapshot();
         const subItemIndex = dataset.items?.findIndex(
             item => (item.name || item.subdatasetname) === activeItem
         ) ?? -1;
@@ -2672,7 +2904,7 @@ const DatasetAndGraphIllustrationPage = () => {
             }
             return { ...d, data: newRows };
         }));
-        setNotification('Cells deleted'); setTimeout(() => setNotification(null), 3000);
+        setNotification(t('graph.notify.cellsDeleted')); setTimeout(() => setNotification(null), 3000);
     };
 
     const handleTableFormatChange = (nextFormat) => {
@@ -2903,7 +3135,7 @@ const DatasetAndGraphIllustrationPage = () => {
       if (di !== datasetIndex) return d;
       return { ...d, items: d.items.filter((_, ii) => ii !== itemIndex) };
     }));
-    setNotification('Report deleted');
+    setNotification(t('graph.notify.reportDeleted'));
     setTimeout(() => setNotification(null), 3000);
   };
 
@@ -2920,7 +3152,16 @@ const DatasetAndGraphIllustrationPage = () => {
       setViewMode('table');
     }
     if (graph.id) {
-      fetch(`/api/graphs/${graph.id}`, { method: 'DELETE' }).catch(err => console.error("Failed to delete graph:", err));
+      fetch(`/api/graphs/${graph.id}`, { method: 'DELETE' })
+        .then(res => {
+          if (!res.ok && res.status !== 404) throw new Error(`Delete failed (${res.status})`);
+        })
+        .catch(err => {
+          console.error("Failed to delete graph:", err);
+          setNotification(t('graph.notify.graphDeleteFailed'), 'error');
+          setTimeout(() => setNotification(null), 3000);
+          reloadWorkspaceDatasets();
+        });
     }
     setWorkspaceGraphCount(prev => Math.max(0, prev - 1));
     setDatasets(prev => prev.map((d, di) => {
@@ -2929,7 +3170,7 @@ const DatasetAndGraphIllustrationPage = () => {
       newItems[itemIndex] = { ...newItems[itemIndex], graphs: newItems[itemIndex].graphs.filter((_, gi) => gi !== graphIndex) };
       return { ...d, items: newItems, dirty: true };
     }));
-    setNotification('Graph deleted');
+    setNotification(t('graph.notify.graphDeleted'));
     setTimeout(() => setNotification(null), 3000);
   };
 
@@ -3010,7 +3251,6 @@ const DatasetAndGraphIllustrationPage = () => {
       setActiveItem(null);
   };
   
-  console.log('Rendering with datasets:', datasets, 'Generated allTabs:', allTabs);
 
   const handleRenameSketch = async (newName) => {
     const trimmed = newName.trim();
@@ -3026,7 +3266,7 @@ const DatasetAndGraphIllustrationPage = () => {
       setTimeout(() => setNotification(null), 3000);
     } catch (err) {
       console.error('Error renaming sketch:', err);
-      setNotification('Failed to rename sketch');
+      setNotification(t('graph.notify.renameFailed'), 'error');
       setTimeout(() => setNotification(null), 3000);
     }
   };
@@ -3166,7 +3406,7 @@ const DatasetAndGraphIllustrationPage = () => {
                 <div>
                   <CustomDropdown
                     label="VALUE VARIABLE"
-                    options={parentSheetColumns.map(c => ({ label: c, value: c }))}
+                    options={valueColumnOptions.map(c => ({ label: c, value: c }))}
                     value={graphConfig.value}
                     onChange={(v) => setGraphConfig(p => ({ ...p, value: v }))}
                     placeholder="Select value"
@@ -4135,7 +4375,7 @@ const DatasetAndGraphIllustrationPage = () => {
       {/* Notification Toast */}
       <MessageBox
         visible={!!notification}
-        type="success"
+        type={notificationType}
         mode="toast"
         position="top-right"
         message={notification}

@@ -113,6 +113,7 @@ const TextInput = ({ value, onChange, placeholder }) => (
   <input
     type="text"
     value={value}
+    maxLength={255}
     onChange={e => onChange(e.target.value)}
     placeholder={placeholder}
     style={{

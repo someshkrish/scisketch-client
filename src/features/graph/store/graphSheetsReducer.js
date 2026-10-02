@@ -9,6 +9,14 @@ export const initialGraphSheetsState = {
     redoStack: []
 };
 
+// The parts of a sheet a structural edit (row/column insert or delete, header rename) can change.
+const pickSheetShape = (sheet) => ({
+    data: sheet.data,
+    columns: sheet.columns,
+    items: sheet.items,
+    columnTypes: sheet.columnTypes
+});
+
 export function graphSheetsReducer(state, action) {
     switch (action.type) {
         case 'INIT_SHEETS': {
@@ -96,13 +104,21 @@ export function graphSheetsReducer(state, action) {
         }
 
         case 'UPDATE_CELL_BATCH': {
-            const { sheetIndex, changes } = action.payload;
+            const { sheetIndex, changes, ensureColumns } = action.payload;
             const sheet = state.sheets[sheetIndex];
             if (!sheet) return state;
 
             const rows = [...(sheet.data || [])];
             const historyBatch = [];
             const nextColsSet = new Set(sheet.columns);
+            // Columns that must exist, in grid order, even if no pasted cell touches them (e.g. the
+            // empty columns between the last real one and a paste origin further right).
+            // Registering them first keeps pasted columns at the clicked position instead of
+            // being appended right after the last real column.
+            let addedColumns = false;
+            (ensureColumns || []).forEach(k => {
+                if (!nextColsSet.has(k)) { nextColsSet.add(k); addedColumns = true; }
+            });
 
             changes.forEach(change => {
                 while (rows.length <= change.rowIndex) {
@@ -127,17 +143,32 @@ export function graphSheetsReducer(state, action) {
                 }
             });
 
-            if (historyBatch.length === 0) return state;
+            if (historyBatch.length === 0 && !addedColumns) return state;
 
             const newSheets = state.sheets.map((s, idx) => {
                 if (idx !== sheetIndex) return s;
                 return { ...s, data: rows, columns: Array.from(nextColsSet), dirty: true };
             });
 
+            // A paste that created columns changes the sheet's shape, which cell-level history
+            // can't revert -- record it as one snapshot step instead.
+            const historyEntry = addedColumns
+                ? { kind: 'snapshot', sheetIndex, before: pickSheetShape(sheet) }
+                : historyBatch;
+
             return {
                 ...state,
                 sheets: newSheets,
-                undoStack: [...state.undoStack, historyBatch],
+                undoStack: [...state.undoStack, historyEntry],
+                redoStack: []
+            };
+        }
+
+        case 'PUSH_SNAPSHOT': {
+            const { sheetIndex, before } = action.payload;
+            return {
+                ...state,
+                undoStack: [...state.undoStack, { kind: 'snapshot', sheetIndex, before }],
                 redoStack: []
             };
         }
@@ -148,6 +179,21 @@ export function graphSheetsReducer(state, action) {
             const actionEntry = nextUndo.pop();
 
             const newSheets = [...state.sheets];
+
+            // Structural edit (insert/delete rows or columns, header rename): swap the whole
+            // sheet shape back, remembering the current shape so REDO can restore it.
+            if (actionEntry && actionEntry.kind === 'snapshot') {
+                const s = newSheets[actionEntry.sheetIndex];
+                if (!s) return { ...state, undoStack: nextUndo };
+                const after = pickSheetShape(s);
+                newSheets[actionEntry.sheetIndex] = { ...s, ...actionEntry.before, dirty: true };
+                return {
+                    ...state,
+                    sheets: newSheets,
+                    undoStack: nextUndo,
+                    redoStack: [...state.redoStack, { ...actionEntry, after }]
+                };
+            }
 
             const revertCell = (change) => {
                 const s = newSheets[change.sheetIndex];
@@ -182,6 +228,19 @@ export function graphSheetsReducer(state, action) {
             const actionEntry = nextRedo.pop();
 
             const newSheets = [...state.sheets];
+
+            if (actionEntry && actionEntry.kind === 'snapshot') {
+                const s = newSheets[actionEntry.sheetIndex];
+                if (!s) return { ...state, redoStack: nextRedo };
+                const before = pickSheetShape(s);
+                newSheets[actionEntry.sheetIndex] = { ...s, ...actionEntry.after, dirty: true };
+                return {
+                    ...state,
+                    sheets: newSheets,
+                    redoStack: nextRedo,
+                    undoStack: [...state.undoStack, { kind: 'snapshot', sheetIndex: actionEntry.sheetIndex, before }]
+                };
+            }
 
             const applyCell = (change) => {
                 const s = newSheets[change.sheetIndex];

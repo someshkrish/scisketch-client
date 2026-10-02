@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { useI18n } from '@/features/i18n';
 
 //  Constants 
 const ROW_NUM_W      = 42;
@@ -19,8 +21,15 @@ function autoGroupLabel(ci) {
   if (ci < 26) return `Group ${String.fromCharCode(65 + ci)}`;
   return `Group ${String.fromCharCode(64 + Math.floor(ci / 26))}${String.fromCharCode(65 + (ci % 26))}`;
 }
+const AUTO_GROUP_RE = /^Group [A-Z]{1,2}$/;
+// Only names the user typed are stored. Older versions also froze every automatic "Group X"
+// label here (keyed by column name, shared across sheets), which later showed the wrong letter;
+// those entries are dropped on load.
 function loadGroupNames() {
-  try { return JSON.parse(localStorage.getItem(GROUP_KEY) || '{}'); } catch { return {}; }
+  try {
+    const stored = JSON.parse(localStorage.getItem(GROUP_KEY) || '{}');
+    return Object.fromEntries(Object.entries(stored).filter(([, v]) => !AUTO_GROUP_RE.test(String(v))));
+  } catch { return {}; }
 }
 function saveGroupNames(obj) {
   try { localStorage.setItem(GROUP_KEY, JSON.stringify(obj)); } catch { /* ignore */ }
@@ -41,6 +50,7 @@ export default function TableView({
   handleInsertCols,
   handleInsertCells,
 }) {
+  const { t } = useI18n();
   //  Real columns 
   const realCols = useMemo(() => {
     if (Array.isArray(tableColumns) && tableColumns.length > 0) return tableColumns;
@@ -50,15 +60,41 @@ export default function TableView({
 
   const realColsKey = realCols.join('|');
 
+  // Placeholder columns get a name no real column can have (the "p" keeps them distinct from the
+  // older "__ph_N" keys that edits used to save as real columns).
   const displayCols = useMemo(() => {
     const phantoms = Array.from({ length: EXTRA_COLS }, (_, i) =>
-      `${PHANTOM_PREFIX}${realCols.length + i}`
+      `${PHANTOM_PREFIX}p${realCols.length + i}`
     );
     return [...realCols, ...phantoms];
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [realColsKey]);
 
-  const isPhantom = useCallback((col) => typeof col === 'string' && col.startsWith(PHANTOM_PREFIX), []);
+  const realColSet = useMemo(() => new Set(realCols),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [realColsKey]);
+
+  // A real column that happens to carry a legacy "__ph_N" name is still a real column.
+  const isPhantom = useCallback(
+    (col) => typeof col === 'string' && col.startsWith(PHANTOM_PREFIX) && !realColSet.has(col),
+    [realColSet]
+  );
+
+  // Real keys for the placeholder columns up to display index `upToCi`, in grid order:
+  // { [displayIndex]: 'Column N' }. Each key is unique against real columns and against the
+  // others, so filling placeholder columns never collides with (or mirrors) another column.
+  const buildPhantomKeys = useCallback((upToCi) => {
+    const taken = new Set(realCols);
+    const out = {};
+    for (let ci = realCols.length; ci <= upToCi; ci++) {
+      let n = ci + 1;
+      while (taken.has(`Column ${n}`)) n++;
+      out[ci] = `Column ${n}`;
+      taken.add(out[ci]);
+    }
+    return out;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [realColsKey]);
 
   //  Display rows 
   const realRowCount = Array.isArray(tableData) ? tableData.length : 0;
@@ -67,18 +103,6 @@ export default function TableView({
   //  Group names 
   const [groupNames, setGroupNames] = useState(() => loadGroupNames());
 
-  useEffect(() => {
-    setGroupNames(prev => {
-      const next = { ...prev };
-      let changed = false;
-      displayCols.forEach((col, ci) => {
-        if (!next[col]) { next[col] = autoGroupLabel(ci); changed = true; }
-      });
-      if (changed) { saveGroupNames(next); return next; }
-      return prev;
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [realColsKey]);
 
   //  Column widths 
   const [colWidthMap, setColWidthMap] = useState({});
@@ -188,8 +212,10 @@ export default function TableView({
     const { width, height } = el.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const ax = ctxMenu.x + width  > vw ? Math.max(0, vw - width  - 8) : ctxMenu.x;
-    const ay = ctxMenu.y + height > vh ? Math.max(0, vh - height - 8) : ctxMenu.y;
+    const ax = ctxMenu.x + width  > vw ? Math.max(8, vw - width  - 8) : ctxMenu.x;
+    // Keep the whole menu on screen; a menu taller than the viewport is pinned to the top and
+    // scrolls (see maxHeight below).
+    const ay = ctxMenu.y + height > vh - 8 ? Math.max(8, vh - height - 8) : ctxMenu.y;
     setCtxMenu(prev => prev ? { ...prev, ax, ay, ready: true } : null);
   }, [ctxMenu]);
 
@@ -213,11 +239,24 @@ export default function TableView({
     } else if (type === 'header') {
       if (trimmed) { handleSaveCell(0, col, 'sub', trimmed); markSaved(); }
     } else if (type === 'data') {
-      handleSaveCell(rowIndex, col, 'data', editDraft); markSaved();
+      if (isPhantom(col)) {
+        // Typing into an empty placeholder column: save under a real "Column N" key (creating any
+        // skipped columns before it) instead of the internal placeholder name.
+        if (editDraft !== '') {
+          const ci = displayCols.indexOf(col);
+          const keys = buildPhantomKeys(ci);
+          const payload = [{ rowIndex, colKey: keys[ci], value: editDraft }];
+          if (handleBatchSaveCells) handleBatchSaveCells(payload, Object.values(keys));
+          else handleSaveCell(rowIndex, keys[ci], 'data', editDraft);
+          markSaved();
+        }
+      } else {
+        handleSaveCell(rowIndex, col, 'data', editDraft); markSaved();
+      }
     }
     setEditState(null);
     setEditDraft('');
-  }, [editState, editDraft, handleSaveCell, markSaved]);
+  }, [editState, editDraft, handleSaveCell, handleBatchSaveCells, markSaved, isPhantom, displayCols, buildPhantomKeys]);
 
   const cancelEdit = useCallback(() => { setEditState(null); setEditDraft(''); }, []);
 
@@ -331,7 +370,13 @@ export default function TableView({
   }, [displayCols, totalRows, colMeta, isXY, tableData, startEdit, cancelEdit]);
 
   const onInputKeyDown = useCallback((e) => {
-    if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); return; }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      cancelEdit();
+      // The input unmounts, which would drop focus to <body> and kill every grid shortcut.
+      setTimeout(() => containerRef.current?.focus(), 0);
+      return;
+    }
     if (e.key === 'Enter') {
       e.preventDefault();
       const snap = selectedCell;
@@ -488,10 +533,12 @@ export default function TableView({
   }, [selectedCell, selectionAnchor, tableData, displayCols, isPhantom, handleBatchSaveCells, handleSaveCell, markSaved]);
 
   // Paste from clipboard starting at selectedCell
-  const handlePaste = useCallback(async () => {
+  // `clipboardText` comes from the native paste event (no permission prompt); the async
+  // clipboard API is only a fallback.
+  const handlePaste = useCallback(async (clipboardText) => {
     if (!selectedCell) return;
     try {
-      const text = await navigator.clipboard.readText();
+      const text = typeof clipboardText === 'string' ? clipboardText : await navigator.clipboard.readText();
       const rows = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
       // filter trailing empty row that some apps append
       const trimmed = rows[rows.length - 1] === '' ? rows.slice(0, -1) : rows;
@@ -499,10 +546,11 @@ export default function TableView({
 
       // Resolve a column index → real key.
       // Phantom columns become "Column N" so empty sheets get real columns on paste.
+      const phantomKeys = buildPhantomKeys(displayCols.length - 1);
       const resolveCol = (ci) => {
         const col = displayCols[ci];
         if (!col) return null;
-        return isPhantom(col) ? `Column ${ci + 1}` : col;
+        return isPhantom(col) ? phantomKeys[ci] : col;
       };
 
       // ── Pasting into the header row ──────────────────────────────────────
@@ -579,8 +627,15 @@ export default function TableView({
       });
 
       if (changes.length === 0) return;
+      // Empty columns between the last real column and the paste origin must be created too,
+      // otherwise the pasted columns slide left to sit right after the last real column.
+      const lastCi = Math.max(...dataRows.map(r => selectedCell.colIdx + r.split('\t').length - 1));
+      const ensureKeys = [];
+      for (let ci = 0; ci <= Math.min(lastCi, displayCols.length - 1); ci++) {
+        if (isPhantom(displayCols[ci])) ensureKeys.push(resolveCol(ci));
+      }
       if (handleBatchSaveCells) {
-        handleBatchSaveCells(changes);
+        handleBatchSaveCells(changes, ensureKeys);
       } else {
         changes.forEach(({ rowIndex, colKey, value }) => handleSaveCell(rowIndex, colKey, 'data', value));
       }
@@ -588,7 +643,26 @@ export default function TableView({
     } catch (e) {
       console.error('Paste failed', e);
     }
-  }, [selectedCell, displayCols, isPhantom, handleSaveCell, handleBatchSaveCells, markSaved]);
+  }, [selectedCell, displayCols, isPhantom, buildPhantomKeys, handleSaveCell, handleBatchSaveCells, markSaved]);
+
+  // Clear the contents of the selected cell(s) without removing rows/columns (Delete key and the
+  // "Clear Contents" menu item).
+  const handleClearContents = useCallback(() => {
+    if (!selectedCell) return;
+    const rows = getSelRows();
+    const cols = getSelCols();
+    if (rows.length > 0 && cols.length > 0) {
+      const changes = [];
+      rows.forEach(ri => cols.forEach(col => changes.push({ rowIndex: ri, colKey: col, value: '' })));
+      if (handleBatchSaveCells) handleBatchSaveCells(changes);
+      else changes.forEach(({ rowIndex, colKey }) => handleSaveCell(rowIndex, colKey, 'data', ''));
+      markSaved();
+    } else if (selectedCell.rowIdx !== null) {
+      // Single cell fallback
+      const col = displayCols[selectedCell.colIdx];
+      if (col && !isPhantom(col)) { handleSaveCell(selectedCell.rowIdx, col, 'data', ''); markSaved(); }
+    }
+  }, [selectedCell, getSelRows, getSelCols, handleBatchSaveCells, handleSaveCell, displayCols, isPhantom, markSaved]);
 
   // Keyboard handler on the outer container (fires when not in an input)
   const handleContainerKeyDown = useCallback((e) => {
@@ -604,27 +678,15 @@ export default function TableView({
     // Delete / Backspace — clear selected cell(s) content
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
-      const rows = getSelRows();
-      const cols = getSelCols();
-      if (rows.length > 0 && cols.length > 0) {
-        const changes = [];
-        rows.forEach(ri => cols.forEach(col => changes.push({ rowIndex: ri, colKey: col, value: '' })));
-        if (handleBatchSaveCells) handleBatchSaveCells(changes);
-        else changes.forEach(({ rowIndex, colKey }) => handleSaveCell(rowIndex, colKey, 'data', ''));
-        markSaved();
-      } else if (rowIdx !== null) {
-        // Single cell fallback
-        const col = displayCols[colIdx];
-        if (col && !isPhantom(col)) { handleSaveCell(rowIdx, col, 'data', ''); markSaved(); }
-      }
+      handleClearContents();
       return;
     }
     // Ctrl+C / Cmd+C — copy
     if ((e.ctrlKey || e.metaKey) && e.key === 'c') { e.preventDefault(); handleCopy(); return; }
     // Ctrl+X / Cmd+X — cut
     if ((e.ctrlKey || e.metaKey) && e.key === 'x') { e.preventDefault(); handleCut(); return; }
-    // Ctrl+V / Cmd+V — paste
-    if ((e.ctrlKey || e.metaKey) && e.key === 'v') { e.preventDefault(); handlePaste(); return; }
+    // Ctrl+V / Cmd+V — paste is handled by the container's onPaste (native paste event)
+    if ((e.ctrlKey || e.metaKey) && e.key === 'v') return;
     // Ctrl+A — select all real data
     if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
       e.preventDefault();
@@ -643,7 +705,7 @@ export default function TableView({
       setEditState({ type, col, rowIndex: rowIdx });
       setEditDraft(e.key);
     }
-  }, [editState, selectedCell, navigateTo, displayCols, handleCopy, handleCut, handlePaste, realColsKey, realRowCount, realCols, getSelRows, getSelCols, handleBatchSaveCells, handleSaveCell, isPhantom, markSaved]);
+  }, [editState, selectedCell, navigateTo, displayCols, handleCopy, handleCut, handlePaste, handleClearContents, realColsKey, realRowCount, realCols, getSelRows, getSelCols, handleBatchSaveCells, handleSaveCell, isPhantom, markSaved]);
 
   //  Column resize 
   const resizingRef = useRef(null);
@@ -776,6 +838,11 @@ export default function TableView({
       ref={containerRef}
       tabIndex={0}
       onKeyDown={handleContainerKeyDown}
+      onPaste={(e) => {
+        if (editState) return; // an open cell input pastes natively
+        e.preventDefault();
+        handlePaste(e.clipboardData?.getData('text/plain') ?? '');
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         containerRef.current?.focus();
@@ -930,6 +997,16 @@ export default function TableView({
                     />
                   ) : (
                     <span
+                      onContextMenu={() => {
+                        // Right-click must target the clicked column (unless it is already inside
+                        // the current selection), otherwise Delete Column(s) hits a stale selection.
+                        if (!hdrInRange) {
+                          setSelectionAnchor({ colIdx: ci, rowIdx: null });
+                          setSelectedCell({ colIdx: ci, rowIdx: null });
+                          cancelEdit();
+                        }
+                        containerRef.current?.focus();
+                      }}
                       onClick={(e) => {
                         if (e.shiftKey && selectedCell) {
                           setSelectedCell({ colIdx: ci, rowIdx: null });
@@ -999,6 +1076,16 @@ export default function TableView({
                     />
                   ) : (
                     <span
+                      onContextMenu={() => {
+                        // Right-click must target the clicked column (unless it is already inside
+                        // the current selection), otherwise Delete Column(s) hits a stale selection.
+                        if (!hdrInRange) {
+                          setSelectionAnchor({ colIdx: ci, rowIdx: null });
+                          setSelectedCell({ colIdx: ci, rowIdx: null });
+                          cancelEdit();
+                        }
+                        containerRef.current?.focus();
+                      }}
                       onClick={(e) => {
                         if (e.shiftKey && selectedCell) {
                           setSelectedCell({ colIdx: ci, rowIdx: null });
@@ -1090,7 +1177,12 @@ export default function TableView({
                   onMouseDown={(e) => {
                     if (!rowIsReal) return;
                     if (e.button === 2) {
-                      // Right-click: select single row for context menu
+                      // Right-click: select single row for context menu, unless it is already part
+                      // of the selected row range.
+                      if (selRange && selRange.r1 !== null && selRange.r2 !== null && ri >= selRange.r1 && ri <= selRange.r2) {
+                        containerRef.current?.focus();
+                        return;
+                      }
                       setSelectionAnchor({ colIdx: 0, rowIdx: ri });
                       setSelectedCell({ colIdx: realCols.length - 1, rowIdx: ri });
                       cancelEdit();
@@ -1152,8 +1244,11 @@ export default function TableView({
                       key={`c-${ri}-${ci}-${col}`}
                       onMouseDown={(e) => {
                         if (e.button === 2) {
-                          // Right-click: select this cell for context menu
-                          if (!e.shiftKey) {
+                          // Right-click: select this cell for context menu -- unless it is already
+                          // inside a multi-cell selection, which the menu should act on as a whole.
+                          const insideRange = !!selRange && selRange.r1 !== null && selRange.r2 !== null
+                            && ci >= selRange.c1 && ci <= selRange.c2 && ri >= selRange.r1 && ri <= selRange.r2;
+                          if (!e.shiftKey && !insideRange) {
                             setSelectionAnchor({ colIdx: ci, rowIdx: ri });
                             setSelectedCell({ colIdx: ci, rowIdx: ri });
                             cancelEdit();
@@ -1275,7 +1370,7 @@ export default function TableView({
     </div>
 
     {/* ── Context Menu ─────────────────────────────────── */}
-    {ctxMenu && (
+    {ctxMenu && createPortal(
       <div
         ref={ctxMenuRef}
         onMouseDown={e => e.stopPropagation()}
@@ -1284,6 +1379,7 @@ export default function TableView({
           background: '#fff', border: '1px solid #e5e7eb', borderRadius: 8,
           boxShadow: '0 4px 20px rgba(0,0,0,0.13)', minWidth: 210,
           padding: '4px 0', fontSize: 13, userSelect: 'none',
+          maxHeight: 'calc(100vh - 16px)', overflowY: 'auto',
           visibility: ctxMenu.ready ? 'visible' : 'hidden',
         }}
       >
@@ -1309,6 +1405,18 @@ export default function TableView({
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="5" y="1" width="8" height="10" rx="1.5" stroke="#6b7280" strokeWidth="1.3"/><rect x="2" y="5" width="8" height="10" rx="1.5" stroke="#6b7280" strokeWidth="1.3" fill="#fff"/></svg>
           Copy
           <span style={{ marginLeft: 'auto', color: '#9ca3af', fontSize: 11 }}>Ctrl+C</span>
+        </div>
+
+        {/* Clear Contents (individual cell delete) */}
+        <div
+          onClick={() => { handleClearContents(); setCtxMenu(null); }}
+          style={{ padding: '8px 16px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10, color: '#1f2937' }}
+          onMouseEnter={e => e.currentTarget.style.background = '#f3f4f6'}
+          onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5" stroke="#6b7280" strokeWidth="1.4"/><path d="M6 6.5l4 3M10 6.5l-4 3" stroke="#6b7280" strokeWidth="1.4" strokeLinecap="round"/></svg>
+          {t('sheet.ctx.clearContents')}
+          <span style={{ marginLeft: 'auto', color: '#9ca3af', fontSize: 11 }}>Del</span>
         </div>
 
         <div style={{ height: 1, background: '#e5e7eb', margin: '4px 0' }} />
@@ -1430,7 +1538,8 @@ export default function TableView({
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 8h8m0 0-3-3m3 3-3 3" stroke="#10b981" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/><rect x="3" y="4" width="2" height="8" rx="1" fill="#10b981" opacity="0.4"/></svg>
           Insert Cells — shift right
         </div>
-      </div>
+      </div>,
+      document.body
     )}
     </>
   );

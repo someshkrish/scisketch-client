@@ -102,29 +102,21 @@ const CHART_TYPES = [
 // ─── Single-select column picker ─────────────────────────────────────────────
 const ColSelect = ({ label, value, onChange, columns, optional }) => {
   const { t } = useI18n();
+  const emptyLabel = optional ? t('graph.creator.noneOption') : t('graph.creator.selectColumnOption');
+  const caption = optional ? `${label} ${t('graph.creator.optionalSuffix')}` : label;
   return (
-  <div style={{ marginBottom: 10 }}>
-    <label style={{ display: 'block', fontSize: 14, fontWeight: 600, color: T.textMuted, textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4, fontFamily: T.font }}>
-      {label}
-      {optional && <span style={{ fontWeight: 400, color: T.textHint, marginLeft: 4 }}>{t('graph.creator.optionalSuffix')}</span>}
-    </label>
-    <select
-      value={value || ''}
-      onChange={e => onChange(e.target.value)}
-      style={{
-        width: '100%', background: T.bg, color: T.textMain, border: `1.5px solid ${T.border}`,
-        borderRadius: 7, padding: '9px 30px 9px 12px', fontSize: 14, fontFamily: T.font,
-        outline: 'none', cursor: 'pointer', appearance: 'none',
-        backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235A6B63' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")`,
-        backgroundRepeat: 'no-repeat', backgroundPosition: 'right 10px center', boxSizing: 'border-box',
-      }}
-      onFocus={e => { e.target.style.borderColor = T.accent; e.target.style.boxShadow = `0 0 0 3px rgba(47,143,106,0.12)`; }}
-      onBlur={e => { e.target.style.borderColor = T.border; e.target.style.boxShadow = 'none'; }}
-    >
-      <option value="">{optional ? t('graph.creator.noneOption') : t('graph.creator.selectColumnOption')}</option>
-      {columns.map(c => <option key={c} value={c}>{c}</option>)}
-    </select>
-  </div>
+    <div style={{ marginBottom: 10 }}>
+      <CustomDropdown
+        label={caption}
+        value={value || ''}
+        onChange={onChange}
+        placeholder={emptyLabel}
+        options={[
+          ...(optional ? [{ label: emptyLabel, value: '' }] : []),
+          ...columns.map(c => ({ label: c, value: c })),
+        ]}
+      />
+    </div>
   );
 };
 
