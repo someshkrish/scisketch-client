@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
 import { useI18n } from '@/features/i18n';
 import { ConfirmDialog } from '@/components/ui';
-import { TryEditorMenu } from '@/features/sketch';
+import TryEditorMenu from '@/features/sketch/components/TryEditorMenu';
 
 // Mirrors SupportPage.jsx's SUPPORT_EMAIL -- keep the two in sync if it ever changes.
 const SUPPORT_EMAIL = 'scisketchio.dev@gmail.com';

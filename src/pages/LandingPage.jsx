@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { useAuth } from '@/features/auth';
 import { useI18n } from '@/features/i18n';
 import { brand } from '@/theme/colors';
-import { TryEditorMenu } from '@/features/sketch';
+import TryEditorMenu from '@/features/sketch/components/TryEditorMenu';
 
 /** Simple single-page landing screen for anonymous visitors -- self-branches
  * like AuthPage (already-authenticated visitors are sent straight to the

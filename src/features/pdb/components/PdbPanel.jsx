@@ -1,7 +1,11 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, lazy } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, Upload, X, ArrowRight, FlaskConical, Clock, Loader2 } from 'lucide-react';
-import { ProteinViewerModal, RecentProteinList } from '@/features/pdb';
+import RecentProteinList from './RecentProteinList';
+import MountOnFirstOpen from '@/utils/MountOnFirstOpen';
+
+// Mol* is several MB -- fetch it only when the 3D viewer is first opened.
+const ProteinViewerModal = lazy(() => import('./ProteinViewerModal'));
 import { brand, pdb as pdbColors } from '@/theme/colors';
 
 // ── Themed mini-modal: Enter PDB ID ──────────────────────────────────────────
@@ -398,6 +402,7 @@ const PdbPanel = ({ isOpen, onClose, onAddShape }) => {
 
             {/* Full 3D viewer */}
             {createPortal(
+                <MountOnFirstOpen isOpen={isViewerOpen}>
                 <ProteinViewerModal
                     isOpen={isViewerOpen}
                     onClose={handleViewerClose}
@@ -409,7 +414,8 @@ const PdbPanel = ({ isOpen, onClose, onAddShape }) => {
                         handleViewerClose();
                         onClose();
                     }}
-                />,
+                />
+                </MountOnFirstOpen>,
                 document.body
             )}
         </>

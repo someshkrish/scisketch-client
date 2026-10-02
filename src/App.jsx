@@ -1,12 +1,39 @@
 import './App.css'
-import { Routes, Route } from 'react-router-dom'
-import { AuthPage, SketchPage, DashboardPage, ExportRendererPage, TemplatesPage, LearningHubPage, StoragePage, SupportPage, AdminIconsPage, AdminIconEditorPage, AdminTemplatesPage, AdminUsersPage, WorkspacePickerPage, OrganizationSettingsPage, AccountSettingsPage, JoinRequestReviewPage, ShareLinkRedirectPage, LandingPage, VerifyPage } from '@/pages';
+import { lazy, Suspense } from 'react';
+import { Routes, Route, useLocation } from 'react-router-dom';
+import { PageLoader, ErrorBoundary } from '@/components/ui';
+import AuthPage from '@/pages/AuthPage';
+import LandingPage from '@/pages/LandingPage';
 import { ProtectedAppLayout, DashboardLayout, DashboardSidebarLayout, AdminRoute, PublicLayout } from '@/layouts';
-import { DatasetAndGraphIllustrationPage } from '@/features/dataset';
+
+// Route-level code splitting: auth + landing stay in the entry chunk (first paint for
+// signed-out visitors); every other page -- notably the editors, which pull in Konva,
+// Mol*, jsPDF etc. -- loads on navigation. Import from the page file, not the '@/pages'
+// barrel, or webpack keeps the page in the entry chunk.
+const SketchPage = lazy(() => import('@/pages/SketchPage'));
+const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
+const ExportRendererPage = lazy(() => import('@/pages/ExportRendererPage').then((m) => ({ default: m.ExportRendererPage })));
+const TemplatesPage = lazy(() => import('@/pages/TemplatesPage'));
+const LearningHubPage = lazy(() => import('@/pages/LearningHubPage'));
+const StoragePage = lazy(() => import('@/pages/StoragePage'));
+const SupportPage = lazy(() => import('@/pages/SupportPage'));
+const AdminIconsPage = lazy(() => import('@/pages/AdminIconsPage'));
+const AdminIconEditorPage = lazy(() => import('@/pages/AdminIconEditorPage'));
+const AdminTemplatesPage = lazy(() => import('@/pages/AdminTemplatesPage'));
+const AdminUsersPage = lazy(() => import('@/pages/AdminUsersPage'));
+const WorkspacePickerPage = lazy(() => import('@/pages/WorkspacePickerPage'));
+const OrganizationSettingsPage = lazy(() => import('@/pages/OrganizationSettingsPage'));
+const AccountSettingsPage = lazy(() => import('@/pages/AccountSettingsPage'));
+const JoinRequestReviewPage = lazy(() => import('@/pages/JoinRequestReviewPage'));
+const ShareLinkRedirectPage = lazy(() => import('@/pages/ShareLinkRedirectPage'));
+const VerifyPage = lazy(() => import('@/pages/VerifyPage'));
+const DatasetAndGraphIllustrationPage = lazy(() => import('@/features/dataset/components/DatasetAndGraphIllustrationPage'));
 
 function App() {
+    const { pathname } = useLocation();
     return (
-        <>
+        <ErrorBoundary resetKey={pathname}>
+        <Suspense fallback={<PageLoader />}>
             <Routes>
                 <Route path="/login" element={<AuthPage />} />
                 {/* Headless route for internal export microservice */}
@@ -63,7 +90,8 @@ function App() {
                     </Route>
                 </Route>
             </Routes>
-        </>
+        </Suspense>
+        </ErrorBoundary>
     );
 }
 

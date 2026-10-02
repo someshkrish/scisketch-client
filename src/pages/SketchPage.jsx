@@ -1,8 +1,11 @@
-import { useState, useRef, useCallback, useEffect, useReducer } from 'react';
+import { useState, useRef, useCallback, useEffect, useReducer, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../App.css';
 import { TopBar as TopNav, CanvaSlide, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState, makeLocalId, isLocalId, readAnonDraft, writeAnonDraft, clearAnonDraft } from '@/features/sketch';
-import { ExportModal, MethodsModal } from '@/features/export';
+import MountOnFirstOpen from '@/utils/MountOnFirstOpen';
+
+const ExportModal = lazy(() => import('@/features/export/components/ExportModal'));
+const MethodsModal = lazy(() => import('@/features/export/components/MethodsModal'));
 import { usePlaySlides } from '@/features/cloud';
 import { ShortcutsHelp, MessageBox, ConfirmDialog } from '@/components/ui';
 import { createSketch, fetchSceneGraph, syncSceneGraph, uploadThumbnail, syncSceneGraphKeepalive, getSketch } from '@/services';
@@ -810,13 +813,16 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
 
             {/* ── Methods Modal (Phase 10e) ── */}
             {showMethodsModal && (
-                <MethodsModal
-                    slides={state.slides}
-                    onClose={() => setShowMethodsModal(false)}
-                />
+                <MountOnFirstOpen isOpen>
+                    <MethodsModal
+                        slides={state.slides}
+                        onClose={() => setShowMethodsModal(false)}
+                    />
+                </MountOnFirstOpen>
             )}
 
             {/* ── Export Modal ── */}
+            <MountOnFirstOpen isOpen={showExportModal}>
             <ExportModal
                 isOpen={showExportModal}
                 onClose={() => setShowExportModal(false)}
@@ -829,6 +835,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 onSwitchSlide={mode === 'poster' ? undefined : (id) => guardedDispatch(SketchActions.selectSlide(id))}
                 onEnsureSaved={ensureSavedForExport}
             />
+            </MountOnFirstOpen>
 
             {/* ── Publish Modal ── */}
             <PublishModal

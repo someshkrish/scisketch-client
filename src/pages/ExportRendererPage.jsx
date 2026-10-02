@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Canvas from '@/features/sketch/components/Canvas';
-import { generateEditableSlideXml } from '@/features/export';
+import { generateEditableSlideXml } from '@/features/export/components/konva-to-pptx-editable';
 
 const toGrayscale = (dataUrl, mimeType = "image/png", quality = 1.0) =>
   new Promise((res) => {

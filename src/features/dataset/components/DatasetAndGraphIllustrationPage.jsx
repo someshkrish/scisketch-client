@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useLayoutEffect, useReducer, useCallback } from "react";
+import { useState, useEffect, useRef, useMemo, useLayoutEffect, useReducer, useCallback, lazy } from "react";
 import { createPortal } from "react-dom";
 import TopNav from '@/features/sketch/components/TopBar';
 import { MdContentCopy, MdEdit, MdDelete, MdAdd, MdMenu, MdKeyboardArrowDown, MdSettings, MdHistory, MdTableChart, MdArrowBack, MdArrowForward, MdOutlineRemoveRedEye, MdBarChart } from "react-icons/md";
@@ -16,7 +16,9 @@ import FilterYourDataModal from '@/features/graph/components/FilterYourDataModal
 import { tw, chart } from '@/theme/colors';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import MessageBox from '@/components/ui/MessageBox';
-import { AnalysisExportModal } from '@/features/export';
+import MountOnFirstOpen from '@/utils/MountOnFirstOpen';
+
+const AnalysisExportModal = lazy(() => import('@/features/export/components/AnalysisExportModal'));
 import { fetchProjectDatasets, createDataset, updateDataset, deleteDataset, saveAnalysis, generateChart, renameSketch, fetchGraphEditContext, fetchGraphs, updateGraphConfig, getSketch } from '@/services';
 import { graphSheetsReducer, initialGraphSheetsState } from '@/features/graph';
 
@@ -4142,12 +4144,14 @@ const DatasetAndGraphIllustrationPage = () => {
       />
 
       {/* Export Modal */}
-      <AnalysisExportModal
-        isOpen={showExportModal}
-        onClose={() => setShowExportModal(false)}
-        datasets={datasets}
-        sketchId={projectId}
-      />
+      <MountOnFirstOpen isOpen={showExportModal}>
+        <AnalysisExportModal
+          isOpen={showExportModal}
+          onClose={() => setShowExportModal(false)}
+          datasets={datasets}
+          sketchId={projectId}
+        />
+      </MountOnFirstOpen>
 
       {/* Filter Your Data Modal */}
       <FilterYourDataModal

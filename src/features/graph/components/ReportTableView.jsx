@@ -1,7 +1,4 @@
 import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import * as XLSX from 'xlsx';
 import { useI18n } from '@/features/i18n';
 
 /**
@@ -46,7 +43,9 @@ export default function ReportTableView({ data: dataProp = [] }) {
   }, [dropOpen]);
 
   // ── Downloads ─────────────────────────────────────────────────────────────
-  const downloadPDF = useCallback(() => {
+  const downloadPDF = useCallback(async () => {
+    // Loaded on demand -- jsPDF/xlsx are large and only needed when a download is clicked.
+    const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
     const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
     doc.setFontSize(11);
     doc.setTextColor(20, 77, 53);
@@ -75,7 +74,8 @@ export default function ReportTableView({ data: dataProp = [] }) {
     doc.save('report.pdf');
   }, [visibleRows, yColumns]);
 
-  const downloadExcel = useCallback(() => {
+  const downloadExcel = useCallback(async () => {
+    const XLSX = await import('xlsx');
     const wsData = [
       ['#', t('graph.report.parameter'), ...yColumns],
       ...visibleRows.map((row, i) => [i + 1, row.param ?? '', ...yColumns.map(c => row[c] ?? '')]),

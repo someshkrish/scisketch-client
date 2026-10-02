@@ -12,6 +12,11 @@ This folder contains reusable primitives used across canvas settings and dataset
 	- optional sub-label display
 - Used heavily by graph creator configuration.
 
+### `PageLoader.jsx` / `ErrorBoundary.jsx`
+- Generic fallbacks for code-split UI. `PageLoader` is the `<Suspense fallback>` (props: `fullscreen`, default true). `ErrorBoundary` (class) catches render errors and failed lazy-chunk loads (props: `variant` `'page'|'compact'`, `resetKey` — change it, e.g. route pathname, to clear a caught error).
+- Chunk-load failures (offline / new deploy) offer **Reload** only — `React.lazy` caches the rejected promise, so a re-render can't recover; other errors offer **Try again** + Go home. `isChunkLoadError(err)` is exported.
+- Used by: `App.jsx` (every lazy route), `utils/MountOnFirstOpen.jsx` (lazy modals, `compact`).
+
 ### `ConfirmDialog.jsx`
 - Centered modal dialog (icon badge, title, message, action row). Props: `visible`, `title`, `message` (string / ReactNode), `variant` (`default|warning|error|success`), `icon`, `actions`, `saving`, `onBackdropClick`.
 - `actions`: `[{ label, onClick?, variant?: 'primary'|'secondary'|'danger', disabled?, menu?: [{ label, description?, onClick, disabled? }] }]`.

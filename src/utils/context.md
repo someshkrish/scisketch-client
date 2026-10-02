@@ -130,3 +130,8 @@ Why this approach is used:
 	- canvas render/mutation logic
 	- SVG rendering helpers
 - Add tests or manual regression checks for grouped/nested transform operations after utility changes.
+
+## Global API error reporting
+- `installApiErrorReporter.js` (installed in `main.jsx` right after `installCsrfFetch`) wraps `fetch`; same-origin 5xx responses and network failures fire a `scisketch:api-error` window event. `components/GlobalApiErrorToast.jsx` (mounted in `main.jsx`) shows one throttled, neutral i18n toast (`common.serverError.*` / `common.networkError.*`) — never server-provided text. 4xx are not reported.
+- Opt out per call with `fetch(url, { suppressErrorToast: true })` when the caller already shows its own failure UI.
+- `MountOnFirstOpen.jsx` — lazy-modal gate (mounts on first open, keeps state, wraps in `ErrorBoundary` + `Suspense`).
