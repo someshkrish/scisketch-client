@@ -7,6 +7,7 @@ import {
     Brush,
     Dna,
     PenTool,
+    BarChart3,
 } from "lucide-react";
 import { LuShapes } from "react-icons/lu";
 import IconsTemplatesPanel from "./IconsTemplatesPanel";
@@ -14,9 +15,12 @@ import { PdbPanel } from "@/features/pdb";
 import BrushPanel from "./BrushPanel";
 import TextPanel from "./TextPanel";
 import UploadsPanel from "./UploadsPanel";
+import GraphsPanel from "@/features/imageImport/components/GraphsPanel";
+import { useI18n } from "@/features/i18n";
 import { tw } from '@/theme/colors';
 
 const Sidebar = ({
+    sketchId = null,
     showRuler,
     onAddShape,
     selectedBrush,
@@ -28,6 +32,7 @@ const Sidebar = ({
     pinnedBrushIds,
     onTogglePinnedBrush
 }) => {
+    const { t } = useI18n();
     const [activePanel, setActivePanel] = useState(null);
     const [closingPanel, setClosingPanel] = useState(null);
     const closeTimerRef = useRef(null);
@@ -83,6 +88,7 @@ const Sidebar = ({
         { icon: Search, label: "Search", id: "search" },
         { icon: Upload, label: "Uploads", id: "uploads" },
         { icon: Type, label: "Text", id: "text" },
+        { icon: BarChart3, labelKey: "imageImport.panel.railLabel", id: "graphs" },
         { icon: ArrowRight, label: "Lines", id: "lines" },
         { icon: Brush, label: "Brush", id: "brush" },
         { icon: PenTool, label: "Pen", id: "pen" },
@@ -130,7 +136,7 @@ const Sidebar = ({
                             />
                         </div>
                         <span className={`text-[10px] font-medium text-gray-900 ${tw.groupHoverTextPrimary} transition-colors`}>
-                            {item.label}
+                            {item.labelKey ? t(item.labelKey) : item.label}
                         </span>
                     </div>
                     );
@@ -175,6 +181,16 @@ const Sidebar = ({
                     isClosing={closingPanel === "uploads"}
                     onAddShape={onAddShape}
                     onClose={() => closePanelWithAnimation("uploads")}
+                />
+            )}
+
+            {(activePanel === "graphs" || closingPanel === "graphs") && (
+                <GraphsPanel
+                    isOpen={true}
+                    isClosing={closingPanel === "graphs"}
+                    sketchId={sketchId}
+                    onAddShape={onAddShape}
+                    onClose={() => closePanelWithAnimation("graphs")}
                 />
             )}
 

@@ -16,7 +16,7 @@
  *  - Run cloud sync or periodic intervals.
  */
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Canvas from "./Canvas";
 import SideBar from "./SideBar";
 import { PosterSideBar } from "@/features/poster";
@@ -71,6 +71,10 @@ export function CanvaSlide({
     }
     return state.slides?.find(s => s.active);
   }, [mode, state]);
+
+  // The canvas registers a function that opens the poster Add-image menu for a frame; the side panel calls it.
+  const imageImportRef = useRef(null);
+  const registerImageImport = useCallback((fn) => { imageImportRef.current = fn; }, []);
 
   const [selectedBrush, setSelectedBrush] = useState(null);
   const [pinnedBrushIds, setPinnedBrushIds] = useState([]);
@@ -299,6 +303,8 @@ export function CanvaSlide({
       {/* Canvas — the shift is applied inside CanvasArea to the Stage container only */}
       <Canvas
         mode={mode}
+        sketchId={illustrationId}
+        onRegisterImageImport={registerImageImport}
         showRuler={showRuler}
         setShowRuler={setShowRuler}
         activeSlide={activeSlide}
@@ -337,6 +343,7 @@ export function CanvaSlide({
       {mode === 'poster' ? (
         <PosterSideBar
           showRuler={showRuler}
+          onChangeImage={(nodeId, anchor) => imageImportRef.current?.(nodeId, anchor) ?? false}
           activeSlide={activeSlide}
           selectedIds={selectedIds}
           onAdjustingStateChange={setIsAdjusting}
@@ -357,6 +364,7 @@ export function CanvaSlide({
       ) : (
         <SideBar
           showRuler={showRuler}
+          sketchId={illustrationId}
           onAddShape={handleAddShape}
           selectedBrush={selectedBrush}
           onSelectBrush={setSelectedBrush}

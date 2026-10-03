@@ -100,6 +100,7 @@ import {
   InPlaceEditor,
   FloatingContentMenu
 } from '@/features/poster';
+import PosterImageImport from '@/features/imageImport/components/PosterImageImport';
 import { EditorPanel, EDITOR_PANEL_LEFT, EDITOR_PANEL_WIDTH } from '@/features/editPanel';
 import { publishLiveSceneGraph, clearLiveSceneGraph } from '../../store/liveSceneGraph';
 
@@ -143,6 +144,8 @@ const emitCanvasPerf = (eventName, payload) => {
 let internalClipboard = null;
 
 const CanvasArea = ({
+  sketchId = null,
+  onRegisterImageImport,
   selectedBrush,
   onBrushComplete,
   mode = 'illustration',
@@ -262,6 +265,22 @@ const CanvasArea = ({
   const [penDraftHandle, setPenDraftHandle] = useState(null);
   const [posterInsertionPreview, setPosterInsertionPreview] = useState(null);
   const [floatingMenu, setFloatingMenu] = useState(null);
+  // The empty poster image frame the user clicked ("Add image") -- drives the PosterImageImport overlay.
+  const [imageImportRequest, setImageImportRequest] = useState(null);
+  // Layout size of every image frame currently drawn (filled by RenderPosterLayoutBlock while rendering).
+  const imageFrameSizesRef = useRef({});
+  // Lets the poster side panel's "Change image" open the same Add-image menu for the selected frame.
+  // Returns false when the frame has not been drawn yet (the caller then falls back to the file chooser).
+  useEffect(() => {
+    if (!onRegisterImageImport) return undefined;
+    onRegisterImageImport((nodeId, anchor) => {
+      const size = imageFrameSizesRef.current[nodeId];
+      if (!size) return false;
+      setImageImportRequest({ nodeId, anchor, ...size });
+      return true;
+    });
+    return () => onRegisterImageImport(null);
+  }, [onRegisterImageImport]);
   const [editingNodeId, setEditingNodeId] = useState(null);
   const [editingNodeLayout, setEditingNodeLayout] = useState(null);
   const [editingNodeProps, setEditingNodeProps] = useState(null);
@@ -2221,7 +2240,7 @@ const CanvasArea = ({
             updateSelection={updateSelection} selectedIds={selectedIds} zoom={zoom} brand={brand} editingNodeId={editingNodeId}
             setFloatingMenu={setFloatingMenu} setEditingNodeId={setEditingNodeId} setEditingNodeLayout={setEditingNodeLayout} 
             setEditingNodeProps={setEditingNodeProps} handleUpdateNodeProperties={handleUpdateNodeProperties} 
-            onAttachCaption={onAttachCaption} stageRef={stageRef} previewLayoutState={previewLayoutState} resizeDragRef={resizeDragRef} 
+            onAttachCaption={onAttachCaption} onRequestAddImage={setImageImportRequest} frameSizesRef={imageFrameSizesRef} stageRef={stageRef} previewLayoutState={previewLayoutState} resizeDragRef={resizeDragRef} 
             offsetX={offsetX} offsetY={offsetY} isPreviewing={isPreviewing} isExporting={isExporting}
           />;
         }
@@ -3685,6 +3704,15 @@ const CanvasArea = ({
         );
       })()}
       
+      {mode === 'poster' && (
+        <PosterImageImport
+          request={imageImportRequest}
+          sketchId={sketchId}
+          onApply={(nodeId, props) => handleUpdateNodeProperties(nodeId, props)}
+          onClose={() => setImageImportRequest(null)}
+        />
+      )}
+
       <Stage width={viewport.w} height={viewport.h} ref={stageRef} scaleX={scaleRef.current} scaleY={scaleRef.current} x={stagePosition.x} y={stagePosition.y} onMouseDown={handleMouseDown} onMouseMove={handleStageMouseMove} onMouseUp={handleStageMouseUp} onTouchStart={handleMouseDown} onDblClick={handleDblClick}>
         <Layer>
           <Rect x={0} y={0} width={canvaDimensionsRef?.current.width} height={canvaDimensionsRef?.current.height} fill={canvaColour} ref={canvaRef} name="canvas-background" listening={false} onTransformEnd={handleCanvasTransformEnd} onTransformStart={handleCanvasTransformStart} onTransform={handleCanvasTransform} />

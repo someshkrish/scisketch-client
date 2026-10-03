@@ -453,9 +453,12 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         setGuestToast({ key: 'guest-sync', message: t(keyFor('banner')) });
     }, [runSync]);
 
-    // Periodic auto-sync every 60 s
+    // Periodic auto-sync every 60 s -- only when there is something to save. An editor that has not been
+    // edited must not write: a second tab (or an old one left open) holding an older copy of the same
+    // sketch used to overwrite the newer saved version every minute, silently dropping whatever the other
+    // tab had just added (seen with an imported graph image). Leave/visibility/offline-recovery saves are unchanged.
     useEffect(() => {
-        const id = setInterval(runSync, 60_000);
+        const id = setInterval(() => { if (isDirtyRef.current) runSync(); }, 60_000);
         return () => clearInterval(id);
     }, [runSync]);
 

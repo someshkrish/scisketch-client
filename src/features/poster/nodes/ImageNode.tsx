@@ -20,6 +20,12 @@ interface ImageNodeProps {
   objectFit?: 'fill' | 'contain' | 'cover';
   onUpdateProperties?: (props: any) => void;
   onAttachCaption?: () => void;
+  /**
+   * Called when the empty frame is clicked, with the click position (screen px) and this frame's
+   * layout size. When provided it replaces the plain file chooser: the poster shows the Add-image
+   * menu (From illustration / From graph / Upload from device).
+   */
+  onRequestAddImage?: (info: { anchor: { x: number; y: number }; widthPx: number; heightPx: number }) => void;
   hasCaption?: boolean;
   onClick?: (e: any) => void;
   isExporting?: boolean;
@@ -41,6 +47,7 @@ const ImageNode: React.FC<ImageNodeProps> = ({
   objectFit = 'fill',
   onUpdateProperties,
   onAttachCaption,
+  onRequestAddImage,
   hasCaption,
   onClick,
   isExporting = false
@@ -104,6 +111,11 @@ const ImageNode: React.FC<ImageNodeProps> = ({
           <Group
             onClick={(e) => {
               e.cancelBubble = true;
+              if (onRequestAddImage) {
+                const evt = e.evt as MouseEvent;
+                onRequestAddImage({ anchor: { x: evt.clientX, y: evt.clientY }, widthPx: width, heightPx: height });
+                return;
+              }
               const input = document.createElement('input');
               input.type = 'file';
               input.accept = 'image/*';

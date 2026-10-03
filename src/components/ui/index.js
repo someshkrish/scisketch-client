@@ -15,3 +15,4 @@ export { default as ErrorBoundary, isChunkLoadError } from './ErrorBoundary';
 export { default as IconTaxonomyFields } from './IconTaxonomyFields';
 export { NumSpinnerSlider } from './NumSpinnerSlider';
 export { default as PasswordStrengthMeter } from './PasswordStrengthMeter';
+export { default as Pagination } from './Pagination';

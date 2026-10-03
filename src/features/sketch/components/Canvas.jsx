@@ -2,6 +2,8 @@ import { useState, useRef, useLayoutEffect, useEffect } from "react";
 import { CanvasArea, ZoomSlider, CanvasSettings } from "./canva";
 
 export default function Canvas({
+  sketchId = null,
+  onRegisterImageImport,
   selectedBrush,
   onBrushComplete,
   mode = 'illustration',
@@ -122,6 +124,8 @@ export default function Canvas({
     <>
       {/* Canvas Area */}
       <CanvasArea
+        sketchId={sketchId}
+        onRegisterImageImport={onRegisterImageImport}
         selectedBrush={selectedBrush}
         onBrushComplete={onBrushComplete}
         mode={mode}

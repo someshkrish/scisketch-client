@@ -31,6 +31,8 @@ const RenderPosterLayoutBlock = React.memo(({
   setEditingNodeProps,
   handleUpdateNodeProperties,
   onAttachCaption,
+  onRequestAddImage,
+  frameSizesRef,
   stageRef,
   previewLayoutState,
   resizeDragRef,
@@ -178,6 +180,9 @@ const RenderPosterLayoutBlock = React.memo(({
 
         if (childNode.subType === 'imageContainer') {
           const hasCaption = Boolean(captionByImageId[childNode.id]);
+          // Remember this frame's layout size so the side panel's "Change image" can open the same
+          // Add-image menu with the right frame (see CanvasArea.requestAddImageForNode).
+          if (frameSizesRef) frameSizesRef.current[childNode.id] = { widthPx: childLayout.width, heightPx: childLayout.height };
 
           return (
             <Group key={childNode.id} x={childLayout.x} y={childLayout.y}>
@@ -196,6 +201,7 @@ const RenderPosterLayoutBlock = React.memo(({
                 isExporting={isExporting}
                 onUpdateProperties={(props) => handleUpdateNodeProperties(childNode.id, props)}
                 onAttachCaption={() => onAttachCaption?.(childNode.id)}
+                onRequestAddImage={onRequestAddImage ? (info) => onRequestAddImage({ nodeId: childNode.id, ...info }) : undefined}
                 hasCaption={hasCaption}
                 onClick={(event) => {
                   event.cancelBubble = true;

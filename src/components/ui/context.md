@@ -25,6 +25,12 @@ This folder contains reusable primitives used across canvas settings and dataset
 	- Menu items may carry a one-line `description` shown under the label.
 - Used by: account settings (disconnect, preferred slides provider), slides Play (connect / choose drive), cloud folder dialogs (`features/cloud/GoogleFolderChoice.jsx` groups "create new" / "choose existing" in a dropdown action).
 
+### `Pagination.jsx`
+- Page controls for a **server-paginated** list (Spring `Page`): "1-12 of 34" label, previous/next, and a numbered window (first, last and the neighbours of the current page, "..." for longer gaps).
+- Props: `page` (0-based, the same index the API takes), `totalPages`, `totalElements`, `pageSize`, `onPageChange(page)`, `compact` (panels/popups), `disabled` (while loading). Renders nothing when `totalPages` is 0 and only the label when there is one page.
+- Pair it with `features/imageImport/hooks/usePagedList` (resets to page 0 when the tab/search changes, drops stale responses). Window and label maths live in `features/imageImport/utils/paging.js` (unit tested).
+- Used by: the import pickers and the illustration Graphs panel (`features/imageImport`).
+
 ### `MultiSelectDropdown.jsx`
 - Multi-select variant with count summary and select-all behavior.
 - Emits full selected array via `onChange`.

@@ -23,7 +23,7 @@ import { useI18n } from '@/features/i18n';
 
 const POSTER_COMPONENT_MIME = "application/x-scisketch-component";
 
-const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, selectedIds, onUpdateNodeProperties, onUpdatePosterSettings, onBulkUpdateNodes, onUpdatePosterTheme, onDeleteNode, onAdjustingStateChange }) => {
+const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, selectedIds, onUpdateNodeProperties, onUpdatePosterSettings, onBulkUpdateNodes, onUpdatePosterTheme, onDeleteNode, onAdjustingStateChange, onChangeImage }) => {
     const { t } = useI18n();
     const [isGlobalSettingsOpen, setIsGlobalSettingsOpen] = useState(false);
     const [showFineTune, setShowFineTune] = useState(false);
@@ -328,12 +328,17 @@ const PosterSideBar = ({ showRuler, onAddSection, onAddContent, activeSlide, sel
                                                 <span className="text-[11px] font-medium text-gray-600 w-[90px]">{t('poster.contentMenu.image')}</span>
                                                 <div className="flex-1 flex justify-end">
                                                     <button 
-                                                        onClick={() => {
+                                                        onClick={(e) => {
+                                                            // Same three-way menu as clicking the empty frame; only if the canvas
+                                                            // cannot open it (frame not drawn yet) fall back to the plain file chooser.
+                                                            const rect = e.currentTarget.getBoundingClientRect();
+                                                            const opened = onChangeImage?.(selectedNode.id, { x: rect.left + rect.width / 2, y: rect.bottom });
+                                                            if (opened) return;
                                                             const input = document.createElement('input');
                                                             input.type = 'file';
                                                             input.accept = 'image/*';
-                                                            input.onchange = (e) => {
-                                                                const file = e.target.files[0];
+                                                            input.onchange = (ev) => {
+                                                                const file = ev.target.files[0];
                                                                 if (file) {
                                                                     const reader = new FileReader();
                                                                     reader.onload = (re) => {
