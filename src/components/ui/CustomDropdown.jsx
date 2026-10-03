@@ -177,7 +177,7 @@ const CustomDropdown = ({
           <div 
             ref={menuRef}
             onWheel={(e) => e.stopPropagation()}
-            className={`fixed z-[9999] bg-white border border-gray-200 rounded-lg shadow-xl overflow-hidden ${direction === 'up' ? 'animate-fade-in-up mb-1' : 'animate-fade-in-down mt-1'} overflow-y-auto custom-dropdown-scrollbar py-1`}
+            className={`fixed z-[10050] bg-white border border-gray-200 rounded-lg shadow-xl overflow-hidden ${direction === 'up' ? 'animate-fade-in-up mb-1' : 'animate-fade-in-down mt-1'} overflow-y-auto custom-dropdown-scrollbar py-1`}
             style={{ 
                 top: `${position.top}px`, 
                 left: `${position.left}px`, 

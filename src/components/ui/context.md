@@ -11,6 +11,7 @@ This folder contains reusable primitives used across canvas settings and dataset
 	- disabled options
 	- optional sub-label display
 - Used heavily by graph creator configuration.
+- The menu is portalled with `z-index: 10050` so it opens ABOVE `ConfirmDialog` (overlay `10000`); keep it above any modal layer you add, or a dropdown inside a dialog will open hidden behind it.
 
 ### `PageLoader.jsx` / `ErrorBoundary.jsx`
 - Generic fallbacks for code-split UI. `PageLoader` is the `<Suspense fallback>` (props: `fullscreen`, default true). `ErrorBoundary` (class) catches render errors and failed lazy-chunk loads (props: `variant` `'page'|'compact'`, `resetKey` — change it, e.g. route pathname, to clear a caught error).
@@ -18,7 +19,7 @@ This folder contains reusable primitives used across canvas settings and dataset
 - Used by: `App.jsx` (every lazy route), `utils/MountOnFirstOpen.jsx` (lazy modals, `compact`).
 
 ### `ConfirmDialog.jsx`
-- Centered modal dialog (icon badge, title, message, action row). Props: `visible`, `title`, `message` (string / ReactNode), `variant` (`default|warning|error|success`), `icon`, `actions`, `saving`, `onBackdropClick`.
+- Centered modal dialog (icon badge, title, message, action row). Props: `visible`, `title`, `message` (string / ReactNode), `variant` (`default|warning|error|success`), `icon`, `actions`, `saving`, `width` (px, default 420, capped at 92vw — use it for dialogs with a form or wide content), `onBackdropClick`.
 - `actions`: `[{ label, onClick?, variant?: 'primary'|'secondary'|'danger', disabled?, menu?: [{ label, description?, onClick, disabled? }] }]`.
 	- **Dropdown action:** give an action a `menu` (and no `onClick`) to group several related choices behind ONE button — label + chevron opens a floating list (portal, flips upward when there is no room, closes on outside click / Esc / selection). Use it instead of showing three or more competing buttons.
 	- **Split action:** give it both `onClick` and `menu` — the label runs `onClick`, the chevron opens the alternatives.

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Text, Group, Rect } from 'react-konva';
 import { brand } from '@/theme/colors';
 
@@ -157,6 +157,27 @@ const TextNode: React.FC<TextNodeProps> = ({
 
   const konvaTextDecoration = textDecoration || 'none';
 
+  // Konva wraps text once, using the font metrics available at that moment, and keeps those lines until an attribute changes. A web font
+  // (Roboto) that is still loading is measured with a narrower fallback, so the lines are then drawn in the real, wider font and run past
+  // the box's right edge whatever the padding is. Once the exact face has loaded, wrap again with the real metrics.
+  const textRef = useRef<any>(null);
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.fonts?.load) return undefined;
+    let cancelled = false;
+    document.fonts
+      .load(`${konvaFontStyle} ${actualFontSize}px "${actualFontFamily}"`, actualText || ' ')
+      .then(() => {
+        const node = textRef.current;
+        if (cancelled || !node) return;
+        node._setTextData?.();
+        node.getLayer?.()?.batchDraw();
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [actualFontFamily, actualFontSize, konvaFontStyle, actualText]);
+
   const handleEdit = (e) => {
     e.cancelBubble = true;
     if (onStartEdit) {
@@ -219,6 +240,7 @@ const TextNode: React.FC<TextNodeProps> = ({
         />
       )}
       <Text
+        ref={textRef}
         text={actualText}
         width={Math.max(0, safeWidth - paddingLeft - paddingRight)}
         height={Math.max(0, safeHeight - paddingTop - paddingBottom)}

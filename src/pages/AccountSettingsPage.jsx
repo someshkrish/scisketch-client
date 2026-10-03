@@ -14,6 +14,7 @@ import {
     setSlidesProvider,
 } from '@/services';
 import { useI18n, LanguageSwitcher } from '@/features/i18n';
+import { ApiTokensSection } from '@/features/apiAccess';
 import { ConfirmDialog, CustomDropdown, MessageBox, PasswordStrengthMeter } from '@/components/ui';
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
@@ -542,6 +543,10 @@ export default function AccountSettingsPage() {
                             </div>
                         </div>
                     )}
+                </SectionCard>
+
+                <SectionCard title={t('apiAccess.title')} description={t('apiAccess.description')}>
+                    <ApiTokensSection />
                 </SectionCard>
 
                 <SectionCard title={t('account.language.title')} description={t('account.language.description')}>

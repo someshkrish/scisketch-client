@@ -263,15 +263,17 @@ export const ExportRendererPage = () => {
         // Preload and wait for all used font families to load
         const uniqueFonts = Array.from(new Set(fontFamilies.filter(Boolean)));
         await Promise.all(
-          uniqueFonts.map(font => {
-            return document.fonts.load(`12px "${font}"`)
-              .catch(err => console.warn(`[ExportRenderer] Failed to load font ${font}:`, err));
-          })
+          uniqueFonts.flatMap(font => ['normal', 'bold', 'italic', 'italic bold'].map(style =>
+            document.fonts.load(`${style} 12px "${font}"`)
+              .catch(err => console.warn(`[ExportRenderer] Failed to load font ${font}:`, err))
+          ))
         );
         await document.fonts.ready;
 
-        // Force a redraw of the stage to apply newly loaded font metrics
+        // Konva wraps text once and keeps the lines: text measured before its web font loaded was wrapped with fallback metrics and then
+        // drawn in the real (wider) font, so lines run past their box. Re-wrap every text node now that the fonts are in, then redraw.
         if (stageRef.current) {
+          stageRef.current.find('Text').forEach(t => t._setTextData && t._setTextData());
           stageRef.current.draw();
         }
 
