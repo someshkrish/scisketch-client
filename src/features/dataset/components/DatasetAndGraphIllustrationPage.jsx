@@ -311,11 +311,24 @@ const DendrogramIcon = (
   </svg>
 );
 
+const BarhIcon = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" className="w-5 h-5 flex-shrink-0">
+    <rect x="4" y="5" width="9" height="3" fill="#F48FB1" stroke="#F48FB1" />
+    <line x1="13" y1="6.5" x2="16" y2="6.5" stroke="#C2185B" />
+    <line x1="16" y1="5.5" x2="16" y2="7.5" stroke="#C2185B" />
+    <rect x="4" y="10.5" width="14" height="3" fill="#A5D6A7" stroke="#A5D6A7" />
+    <line x1="18" y1="12" x2="21" y2="12" stroke="#2E7D32" />
+    <line x1="21" y1="11" x2="21" y2="13" stroke="#2E7D32" />
+    <rect x="4" y="16" width="6" height="3" fill="#90CAF9" stroke="#90CAF9" />
+  </svg>
+);
+
 const GRAPH_CATEGORIES = [
   {
     title: 'Categorical',
     types: [
       { id: 'column', label: 'Column chart', icon: ColumnIcon },
+      { id: 'barh', labelKey: 'graph.chartType.barh.label', icon: BarhIcon },
       { id: 'box', label: 'Box plot', icon: BoxPlotIcon },
       { id: 'violin', label: 'Violin plot', icon: ViolinIcon },
       { id: 'mean_point', label: 'Mean/median point plot', icon: MeanPointIcon },
@@ -3048,7 +3061,7 @@ const DatasetAndGraphIllustrationPage = () => {
                     {selectedGraphObj ? (
                       <>
                         <span className="text-gray-500">{selectedGraphObj.icon}</span>
-                        <span className="truncate text-gray-700">{selectedGraphObj.label}</span>
+                        <span className="truncate text-gray-700">{selectedGraphObj.labelKey ? t(selectedGraphObj.labelKey) : selectedGraphObj.label}</span>
                       </>
                     ) : (
                       <span className="text-gray-400">Select graph type</span>
@@ -3777,13 +3790,13 @@ const DatasetAndGraphIllustrationPage = () => {
               <div className="px-3 py-1.5 text-[10px] font-bold text-gray-400 bg-gray-50/50 uppercase tracking-wider select-none border-y border-gray-100/30 first:border-t-0">
                 {cat.title}
               </div>
-              {cat.types.map((t, idx) => {
-                const isSelected = selectedGraphType === t.id;
+              {cat.types.map((gt, idx) => {
+                const isSelected = selectedGraphType === gt.id;
                 return (
                   <button
                     key={idx}
                     onClick={() => {
-                      setSelectedGraphType(t.id);
+                      setSelectedGraphType(gt.id);
                       setGraphConfig(prev => ({
                         ...prev,
                         xAxis: '',
@@ -3797,8 +3810,8 @@ const DatasetAndGraphIllustrationPage = () => {
                     }}
                     className={`w-full px-4 py-2 hover:bg-gray-50 flex items-center gap-2.5 transition-colors text-left text-sm ${isSelected ? 'bg-[#E8F2EC] text-[#2D4A3E] font-semibold' : 'text-gray-700'}`}
                   >
-                    <span className={`flex-shrink-0 ${isSelected ? 'text-[#2D4A3E]' : 'text-gray-400'}`}>{t.icon}</span>
-                    <span className="truncate">{t.label}</span>
+                    <span className={`flex-shrink-0 ${isSelected ? 'text-[#2D4A3E]' : 'text-gray-400'}`}>{gt.icon}</span>
+                    <span className="truncate">{gt.labelKey ? t(gt.labelKey) : gt.label}</span>
                   </button>
                 );
               })}

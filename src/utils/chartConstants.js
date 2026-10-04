@@ -14,6 +14,7 @@ export const CHART_CATEGORIES = {
         types: [
             { value: "column", label: "Column Chart" },
             { value: "bar", label: "Bar Chart" },
+            { value: "barh", label: "Horizontal Bar Chart" },
             { value: "violin", label: "Violin Plot" },
             { value: "mean_point", label: "Mean/Median Point" },
             { value: "mean_line", label: "Mean/Median Line" }

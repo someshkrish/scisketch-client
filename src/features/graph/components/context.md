@@ -21,8 +21,14 @@ This folder powers the dataset exploration experience: hierarchical dataset navi
 - Handles expansion state, active selection highlighting, and file-input trigger.
 - Emits callbacks for context menus and graph selection.
 
+### `GraphEditPanel.jsx` (style panel)
+- Style overrides persist as columns of `graph_style_overrides` (no JSON blob), so a new style setting needs a migration; avoid that where an existing field can carry it. Example: **one-colour bars** are stored as `colors` with a single entry (`isFlatBarChart` graphs only: column / bar / barh, no grouping, one y). The chart service draws every bar of a one-series chart with palette[0] when `style.colors` has at most one entry (that is also the default for a graph never styled). `GraphMcpTools` writes the same fields (`GraphPalettes` mirrors the palette list).
+- Palettes list five colours, but the chart service expands the chosen palette to the number of colours the chart needs (series / groups / bars), so a long legend never repeats a colour; the `mono_*` themes are dark-to-light ramps of one hue (keep them steadily lighter, the service detects ramps by lightness). `GraphPalettes.java` mirrors this list and `GraphPalettesTest` pins the two together.
+- Font size sliders: title 8-24, axis 7-20, tick 6-18 pt; the MCP `create_graph` / `update_graph` use the same ranges.
+
 ### `GraphCreatorPanel.jsx`
 - Chart type picker grouped by category from `utils/chartConstants`.
+- **Adding a chart type touches several lists**, none generated from the others: `CHART_TYPES` here (right-sidebar creator), `GRAPH_CATEGORIES` in `features/dataset/components/DatasetAndGraphIllustrationPage.jsx` (the main page's type menu), `utils/chartConstants.js`, the `graph.chartType.<id>.label/description` keys in all three `scisketch-server/.../i18n/*.json`, the request builder `features/graph/utils/graphChartRequest.js` (+ its Java port `GraphChartRequest.java` and parity fixtures), the platform builder/registry, and `GraphMcpTools.CHART_TYPES` (`GraphChartRequestParityTest` pins its length). `barh` (horizontal bar: categories down the left, first row on top) was the last one added.
 - Dynamic config form by chart class:
 	- categorical
 	- continuous

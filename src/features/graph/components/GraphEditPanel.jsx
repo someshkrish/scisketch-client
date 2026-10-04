@@ -72,6 +72,38 @@ const PALETTES = [
     labelKey: 'graph.palette.classicMuted',
     colors: ['#378ADD', '#E07272', '#3BAD7A', '#D47AC8', '#E09020'],
   },
+  // Mono themes: one hue, dark to light. A chart with more series than the five colours shown here gets that many
+  // distinct shades spread along the ramp (the chart service expands every palette to the number of colours needed).
+  {
+    id: 'mono_blue',
+    labelKey: 'graph.palette.monoBlue',
+    colors: ['#163E85', '#2563C4', '#4D8FDD', '#86B4EA', '#BFD7F5'],
+  },
+  {
+    id: 'mono_green',
+    labelKey: 'graph.palette.monoGreen',
+    colors: ['#1B5A3A', '#2F8556', '#52A97F', '#8CC8A8', '#C4E3D2'],
+  },
+  {
+    id: 'mono_red',
+    labelKey: 'graph.palette.monoRed',
+    colors: ['#7E1E16', '#C0392B', '#E0695C', '#EE9D92', '#F6C9C2'],
+  },
+  {
+    id: 'mono_purple',
+    labelKey: 'graph.palette.monoPurple',
+    colors: ['#3D1F7A', '#6439B0', '#8E6BCD', '#B59DE0', '#D9CCF0'],
+  },
+  {
+    id: 'mono_amber',
+    labelKey: 'graph.palette.monoAmber',
+    colors: ['#7A4A05', '#B87208', '#E39F1E', '#F1C265', '#F8DFA8'],
+  },
+  {
+    id: 'mono_grey',
+    labelKey: 'graph.palette.monoGrey',
+    colors: ['#2B3238', '#525B63', '#7F8991', '#AEB5BB', '#D9DDE0'],
+  },
 ];
 
 const getStyleProp = (styleOverrides, key, fallback) => {
@@ -287,6 +319,16 @@ const AccordionSection = ({ title, id, activeId, setActiveId, children }) => {
   );
 };
 
+// A bar/column chart with one series (no grouping, at most one y column): each bar is just a row of the same
+// measurement, so colouring them differently adds no information. Those charts offer a one-colour mode, stored as a
+// palette with a single entry (`colors: [hex]`), which is what the chart service draws every bar with.
+const isFlatBarChart = (graph) => {
+  if (!graph || !['column', 'bar', 'barh'].includes(graph.type)) return false;
+  const cfg = graph.config || {};
+  const yCount = Array.isArray(cfg.yAxes) && cfg.yAxes.length ? cfg.yAxes.length : (cfg.yAxis ? 1 : 0);
+  return !cfg.grouping && yCount <= 1;
+};
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
   const { t } = useI18n();
@@ -303,6 +345,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
     titleFontWeight: 'bold',
     axisFontWeight: 'normal',
     selectedPalette: 'scisketch',
+    singleColor: null,
     customColors: [],
     bgColor: 'transparent',
     gridColor: '#dddddd',
@@ -335,6 +378,14 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
       titleFontWeight: getStyleProp(styleOverrides, 'titleFontWeight', 'bold'),
       axisFontWeight: getStyleProp(styleOverrides, 'axisFontWeight', 'normal'),
       selectedPalette: getStyleProp(styleOverrides, 'selectedPalette', 'scisketch'),
+      singleColor: (() => {
+        if (!isFlatBarChart(currentGraph)) return null;
+        const saved = Array.isArray(styleOverrides.colors) ? styleOverrides.colors : [];
+        if (saved.length === 1) return saved[0];
+        if (saved.length > 1) return null;   // an explicit multi-colour palette was chosen: keep it
+        const palette = PALETTES.find(p => p.id === getStyleProp(styleOverrides, 'selectedPalette', 'scisketch')) || PALETTES[0];
+        return palette.colors[0];            // never styled: one colour is the default for a one-series bar chart
+      })(),
       bgColor: getStyleProp(styleOverrides, 'bgColor', 'transparent'),
       gridColor: getStyleProp(styleOverrides, 'gridColor', '#dddddd'),
       showGrid: getStyleProp(styleOverrides, 'showGrid', true),
@@ -367,7 +418,8 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
   const performRegenerate = async (latestStyle) => {
     if (!stateRef.current.onRegenerate) return;
     setIsSaving(true);
-    const colors = PALETTES.find(p => p.id === latestStyle.selectedPalette)?.colors || PALETTES[0].colors;
+    const paletteColors = PALETTES.find(p => p.id === latestStyle.selectedPalette)?.colors || PALETTES[0].colors;
+    const colors = latestStyle.singleColor ? [latestStyle.singleColor] : paletteColors;
     const styleOverrides = {
       ...latestStyle,
       colors,
@@ -404,7 +456,7 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
       delay = 1000; // 1000ms debounce for text typing
     } else if (['titleFontSize', 'axisFontSize', 'tickFontSize'].includes(key)) {
       delay = 100; // 100ms debounce for slider steps
-    } else if (['textColor', 'bgColor', 'gridColor'].includes(key)) {
+    } else if (['textColor', 'bgColor', 'gridColor', 'singleColor'].includes(key)) {
       delay = 300; // 300ms debounce for color picker dragging
     }
 
@@ -597,13 +649,38 @@ const GraphEditPanel = ({ currentGraph, onRegenerate, columns = [] }) => {
         </AccordionSection>
 
         <AccordionSection title={t('graph.editPanel.section.colorPalette')} id="colors" activeId={activeSection} setActiveId={setActiveSection}>
+          {isFlatBarChart(currentGraph) && (
+            <div style={{ marginBottom: 14 }}>
+              <SelectInput
+                label={t('graph.editPanel.barColorMode')}
+                value={style.singleColor ? 'single' : 'byCategory'}
+                onChange={mode => update('singleColor', mode === 'single' ? selectedPaletteColors[0] : null)}
+                options={[
+                  { value: 'single', label: t('graph.editPanel.barColorSingle') },
+                  { value: 'byCategory', label: t('graph.editPanel.barColorByCategory') },
+                ]}
+              />
+              {style.singleColor && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <ColorPickerWrapper color={style.singleColor} onChange={val => update('singleColor', val)} />
+                  <span style={{ fontSize: 13, color: T.textMuted, fontFamily: T.font, fontWeight: 500 }}>{t('graph.editPanel.barColor')}: {style.singleColor}</span>
+                </div>
+              )}
+            </div>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7, marginBottom: 10 }}>
             {PALETTES.map(p => {
               const isActive = style.selectedPalette === p.id;
               return (
                 <button
                   key={p.id}
-                  onClick={() => update('selectedPalette', p.id)}
+                  onClick={() => {
+                    // in one-colour mode the bars take the new palette's first colour
+                    const next = { ...style, selectedPalette: p.id, singleColor: style.singleColor ? p.colors[0] : null };
+                    setStyle(next);
+                    setSaved(false);
+                    triggerAutoRegenerate(next, 0);
+                  }}
                   style={{
                     padding: '8px 10px',
                     borderRadius: 8,

@@ -43,6 +43,11 @@ const CHART_TYPES = [
     icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><rect x="2" y="14" width="6" height="16" rx="1.5"/><rect x="13" y="6" width="6" height="24" rx="1.5"/><rect x="24" y="10" width="6" height="20" rx="1.5"/></svg>,
   },
   {
+    id: 'barh', labelKey: 'graph.chartType.barh.label', multiY: true, grouping: true,
+    descKey: 'graph.chartType.barh.description',
+    icon: <svg viewBox="0 0 32 32" fill="currentColor" width="22" height="22"><rect x="2" y="2" width="16" height="6" rx="1.5"/><rect x="2" y="13" width="24" height="6" rx="1.5"/><rect x="2" y="24" width="20" height="6" rx="1.5"/></svg>,
+  },
+  {
     id: 'box', labelKey: 'graph.chartType.box.label', multiY: true, grouping: true,
     descKey: 'graph.chartType.box.description',
     icon: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" width="22" height="22"><rect x="7" y="8" width="8" height="16" rx="1" fill="currentColor" fillOpacity="0.15"/><line x1="11" y1="8" x2="11" y2="4"/><line x1="11" y1="24" x2="11" y2="28"/><line x1="8" y1="15" x2="16" y2="15" strokeWidth="2.5"/><rect x="19" y="10" width="8" height="14" rx="1" fill="currentColor" fillOpacity="0.15"/><line x1="23" y1="10" x2="23" y2="5"/><line x1="23" y1="24" x2="23" y2="28"/><line x1="20" y1="18" x2="28" y2="18" strokeWidth="2.5"/></svg>,
