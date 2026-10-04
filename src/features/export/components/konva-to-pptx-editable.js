@@ -168,18 +168,35 @@ const buildText = (node, slideW, slideH, id, EMU_W, EMU_H, grayscale = false) =>
   const abs = node.getAbsoluteTransform().copy();
   const topLeft = abs.point({ x: 0, y: 0 });
 
-  const width = node.width();
-  const height = node.height();
+  const { scaleX = 1, scaleY = 1 } = abs.decompose();
+  const width = node.width() * scaleX;
+  const height = node.height() * scaleY;
 
   const text = node.text() || "";
   const fontSize = node.fontSize() || 18;
-  const fontFamily = node.fontFamily() || "Calibri";
+  // Konva takes a CSS font stack ('Georgia', serif); OOXML wants one typeface name.
+  const fontFamily =
+    (node.fontFamily() || "Calibri").split(",")[0].replace(/["']/g, "").trim() || "Calibri";
   const fontStyle = node.fontStyle() || "normal";
   const fill = node.fill() || "#000";
   const align = node.align() || "left";
 
   const algn = {left:"l",center:"ctr",right:"r",justify:"just"}[align] || "l";
-  const sz = Math.round(fontSize * 100);
+
+  // Slide geometry is canvas px mapped onto EMU (96 px/inch, or less when the page is capped
+  // at PowerPoint's max size), but font sizes and spacing in OOXML are points (12700 EMU each).
+  // At 96 px/inch that is 0.75pt per px. `scale` folds in any node/group scaling, as the
+  // position and size above already do via the absolute transform.
+  const scale = scaleY || 1;
+  const PX_TO_PT = EMU_W / slideW / 12700;
+  const sz = Math.max(100, Math.round(fontSize * scale * PX_TO_PT * 100));
+  const spc = Math.round((node.letterSpacing?.() || 0) * scale * PX_TO_PT * 100);
+  // Exact line pitch (Konva lineHeight is a multiple of fontSize), so wrapping and the block's
+  // height match the editor whatever the font's own metrics are.
+  const lineHeightPts = Math.round(fontSize * scale * (node.lineHeight?.() || 1) * PX_TO_PT * 100);
+  const pad = Math.round(
+    pxToEmuX((node.padding?.() || 0) * scale, slideW, EMU_W)
+  );
 
   const bold = fontStyle.includes("bold") ? 'b="1"' : 'b="0"';
   const italic = fontStyle.includes("italic") ? 'i="1"' : 'i="0"';
@@ -187,7 +204,7 @@ const buildText = (node, slideW, slideH, id, EMU_W, EMU_H, grayscale = false) =>
   const fillXml = solidFillXml(fill, 1, grayscale);
 
   const rPr =
-    `<a:rPr lang="en-US" sz="${sz}" ${bold} ${italic} baseline="0" kern="0" spc="0">
+    `<a:rPr lang="en-US" sz="${sz}" ${bold} ${italic} baseline="0" kern="0" spc="${spc}">
       ${fillXml}
       <a:latin typeface="${xmlEsc(fontFamily)}"/>
     </a:rPr>`;
@@ -195,7 +212,7 @@ const buildText = (node, slideW, slideH, id, EMU_W, EMU_H, grayscale = false) =>
   const paras = text.split("\n").map(t =>
     `<a:p>
        <a:pPr algn="${algn}">
-         <a:lnSpc><a:spcPct val="120000"/></a:lnSpc>
+         <a:lnSpc><a:spcPts val="${lineHeightPts}"/></a:lnSpc>
        </a:pPr>
        <a:r>${rPr}<a:t>${xmlEsc(t)}</a:t></a:r>
      </a:p>`
@@ -219,7 +236,7 @@ const buildText = (node, slideW, slideH, id, EMU_W, EMU_H, grayscale = false) =>
     <a:noFill/>
   </p:spPr>
   <p:txBody>
-    <a:bodyPr wrap="square" anchor="t" lIns="0" rIns="0" tIns="0" bIns="0"/>
+    <a:bodyPr wrap="square" anchor="t" lIns="${pad}" rIns="${pad}" tIns="${pad}" bIns="${pad}"/>
     <a:lstStyle/>
     ${paras}
   </p:txBody>
