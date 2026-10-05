@@ -13,6 +13,7 @@ import { ProtectedAppLayout, DashboardLayout, DashboardSidebarLayout, AdminRoute
 const SketchPage = lazy(() => import('@/pages/SketchPage'));
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const ExportRendererPage = lazy(() => import('@/pages/ExportRendererPage').then((m) => ({ default: m.ExportRendererPage })));
+const ProteinRendererPage = lazy(() => import('@/pages/ProteinRendererPage').then((m) => ({ default: m.ProteinRendererPage })));
 const TemplatesPage = lazy(() => import('@/pages/TemplatesPage'));
 const LearningHubPage = lazy(() => import('@/pages/LearningHubPage'));
 const StoragePage = lazy(() => import('@/pages/StoragePage'));
@@ -38,6 +39,8 @@ function App() {
                 <Route path="/login" element={<AuthPage />} />
                 {/* Headless route for internal export microservice */}
                 <Route path="/export-renderer" element={<ExportRendererPage />} />
+                {/* Headless route the platform service drives to draw a PDB structure (MCP protein tools) */}
+                <Route path="/protein-renderer" element={<ProteinRendererPage />} />
                 {/* Public verification page -- no chrome, no auth check, reachable by anyone
                     with the link (e.g. cited in a paper). See PublishController.getVerification. */}
                 <Route path="/verify/:publishedSketchId" element={<VerifyPage />} />
