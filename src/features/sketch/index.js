@@ -10,6 +10,7 @@ export { default as Canvas } from './components/Canvas';
 export { default as PublishModal } from './components/PublishModal';
 export { default as TryEditorMenu } from './components/TryEditorMenu';
 export * from './store';
+export { useSlideLint } from './lint';
 import * as SketchActions from './store/sketchActions';
 export { SketchActions };
 export * from './anonDraft';

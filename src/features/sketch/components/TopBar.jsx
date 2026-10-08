@@ -8,6 +8,7 @@ import ProfileMenu from "@/components/ProfileMenu";
 import { Tooltip } from "@/components/ui";
 import { useNavigate } from "react-router-dom";
 import { LanguageSwitcher } from "@/features/i18n";
+import LintButton from "./lint/LintButton";
 
 const DEFAULT_FILE_NAME = "Untitled Sketch";
 
@@ -27,6 +28,7 @@ export default function TopNav({
     onExportClick,
     onPublishClick,
     onMethodsClick,
+    lint,
     centerElement,
 }) {
     const [isEditing, setIsEditing] = useState(false);
@@ -206,6 +208,9 @@ export default function TopNav({
                         </button>
                     </Tooltip>
                 )}
+
+                {/* Layout check of the active slide (illustration only: SketchPage passes `lint` only then) */}
+                {lint && <LintButton lint={lint} />}
 
                 <button
                     type="button"

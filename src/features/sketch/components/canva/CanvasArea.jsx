@@ -103,6 +103,7 @@ import {
 import PosterImageImport from '@/features/imageImport/components/PosterImageImport';
 import { EditorPanel, EDITOR_PANEL_LEFT, EDITOR_PANEL_WIDTH } from '@/features/editPanel';
 import { publishLiveSceneGraph, clearLiveSceneGraph } from '../../store/liveSceneGraph';
+import { subscribeNodeSelection } from '../../store/selectionRequest';
 
 //  Theme Colours (from centralized theme) 
 const SELECTION_FILL          = C.selectionFill;
@@ -578,6 +579,15 @@ const CanvasArea = ({
     onSelectionChange?.(nextIds);
     setSelectionTick((tick) => tick + 1);
   }, [mode, selectedIds, selection, onSelectionChange]);
+
+  // The top bar's lint panel asks to select the nodes an issue is about (store/selectionRequest.js); applied through updateSelection so it behaves
+  // exactly like a click. A single node is a direct select, so a deeply nested object is targeted itself rather than its outermost group.
+  useEffect(() => subscribeNodeSelection((ids) => {
+    if (mode === 'poster') return;
+    const valid = ids.filter((id) => activeSlide?.sceneGraph?.nodes?.[id]);
+    if (!valid.length) return;
+    updateSelection((sel) => (valid.length === 1 ? sel.setDirect(valid[0]) : sel.set(valid)), { direct: valid.length === 1 });
+  }), [mode, activeSlide?.sceneGraph, updateSelection]);
 
   /**
    * Phase 9d -- while `editingMasterInstanceId` is set, every edit funnels

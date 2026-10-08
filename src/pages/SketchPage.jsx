@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useReducer, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../App.css';
-import { TopBar as TopNav, CanvaSlide, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState, makeLocalId, isLocalId, readAnonDraft, writeAnonDraft, clearAnonDraft } from '@/features/sketch';
+import { TopBar as TopNav, CanvaSlide, useSlideLint, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState, makeLocalId, isLocalId, readAnonDraft, writeAnonDraft, clearAnonDraft } from '@/features/sketch';
 import MountOnFirstOpen from '@/utils/MountOnFirstOpen';
 
 const ExportModal = lazy(() => import('@/features/export/components/ExportModal'));
@@ -135,6 +135,14 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         }
         dispatch(action);
     }, [readOnly, showReadOnlyNotice, isAnonymous]);
+
+    // ── Layout check of the active slide (top-bar lint button; illustrations only) ──
+    // Its fixes are ordinary undoable scene-graph edits, committed through the same guarded dispatch as every other edit.
+    const activeSlideForLint = mode === 'poster' ? null : (state.slides?.find((sl) => sl.active) || state.slides?.[0] || null);
+    const handleLintSceneGraph = useCallback((slideId, sceneGraph, historyLabel) => {
+        guardedDispatch(SketchActions.updateSceneGraph(slideId, sceneGraph, { historyLabel }));
+    }, [guardedDispatch]);
+    const lint = useSlideLint({ enabled: mode !== 'poster', stageRef, slide: activeSlideForLint, onSceneGraphChange: handleLintSceneGraph, canEdit: !readOnly });
 
     // Keep a ref so sync interval always reads latest state
     const stateRef = useRef(state);
@@ -674,6 +682,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 onExportClick={() => setShowExportModal(true)}
                 onPublishClick={(adminMode || readOnly) ? undefined : (isAnonymous ? () => goToSignup('publish', 'publish') : () => setShowPublishModal(true))}
                 onMethodsClick={mode === 'poster' ? undefined : () => setShowMethodsModal(true)}
+                lint={mode === 'poster' ? undefined : lint}
             />
 
             <CanvaSlide

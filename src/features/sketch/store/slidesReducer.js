@@ -743,8 +743,10 @@ export const slidesReducer = (state, action) => {
         title:  layer.title ?? `Slide ${index + 1}`,
         active: index === 0,
         colour: layer.colour ?? (jsonData.colour ?? '#FFFFFF'),
-        width:  jsonData.width  ?? 960,
-        height: jsonData.height ?? 672,
+        // A slide keeps its own size when it has one (the canvas bar's "Apply to All Slides" can turn that off), else the sketch's.
+        // Reading only the sketch-wide size here made a resize from that bar, or a per-slide size, revert on reload.
+        width:  Number.isFinite(layer.width)  ? layer.width  : (jsonData.width  ?? 960),
+        height: Number.isFinite(layer.height) ? layer.height : (jsonData.height ?? 672),
         ...(layer.sceneGraph && { sceneGraph: layer.sceneGraph }),
       }));
       return {

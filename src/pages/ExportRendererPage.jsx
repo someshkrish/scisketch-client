@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Canvas from '@/features/sketch/components/Canvas';
+import { measureSlideOnStage } from '@/features/sketch/lint/measureSlide';
 import { generateEditableSlideXml } from '@/features/export/components/konva-to-pptx-editable';
 
 const toGrayscale = (dataUrl, mimeType = "image/png", quality = 1.0) =>
@@ -347,6 +348,15 @@ export const ExportRendererPage = () => {
           needsTiling,
           tiles
         };
+      },
+
+      /**
+       * Where everything really is on the rendered slide (used by the MCP lint tool, through the platform's /internal/slides/measure). The
+       * measuring itself is shared with the editor's lint button: features/sketch/lint/measureSlide.js.
+       */
+      measureSlide: async () => {
+        const slide = stateRef.current.activeSlide;
+        return measureSlideOnStage(stageRef.current, slide?.sceneGraph?.nodes || {}, { width: slide?.width, height: slide?.height });
       },
 
       captureTile: async ({ x, y, width, height, pixelRatio = 1, mimeType = 'image/png', quality = 1, grayscale }) => {
