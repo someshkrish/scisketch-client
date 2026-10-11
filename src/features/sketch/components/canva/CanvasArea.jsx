@@ -2385,13 +2385,16 @@ const CanvasArea = ({
     }
   }, [mode, isEditorPinned, selectedShape, pinnedEditorShapeId, shapesById]);
 
+  // A dismissal (the panel's close button) only holds for the shape it was
+  // made on; selecting anything else, or nothing, lets the panel open again.
+  const selectedEditorTargetId = selectedShape?.id || selectedInstanceShape?.id || null;
   useEffect(() => {
-    if (!selectedShape?.id) {
+    if (!selectedEditorTargetId) {
       setDismissedEditorShapeId(null);
       return;
     }
-    setDismissedEditorShapeId((prev) => (prev && prev !== selectedShape.id ? null : prev));
-  }, [selectedShape]);
+    setDismissedEditorShapeId((prev) => (prev && prev !== selectedEditorTargetId ? null : prev));
+  }, [selectedEditorTargetId]);
 
   useEffect(() => {
     if (!editingPatternLineId) return;
@@ -2409,8 +2412,9 @@ const CanvasArea = ({
   }, [editingPathId, selectedIds]);
 
   // EditorPanel visibility policy (illustration mode only):
-  // - Open explicitly via context action (editPanel)
-  // - Do not auto-open on single click selection
+  // - Opens when exactly one shape (or one symbol instance) is selected
+  //   (EP1), unless the user closed it for that same shape
+  // - The context action (editPanel) reopens it after a dismissal
   // - Auto-close when selection is invalid for editor
   useEffect(() => {
     if (mode === 'poster') {
@@ -2430,9 +2434,7 @@ const CanvasArea = ({
       (selectedIds.length === 1 && selectedShape && dismissedEditorShapeId !== selectedShape.id) ||
       (selectedInstanceShape && dismissedEditorShapeId !== selectedInstanceShape.id);
 
-    if (!hasValidSingleSelection) {
-      setShowEditorPanel(false);
-    }
+    setShowEditorPanel(Boolean(hasValidSingleSelection));
   }, [selectedIds, selectedShape, selectedInstanceShape, editorShape, isEditorPinned, mode, dismissedEditorShapeId]);
 
   // Notify parent when editor panel visibility changes
