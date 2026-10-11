@@ -1566,15 +1566,20 @@ export const KonvaShapeRenderer = {
 
       // Generic SVG path shape
       case "path":
-      case "bioPath":
+      case "bioPath": {
+        // The widened hit stroke is a grab aid for open, unfilled paths (pen lines). On a
+        // filled path it makes clicks just outside the shape select it, so skip it there.
+        const pathHasFill = !!commonProps.fillPriority
+          || (!!commonProps.fill && commonProps.fill !== 'transparent' && commonProps.fill !== 'none');
         return (
           <Path
             {...commonProps}
             key={shape.id}
             data={shape.pathData || shape.data || ''}
-            hitStrokeWidth={Math.max(commonProps.strokeWidth || 2, 12)}
+            {...(pathHasFill ? {} : { hitStrokeWidth: Math.max(commonProps.strokeWidth || 2, 12) })}
           />
         );
+      }
 
       // ── New Diagram Shapes ──────────────────────────────────────
       case "diamond": {
