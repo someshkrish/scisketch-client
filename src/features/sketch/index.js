@@ -14,4 +14,4 @@ export { useSlideLint } from './lint';
 import * as SketchActions from './store/sketchActions';
 export { SketchActions };
 export * from './anonDraft';
-
+export * from './revisions';

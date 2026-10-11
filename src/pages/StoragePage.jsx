@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { PenTool, Table2, BarChart2, Dna, FileText, Database, ShieldAlert } from 'lucide-react';
+import { PenTool, Table2, BarChart2, Dna, FileText, Database, ShieldAlert, Bookmark } from 'lucide-react';
 import { dashboard, brand } from '@/theme/colors';
 import { getStorageUsage } from '@/services';
 import { useOrganization } from '@/features/organization';
@@ -17,6 +17,7 @@ const CATEGORY_META = {
     GRAPH: { labelKey: 'storage.category.graphImages.label', descriptionKey: 'storage.category.graphImages.description', Icon: BarChart2 },
     PROTEIN: { labelKey: 'storage.category.proteinRenders.label', descriptionKey: 'storage.category.proteinRenders.description', Icon: Dna },
     UPLOAD: { labelKey: 'storage.category.otherUploads.label', descriptionKey: 'storage.category.otherUploads.description', Icon: FileText },
+    REVISION: { labelKey: 'storage.category.revisions.label', descriptionKey: 'storage.category.revisions.description', Icon: Bookmark },
 };
 const FALLBACK_META = { labelKey: 'storage.category.other.label', descriptionKey: null, Icon: FileText };
 const STORAGE_GRADIENT = 'linear-gradient(90deg, rgba(45,74,62,0.95) 0%, rgba(47,143,106,0.88) 55%, rgba(111,207,151,0.8) 100%)';

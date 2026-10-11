@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { AiOutlineCloudUpload, AiOutlineCloudSync, AiOutlineCloud } from "react-icons/ai";
 import { IoMdRedo, IoMdUndo } from "react-icons/io";
 import { MdOutlineMenu } from "react-icons/md";
-import { Download, RefreshCw, Globe, FileText } from "lucide-react";
+import { Download, RefreshCw, Globe, FileText, BookmarkPlus, History } from "lucide-react";
 import { useAuth } from "@/features/auth";
 import ProfileMenu from "@/components/ProfileMenu";
 import { Tooltip } from "@/components/ui";
 import { useNavigate } from "react-router-dom";
-import { LanguageSwitcher } from "@/features/i18n";
+import { LanguageSwitcher, useI18n } from "@/features/i18n";
 import LintButton from "./lint/LintButton";
 
 const DEFAULT_FILE_NAME = "Untitled Sketch";
@@ -29,8 +29,10 @@ export default function TopNav({
     onPublishClick,
     onMethodsClick,
     lint,
+    revisions,
     centerElement,
 }) {
+    const { t } = useI18n();
     const [isEditing, setIsEditing] = useState(false);
     const [draftFileName, setDraftFileName] = useState(fileName || DEFAULT_FILE_NAME);
     const { profile } = useAuth();
@@ -176,6 +178,35 @@ export default function TopNav({
                             <IoMdRedo size={18} />
                         </button>
                     </Tooltip>
+
+                    {/* Saved revisions of this illustration (only passed for a signed-in editor of a saved illustration) */}
+                    {revisions && (
+                        <>
+                            <div className="h-4 border-l border-gray-300 mx-3"></div>
+                            <Tooltip label={t('revision.button.save')}>
+                                <button
+                                    type="button"
+                                    onClick={revisions.onSave}
+                                    aria-label={t('revision.button.save')}
+                                    className="p-1 hover:bg-gray-100 rounded-full text-gray-700"
+                                >
+                                    <BookmarkPlus size={18} />
+                                </button>
+                            </Tooltip>
+                            <Tooltip label={t('revision.button.history')}>
+                                <button
+                                    type="button"
+                                    onClick={(e) => revisions.onHistory(e.currentTarget.getBoundingClientRect())}
+                                    aria-label={t('revision.button.history')}
+                                    aria-expanded={!!revisions.historyOpen}
+                                    className={`relative p-1 rounded-full text-gray-700 ${revisions.historyOpen ? "bg-gray-100" : "hover:bg-gray-100"}`}
+                                >
+                                    <History size={18} />
+                                    {revisions.hasFinal && <span aria-hidden className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[#2F8F6A]" />}
+                                </button>
+                            </Tooltip>
+                        </>
+                    )}
                 </div>
             </div>
 

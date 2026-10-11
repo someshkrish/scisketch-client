@@ -6,7 +6,7 @@
     "dev": "webpack serve --mode development --host 0.0.0.0",
     "build": "webpack --mode production",
     "preview": "npx serve dist",
-    "test:unit": "node --test --no-warnings src/features/graph/utils/graphChartRequest.test.js src/features/imageImport/utils/resolution.test.js src/features/imageImport/utils/paging.test.js src/features/sketch/lint/colours.test.js src/features/sketch/lint/applyFix.test.js"
+    "test:unit": "node --test --no-warnings src/features/graph/utils/graphChartRequest.test.js src/features/imageImport/utils/resolution.test.js src/features/imageImport/utils/paging.test.js src/features/sketch/lint/colours.test.js src/features/sketch/lint/applyFix.test.js src/features/sketch/revisions/revisionUtils.test.js"
   },
   "dependencies": {
     "echarts-for-react": "^3.0.5",

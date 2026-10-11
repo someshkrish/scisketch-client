@@ -333,8 +333,7 @@ const IconsTemplatesPanel = ({ isOpen, isClosing = false, onClose, onAddShape, c
     }, []);
 
     // Phase 11e -- category/subcategory resolved to real display names
-    // (falling back to the raw value for a legacy icon with no taxonomy
-    // match, same as before); each icon also carries secondaryCategories
+    // (falling back to the raw slug if it matches no taxonomy entry); each icon also carries secondaryCategories
     // (display names, from its secondary tags) so tab filtering below can
     // OR-match: an icon shows under its primary category tab AND every
     // secondary tag's category tab (§4's actual requirement, not just
