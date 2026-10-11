@@ -409,8 +409,12 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 Promise.all(uploadPromises),
                 new Promise(r => setTimeout(r, 1000)),
             ]);
-            isDirtyRef.current = false;
-            setIsDirty(false);
+            // Only clear dirty if nothing changed while the save was in flight; an undo/edit
+            // during the await leaves the saved copy stale and must keep the page dirty.
+            if (stateRef.current === currentState) {
+                isDirtyRef.current = false;
+                setIsDirty(false);
+            }
             setSyncStatus('idle');
             return true;
         } catch (err) {
