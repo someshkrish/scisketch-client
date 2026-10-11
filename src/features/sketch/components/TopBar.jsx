@@ -7,13 +7,13 @@ import { useAuth } from "@/features/auth";
 import ProfileMenu from "@/components/ProfileMenu";
 import { Tooltip } from "@/components/ui";
 import { useNavigate } from "react-router-dom";
-import { LanguageSwitcher } from "@/features/i18n";
+import { LanguageSwitcher, useI18n } from "@/features/i18n";
 import LintButton from "./lint/LintButton";
 
 const DEFAULT_FILE_NAME = "Untitled Sketch";
 
 /**
- * syncStatus: 'idle' | 'syncing' | 'error'
+ * syncStatus: 'idle' | 'syncing' | 'error' | 'auth-expired' (session expired, changes not saved)
  */
 export default function TopNav({
     showRuler,
@@ -34,6 +34,7 @@ export default function TopNav({
     const [isEditing, setIsEditing] = useState(false);
     const [draftFileName, setDraftFileName] = useState(fileName || DEFAULT_FILE_NAME);
     const { profile } = useAuth();
+    const { t } = useI18n();
 
     const navigate = useNavigate();
 
@@ -62,9 +63,12 @@ export default function TopNav({
         ? 'Syncing…'
         : syncStatus === 'error'
         ? 'Sync failed'
+        : syncStatus === 'auth-expired'
+        ? t('sketch.sync.notSavedSignIn')
         : 'Synced';
 
-    const cloudColor = syncStatus === 'error' ? '#C0392B' : '#6B8F78';
+    const cloudFailed = syncStatus === 'error' || syncStatus === 'auth-expired';
+    const cloudColor = cloudFailed ? '#C0392B' : '#6B8F78';
 
     return (
         <>
@@ -149,7 +153,7 @@ export default function TopNav({
                                 <AiOutlineCloudUpload
                                     size={18}
                                     style={{
-                                        animation: syncStatus === 'error' ? 'cloud-pulse 1.2s ease-in-out infinite' : 'none',
+                                        animation: cloudFailed ? 'cloud-pulse 1.2s ease-in-out infinite' : 'none',
                                     }}
                                 />
                             )}

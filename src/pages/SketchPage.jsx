@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useReducer, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../App.css';
-import { TopBar as TopNav, CanvaSlide, useSlideLint, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState, makeLocalId, isLocalId, readAnonDraft, writeAnonDraft, clearAnonDraft } from '@/features/sketch';
+import { TopBar as TopNav, CanvaSlide, useSlideLint, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState, makeLocalId, isLocalId, readAnonDraft, writeAnonDraft, clearAnonDraft, readRecoveryCopy, writeRecoveryCopy, clearRecoveryCopy } from '@/features/sketch';
 import MountOnFirstOpen from '@/utils/MountOnFirstOpen';
 
 const ExportModal = lazy(() => import('@/features/export/components/ExportModal'));
@@ -261,6 +261,15 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                     sketchIdRef.current = existingId;
                     if (cloudData?.name) setSketchName(cloudData.name);
                     if (sketchMeta?.permission) setPermission(sketchMeta.permission);
+                    // AS1 -- an earlier session left a local copy of changes that never reached the server
+                    // (the session expired). Offer it back; never restore silently. A copy older than the
+                    // server's own save is stale, so drop it.
+                    const recovery = readRecoveryCopy(mode, existingId);
+                    if (recovery) {
+                        const savedAt = Date.parse(sketchMeta?.updatedAt);
+                        if (Number.isFinite(savedAt) && savedAt >= recovery.updatedAt) clearRecoveryCopy(mode, existingId);
+                        else setRestoreOffer(recovery);
+                    }
                     setSyncStatus('idle');
                 } catch (err) {
                     console.error('[SketchPage] fetch failed:', err);
@@ -327,6 +336,11 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     };
 
     const isSyncingRef      = useRef(false);
+    // AS1 -- the last save was refused with a 401: the session expired. Persistent (not the 5 s 'error'
+    // flash) until a save succeeds; the ref is for callbacks and timers, the state drives the banner.
+    const [authExpired, setAuthExpired] = useState(false);
+    const authExpiredRef    = useRef(false);
+    const [restoreOffer, setRestoreOffer] = useState(null); // a recovery copy found when the sketch opened
     const [isOffline, setIsOffline] = useState(!navigator.onLine);
     const isOfflineRef      = useRef(!navigator.onLine); // ref so callbacks always read current value
     const [isDirty, setIsDirty]     = useState(false);
@@ -340,7 +354,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     useEffect(() => { isOfflineRef.current = isOffline; }, [isOffline]);
 
     // ── Leave-confirmation dialog ─────────────────────────────────────────────
-    const [leaveDialog, setLeaveDialog] = useState({ visible: false, saving: false, saveError: false });
+    const [leaveDialog, setLeaveDialog] = useState({ visible: false, saving: false, saveError: false, authExpired: false });
     const pendingLeaveRef = useRef(null); // stores the action to run after confirmation
 
     // Intercept a potential leave.
@@ -354,12 +368,12 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
             if (ok) { action(); return; }
             // Save failed despite network being available — show error dialog
             pendingLeaveRef.current = action;
-            setLeaveDialog({ visible: true, saving: false, saveError: true });
+            setLeaveDialog({ visible: true, saving: false, saveError: true, authExpired: authExpiredRef.current });
             return;
         }
         // Offline — can't save, show warning dialog
         pendingLeaveRef.current = action;
-        setLeaveDialog({ visible: true, saving: false, saveError: false });
+        setLeaveDialog({ visible: true, saving: false, saveError: false, authExpired: false });
     }, [runSync]);
 
     // Cross-cutting reload triggers outside this component (e.g. the language switcher)
@@ -367,17 +381,33 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     useEffect(() => registerUnsavedChangesGuard(requestLeave), [requestLeave]);
 
     const handleLeaveDialogDiscard = useCallback(() => {
+        // An explicit discard also drops the AS1 recovery copy, otherwise the next open would offer it back.
+        if (sketchIdRef.current) clearRecoveryCopy(mode, sketchIdRef.current);
         isDirtyRef.current = false;
         setIsDirty(false);
         const action = pendingLeaveRef.current;
         pendingLeaveRef.current = null;
-        setLeaveDialog({ visible: false, saving: false, saveError: false });
+        setLeaveDialog({ visible: false, saving: false, saveError: false, authExpired: false });
         action?.();
-    }, []);
+    }, [mode]);
+
+    const handleRestoreRecovery = useCallback(() => {
+        const offer = restoreOffer;
+        setRestoreOffer(null);
+        if (!offer?.state) return;
+        // Not skipNextDirtyRef: the restored content is unsaved, so it must mark the page dirty and autosave.
+        guardedDispatch(SketchActions.hydrate(offer.state));
+        if (offer.state.name) setSketchName(offer.state.name);
+    }, [restoreOffer, guardedDispatch]);
+
+    const handleDiscardRecovery = useCallback(() => {
+        if (sketchIdRef.current) clearRecoveryCopy(mode, sketchIdRef.current);
+        setRestoreOffer(null);
+    }, [mode]);
 
     const handleLeaveDialogStay = useCallback(() => {
         pendingLeaveRef.current = null;
-        setLeaveDialog({ visible: false, saving: false, saveError: false });
+        setLeaveDialog({ visible: false, saving: false, saveError: false, authExpired: false });
     }, []);
 
     const runSync = useCallback(async () => {
@@ -415,12 +445,32 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 isDirtyRef.current = false;
                 setIsDirty(false);
             }
+            if (authExpiredRef.current) {
+                authExpiredRef.current = false;
+                setAuthExpired(false);
+            }
+            clearRecoveryCopy(mode, id);
             setSyncStatus('idle');
             return true;
         } catch (err) {
             console.error('[SketchPage] sync failed:', err);
+            if (err?.status === 401) {
+                // AS1 -- the session expired. Do not fall back to 'idle' ("Synced"): stay in a persistent
+                // state until a save works, keep the page dirty, and park a local copy so a tab close
+                // cannot lose the work.
+                authExpiredRef.current = true;
+                setAuthExpired(true);
+                setSyncStatus('auth-expired');
+                writeRecoveryCopy(mode, id, buildSyncPayload(stateRef.current ?? currentState));
+                return false;
+            }
+            if (authExpiredRef.current && typeof err?.status === 'number') {
+                // The server answered with something other than 401, so the session is valid again.
+                authExpiredRef.current = false;
+                setAuthExpired(false);
+            }
             setSyncStatus('error');
-            setTimeout(() => setSyncStatus('idle'), 5000);
+            setTimeout(() => setSyncStatus(authExpiredRef.current ? 'auth-expired' : 'idle'), 5000);
             return false;
         } finally {
             isSyncingRef.current = false;
@@ -470,9 +520,41 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     // sketch used to overwrite the newer saved version every minute, silently dropping whatever the other
     // tab had just added (seen with an imported graph image). Leave/visibility/offline-recovery saves are unchanged.
     useEffect(() => {
-        const id = setInterval(() => { if (isDirtyRef.current) runSync(); }, 60_000);
+        // Skipped while the session is expired (AS1): it would only fire another 401 every minute. The
+        // focus / visibility / click retries below take over until a save succeeds.
+        const id = setInterval(() => { if (isDirtyRef.current && !authExpiredRef.current) runSync(); }, 60_000);
         return () => clearInterval(id);
     }, [runSync]);
+
+    // ── Expired session (AS1) ─────────────────────────────────────────────────
+    // Keep the local recovery copy current while edits continue, so closing the tab loses nothing.
+    useEffect(() => {
+        if (!authExpired || loading) return;
+        const timer = setTimeout(() => {
+            const id = sketchIdRef.current;
+            const s = stateRef.current;
+            if (id && s) writeRecoveryCopy(mode, id, buildSyncPayload(s));
+        }, 500);
+        return () => clearTimeout(timer);
+    }, [authExpired, loading, state, mode, buildSyncPayload]);
+
+    // One retry whenever the user comes back to this tab (they usually signed in again in another one).
+    useEffect(() => {
+        if (!authExpired) return;
+        const onFocus = () => { runSync(); };
+        const onVisible = () => { if (document.visibilityState === 'visible') runSync(); };
+        window.addEventListener('focus', onFocus);
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            window.removeEventListener('focus', onFocus);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
+    }, [authExpired, runSync]);
+
+    // Sign in again in a NEW tab so this tab keeps its canvas; the session cookie is shared.
+    const handleSignInAgain = useCallback(() => {
+        window.open('/login', '_blank', 'noopener');
+    }, []);
 
     // ── Dirty-state tracking ──────────────────────────────────────────────────
     // Any state change after initial load is treated as unsaved.
@@ -526,12 +608,19 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     useEffect(() => {
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'hidden' && isDirtyRef.current && navigator.onLine) {
+                if (authExpiredRef.current) {
+                    // Another 401 would change nothing: refresh the local recovery copy instead (AS1).
+                    const id = sketchIdRef.current;
+                    const s = stateRef.current;
+                    if (id && s) writeRecoveryCopy(mode, id, buildSyncPayload(s));
+                    return;
+                }
                 runSync();
             }
         };
         document.addEventListener('visibilitychange', handleVisibilityChange);
         return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-    }, [runSync]);
+    }, [runSync, mode, buildSyncPayload]);
 
     // ── Intercept reload keyboard shortcuts (⌘R / F5 / Ctrl+R) ───────────────
     // These are interceptable — we can show our custom dialog instead.
@@ -588,7 +677,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
             resolving = false;
             if (ok) { leave(); return; }
             pendingLeaveRef.current = leave;
-            setLeaveDialog({ visible: true, saving: false, saveError: true });
+            setLeaveDialog({ visible: true, saving: false, saveError: true, authExpired: authExpiredRef.current });
         };
 
         if (!backNavGuardPushedRef.current) {
@@ -618,6 +707,9 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
             if (id && s) {
                 if (isAnonymous) {
                     writeAnonDraft(mode, id, buildSyncPayload(s));
+                } else if (authExpiredRef.current) {
+                    // Known-expired session: a keepalive PUT would only 401. Keep a local copy (AS1).
+                    writeRecoveryCopy(mode, id, buildSyncPayload(s));
                 } else if (navigator.onLine) {
                     const payload = buildSyncPayload(s);
                     syncSceneGraphKeepalive(id, payload, s.name);
@@ -810,6 +902,33 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 </div>
             )}
 
+            {/* ── Expired-session banner (AS1) -- persistent until a save succeeds ── */}
+            <MessageBox
+                visible={authExpired}
+                type="warning"
+                mode="toast"
+                position="top-center"
+                duration={0}
+                closable={false}
+                message={t('sketch.sync.authExpiredMessage')}
+                actions={[
+                    { label: t('sketch.sync.retrySave'), variant: 'secondary', onClick: () => { runSync(); }, closeOnClick: false },
+                    { label: t('sketch.sync.signIn'), variant: 'primary', onClick: handleSignInAgain, closeOnClick: false },
+                ]}
+            />
+
+            {/* ── Unsaved changes found from an earlier expired session (AS1) ── */}
+            <ConfirmDialog
+                visible={!!restoreOffer}
+                variant="warning"
+                title={t('sketch.sync.restoreTitle')}
+                message={t('sketch.sync.restoreMessage')}
+                actions={[
+                    { label: t('sketch.sync.discard'), variant: 'secondary', onClick: handleDiscardRecovery },
+                    { label: t('sketch.sync.restore'), variant: 'primary', onClick: handleRestoreRecovery },
+                ]}
+            />
+
             {/* ── Leave-confirmation dialog ── */}
             <ConfirmDialog
                 visible={leaveDialog.visible}
@@ -818,7 +937,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 title={leaveDialog.saveError ? t('sketch.offline.saveFailedTitle') : t('sketch.offline.noNetworkConnection')}
                 message={
                     leaveDialog.saveError
-                        ? t('sketch.offline.serverUnreachable')
+                        ? t(leaveDialog.authExpired ? 'sketch.sync.authExpiredLeave' : 'sketch.offline.serverUnreachable')
                         : t('sketch.offline.leaveWithoutNetwork')
                 }
                 actions={[

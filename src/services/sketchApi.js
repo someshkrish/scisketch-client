@@ -98,8 +98,9 @@ export async function syncSceneGraph(id, stateJson, name) {
         body: JSON.stringify(stateJson),
     });
     if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || `Sync failed (${res.status})`);
+        const body = await res.json().catch(() => ({}));
+        // status lets callers tell an expired session (401) from a server error (AS1).
+        throw Object.assign(new Error(body.error || `Sync failed (${res.status})`), { status: res.status });
     }
     return res.json();
 }
