@@ -4,12 +4,18 @@
  * scene data, history, thumbnails and exports (which read the stage canvas
  * directly) are never affected.
  *
- * Matrices are Machado, Oliveira & Fernandes (2009), severity 1.0, applied in
+ * Simulation matrices are Machado, Oliveira & Fernandes (2009), severity 1.0, applied in
  * linear RGB (the default colour space for SVG filter primitives).
+ *
+ * "Correct" (daltonise) modes help a viewer who has the deficiency: the colour information
+ * the viewer loses (original minus simulated) is moved into channels they can still tell
+ * apart, so out = I + C(I - S) with S the simulation matrix. Being one 3x3 matrix it runs
+ * through the same feColorMatrix path as the simulations.
  */
-export const COLOUR_VISION_MODES = [
+const SIMULATE_MODES = [
   {
     key: 'deuteranopia',
+    kind: 'simulate',
     labelKey: 'colourVision.deuteranopia',
     matrix: [
       [0.367322, 0.860646, -0.227968],
@@ -19,6 +25,7 @@ export const COLOUR_VISION_MODES = [
   },
   {
     key: 'protanopia',
+    kind: 'simulate',
     labelKey: 'colourVision.protanopia',
     matrix: [
       [0.152286, 1.052583, -0.204868],
@@ -28,6 +35,7 @@ export const COLOUR_VISION_MODES = [
   },
   {
     key: 'tritanopia',
+    kind: 'simulate',
     labelKey: 'colourVision.tritanopia',
     matrix: [
       [1.255528, -0.076749, -0.178779],
@@ -36,6 +44,30 @@ export const COLOUR_VISION_MODES = [
     ],
   },
 ];
+
+// Where the lost information is sent. Red-green deficiencies (the usual daltonise shift):
+// the red-green error goes into green and blue. Tritanopia (blue-yellow): the error goes
+// into red and green.
+const RED_GREEN_SHIFT = [[0, 0, 0], [0.7, 1, 0], [0.7, 0, 1]];
+const BLUE_YELLOW_SHIFT = [[1, 0, 0.7], [0, 1, 0.7], [0, 0, 0]];
+
+const correctionMatrix = (sim, shift) => {
+  // out = I + shift * (I - sim)
+  const diff = sim.map((row, i) => row.map((v, j) => (i === j ? 1 : 0) - v));
+  return sim.map((_, i) => diff[0].map((__, j) => (i === j ? 1 : 0)
+    + shift[i].reduce((sum, w, k) => sum + w * diff[k][j], 0)));
+};
+
+const CORRECT_MODES = SIMULATE_MODES.map((m) => ({
+  key: `correct-${m.key}`,
+  kind: 'correct',
+  labelKey: `colourVision.correct.${m.key}`,
+  // The deficiency being corrected for, named in the badge.
+  deficiencyLabelKey: m.labelKey,
+  matrix: correctionMatrix(m.matrix, m.key === 'tritanopia' ? BLUE_YELLOW_SHIFT : RED_GREEN_SHIFT),
+}));
+
+export const COLOUR_VISION_MODES = [...SIMULATE_MODES, ...CORRECT_MODES];
 
 /** Returns the CSS `filter` value for a mode key, or '' when the view is normal. */
 export const colourVisionCssFilter = (modeKey) =>

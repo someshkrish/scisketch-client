@@ -315,7 +315,7 @@ export default function ZoomSlider({
                             onClick={(e) => e.stopPropagation()}
                             className="
                                 absolute bottom-0 right-full mr-2
-                                w-80
+                                w-96
                                 bg-white border border-gray-200
                                 rounded-lg shadow-lg
                                 py-1 z-50
@@ -326,13 +326,17 @@ export default function ZoomSlider({
                                 checked={colourVision === 'off'}
                                 onClick={() => { setColourVision('off'); setMenuOpen(false); }}
                             />
-                            {COLOUR_VISION_MODES.map((m) => (
-                                <MenuItem
-                                    key={m.key}
-                                    label={t(m.labelKey)}
-                                    checked={colourVision === m.key}
-                                    onClick={() => { setColourVision(m.key); setMenuOpen(false); }}
-                                />
+                            {COLOUR_VISION_MODES.map((m, i) => (
+                                <React.Fragment key={m.key}>
+                                    {m.kind === 'correct' && COLOUR_VISION_MODES[i - 1]?.kind !== 'correct' && (
+                                        <div className="my-1 border-t border-gray-200" />
+                                    )}
+                                    <MenuItem
+                                        label={t(m.labelKey)}
+                                        checked={colourVision === m.key}
+                                        onClick={() => { setColourVision(m.key); setMenuOpen(false); }}
+                                    />
+                                </React.Fragment>
                             ))}
                         </div>
                     )}

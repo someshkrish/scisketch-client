@@ -226,7 +226,11 @@ export default function Canvas({
       )}
       {activeCvdMode && !isExporting && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 bg-white border border-gray-200 rounded-lg shadow-md px-3 py-1.5 text-xs text-gray-700 max-w-lg">
-          <span>{t('colourVision.badge', { mode: t(activeCvdMode.labelKey) })}</span>
+          <span>
+            {activeCvdMode.kind === 'correct'
+              ? t('colourVision.badgeCorrect', { mode: t(activeCvdMode.deficiencyLabelKey) })
+              : t('colourVision.badge', { mode: t(activeCvdMode.labelKey) })}
+          </span>
           <button type="button" onClick={() => setColourVision('off')} className="shrink-0 font-semibold text-blue-600 hover:underline">
             {t('colourVision.turnOff')}
           </button>
