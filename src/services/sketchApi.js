@@ -104,8 +104,16 @@ export async function syncSceneGraph(id, stateJson, name) {
     return res.json();
 }
 
+// Browsers cap keepalive request bodies (64 KiB in the spec, lower in practice: Chrome here rejects
+// between 30 and 40 KB), and a rejected keepalive fetch used to be swallowed, so a large sketch lost its
+// closing save without a trace (KA1). Above this size we do not even try keepalive.
+const KEEPALIVE_MAX_BYTES = 30_000;
+
 /**
- * Push the current scene-graph state to S3 with keepalive option (used in beforeunload).
+ * Push the current scene-graph state to S3 as the page unloads (used in beforeunload).
+ * Tries a keepalive request first, which can outlive the page. If the body is too large for keepalive or
+ * the browser rejects it, falls back to a normal request: beforeunload keeps the page alive while the
+ * browser's "Leave site?" prompt is open, so it usually has time to finish.
  * @param {string} id
  * @param {object} stateJson
  * @param {string} [name]
@@ -114,13 +122,21 @@ export async function syncSceneGraphKeepalive(id, stateJson, name) {
     const url = new URL(`${BASE}/${id}/scenegraph`, window.location.origin);
     if (name) url.searchParams.set('name', name);
 
-    return fetch(url.toString(), {
+    const init = {
         method: 'PUT',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(stateJson),
-        keepalive: true,
-    }).catch(() => {});
+    };
+
+    if (init.body.length <= KEEPALIVE_MAX_BYTES) {
+        try {
+            return await fetch(url.toString(), { ...init, keepalive: true });
+        } catch {
+            // keepalive refused (quota or size): retry below without it
+        }
+    }
+    return fetch(url.toString(), init).catch(() => {});
 }
 
 /**
