@@ -242,7 +242,7 @@ const Sidebar = ({
                                                     );
                                                 })}
 
-                                                <div className={`h-1 w-full bg-gradient-to-b from-transparent to-[${brand.secondary}]`}></div>
+                                                <div className="h-1 w-full" style={{ backgroundImage: `linear-gradient(to bottom, transparent, ${brand.secondary})` }}></div>
                                             </div>
                                         )}
 

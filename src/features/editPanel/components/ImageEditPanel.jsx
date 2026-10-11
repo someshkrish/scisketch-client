@@ -3,6 +3,7 @@ import { ChevronRight, CopyPlus, RefreshCw, ChevronDown, Copy, Check } from "luc
 import { NumSpinnerSlider } from "@/components/ui";
 import { describeImageAdjustments, formatAdjustmentSummary } from "@/utils/adjustmentProvenance";
 import SharedHeader from "./SharedHeader";
+import ResetConfirmDialog from "./ResetConfirmDialog";
 import { useI18n } from "@/features/i18n";
 
 const sectionCardStyle = {
@@ -139,8 +140,10 @@ const ImageEditPanel = ({
 
   const toggleSection = (key) => setSections(s => ({ ...s, [key]: !s[key] }));
 
-  const resetAll = () => {
-    if (!window.confirm(t('editPanel.imagePanel.resetConfirm'))) return;
+  const [confirmReset, setConfirmReset] = useState(false);
+  const resetAll = () => setConfirmReset(true);
+  const doReset = () => {
+    setConfirmReset(false);
     updateProperties(element.id, { ...DEFAULT_IMAGE });
   };
 
@@ -791,6 +794,8 @@ const ImageEditPanel = ({
 
 
       </div>
+
+      <ResetConfirmDialog visible={confirmReset} message={t('editPanel.imagePanel.resetConfirm')} onConfirm={doReset} onCancel={() => setConfirmReset(false)} />
     </div>
   );
 };

@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { NumSpinnerSlider } from "@/components/ui";
+import { Palette } from "lucide-react";
+import { NumSpinnerSlider, CustomDropdown, PaletteSwatches } from "@/components/ui";
 import SharedHeader from "./SharedHeader";
+import ResetConfirmDialog from "./ResetConfirmDialog";
 import { useI18n } from "@/features/i18n";
 
 const PRESETS = [
@@ -139,8 +141,12 @@ const SegmentPill = ({ options, value, onChange }) => {
   );
 };
 
-// Color row: swatch + hex + value label
-const ColorRow = ({ color, onChange, label, opacity }) => (
+// Color row: swatch + hex + value label, plus an optional palette v2 swatch grid
+const ColorRow = ({ color, onChange, label, opacity, palette = true }) => {
+  const { t } = useI18n();
+  const [showPalette, setShowPalette] = useState(false);
+  return (
+  <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1, minWidth: 0 }}>
   <div style={{
     height: 30,
     display: "flex", alignItems: "center", gap: 8,
@@ -167,7 +173,7 @@ const ColorRow = ({ color, onChange, label, opacity }) => (
       value={color.replace('#', '')}
       onChange={e => onChange('#' + e.target.value.replace('#', ''))}
       style={{
-        flex: 1, border: "none", outline: "none",
+        flex: 1, minWidth: 0, border: "none", outline: "none",
         background: "transparent", fontSize: 12,
         fontVariantNumeric: "tabular-nums", color: "#0F172A",
       }}
@@ -180,8 +186,28 @@ const ColorRow = ({ color, onChange, label, opacity }) => (
     {label != null && !opacity && (
       <span style={{ fontSize: 11.5, color: "#64748B", flexShrink: 0 }}>{label}</span>
     )}
+    {palette && (
+      <button
+        type="button"
+        onClick={() => setShowPalette(v => !v)}
+        title={t('palette.toggle')}
+        aria-label={t('palette.toggle')}
+        aria-pressed={showPalette}
+        style={{
+          display: "flex", alignItems: "center", justifyContent: "center",
+          width: 20, height: 20, border: "none", borderRadius: 5, padding: 0, flexShrink: 0,
+          background: showPalette ? "#E2E8F0" : "transparent",
+          color: "#64748B", cursor: "pointer",
+        }}
+      >
+        <Palette size={13} />
+      </button>
+    )}
   </div>
-);
+  {palette && showPalette && <PaletteSwatches value={color} onPick={onChange} />}
+  </div>
+  );
+};
 
 // Custom opacity slider
 const OpacitySlider = ({ value, onChange }) => {
@@ -228,25 +254,25 @@ const OpacitySlider = ({ value, onChange }) => {
   );
 };
 
-// Blend mode row: label + native select. Values are Konva/canvas globalCompositeOperation
+// Blend mode row: label + dropdown. Values are Konva/canvas globalCompositeOperation
 // strings directly -- no translation layer needed between panel and renderer.
 const BLEND_MODES = [
-  { label: "Normal", value: "source-over" },
-  { label: "Multiply", value: "multiply" },
-  { label: "Screen", value: "screen" },
-  { label: "Overlay", value: "overlay" },
-  { label: "Darken", value: "darken" },
-  { label: "Lighten", value: "lighten" },
-  { label: "Color Dodge", value: "color-dodge" },
-  { label: "Color Burn", value: "color-burn" },
-  { label: "Hard Light", value: "hard-light" },
-  { label: "Soft Light", value: "soft-light" },
-  { label: "Difference", value: "difference" },
-  { label: "Exclusion", value: "exclusion" },
-  { label: "Hue", value: "hue" },
-  { label: "Saturation", value: "saturation" },
-  { label: "Color", value: "color" },
-  { label: "Luminosity", value: "luminosity" },
+  { key: "normal", value: "source-over" },
+  { key: "multiply", value: "multiply" },
+  { key: "screen", value: "screen" },
+  { key: "overlay", value: "overlay" },
+  { key: "darken", value: "darken" },
+  { key: "lighten", value: "lighten" },
+  { key: "colorDodge", value: "color-dodge" },
+  { key: "colorBurn", value: "color-burn" },
+  { key: "hardLight", value: "hard-light" },
+  { key: "softLight", value: "soft-light" },
+  { key: "difference", value: "difference" },
+  { key: "exclusion", value: "exclusion" },
+  { key: "hue", value: "hue" },
+  { key: "saturation", value: "saturation" },
+  { key: "color", value: "color" },
+  { key: "luminosity", value: "luminosity" },
 ];
 
 const BlendModeRow = ({ value, onChange }) => {
@@ -261,16 +287,18 @@ const BlendModeRow = ({ value, onChange }) => {
     display: "flex", alignItems: "center", justifyContent: "space-between",
   }}>
     <span style={sectionLabelStyle}>{t('editPanel.shapePanel.blendMode')}</span>
-    <select
-      value={value || "source-over"}
-      onChange={e => onChange(e.target.value)}
-      style={{
-        height: 28, fontSize: 12, border: "1px solid #E2E8F0", borderRadius: 7,
-        padding: "0 8px", background: "#FFFFFF", color: "#0F172A", cursor: "pointer",
-      }}
-    >
-      {BLEND_MODES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-    </select>
+    <div style={{ width: 132 }}>
+      <CustomDropdown
+        options={BLEND_MODES.map(m => ({ value: m.value, label: t(`editPanel.shapePanel.blendModes.${m.key}`) }))}
+        value={value || "source-over"}
+        onChange={onChange}
+        itemClassName="text-xs"
+        menuWidth={160}
+        menuAlign="end"
+        direction="up"
+        buttonClassName="!h-7 !text-xs !border-[#E2E8F0] !rounded-[7px] !bg-white !text-[#0F172A]"
+      />
+    </div>
   </div>
   );
 };
@@ -330,8 +358,10 @@ const ShapeEditPanel = ({
 
   const toggleSection = (key) => setSections(s => ({ ...s, [key]: !s[key] }));
 
-  const resetAll = () => {
-    if (!window.confirm(t('editPanel.shapePanel.resetConfirm'))) return;
+  const [confirmReset, setConfirmReset] = useState(false);
+  const resetAll = () => setConfirmReset(true);
+  const doReset = () => {
+    setConfirmReset(false);
     updateProperties(element.id, { ...DEFAULT_SHAPE });
   };
 
@@ -452,11 +482,11 @@ const ShapeEditPanel = ({
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ height: 4, borderRadius: 2, border: "1px solid #E2E8F0", background: `linear-gradient(to right, ${element.fillConfig.stops[0].color}, ${element.fillConfig.stops[1].color})` }} />
               <div style={{ display: "flex", gap: 6 }}>
-                <ColorRow color={element.fillConfig.stops[0].color} onChange={c => {
+                <ColorRow palette={false} color={element.fillConfig.stops[0].color} onChange={c => {
                   const newStops = [...element.fillConfig.stops]; newStops[0] = { ...newStops[0], color: c };
                   updateProperties(element.id, { fillConfig: { ...element.fillConfig, stops: newStops } });
                 }} />
-                <ColorRow color={element.fillConfig.stops[1].color} onChange={c => {
+                <ColorRow palette={false} color={element.fillConfig.stops[1].color} onChange={c => {
                   const newStops = [...element.fillConfig.stops]; newStops[1] = { ...newStops[1], color: c };
                   updateProperties(element.id, { fillConfig: { ...element.fillConfig, stops: newStops } });
                 }} />
@@ -614,6 +644,8 @@ const ShapeEditPanel = ({
         </SectionCard>
 
       </div>
+
+      <ResetConfirmDialog visible={confirmReset} message={t('editPanel.shapePanel.resetConfirm')} onConfirm={doReset} onCancel={() => setConfirmReset(false)} />
     </div>
   );
 };

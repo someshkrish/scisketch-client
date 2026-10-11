@@ -909,6 +909,9 @@ const KonvaLineComponent = ({ shape, commonProps }) => {
   // Draw the actual stem (relative coordinates)
   let lineElement = null;
   let outlineElement = null;
+  // Konva hit-tests only the painted stroke by default, so a 1-2px line (esp. wavy, whose
+  // Path has no fill) is nearly impossible to click or right-click. Widen the hit area only.
+  const hitStrokeWidth = Math.max(commonProps.strokeWidth || 2, 12);
 
   if (effect === "outline") {
     const outlineProps = {
@@ -941,6 +944,7 @@ const KonvaLineComponent = ({ shape, commonProps }) => {
         points={[relStartX, relStartY, relCornerX, relCornerY, relEndX, relEndY]}
         stroke={shape.stroke || commonProps.stroke}
         strokeWidth={commonProps.strokeWidth}
+        hitStrokeWidth={hitStrokeWidth}
         opacity={commonProps.opacity}
         dash={commonProps.dash}
         tension={0}
@@ -970,7 +974,7 @@ const KonvaLineComponent = ({ shape, commonProps }) => {
       d += ` C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${px(t3)} ${py(t3)}`;
     }
     lineElement = (
-      <Path data={d} stroke={shape.stroke||commonProps.stroke} strokeWidth={commonProps.strokeWidth}
+      <Path data={d} stroke={shape.stroke||commonProps.stroke} strokeWidth={commonProps.strokeWidth} hitStrokeWidth={hitStrokeWidth}
         opacity={commonProps.opacity} fill="none" dash={commonProps.dash}
         shadowForStrokeEnabled={hasShadow&&effect!=="outline"} shadowColor={shadowColor} shadowBlur={shadowBlur} shadowOpacity={shadowOpacity}/>
     );
@@ -989,7 +993,7 @@ const KonvaLineComponent = ({ shape, commonProps }) => {
       else { zigPts.push(px+sign*amp*nx, py+sign*amp*ny); }
     }
     lineElement = (
-      <Line points={zigPts} stroke={shape.stroke||commonProps.stroke} strokeWidth={commonProps.strokeWidth}
+      <Line points={zigPts} stroke={shape.stroke||commonProps.stroke} strokeWidth={commonProps.strokeWidth} hitStrokeWidth={hitStrokeWidth}
         opacity={commonProps.opacity} dash={commonProps.dash} tension={0} lineCap="round" lineJoin="round"
         shadowForStrokeEnabled={hasShadow&&effect!=="outline"} shadowColor={shadowColor} shadowBlur={shadowBlur} shadowOpacity={shadowOpacity}/>
     );
@@ -999,6 +1003,7 @@ const KonvaLineComponent = ({ shape, commonProps }) => {
         points={relCurvePts}
         stroke={shape.stroke || commonProps.stroke}
         strokeWidth={commonProps.strokeWidth}
+        hitStrokeWidth={hitStrokeWidth}
         opacity={commonProps.opacity}
         dash={commonProps.dash}
         tension={isCurve ? 0.35 : 0}
@@ -1567,6 +1572,7 @@ export const KonvaShapeRenderer = {
             {...commonProps}
             key={shape.id}
             data={shape.pathData || shape.data || ''}
+            hitStrokeWidth={Math.max(commonProps.strokeWidth || 2, 12)}
           />
         );
 

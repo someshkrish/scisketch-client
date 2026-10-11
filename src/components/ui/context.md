@@ -10,6 +10,10 @@ This folder contains reusable primitives used across canvas settings and dataset
 	- label + placeholder
 	- disabled options
 	- optional sub-label display
+	- `disabled` (greys the trigger and blocks opening) and `buttonStyle` (inline style on the trigger, for theme-token colours that Tailwind classes can't express)
+- Trigger and option buttons are `type="button"`, so it is safe inside a `<form>`.
+- Class overrides via `buttonClassName` / `itemClassName` need the `!` important prefix (e.g. `!h-7`); plain overrides lose to the built-in classes.
+- Replaces every bare `<select>` in the editor panels (line effect, text curve/font/spacing, blend mode, transform units, icon taxonomy, admin plan).
 - Used heavily by graph creator configuration.
 - The menu is portalled with `z-index: 10050` so it opens ABOVE `ConfirmDialog` (overlay `10000`); keep it above any modal layer you add, or a dropdown inside a dialog will open hidden behind it.
 
@@ -95,6 +99,12 @@ This folder contains reusable primitives used across canvas settings and dataset
 - Props: `score` (0-4, from `features/auth/passwordPolicy.evaluatePassword`), `label` (already-translated string).
 - Owns no domain/i18n logic -- caller computes the score and translates the label.
 - Used by `AuthPage.jsx` (signup) and `AccountSettingsPage.jsx` (set/change password).
+
+### `PaletteSwatches.jsx`
+- SciSketch palette v2 swatch grid (11 families x 6 steps) for the editor colour fields. Hex values live in one config, `@/theme/palette` (`PALETTE_V2`), copied from `SciSketch_Palette_v2.html`; the palette only grows, existing hexes never change.
+- Props: `value` (current hex, ring on the matching swatch), `onPick(hex)`.
+- Labels and tooltips are i18n (`palette.family.*`, `palette.step.*`, `palette.swatchLabel`).
+- Used by `ShapeEditPanel.jsx` (`ColorRow`), `TextEditPanel.jsx` (text colour) and `LineEditPanel.jsx` (stroke) behind a small palette toggle.
 
 ### Other primitives in folder
 - `MenuItem.jsx`: menu row primitive (used in slider/options menus).

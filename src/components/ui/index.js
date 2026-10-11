@@ -16,3 +16,4 @@ export { default as IconTaxonomyFields } from './IconTaxonomyFields';
 export { NumSpinnerSlider } from './NumSpinnerSlider';
 export { default as PasswordStrengthMeter } from './PasswordStrengthMeter';
 export { default as Pagination } from './Pagination';
+export * from './PaletteSwatches';

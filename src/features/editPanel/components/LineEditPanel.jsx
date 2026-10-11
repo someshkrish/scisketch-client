@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { ChevronRight, FlipHorizontal } from "lucide-react";
-import { NumSpinnerSlider } from "@/components/ui";
+import { ChevronRight, FlipHorizontal, Palette } from "lucide-react";
+import { NumSpinnerSlider, CustomDropdown, PaletteSwatches } from "@/components/ui";
 import SharedHeader from "./SharedHeader";
+import ResetConfirmDialog from "./ResetConfirmDialog";
 import { useI18n } from "@/features/i18n";
 
 const sectionCardStyle = {
@@ -187,6 +188,7 @@ const LineEditPanel = ({
 }) => {
   const { t } = useI18n();
   const [showMorePresets, setShowMorePresets] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
   const [sections, setSections] = useState({
     style: true,
     line: true,
@@ -197,8 +199,10 @@ const LineEditPanel = ({
 
   const toggleSection = (key) => setSections(s => ({ ...s, [key]: !s[key] }));
 
-  const resetAll = () => {
-    if (!window.confirm(t('editPanel.linePanel.resetConfirm'))) return;
+  const [confirmReset, setConfirmReset] = useState(false);
+  const resetAll = () => setConfirmReset(true);
+  const doReset = () => {
+    setConfirmReset(false);
     updateProperties(element.id, { ...DEFAULT_LINE });
   };
 
@@ -279,24 +283,37 @@ const LineEditPanel = ({
           <SectionHeader title={t('editPanel.linePanel.line')} isOpen={sections.line} onToggle={() => toggleSection('line')} />
           {sections.line && (
             <div className="space-y-4 animate-fadeIn" style={{ padding: "2px 10px 10px" }}>
-              <div className="grid grid-cols-[80px_1fr] items-center gap-2">
-                <input
-                  type="color" value={stroke}
-                  onChange={(e) => updateProperties(element.id, { stroke: e.target.value })}
-                  className="w-8 h-8 rounded border border-gray-200 cursor-pointer p-0.5"
-                />
+              <div className="grid grid-cols-[80px_minmax(0,1fr)] items-center gap-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color" value={stroke}
+                    onChange={(e) => updateProperties(element.id, { stroke: e.target.value })}
+                    className="w-8 h-8 shrink-0 rounded border border-gray-200 cursor-pointer p-0.5"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPalette(v => !v)}
+                    title={t('palette.toggle')}
+                    aria-label={t('palette.toggle')}
+                    aria-pressed={showPalette}
+                    className={`w-7 h-8 shrink-0 flex items-center justify-center rounded-md border border-gray-200 text-gray-500 hover:bg-gray-100 ${showPalette ? 'bg-gray-200' : 'bg-white'}`}
+                  >
+                    <Palette size={14} />
+                  </button>
+                </div>
                 <input
                   value={stroke}
                   onChange={(e) => updateProperties(element.id, { stroke: e.target.value })}
-                  className="h-8 text-xs border border-gray-200 rounded-md px-2 focus:outline-none focus:ring-1 focus:ring-blue-400 focus:border-transparent flex-1 font-mono uppercase"
+                  className="h-8 text-xs border border-gray-200 rounded-md px-2 focus:outline-none focus:ring-1 focus:ring-blue-400 focus:border-transparent w-full min-w-0 font-mono uppercase"
                 />
               </div>
+              {showPalette && <PaletteSwatches value={stroke} onPick={(hex) => updateProperties(element.id, { stroke: hex })} />}
 
               <NumSpinnerSlider label={t('editPanel.textPanel.width')} value={strokeWidth} min={0.5} max={20} step={0.5} onChange={(v) => updateProperties(element.id, { strokeWidth: v })} />
 
               <div>
                 <span className="text-xs text-gray-500 mb-1 block">{t('editPanel.linePanel.dashType')}</span>
-                <div className="flex border border-gray-200 rounded-lg overflow-hidden">
+                <div className="grid grid-cols-2 gap-1">
                   {[
                     { id: "none", labelKey: "editPanel.linePanel.dashNone", dash: [] },
                     { id: "dashed", labelKey: "editPanel.linePanel.dashDashed", dash: [8, 8] },
@@ -309,7 +326,7 @@ const LineEditPanel = ({
                       <button
                         key={opt.id}
                         onClick={() => updateProperties(element.id, { dash: opt.dash[0] === -1 ? [10, 5] : opt.dash })}
-                        className={`flex-1 py-1 text-xs text-center hover:bg-gray-50 ${isActive ? "bg-blue-50 text-blue-600 font-medium" : "text-gray-500"}`}
+                        className={`py-1.5 px-1 text-xs text-center truncate border rounded-md hover:bg-gray-50 ${isActive ? "bg-blue-50 text-blue-600 font-medium border-blue-200" : "text-gray-500 border-gray-200"}`}
                       >
                         {t(opt.labelKey)}
                       </button>
@@ -331,12 +348,12 @@ const LineEditPanel = ({
               {!isFreehand && (
                 <div>
                   <span className="text-xs text-gray-500 mb-1 block">{t('editPanel.linePanel.type')}</span>
-                  <div className="flex border border-gray-200 rounded-lg overflow-hidden flex-wrap">
+                  <div className="grid grid-cols-3 gap-1">
                     {LINE_TYPES.map(lt => (
                       <button
                         key={lt}
                         onClick={() => updateProperties(element.id, { lineType: lt.toLowerCase() })}
-                        className={`flex-1 py-1 text-xs text-center hover:bg-gray-50 ${lineType === lt.toLowerCase() ? "bg-blue-50 text-blue-600 font-medium" : "text-gray-500"}`}
+                        className={`py-1.5 px-1 text-xs text-center truncate border rounded-md hover:bg-gray-50 ${lineType === lt.toLowerCase() ? "bg-blue-50 text-blue-600 font-medium border-blue-200" : "text-gray-500 border-gray-200"}`}
                       >
                         {t(`editPanel.linePanel.lineType.${lt.toLowerCase()}`)}
                       </button>
@@ -353,13 +370,13 @@ const LineEditPanel = ({
               {!isFreehand && (
                 <div>
                   <span className="text-xs text-gray-500 mb-1 block">{t('editPanel.linePanel.effect')}</span>
-                  <select
-                    className="h-8 w-full text-xs border border-gray-200 rounded-md px-2 focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
+                  <CustomDropdown
+                    options={EFFECT_OPTIONS.map(ef => ({ value: ef.toLowerCase(), label: t(`editPanel.linePanel.effectType.${ef.toLowerCase()}`) }))}
                     value={effect}
-                    onChange={(e) => updateProperties(element.id, { lineEffect: e.target.value })}
-                  >
-                    {EFFECT_OPTIONS.map(ef => <option key={ef} value={ef.toLowerCase()}>{t(`editPanel.linePanel.effectType.${ef.toLowerCase()}`)}</option>)}
-                  </select>
+                    onChange={(v) => updateProperties(element.id, { lineEffect: v })}
+                    itemClassName="text-xs"
+                    buttonClassName="!h-8 !text-xs !border-gray-200 !rounded-md !bg-white"
+                  />
                   {(effect === "shadow" || effect === "glow" || effect === "outline") && (
                     <div className="flex gap-2 items-start mt-3">
                       <div className="flex-1">
@@ -430,6 +447,8 @@ const LineEditPanel = ({
         )}
 
       </div>
+
+      <ResetConfirmDialog visible={confirmReset} message={t('editPanel.linePanel.resetConfirm')} onConfirm={doReset} onCancel={() => setConfirmReset(false)} />
     </div>
   );
 };

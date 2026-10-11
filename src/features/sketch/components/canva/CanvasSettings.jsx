@@ -3,17 +3,18 @@ import { PiFrameCornersBold } from "react-icons/pi";
 import { Lock, Unlock, ChevronDown, RotateCcw, Check, Eye, Image as ImageIcon, X } from "lucide-react";
 import { Tooltip, NumericInput, ColorPickerMenu, CustomDropdown } from '@/components/ui';
 import { tw, pickerPalette, brand } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
 
-// Layout Presets
+// Layout Presets: `label` is the stored id; `labelKey` (optional) is the display translation
 export const CANVAS_PRESETS = [
-  { label: "1-Column Figure", width: 340, height: 340 },
-  { label: "2-Column Figure", width: 680, height: 500 },
-  { label: "A4 Document", width: 794, height: 1123 },
-  { label: "Instagram Square", width: 1080, height: 1080 },
-  { label: "Presentation 16:9", width: 1920, height: 1080 },
-  { label: "Presentation 4:3", width: 1024, height: 768 },
-  { label: "Twitter/X Post", width: 1200, height: 675 },
-  { label: "US Letter", width: 816, height: 1056 },
+  { label: "1-Column Figure", labelKey: "sketch.canvasSettings.preset.oneColumn", width: 340, height: 340 },
+  { label: "2-Column Figure", labelKey: "sketch.canvasSettings.preset.twoColumn", width: 680, height: 500 },
+  { label: "A4 Document", labelKey: "sketch.canvasSettings.preset.a4", width: 794, height: 1123 },
+  { label: "Instagram Square", labelKey: "sketch.canvasSettings.preset.instagramSquare", width: 1080, height: 1080 },
+  { label: "Presentation 16:9", labelKey: "sketch.canvasSettings.preset.presentation169", width: 1920, height: 1080 },
+  { label: "Presentation 4:3", labelKey: "sketch.canvasSettings.preset.presentation43", width: 1024, height: 768 },
+  { label: "Twitter/X Post", labelKey: "sketch.canvasSettings.preset.twitterPost", width: 1200, height: 675 },
+  { label: "US Letter", labelKey: "sketch.canvasSettings.preset.usLetter", width: 816, height: 1056 },
 ];
 
 export const POSTER_PRESETS = [
@@ -32,7 +33,7 @@ export const POSTER_PRESETS = [
       { label: "48 × 36 in", width: 48, height: 36, unit: 'in' },
       { label: "56 × 36 in", width: 56, height: 36, unit: 'in' },
       { label: "60 × 36 in", width: 60, height: 36, unit: 'in' },
-      { label: "A0 Landscape – 1189 × 841 mm", width: 1189, height: 841, unit: 'mm' },
+      { label: "A0 Landscape – 1189 × 841 mm", labelKey: "sketch.canvasSettings.preset.a0Landscape", width: 1189, height: 841, unit: 'mm' },
     ]
   },
   {
@@ -66,7 +67,7 @@ export const fromPx = (value, unit) => {
 
 // Aspect ratio presets
 export const ASPECT_PRESETS = [
-  { label: "Custom", ratio: null },
+  { label: "Custom", labelKey: "sketch.canvasSettings.aspect.custom", ratio: null },
   { label: "16:9", ratio: 16 / 9 },
   { label: "10:7", ratio: 10 / 7 },
   { label: "4:3", ratio: 4 / 3 },
@@ -97,6 +98,7 @@ export default function CanvasSettings({
   setBackgroundImage,
   setIsPreviewing
 }) {
+  const { t } = useI18n();
   const [showAspectMenu, setShowAspectMenu] = useState(false);
   const [showPresetsMenu, setShowPresetsMenu] = useState(false);
   const [selectedAspect, setSelectedAspect] = useState("Custom");
@@ -368,15 +370,15 @@ export default function CanvasSettings({
           <div className="relative">
             <CustomDropdown
               options={mode === 'poster' 
-                ? POSTER_PRESETS.flatMap(g => g.presets.map(p => ({ label: p.label, value: p.label })))
-                : CANVAS_PRESETS.map(p => ({ label: p.label, value: p.label }))
+                ? POSTER_PRESETS.flatMap(g => g.presets.map(p => ({ label: p.labelKey ? t(p.labelKey) : p.label, value: p.label })))
+                : CANVAS_PRESETS.map(p => ({ label: p.labelKey ? t(p.labelKey) : p.label, value: p.label }))
               }
               value={selectedPreset}
               onChange={(v) => {
                 const preset = (mode === 'poster' ? POSTER_PRESETS.flatMap(g => g.presets) : CANVAS_PRESETS).find(p => p.label === v);
                 handlePresetClick(preset);
               }}
-              placeholder="Presets"
+              placeholder={t('sketch.canvasSettings.presetsPlaceholder')}
               menuWidth={200}
               icon={PiFrameCornersBold}
               direction="up"
@@ -388,13 +390,13 @@ export default function CanvasSettings({
           {/* Aspect Ratio Dropdown */}
           <div className="relative">
             <CustomDropdown
-              options={ASPECT_PRESETS.map(p => ({ label: p.label, value: p.label }))}
+              options={ASPECT_PRESETS.map(p => ({ label: p.labelKey ? t(p.labelKey) : p.label, value: p.label }))}
               value={selectedAspect}
               onChange={(v) => {
                 const preset = ASPECT_PRESETS.find(p => p.label === v);
                 handleAspectPresetClick(preset);
               }}
-              placeholder="Aspect"
+              placeholder={t('sketch.canvasSettings.aspectPlaceholder')}
               menuWidth={120}
               icon={PiFrameCornersBold}
               direction="up"
@@ -404,7 +406,7 @@ export default function CanvasSettings({
           <div className="h-5 border-l border-gray-300" />
 
           {/* Width input */}
-          <Tooltip label="Width">
+          <Tooltip label={t('sketch.canvasSettings.width')}>
             <NumericInput
               value={widthInput}
               onChange={handleWidthChange}
@@ -416,7 +418,7 @@ export default function CanvasSettings({
           <span className="text-gray-500 text-sm">×</span>
 
           {/* Height input */}
-          <Tooltip label="Height">
+          <Tooltip label={t('sketch.canvasSettings.height')}>
             <NumericInput
               value={heightInput}
               onChange={handleHeightChange}
@@ -441,7 +443,7 @@ export default function CanvasSettings({
                 setWidthInput(fromPx(widthPx, u).toFixed(2));
                 setHeightInput(fromPx(heightPx, u).toFixed(2));
               }}
-              placeholder="Unit"
+              placeholder={t('sketch.canvasSettings.unitPlaceholder')}
               menuWidth={80}
               direction="up"
             />
@@ -450,17 +452,15 @@ export default function CanvasSettings({
           <div className="h-5 border-l border-gray-300" />
 
           {/* Lock button */}
-          <Tooltip label={lockAspect ? `Aspect locked (${aspect.toFixed(2)}:1)` : "Aspect unlocked"}>
+          <Tooltip label={lockAspect ? t('sketch.canvasSettings.aspectLocked', { ratio: aspect.toFixed(2) }) : t('sketch.canvasSettings.aspectUnlocked')}>
             <button
               onClick={() => {
                 const newLock = !lockAspect;
                 setCanvasSize(s => ({ ...s, lockAspect: newLock }));
                 if (!newLock) setSelectedAspect("Custom");
               }}
-              // title={lockAspect ? `Aspect locked (${aspect.toFixed(2)}:1)` : "Aspect unlocked"}
-              className={`transition-colors ${
-                lockAspect ? `text-[${brand.accent}]` : "text-gray-600 hover:text-gray-900"
-              }`}
+              className={`transition-colors ${lockAspect ? "" : "text-gray-600 hover:text-gray-900"}`}
+              style={lockAspect ? { color: brand.accent } : undefined}
             >
               {lockAspect ? <Lock size={16} /> : <Unlock size={16} />}
             </button>
@@ -468,7 +468,7 @@ export default function CanvasSettings({
           <div className="h-5 border-l border-gray-300" />
           
           {/* Reset button */}
-          <Tooltip label="Reset to default size">
+          <Tooltip label={t('sketch.canvasSettings.resetSize')}>
             <button
               onClick={handleReset}
               className={`text-gray-600 ${tw.hoverTextAccent} transition-colors`}
@@ -483,14 +483,11 @@ export default function CanvasSettings({
             <>
 
               {/* Sync All button */}
-              <Tooltip label="Apply to All Slides">
+              <Tooltip label={t('sketch.canvasSettings.applyToAll')}>
                 <button
                   onClick={handleSyncToAll}
-                  className={`transition-colors ${
-                    isSyncAllEnabled 
-                      ? `text-[${brand.accent}]` 
-                      : "text-gray-500 hover:text-gray-900"
-                  }`}
+                  className={`transition-colors ${isSyncAllEnabled ? "" : "text-gray-500 hover:text-gray-900"}`}
+                  style={isSyncAllEnabled ? { color: brand.accent } : undefined}
                 >
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-layers">
                     <polygon points="12 2 2 7 12 12 22 7 12 2"/>
@@ -506,10 +503,11 @@ export default function CanvasSettings({
 
           <button
             onClick={handleDone}
-            className={`flex items-center gap-1 px-3 py-1 bg-[${brand.accent}] text-white text-sm rounded-md transition-colors font-medium`}
+            className="flex items-center gap-1 px-3 py-1 text-white text-sm rounded-md transition-colors font-medium"
+            style={{ background: brand.accent }}
           >
             <Check size={14} />
-            <span>Done</span>
+            <span>{t('sketch.canvasSettings.done')}</span>
           </button>
         </>
       ) : (
@@ -534,7 +532,7 @@ export default function CanvasSettings({
           <div className="relative flex items-center">
             {/* Hidden Input Removed - using react-colorful */}
             
-            <Tooltip label="Background Colour">
+            <Tooltip label={t('sketch.canvasSettings.backgroundColour')}>
               <button
                 ref={colorInputRef}
                 onClick={handleButtonClick}
@@ -562,7 +560,7 @@ export default function CanvasSettings({
             <>
               <div className="h-5 border-l border-gray-300" />
               <div className="relative flex items-center">
-                <Tooltip label={activeSlide.backgroundImage ? "Change Background Image" : "Set Background Image"}>
+                <Tooltip label={activeSlide.backgroundImage ? t('sketch.canvasSettings.changeBackgroundImage') : t('sketch.canvasSettings.setBackgroundImage')}>
                   <button
                     onClick={() => fileInputRef.current?.click()}
                     className={`w-7 h-7 flex items-center justify-center rounded-full transition-all border shadow-sm relative group
@@ -576,7 +574,7 @@ export default function CanvasSettings({
                       <button
                         onClick={clearBackgroundImage}
                         className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-gray-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-500"
-                        title="Remove background image"
+                        title={t('sketch.canvasSettings.removeBackgroundImage')}
                       >
                         <X size={8} strokeWidth={3} />
                       </button>
@@ -598,7 +596,7 @@ export default function CanvasSettings({
           {/* Preview Button (Poster Mode Only) */}
           {mode === 'poster' && (
             <>
-              <Tooltip label="Preview (Hold)">
+              <Tooltip label={t('sketch.canvasSettings.previewHold')}>
                 <button 
                   onMouseDown={() => setIsPreviewing(true)}
                   onMouseUp={() => setIsPreviewing(false)}

@@ -893,21 +893,27 @@ export function deleteNodes(sceneGraph, nodeIds = []) {
   return next;
 }
 
-/** Fallback display name by node type, used only when a node has no name of its own. */
+/** Fallback display name by node type (i18n key suffix), used only when a node has no name of its own. */
 const DEFAULT_NODE_NAMES = {
-  group: 'Group',
-  path: 'Path',
-  bioPath: 'Path',
-  rect: 'Rectangle',
-  rectangle: 'Rectangle',
-  circle: 'Circle',
-  ellipse: 'Ellipse',
-  text: 'Text',
-  label: 'Label',
-  image: 'Image',
-  img: 'Image',
-  line: 'Line',
-  arrow: 'Arrow',
+  group: 'group',
+  path: 'path',
+  bioPath: 'path',
+  rect: 'rectangle',
+  rectangle: 'rectangle',
+  circle: 'circle',
+  ellipse: 'ellipse',
+  text: 'text',
+  label: 'label',
+  image: 'image',
+  img: 'image',
+  line: 'line',
+  arrow: 'arrow',
+};
+
+/** English fallbacks, used when no translator is passed. */
+const DEFAULT_NODE_NAME_EN = {
+  group: 'Group', path: 'Path', rectangle: 'Rectangle', circle: 'Circle', ellipse: 'Ellipse',
+  text: 'Text', label: 'Label', image: 'Image', line: 'Line', arrow: 'Arrow', object: 'Object', symbol: 'Symbol',
 };
 
 /**
@@ -918,15 +924,21 @@ const DEFAULT_NODE_NAMES = {
  * disagree about what the same object is called. `sceneGraph` is optional
  * but required to resolve a symbol instance's name; without it, an
  * instance falls through to its generic type name like any other node.
+ * `t` (optional i18n translator) localises only the names derived from the
+ * node type at render time -- a name stored on the node (the user's own, or
+ * a symbol's) is returned verbatim, never translated.
  */
-export function nameForNode(node, sceneGraph) {
-  if (!node) return 'Object';
+export function nameForNode(node, sceneGraph, t) {
+  const fallback = (key) => (t ? t(`sketch.nodeNames.${key}`) : DEFAULT_NODE_NAME_EN[key]);
+  if (!node) return fallback('object');
   const symbolId = node.properties?.symbolId;
   if (symbolId && sceneGraph?.symbols?.[symbolId]) {
-    return sceneGraph.symbols[symbolId].name || 'Symbol';
+    return sceneGraph.symbols[symbolId].name || fallback('symbol');
   }
   if (node.properties?.name) return node.properties.name;
-  return DEFAULT_NODE_NAMES[node.type] || (node.type ? node.type[0].toUpperCase() + node.type.slice(1) : 'Object');
+  const typeKey = DEFAULT_NODE_NAMES[node.type];
+  if (typeKey) return fallback(typeKey);
+  return node.type ? node.type[0].toUpperCase() + node.type.slice(1) : fallback('object');
 }
 
 /**

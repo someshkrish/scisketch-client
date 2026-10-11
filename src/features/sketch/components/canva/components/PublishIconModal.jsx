@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { IconTaxonomyFields } from '@/components/ui';
+import { Loader2 } from 'lucide-react';
+import { IconTaxonomyFields, MessageBox } from '@/components/ui';
 import { fetchIconTaxonomy } from '@/services';
 import { listSymbolPartCandidates } from '@/utils';
 import { useI18n } from '@/features/i18n';
@@ -152,7 +153,7 @@ export default function PublishIconModal({
         )}
 
         {error && (
-          <span style={{ fontSize: '12px', color: '#BA1A1A' }}>{error}</span>
+          <MessageBox mode="inline" type="error" title={t('publish.icon.failedTitle')} message={error} closable={false} />
         )}
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
@@ -163,8 +164,9 @@ export default function PublishIconModal({
             id="publish-icon-confirm-btn"
             onClick={() => onSubmit(name.trim(), categorySlug, subcategorySlug, variant.trim(), tags)}
             disabled={!canSubmit}
-            style={{ ...primaryBtnStyle, opacity: canSubmit ? 1 : 0.6 }}
+            style={{ ...primaryBtnStyle, opacity: canSubmit ? 1 : 0.6, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
           >
+            {publishing && <Loader2 size={14} className="animate-spin" />}
             {publishing ? t('publish.icon.publishing') : (republish ? t('publish.icon.republish') : t('publish.icon.publish'))}
           </button>
         </div>

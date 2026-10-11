@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Type } from 'lucide-react';
 import { useI18n } from '@/features/i18n';
+import { CustomDropdown, useMessageBox } from '@/components/ui';
 
 export const TextPanel = ({
     isOpen,
@@ -9,6 +10,7 @@ export const TextPanel = ({
     onClose,
 }) => {
     const { t } = useI18n();
+    const { showMessage, MessageBoxPortal } = useMessageBox();
     const [textInput, setTextInput] = useState('');
     const [fontSize, setFontSize] = useState(16);
     const [fontFamily, setFontFamily] = useState('Arial');
@@ -20,7 +22,7 @@ export const TextPanel = ({
 
     const handleAddText = () => {
         if (!textInput.trim()) {
-            alert(t('sketch.textPanel.enterSomeTextAlert'));
+            showMessage({ type: 'warning', message: t('sketch.textPanel.enterSomeTextAlert') });
             return;
         }
 
@@ -74,6 +76,7 @@ export const TextPanel = ({
 
     return (
         <>
+        <MessageBoxPortal />
         <div className={`${isClosing ? 'panel-pop-out pointer-events-none' : 'panel-pop-in'} absolute left-20 top-1/2 z-30 flex h-auto w-80 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white/95 shadow-xl backdrop-blur-xl`}>
             <div className="panel-section panel-delay-1 flex items-center justify-between border-b border-gray-200 p-3">
                 <h2 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
@@ -104,33 +107,23 @@ export const TextPanel = ({
                 {/* Font Size */}
                 <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">{t('sketch.textPanel.fontSize')}</label>
-                    <select
+                    <CustomDropdown
+                        options={fontSizes.map((size) => ({ value: size, label: `${size}px` }))}
                         value={fontSize}
-                        onChange={(e) => setFontSize(Number(e.target.value))}
-                        className="w-full rounded-md border border-gray-200 px-3 py-1.5 text-sm text-gray-700 outline-none focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100"
-                    >
-                        {fontSizes.map((size) => (
-                            <option key={size} value={size}>
-                                {size}px
-                            </option>
-                        ))}
-                    </select>
+                        onChange={setFontSize}
+                        buttonClassName="!border-gray-200 !rounded-md !px-3 !py-1.5 !bg-white"
+                    />
                 </div>
 
                 {/* Font Family */}
                 <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">{t('poster.textSettings.font')}</label>
-                    <select
+                    <CustomDropdown
+                        options={fontFamilies.map((font) => ({ value: font, label: font }))}
                         value={fontFamily}
-                        onChange={(e) => setFontFamily(e.target.value)}
-                        className="w-full rounded-md border border-gray-200 px-3 py-1.5 text-sm text-gray-700 outline-none focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100"
-                    >
-                        {fontFamilies.map((font) => (
-                            <option key={font} value={font}>
-                                {font}
-                            </option>
-                        ))}
-                    </select>
+                        onChange={setFontFamily}
+                        buttonClassName="!border-gray-200 !rounded-md !px-3 !py-1.5 !bg-white"
+                    />
                 </div>
 
                 {/* Font Style */}

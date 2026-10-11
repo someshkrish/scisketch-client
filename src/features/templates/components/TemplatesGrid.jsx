@@ -9,7 +9,6 @@ import TemplateDetailModal from './TemplateDetailModal';
 import { listPublishedTemplates, listCreators } from '@/services';
 import { useI18n } from '@/features/i18n';
 
-import { mockCreators } from '../data/mockTemplates';
 
 export default function TemplatesGrid({
     activeTab,

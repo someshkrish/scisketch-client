@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { X, Globe, RefreshCw, AlertCircle, Check } from 'lucide-react';
+import { X, Globe, RefreshCw, AlertCircle } from 'lucide-react';
 import { getSketchPublications, publishSketch, listPredefinedCategories, fetchSketchMeta } from '@/services';
 import { brand } from '@/theme/colors';
 import CustomDropdown from '@/components/ui/CustomDropdown';
+import MessageBox from '@/components/ui/MessageBox';
 import { useI18n } from '@/features/i18n';
 
 const ILLUSTRATION_CATEGORIES = [
@@ -171,11 +172,10 @@ export default function PublishModal({
             await publishSketch(payload);
             setSuccess(true);
             setSubmitting(false);
-            setTimeout(() => {
-                onClose();
-            }, 1500);
         } catch (err) {
-            setError(err.message || t('publish.template.genericError'));
+            setError(err.message
+                ? t('publish.template.failedWithReason', { reason: err.message })
+                : t('publish.template.genericError'));
             setSubmitting(false);
         }
     };
@@ -235,16 +235,18 @@ export default function PublishModal({
                     </div>
                 ) : success ? (
                     /* Success State */
-                    <div className="flex flex-col items-center justify-center py-16 gap-3 text-center px-6">
-                        <div className="w-12 h-12 rounded-full bg-[#EAF7F2] text-[#2F8F6A] flex items-center justify-center mb-1">
-                            <Check size={24} strokeWidth={2.5} />
-                        </div>
-                        <h4 className="font-semibold text-[15px] text-gray-800">{t('publish.template.publishedTitle')}</h4>
-                        <p className="text-[13px] text-gray-500">
-                            {publishType === 'republish'
+                    <div className="p-5">
+                        <MessageBox
+                            visible
+                            mode="inline"
+                            type="success"
+                            title={t('publish.template.publishedTitle')}
+                            message={publishType === 'republish'
                                 ? t('publish.template.republishSuccess')
                                 : t('publish.template.newSuccess')}
-                        </p>
+                            closable={false}
+                            actions={[{ label: t('common.close'), variant: 'primary', closeOnClick: false, onClick: onClose }]}
+                        />
                     </div>
                 ) : (
                     /* Form View */
@@ -285,10 +287,14 @@ export default function PublishModal({
                             )}
 
                             {error && (
-                                <div className="bg-red-50 border border-red-100 rounded-lg p-3 flex items-start gap-2.5">
-                                    <AlertCircle size={15} className="text-red-500 mt-0.5 flex-shrink-0" />
-                                    <span className="text-[12px] text-red-600 leading-normal font-medium">{error}</span>
-                                </div>
+                                <MessageBox
+                                    visible
+                                    mode="inline"
+                                    type="error"
+                                    title={t('publish.template.failedTitle')}
+                                    message={error}
+                                    onClose={() => setError(null)}
+                                />
                             )}
 
                             {/* Scope Warning Info Box */}

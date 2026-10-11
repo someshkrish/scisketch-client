@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { Stage, Layer, Rect, Transformer, Group, Line, Circle, Text, Path } from "react-konva";
 import { ShapeContextMenu, TransformPanel, FloatingToolbar, SelectionLabel } from '../toolbar';
 import { ResizeTooltip, useMessageBox } from '@/components/ui';
+import { useI18n } from '@/features/i18n';
 import {
   KonvaShapeRenderer,
   sceneGraphToRenderTree,
@@ -193,6 +194,7 @@ const CanvasArea = ({
   editIconFileId = null,
   stageRef: externalStageRef
 }) => {
+  const { t } = useI18n();
   const internalStageRef = useRef();
   const stageRef = externalStageRef || internalStageRef;
   const canvaRef = useRef();
@@ -806,18 +808,19 @@ const CanvasArea = ({
       const file = new File([JSON.stringify(artifact)], `${name}.json`, { type: 'application/json' });
       if (isRepublish) {
         await replaceIcon(editingIcon.fileId, file);
-        showMessage({ type: 'success', message: `Republished — the update is now live.` });
+        showMessage({ type: 'success', title: t('publish.icon.publishedTitle'), message: t('publish.icon.republishedMessage') });
       } else {
         await publishIcon(file, name, category, subcategory, variant, tags);
-        showMessage({ type: 'success', message: `Published "${name}" — visible to every user.` });
+        showMessage({ type: 'success', title: t('publish.icon.publishedTitle'), message: t('publish.icon.publishedMessage', { name }) });
       }
       setPendingPublishSymbolId(null);
     } catch (err) {
-      setPublishIconError(err.message || 'Failed to publish icon');
+      console.error('Icon publish failed', err);
+      setPublishIconError(t('publish.icon.genericError'));
     } finally {
       setPublishingIcon(false);
     }
-  }, [pendingPublishSymbol, isRepublish, editingIcon]);
+  }, [pendingPublishSymbol, isRepublish, editingIcon, t]);
 
   // Phase 3g -- when the admin editor is opened with ?edit=<fileId>, fetch
   // that published icon's bytes and metadata once and import it exactly as
@@ -2310,13 +2313,13 @@ const CanvasArea = ({
   // same way. More than one top-level id is a genuine multi-select.
   const selectionLabelText = useMemo(() => {
     if (mode === 'poster' || !activeSlide?.sceneGraph) return null;
-    if (selectedTopLevelIds.length > 1) return `${selectedTopLevelIds.length} objects`;
+    if (selectedTopLevelIds.length > 1) return t('sketch.selection.objectsCount', { count: selectedTopLevelIds.length });
     if (selectedTopLevelIds.length === 1) {
       const node = activeSlide.sceneGraph.nodes[selectedTopLevelIds[0]];
-      return node ? nameForNode(node, activeSlide.sceneGraph) : null;
+      return node ? nameForNode(node, activeSlide.sceneGraph, t) : null;
     }
     return null;
-  }, [mode, selectedTopLevelIds, activeSlide?.sceneGraph]);
+  }, [mode, selectedTopLevelIds, activeSlide?.sceneGraph, t]);
   // Phase 9e -- a selected symbol instance is `type: 'group'`, so it's never
   // in `shapes` (that list explicitly excludes groups) and its own click
   // expands `selectedIds` to its leaf descendants, never `[instanceId]`
@@ -3001,7 +3004,11 @@ const CanvasArea = ({
       }
       setShowTransformPanel(true);
     } else if (action === 'editPanel') {
-      if (mode !== 'poster') {
+      // `editorShape` is null unless exactly one shape (or one instance child)
+      // is selected, and the panel is rendered as `showEditorPanel &&
+      // editorShape`. Opening it without one shifted the stage aside for a
+      // panel that never rendered, leaving a blank gutter.
+      if (mode !== 'poster' && editorShape) {
         setDismissedEditorShapeId(null);
         setShowEditorPanel(true);
       }

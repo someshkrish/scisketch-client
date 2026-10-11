@@ -1,5 +1,6 @@
 import { useState, useRef, useLayoutEffect, useEffect } from "react";
-import { CanvasArea, ZoomSlider, CanvasSettings } from "./canva";
+import { CanvasArea, ZoomSlider, CanvasSettings, ColourVisionFilters, COLOUR_VISION_MODES, colourVisionCssFilter } from "./canva";
+import { useI18n } from "@/features/i18n";
 
 export default function Canvas({
   sketchId = null,
@@ -34,6 +35,8 @@ export default function Canvas({
 }) {
   const MIN_SCALE = 0.1;
   const POSTER_INITIAL_ZOOM = 16;
+  const { t } = useI18n();
+  const [colourVision, setColourVision] = useState('off');
   const [gridSize, setGridSize] = useState(50);
   const [zoom, setZoom] = useState(mode === 'poster' ? POSTER_INITIAL_ZOOM : 100);
   const [showGrid, setShowGrid] = useState(false);
@@ -120,8 +123,30 @@ export default function Canvas({
     pivotWorldRef.current = null;
   };
 
+  // Colour-blind view: CSS filter on the Konva container only, so saved data and exports are untouched.
+  // A MutationObserver re-applies it if the stage's container is remounted without a mode or slide change.
+  useEffect(() => {
+    const css = colourVisionCssFilter(colourVision);
+    const apply = () => {
+      const container = stageRef?.current?.container?.();
+      if (container && container.style.filter !== css) container.style.filter = css;
+    };
+    apply();
+    const root = containerRef.current;
+    const observer = css && root ? new MutationObserver(apply) : null;
+    if (observer) observer.observe(root, { childList: true, subtree: true });
+    return () => {
+      if (observer) observer.disconnect();
+      const container = stageRef?.current?.container?.();
+      if (container) container.style.filter = '';
+    };
+  }, [colourVision, stageRef, activeSlide?.id]);
+
+  const activeCvdMode = COLOUR_VISION_MODES.find((m) => m.key === colourVision);
+
   return (
     <>
+      <ColourVisionFilters />
       {/* Canvas Area */}
       <CanvasArea
         sketchId={sketchId}
@@ -195,7 +220,17 @@ export default function Canvas({
           setSnapToRuler={setSnapToRuler}
           snapToGuidelines={snapToGuidelines}
           setSnapToGuidelines={setSnapToGuidelines}
+          colourVision={colourVision}
+          setColourVision={setColourVision}
         />
+      )}
+      {activeCvdMode && !isExporting && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 bg-white border border-gray-200 rounded-lg shadow-md px-3 py-1.5 text-xs text-gray-700 max-w-lg">
+          <span>{t('colourVision.badge', { mode: t(activeCvdMode.labelKey) })}</span>
+          <button type="button" onClick={() => setColourVision('off')} className="shrink-0 font-semibold text-blue-600 hover:underline">
+            {t('colourVision.turnOff')}
+          </button>
+        </div>
       )}
       {/* Canvas Settings */}
       {!isExporting && (

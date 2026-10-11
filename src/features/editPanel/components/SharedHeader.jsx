@@ -102,17 +102,18 @@ const IconBtn = ({ onClick, title, active = false, danger = false, children }) =
 );
 
 // Pill-style input used in the transform grid
-const PillInput = ({ label, value, onChange, onBlur, onKeyDown, type = "number", focused, onFocus, disabled = false }) => {
+const PillInput = ({ label, value, onChange, onBlur, onKeyDown, type = "number", focused, onFocus, disabled = false, span }) => {
     const { t } = useI18n();
     return (
     <div
         title={disabled ? t('editPanel.sharedHeader.lockedTooltip') : undefined}
         style={{
             height: 30,
+            gridColumn: span ? `span ${span}` : undefined,
             display: 'flex',
             alignItems: 'center',
             gap: 6,
-            padding: '0 9px',
+            padding: '0 8px',
             background: disabled ? '#F8FAFC' : '#FFFFFF',
             border: `1px solid ${focused ? '#2563EB' : '#E2E8F0'}`,
             borderRadius: 9,
@@ -367,12 +368,24 @@ const SharedHeader = ({
                         // everything after it was pushed past the panel's right
                         // edge and clipped by its overflow:hidden. minmax(0, 1fr)
                         // lets the tracks actually shrink to fit.
-                        gridTemplateColumns: effectiveHideSize ? 'repeat(3, minmax(0, 1fr))' : 'repeat(5, minmax(0, 1fr))',
+                        //
+                        // ...but five pills do not fit legibly across a 272px
+                        // panel: ~210px of row minus 24px of gaps leaves ~37px
+                        // per track, and each pill spends ~32px on padding, its
+                        // label and the inner gap -- so every value rendered
+                        // into a ~5px slot and was clipped to its first digit.
+                        // Six tracks with spans instead lay X/Y across one row
+                        // (70px of input each) and W/H/deg across the next
+                        // (34px each), which fits "120" and "-180" in full.
+                        // With W/H hidden there are only three pills, so the
+                        // plain 3-track row is still wide enough on its own.
+                        gridTemplateColumns: effectiveHideSize ? 'repeat(3, minmax(0, 1fr))' : 'repeat(6, minmax(0, 1fr))',
                         gap: 6,
                         marginTop: 8,
                     }}>
                         <PillInput
                             label="X"
+                            span={effectiveHideSize ? undefined : 3}
                             {...xProps}
                             focused={focusedField === 'x'}
                             onFocus={() => setFocusedField('x')}
@@ -381,6 +394,7 @@ const SharedHeader = ({
                         />
                         <PillInput
                             label="Y"
+                            span={effectiveHideSize ? undefined : 3}
                             {...yProps}
                             focused={focusedField === 'y'}
                             onFocus={() => setFocusedField('y')}
@@ -391,6 +405,7 @@ const SharedHeader = ({
                             <>
                                 <PillInput
                                     label="W"
+                                    span={2}
                                     {...wProps}
                                     focused={focusedField === 'w'}
                                     onFocus={() => setFocusedField('w')}
@@ -399,6 +414,7 @@ const SharedHeader = ({
                                 />
                                 <PillInput
                                     label="H"
+                                    span={2}
                                     {...hProps}
                                     focused={focusedField === 'h'}
                                     onFocus={() => setFocusedField('h')}
@@ -410,6 +426,7 @@ const SharedHeader = ({
                         {/* Rotation input */}
                         <PillInput
                             label="°"
+                            span={effectiveHideSize ? undefined : 2}
                             {...rotProps}
                             focused={focusedField === 'rot'}
                             onFocus={() => setFocusedField('rot')}

@@ -1,12 +1,14 @@
 import { Home, ChevronRight } from 'lucide-react';
+import { useI18n } from '@/features/i18n';
 
 // Phase 9b -- shows where you are while isolated inside a group (or nested
 // groups). Doubles as the "nested group/component navigation UI" bullet
 // from the Tier 3 backlog list, per the spec. Clicking "Slide" exits
 // isolation entirely; clicking a middle entry jumps back to that level.
-const nameForNode = (node) => node?.properties?.name || 'Group';
-
 export default function IsolationBreadcrumb({ sceneGraph, isolationStack, onJumpTo }) {
+  const { t } = useI18n();
+  // A group's own stored name wins; only the generic fallback is translated
+  const nameForNode = (node) => node?.properties?.name || t('sketch.nodeNames.group');
   if (!isolationStack.length) return null;
 
   return (
@@ -15,7 +17,7 @@ export default function IsolationBreadcrumb({ sceneGraph, isolationStack, onJump
         className="flex items-center gap-1 px-1.5 py-0.5 rounded-full hover:bg-gray-100 hover:text-gray-900"
         onClick={() => onJumpTo(-1)}
       >
-        <Home size={11} /> Slide
+        <Home size={11} /> {t('sketch.isolation.slide')}
       </button>
       {isolationStack.map((id, i) => {
         const node = sceneGraph?.nodes?.[id];

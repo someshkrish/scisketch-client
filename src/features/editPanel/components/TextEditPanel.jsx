@@ -14,13 +14,33 @@ import {
   ListOrdered,
   IndentDecrease,
   IndentIncrease,
-  RotateCw
+  RotateCw,
+  Palette
 } from "lucide-react";
-import { NumSpinnerSlider } from "@/components/ui";
+import { NumSpinnerSlider, CustomDropdown, PaletteSwatches } from "@/components/ui";
 import SharedHeader from "./SharedHeader";
+import ResetConfirmDialog from "./ResetConfirmDialog";
 import { useI18n } from "@/features/i18n";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+
+const CURVE_TYPES = [
+  { value: "None", key: "none" },
+  { value: "Arc", key: "arc" },
+  { value: "Circular", key: "circular" },
+  { value: "Wave", key: "wave" },
+  { value: "S-Curve", key: "scurve" },
+  { value: "Circle", key: "circle" },
+];
+// Picking a curve type at amount 0 renders plain text, so seed a visible bend.
+const DEFAULT_CURVE_AMOUNT = 50;
+const FONT_FAMILIES =["Roboto", "Inter", "Poppins", "Arial"];
+const LINE_SPACINGS = [
+  { value: 1.0, label: "1.0" },
+  { value: 1.15, label: "1.15" },
+  { value: 1.5, label: "1.5" },
+  { value: 2.0, label: "2" },
+];
 
 const DEFAULT_TEXT_PROPS = {
   opacity: 1,
@@ -90,6 +110,7 @@ const TextEditPanel = ({
   onTogglePin,
 }) => {
   const { t } = useI18n();
+  const [showPalette, setShowPalette] = useState(false);
   const update = (props) => {
     const fontStyle = [
       props.bold ?? element.bold ? "bold" : "",
@@ -108,8 +129,10 @@ const TextEditPanel = ({
     });
   };
 
-  const resetText = () => {
-    if (!window.confirm(t('editPanel.textPanel.resetConfirm'))) return;
+  const [confirmReset, setConfirmReset] = useState(false);
+  const resetText = () => setConfirmReset(true);
+  const doReset = () => {
+    setConfirmReset(false);
     update({ ...DEFAULT_TEXT_PROPS });
   };
   const resetStyle = () => update({ ...DEFAULT_STYLE });
@@ -189,18 +212,13 @@ const TextEditPanel = ({
           {/* Curve */}
           <div className={fieldRow}>
             <label className="text-gray-500 text-xs">{t('editPanel.textPanel.curve')}</label>
-            <select
+            <CustomDropdown
+              options={CURVE_TYPES.map(c => ({ value: c.value, label: t(`editPanel.textPanel.curveType.${c.key}`) }))}
               value={curveType}
-              onChange={(e) => update({ curve: e.target.value })}
-              className="h-8 text-xs border border-gray-200 rounded px-2 focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
-            >
-              <option>None</option>
-              <option>Arc</option>
-              <option>Circular</option>
-              <option>Wave</option>
-              <option>S-Curve</option>
-              <option>Circle</option>
-            </select>
+              onChange={(v) => update(v !== "None" && !element.curveAmount ? { curve: v, curveAmount: DEFAULT_CURVE_AMOUNT } : { curve: v })}
+              itemClassName="text-xs"
+              buttonClassName="!h-8 !text-xs !border-gray-200 !rounded !bg-white"
+            />
           </div>
 
           {/* Curve Amount */}
@@ -269,36 +287,47 @@ const TextEditPanel = ({
 
           <div className={fieldRow}>
             <label className="text-gray-500 text-xs">{t('editPanel.textPanel.font')}</label>
-            <select
+            <CustomDropdown
+              options={FONT_FAMILIES.map(f => ({ value: f, label: f }))}
               value={element.fontFamily || "Roboto"}
-              onChange={(e) => update({ fontFamily: e.target.value })}
-              className="h-8 text-[11px] border border-gray-200 rounded px-2 focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
-            >
-              <option>Roboto</option>
-              <option>Inter</option>
-              <option>Poppins</option>
-              <option>Arial</option>
-            </select>
+              onChange={(v) => update({ fontFamily: v })}
+              itemClassName="text-xs"
+              buttonClassName="!h-8 !text-[11px] !border-gray-200 !rounded !bg-white"
+            />
           </div>
 
           <NumSpinnerSlider label={t('editPanel.textPanel.size')} value={element.fontSize ?? 14} min={1} max={500} onChange={(v) => update({ fontSize: v })} />
 
           <div className={fieldRow}>
-            <label className="text-gray-500 text-xs">{t('editPanel.textPanel.color')}</label>
-            <div className="flex gap-2 items-center">
-              <input type="color" value={element.fill || "#000000"} onChange={(e) => update({ fill: e.target.value })} className="w-8 h-8 rounded border border-gray-200 cursor-pointer p-0.5" />
-              <input value={element.fill || "#000000"} onChange={(e) => update({ fill: e.target.value })} className="flex-1 w-20 h-8 font-mono text-xs border border-gray-200 rounded-md px-2 focus:outline-none focus:ring-1 focus:ring-blue-400 uppercase" />
+            <div className="flex items-center justify-between gap-1 min-w-0">
+              <label className="text-gray-500 text-xs">{t('editPanel.textPanel.color')}</label>
+              <button
+                type="button"
+                onClick={() => setShowPalette(v => !v)}
+                title={t('palette.toggle')}
+                aria-label={t('palette.toggle')}
+                aria-pressed={showPalette}
+                className={`w-6 h-6 shrink-0 flex items-center justify-center rounded-md border border-gray-200 text-gray-500 hover:bg-gray-100 ${showPalette ? 'bg-gray-200' : 'bg-white'}`}
+              >
+                <Palette size={13} />
+              </button>
+            </div>
+            <div className="flex gap-2 items-center min-w-0">
+              <input type="color" value={element.fill || "#000000"} onChange={(e) => update({ fill: e.target.value })} className="w-8 h-8 shrink-0 rounded border border-gray-200 cursor-pointer p-0.5" />
+              <input value={element.fill || "#000000"} onChange={(e) => update({ fill: e.target.value })} className="flex-1 min-w-0 w-16 h-8 font-mono text-xs border border-gray-200 rounded-md px-2 focus:outline-none focus:ring-1 focus:ring-blue-400 uppercase" />
             </div>
           </div>
+          {showPalette && <PaletteSwatches value={element.fill || "#000000"} onPick={(hex) => update({ fill: hex })} />}
 
           <div className={fieldRow}>
             <label className="text-gray-500 text-xs">{t('editPanel.textPanel.lineSpacing')}</label>
-            <select value={element.lineSpacing || 1.15} onChange={(e) => update({ lineSpacing: Number(e.target.value) })} className="h-8 text-xs border border-gray-200 rounded px-2 focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white">
-              <option value={1.0}>1.0</option>
-              <option value={1.15}>1.15</option>
-              <option value={1.5}>1.5</option>
-              <option value={2.0}>2</option>
-            </select>
+            <CustomDropdown
+              options={LINE_SPACINGS}
+              value={element.lineSpacing || 1.15}
+              onChange={(v) => update({ lineSpacing: v })}
+              itemClassName="text-xs"
+              buttonClassName="!h-8 !text-xs !border-gray-200 !rounded !bg-white"
+            />
           </div>
 
           <NumSpinnerSlider label={t('editPanel.textPanel.letterSpacing')} value={element.letterSpacing ?? 0} min={-5} max={20} step={0.5} onChange={(v) => update({ letterSpacing: v })} />
@@ -370,6 +399,8 @@ const TextEditPanel = ({
           </div>
         </section>
       </div>
+
+      <ResetConfirmDialog visible={confirmReset} message={t('editPanel.textPanel.resetConfirm')} onConfirm={doReset} onCancel={() => setConfirmReset(false)} />
     </div>
   );
 };

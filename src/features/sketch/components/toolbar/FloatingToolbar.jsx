@@ -32,6 +32,7 @@ import {
   GripVertical
 } from 'lucide-react';
 import { CONVERTIBLE_SHAPE_TYPES } from '@/utils';
+import { useI18n } from '@/features/i18n';
 
 /**
  * Floating selection toolbar (Phase 6d, audit A4). Notes on fixes made to
@@ -65,6 +66,7 @@ export const FloatingToolbar = ({
   onClose,
   avoidRect
 }) => {
+  const { t } = useI18n();
   const [activeDropdown, setActiveDropdown] = useState(null);
   const rootRef = useRef(null);
   const basePositionRef = useRef({ left: 0, top: 0 });
@@ -77,6 +79,26 @@ export const FloatingToolbar = ({
   // fully inside the canvas container either way. `basePositionRef` holds
   // this auto-placement (pre manual-offset) so a grip-drag can add a live
   // delta on top of it without re-deriving from `position` mid-drag.
+  const [measureTick, setMeasureTick] = useState(0);
+
+  // The toolbar's width changes after first layout (locale bundle loading, a
+  // dropdown label swapping), so re-place whenever its own size changes.
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => setMeasureTick((n) => n + 1));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [position]);
+
+  // Final clamp keeps the toolbar fully inside the canvas container *after* the
+  // manual grip offset is added, so a stale offset (selection moved, window
+  // shrunk, toolbar widened) can never push it off-screen.
+  const clampToContainer = useCallback((left, top, toolbarRect, containerRect) => ({
+    left: Math.max(4, Math.min(left, containerRect.width - toolbarRect.width - 4)),
+    top: Math.max(4, Math.min(top, containerRect.height - toolbarRect.height - 4)),
+  }), []);
+
   useLayoutEffect(() => {
     if (!position || !rootRef.current || !containerRef?.current) {
       setPlacement((p) => (p.visible ? { ...p, visible: false } : p));
@@ -109,8 +131,9 @@ export const FloatingToolbar = ({
     basePositionRef.current = { left, top };
 
     const offset = manualOffsetRef?.current;
-    setPlacement({ left: left + (offset?.dx || 0), top: top + (offset?.dy || 0), visible: true });
-  }, [position, containerRef, manualOffsetRef, avoidRect]);
+    const next = clampToContainer(left + (offset?.dx || 0), top + (offset?.dy || 0), toolbarRect, containerRect);
+    setPlacement((p) => (p.visible && p.left === next.left && p.top === next.top ? p : { ...next, visible: true }));
+  }, [position, containerRef, manualOffsetRef, avoidRect, measureTick, clampToContainer]);
 
   // Grip drag: once used, the toolbar keeps this offset (in manualOffsetRef,
   // owned by CanvasArea so it survives this component unmounting on
@@ -126,10 +149,19 @@ export const FloatingToolbar = ({
     setIsDraggingGrip(true);
 
     const onPointerMove = (moveEvent) => {
-      const dx = startOffset.dx + (moveEvent.clientX - startX);
-      const dy = startOffset.dy + (moveEvent.clientY - startY);
+      let dx = startOffset.dx + (moveEvent.clientX - startX);
+      let dy = startOffset.dy + (moveEvent.clientY - startY);
+      const toolbarRect = rootRef.current?.getBoundingClientRect();
+      const containerRect = containerRef?.current?.getBoundingClientRect();
+      let { left, top } = { left: basePositionRef.current.left + dx, top: basePositionRef.current.top + dy };
+      if (toolbarRect && containerRect) {
+        ({ left, top } = clampToContainer(left, top, toolbarRect, containerRect));
+        // Store the clamped offset so dragging past an edge doesn't build up hidden slack.
+        dx = left - basePositionRef.current.left;
+        dy = top - basePositionRef.current.top;
+      }
       if (manualOffsetRef) manualOffsetRef.current = { dx, dy };
-      setPlacement((p) => ({ ...p, left: basePositionRef.current.left + dx, top: basePositionRef.current.top + dy }));
+      setPlacement((p) => ({ ...p, left, top }));
     };
     const onPointerUp = () => {
       setIsDraggingGrip(false);
@@ -138,7 +170,7 @@ export const FloatingToolbar = ({
     };
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
-  }, [manualOffsetRef]);
+  }, [manualOffsetRef, containerRef, clampToContainer]);
 
   if (!position) return null;
 
@@ -155,56 +187,56 @@ export const FloatingToolbar = ({
     {
       id: 'align',
       icon: AlignLeft,
-      label: 'Align',
+      label: t('sketch.floatingToolbar.align'),
       hasDropdown: true,
       dropdown: [
-        { id: 'align-left', icon: AlignLeft, label: 'Align Left', action: () => onAction('alignLeft') },
-        { id: 'align-center', icon: AlignCenter, label: 'Align Center', action: () => onAction('alignCenter') },
-        { id: 'align-right', icon: AlignRight, label: 'Align Right', action: () => onAction('alignRight') },
-        { id: 'align-top', icon: AlignStartVertical, label: 'Align Top', action: () => onAction('alignTop') },
-        { id: 'align-middle', icon: AlignCenterVertical, label: 'Align Middle', action: () => onAction('alignMiddle') },
-        { id: 'align-bottom', icon: AlignEndVertical, label: 'Align Bottom', action: () => onAction('alignBottom') }
+        { id: 'align-left', icon: AlignLeft, label: t('sketch.floatingToolbar.alignLeft'), action: () => onAction('alignLeft') },
+        { id: 'align-center', icon: AlignCenter, label: t('sketch.floatingToolbar.alignCenter'), action: () => onAction('alignCenter') },
+        { id: 'align-right', icon: AlignRight, label: t('sketch.floatingToolbar.alignRight'), action: () => onAction('alignRight') },
+        { id: 'align-top', icon: AlignStartVertical, label: t('sketch.floatingToolbar.alignTop'), action: () => onAction('alignTop') },
+        { id: 'align-middle', icon: AlignCenterVertical, label: t('sketch.floatingToolbar.alignMiddle'), action: () => onAction('alignMiddle') },
+        { id: 'align-bottom', icon: AlignEndVertical, label: t('sketch.floatingToolbar.alignBottom'), action: () => onAction('alignBottom') }
       ]
     },
     {
       id: 'group',
       icon: Group,
-      label: isGroup ? 'Ungroup' : 'Group',
+      label: isGroup ? t('sketch.floatingToolbar.ungroup') : t('sketch.floatingToolbar.group'),
       disabled: !isGroup && !canGroup,
       action: () => isGroup ? onAction('ungroup') : onAction('group')
     },
     {
       id: 'arrange',
       icon: Layers,
-      label: 'Arrange',
+      label: t('sketch.floatingToolbar.arrange'),
       hasDropdown: true,
       dropdown: [
-        { id: 'bring-front', icon: ChevronsUp, label: 'Bring to Front', action: () => onArrange('front') },
-        { id: 'bring-forward', icon: ArrowUp, label: 'Bring Forward', action: () => onArrange('forward') },
-        { id: 'send-backward', icon: ArrowDown, label: 'Send Backward', action: () => onArrange('backward') },
-        { id: 'send-back', icon: ChevronsDown, label: 'Send to Back', action: () => onArrange('back') }
+        { id: 'bring-front', icon: ChevronsUp, label: t('editPanel.sharedHeader.bringToFront'), action: () => onArrange('front') },
+        { id: 'bring-forward', icon: ArrowUp, label: t('editPanel.sharedHeader.bringForward'), action: () => onArrange('forward') },
+        { id: 'send-backward', icon: ArrowDown, label: t('editPanel.sharedHeader.sendBackward'), action: () => onArrange('backward') },
+        { id: 'send-back', icon: ChevronsDown, label: t('editPanel.sharedHeader.sendToBack'), action: () => onArrange('back') }
       ]
     },
     isFlipEnabled && {
       id: 'flip',
       icon: FlipHorizontal,
-      label: 'Flip',
+      label: t('sketch.floatingToolbar.flip'),
       hasDropdown: true,
       dropdown: [
-        { id: 'flip-h', icon: FlipHorizontal, label: 'Flip Horizontal', action: () => onFlip('horizontal') },
-        { id: 'flip-v', icon: FlipVertical, label: 'Flip Vertical', action: () => onFlip('vertical') }
+        { id: 'flip-h', icon: FlipHorizontal, label: t('editPanel.sharedHeader.flipHorizontal'), action: () => onFlip('horizontal') },
+        { id: 'flip-v', icon: FlipVertical, label: t('editPanel.sharedHeader.flipVertical'), action: () => onFlip('vertical') }
       ]
     },
     {
       id: 'transform',
       icon: Move,
-      label: 'Transform',
+      label: t('sketch.transformPanel.title'),
       action: (e) => onAction('transform', e)
     },
     !isMultiselect && {
       id: 'lock',
       icon: selectedShape?.properties?.locked ? Lock : Unlock,
-      label: selectedShape?.properties?.locked ? 'Unlock' : 'Lock',
+      label: selectedShape?.properties?.locked ? t('editPanel.sharedHeader.unlock') : t('editPanel.sharedHeader.lockAction'),
       action: () => onAction(selectedShape?.properties?.locked ? 'unlock' : 'lock')
     },
     {
@@ -214,16 +246,21 @@ export const FloatingToolbar = ({
       hasDropdown: true,
       hideLabel: true,
       dropdown: [
-        { id: 'favorite', icon: Star, label: 'Favorite', action: () => onAction('favorite') },
-        { id: 'edit', icon: Palette, label: 'Edit Panel', action: () => onAction('editPanel') },
+        { id: 'favorite', icon: Star, label: t('sketch.floatingToolbar.favorite'), action: () => onAction('favorite') },
+        // The EditorPanel only ever renders for a single shape (CanvasArea's
+        // `editorShape` is null for a multi-selection), but opening it still
+        // shifted the stage across to make room -- so on 2+ objects this left
+        // a blank gutter where the panel should have been. Same guard the
+        // Convert to Path entry below already uses.
+        !isMultiselect && { id: 'edit', icon: Palette, label: t('sketch.floatingToolbar.editPanel'), action: () => onAction('editPanel') },
         !isMultiselect && selectedShape && CONVERTIBLE_SHAPE_TYPES.has(selectedShape.type) &&
-          { id: 'convertToPath', icon: PenTool, label: 'Convert to Path', action: () => onAction('convertToPath') },
-        { id: 'cut', icon: Scissors, label: 'Cut', action: () => onAction('cut') },
+          { id: 'convertToPath', icon: PenTool, label: t('sketch.floatingToolbar.convertToPath'), action: () => onAction('convertToPath') },
+        { id: 'cut', icon: Scissors, label: t('sketch.floatingToolbar.cut'), action: () => onAction('cut') },
         // 'copyObject', not 'copy' -- ShapeContextMenu's "Copy style" button already dispatches onAction('copy') for a different feature
-        { id: 'copy', icon: Copy, label: 'Copy', action: () => onAction('copyObject') },
-        { id: 'duplicate', icon: Files, label: 'Duplicate', action: () => onAction('duplicate') },
-        { id: 'paste', icon: Clipboard, label: 'Paste', action: () => onAction('paste') },
-        { id: 'delete', icon: Trash2, label: 'Delete', action: () => onAction('delete'), danger: true }
+        { id: 'copy', icon: Copy, label: t('sketch.floatingToolbar.copy'), action: () => onAction('copyObject') },
+        { id: 'duplicate', icon: Files, label: t('common.duplicate'), action: () => onAction('duplicate') },
+        { id: 'paste', icon: Clipboard, label: t('sketch.floatingToolbar.paste'), action: () => onAction('paste') },
+        { id: 'delete', icon: Trash2, label: t('common.delete'), action: () => onAction('delete'), danger: true }
       ].filter(Boolean)
     }
   ].filter(Boolean);
@@ -238,7 +275,7 @@ export const FloatingToolbar = ({
       <div className="flex items-center bg-white rounded-lg shadow-md border border-gray-200 p-1">
         <div
           className="flex items-center justify-center w-5 h-6 shrink-0 text-gray-300 hover:text-gray-500 cursor-grab active:cursor-grabbing"
-          title="Drag to reposition"
+          title={t('sketch.floatingToolbar.dragToReposition')}
           onPointerDown={handleGripPointerDown}
         >
           <GripVertical size={14} />

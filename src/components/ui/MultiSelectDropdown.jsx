@@ -32,11 +32,11 @@ const MultiSelectDropdown = ({ label, options, value = [], onChange, placeholder
   };
 
   return (
-    <div className="flex flex-col gap-1 w-full relative" ref={dropdownRef}>
-      {label && <label className={`text-xs font-semibold text-[${brand.primary}]`}>{label}</label>}
+    <div className="flex flex-col gap-1 w-full relative" ref={dropdownRef} style={{ "--ms-primary": brand.primary, "--ms-secondary": brand.secondary, "--ms-border": brand.border }}>
+      {label && <label className={`text-xs font-semibold text-[color:var(--ms-primary)]`}>{label}</label>}
       <button
         onClick={(e) => { e.stopPropagation(); setIsOpen(!isOpen); }}
-        className={`w-full bg-white border rounded text-xs px-2 py-1.5 text-left focus:outline-none focus:ring-1 focus:ring-[${brand.primary}] font-medium transition-colors flex justify-between items-center ${value.length > 0 || isOpen ? `border-[${brand.primary}]` : `border-[${brand.border}]`} ${value.length > 0 ? `text-[${brand.primary}]` : 'text-gray-400'}`}
+        className={`w-full bg-white border rounded text-xs px-2 py-1.5 text-left focus:outline-none focus:ring-1 focus:ring-[color:var(--ms-primary)] font-medium transition-colors flex justify-between items-center ${value.length > 0 || isOpen ? `border-[color:var(--ms-primary)]` : `border-[color:var(--ms-border)]`} ${value.length > 0 ? `text-[color:var(--ms-primary)]` : 'text-gray-400'}`}
       >
         <span className="truncate">
           {value.length === 0 
@@ -47,12 +47,12 @@ const MultiSelectDropdown = ({ label, options, value = [], onChange, placeholder
       </button>
       
       {isOpen && (
-        <div className={`absolute top-full left-0 right-0 z-50 mt-1 bg-white border border-[${brand.border}] rounded shadow-md overflow-hidden animate-fade-in-down max-h-48 overflow-y-auto w-full custom-scrollbar`}>
+        <div className={`absolute top-full left-0 right-0 z-50 mt-1 bg-white border border-[color:var(--ms-border)] rounded shadow-md overflow-hidden animate-fade-in-down max-h-48 overflow-y-auto w-full custom-scrollbar`}>
             <div 
                 onClick={handleSelectAll}
-                className={`px-3 py-2 text-xs font-semibold text-[${brand.primary}] hover:bg-[${brand.secondary}] cursor-pointer border-b border-gray-100 flex items-center gap-2`}
+                className={`px-3 py-2 text-xs font-semibold text-[color:var(--ms-primary)] hover:bg-[color:var(--ms-secondary)] cursor-pointer border-b border-gray-100 flex items-center gap-2`}
             >
-                <div className={`w-3 h-3 border rounded flex items-center justify-center ${value.length === options.length ? `bg-[${brand.primary}] border-[${brand.primary}]` : 'border-gray-300'}`}>
+                <div className={`w-3 h-3 border rounded flex items-center justify-center ${value.length === options.length ? `bg-[color:var(--ms-primary)] border-[color:var(--ms-primary)]` : 'border-gray-300'}`}>
                     {value.length === options.length && <div className="w-1.5 h-1.5 bg-white rounded-sm" />}
                 </div>
                 Select All
@@ -66,10 +66,10 @@ const MultiSelectDropdown = ({ label, options, value = [], onChange, placeholder
                         e.stopPropagation();
                         handleToggle(option.value);
                     }}
-                    className={`px-3 py-2 text-xs text-[${brand.primary}] hover:bg-[${brand.secondary}] cursor-pointer transition-colors flex justify-between items-center ${isSelected ? `bg-[${brand.secondary}] font-medium` : ''}`}
+                    className={`px-3 py-2 text-xs text-[color:var(--ms-primary)] hover:bg-[color:var(--ms-secondary)] cursor-pointer transition-colors flex justify-between items-center ${isSelected ? `bg-[color:var(--ms-secondary)] font-medium` : ''}`}
                 >
                     <span className="truncate flex-1">{option.label}</span>
-                    {isSelected && <div className={`w-1.5 h-1.5 bg-[${brand.primary}] rounded-full flex-shrink-0 ml-2`} />}
+                    {isSelected && <div className={`w-1.5 h-1.5 bg-[color:var(--ms-primary)] rounded-full flex-shrink-0 ml-2`} />}
                 </div>
               );
             })}

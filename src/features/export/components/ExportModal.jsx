@@ -60,6 +60,8 @@ const computeSlideEmuSize = (widthPx, heightPx) => {
 // Generic helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
+const exportLabelFor = (mode, imgFormat) => (mode === "images" ? imgFormat : mode === "pdf" ? "PDF" : "PPTX");
+
 const safeName = (s) => (s || "file").replace(/[^a-z0-9_\-]/gi, "_");
 
 const xmlEsc = (s) =>
@@ -332,7 +334,9 @@ const ExportModal = ({
   const [previews,   setPreviews]   = useState({});
   const [progress,   setProgress]   = useState(null);
   const [pdfQuality, setPdfQuality] = useState("High");
-  const [errorDialog, setErrorDialog] = useState(null);
+  const [toast, setToast] = useState(null);
+  const showError = (message) => setToast({ type: 'error', title: t('export.modal.exportFailedTitle'), message });
+  const showWarning = (message) => setToast({ type: 'warning', title: t('export.modal.cannotExportTitle'), message });
 
   // Cloud destination: DOWNLOAD (default) or a connected provider enum. The chosen folder is only
   // needed for a first export or an explicit "change folder"; the server remembers it afterwards.
@@ -439,7 +443,7 @@ const ExportModal = ({
       if (folder) setChosenFolder(folder);
     } catch (err) {
       console.error("Folder picker failed:", err);
-      setErrorDialog(t('export.modal.pickerFailed'));
+      showError(t('export.modal.pickerFailed'));
     }
   };
 
@@ -466,7 +470,7 @@ const ExportModal = ({
       console.error("Cloud export failed:", err);
       const key = `cloud.error.${code}`;
       const text = code ? t(key, { provider }) : '';
-      setErrorDialog(text && text !== key ? text : t('cloud.error.generic'));
+      showError(text && text !== key ? text : t('cloud.error.generic'));
     } finally {
       setProgress(null);
     }
@@ -474,12 +478,12 @@ const ExportModal = ({
 
   // ── Export handler ──────────────────────────────────────────────────────────
   const handleExport = async () => {
-    if (!selected.size) { alert(t('export.modal.selectAtLeastOneSlide')); return; }
+    if (!selected.size) { showWarning(t('export.modal.selectAtLeastOneSlide')); return; }
 
     const name = safeName(illustrationName);
 
     if (!sketchId || sketchId === 'new') {
-      alert(t('export.modal.saveBeforeExporting'));
+      showWarning(t('export.modal.saveBeforeExporting'));
       return;
     }
 
@@ -492,10 +496,9 @@ const ExportModal = ({
       const { ok, reason } = await onEnsureSaved();
       if (!ok) {
         setProgress(null);
-        // Anonymous visitor -- onEnsureSaved already redirected to signup; no alert,
-        // that would just flash over the navigation that's already underway.
+        // Anonymous visitor -- onEnsureSaved already redirected to signup; a toast would just flash over that navigation.
         if (reason === 'signup-required') return;
-        alert(reason === 'offline'
+        showError(reason === 'offline'
           ? t('export.modal.offlineUnsavedChanges')
           : t('export.modal.saveFailedRetry'));
         return;
@@ -535,7 +538,7 @@ const ExportModal = ({
 
       while (status === 'PENDING' || status === 'RUNNING') {
         if (Date.now() - startTime > MAX_TIMEOUT_MS) {
-          throw new Error(t('export.modal.exportTimedOut'));
+          throw Object.assign(new Error(t('export.modal.exportTimedOut')), { userFacing: true });
         }
 
         await new Promise(r => setTimeout(r, 2000));
@@ -557,26 +560,27 @@ const ExportModal = ({
           }
           break;
         } else if (status === 'FAILED') {
-          throw new Error(t('export.modal.downloadInitiationFailed'));
+          throw Object.assign(new Error(t('export.modal.downloadInitiationFailed')), { userFacing: true });
         }
       }
 
       if (downloadUrl) {
         setProgress({ current: 1, total: 1, label: t('export.modal.downloadingFile') });
-        triggerDownload(downloadUrl, `${name}.${downloadExt}`);
+        await triggerDownload(downloadUrl, `${name}.${downloadExt}`);
+        setToast({ type: 'success', title: t('export.modal.exportedTitle'), message: t('export.modal.exportedMessage', { format: exportLabelFor(mode, imgFormat) }) });
       }
 
       setProgress(null);
     } catch (err) {
       console.error("Export failed:", err);
-      setErrorDialog(err.message || t('export.modal.unknownError'));
+      showError(err.userFacing && err.message ? err.message : t('export.modal.unknownError'));
       setProgress(null);
     }
   };
 
   if (!isOpen) return null;
 
-  const exportLabel = mode === "images" ? imgFormat : mode === "pdf" ? "PDF" : "PPTX";
+  const exportLabel = exportLabelFor(mode, imgFormat);
 
   return (
     <div
@@ -805,14 +809,14 @@ const ExportModal = ({
       </div>
       {folderPickerPortal}
       <MessageBox
-        visible={!!errorDialog}
+        visible={!!toast}
         mode="toast"
         position="top-right"
-        type="error"
-        title={t('export.modal.exportFailedTitle')}
-        message={errorDialog}
-        onClose={() => setErrorDialog(null)}
-        duration={5000}
+        type={toast?.type || 'info'}
+        title={toast?.title}
+        message={toast?.message}
+        onClose={() => setToast(null)}
+        duration={toast?.type === 'success' ? 4000 : 6000}
       />
     </div>
   );

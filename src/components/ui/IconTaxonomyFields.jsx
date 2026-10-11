@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import { dashboard, brand } from '@/theme/colors';
 import { computeCanonicalName } from '@/utils/iconNaming';
+import { useI18n } from '@/features/i18n';
+import CustomDropdown from './CustomDropdown';
 
 // Phase 11c -- the full icon-publishing field set (category, subcategory,
 // variant, secondary tags, computed canonical name), shared between
@@ -21,6 +23,7 @@ export default function IconTaxonomyFields({
     tags,
     onTagsChange,
 }) {
+    const { t } = useI18n();
     const selectedCategory = taxonomy.find(c => c.slug === categorySlug);
     const [tagCategorySlug, setTagCategorySlug] = useState('');
     const [tagSubcategorySlug, setTagSubcategorySlug] = useState('');
@@ -35,7 +38,7 @@ export default function IconTaxonomyFields({
 
     const addTag = () => {
         if (!tagCategorySlug) return;
-        const already = tags.some(t => t.category === tagCategorySlug && t.subcategory === (tagSubcategorySlug || null));
+        const already = tags.some(tag => tag.category === tagCategorySlug && tag.subcategory === (tagSubcategorySlug || null));
         if (!already) {
             onTagsChange([...tags, { category: tagCategorySlug, subcategory: tagSubcategorySlug || null }]);
         }
@@ -51,33 +54,29 @@ export default function IconTaxonomyFields({
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <select
-                id="icon-category-select"
-                value={categorySlug}
-                onChange={e => onCategoryChange(e.target.value)}
-                style={inputStyle}
-            >
-                <option value="">Category…</option>
-                {taxonomy.map(c => (
-                    <option key={c.slug} value={c.slug}>{c.name}</option>
-                ))}
-            </select>
-            <select
-                id="icon-subcategory-select"
-                value={subcategorySlug}
-                onChange={e => onSubcategoryChange(e.target.value)}
-                disabled={!selectedCategory}
-                style={{ ...inputStyle, opacity: selectedCategory ? 1 : 0.6 }}
-            >
-                <option value="">Subcategory…</option>
-                {(selectedCategory?.subcategories ?? []).map(s => (
-                    <option key={s.slug} value={s.slug}>{s.name}</option>
-                ))}
-            </select>
+            <div id="icon-category-select">
+                <CustomDropdown
+                    options={taxonomy.map(c => ({ value: c.slug, label: c.name }))}
+                    value={categorySlug}
+                    onChange={onCategoryChange}
+                    placeholder={t('admin.iconFields.categoryPlaceholder')}
+                    buttonClassName={dropdownButtonClass}
+                />
+            </div>
+            <div id="icon-subcategory-select">
+                <CustomDropdown
+                    options={(selectedCategory?.subcategories ?? []).map(sub => ({ value: sub.slug, label: sub.name }))}
+                    value={subcategorySlug}
+                    onChange={onSubcategoryChange}
+                    placeholder={t('admin.iconFields.subcategoryPlaceholder')}
+                    disabled={!selectedCategory}
+                    buttonClassName={dropdownButtonClass}
+                />
+            </div>
             <input
                 id="icon-variant-input"
                 type="text"
-                placeholder="Variant (optional — e.g. outline)"
+                placeholder={t('admin.iconFields.variantPlaceholder')}
                 value={variant}
                 onChange={e => onVariantChange(e.target.value)}
                 style={inputStyle}
@@ -85,7 +84,7 @@ export default function IconTaxonomyFields({
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <span style={{ fontSize: '11px', color: dashboard.placeholderText, fontWeight: 600 }}>
-                    Secondary tags (optional)
+                    {t('admin.iconFields.secondaryTags')}
                 </span>
                 {tags.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
@@ -96,7 +95,7 @@ export default function IconTaxonomyFields({
                                     type="button"
                                     onClick={() => removeTag(i)}
                                     style={tagRemoveBtnStyle}
-                                    title="Remove tag"
+                                    title={t('admin.iconFields.removeTag')}
                                 >
                                     <X size={11} />
                                 </button>
@@ -105,29 +104,27 @@ export default function IconTaxonomyFields({
                     </div>
                 )}
                 <div style={{ display: 'flex', gap: '6px' }}>
-                    <select
-                        id="icon-tag-category-select"
-                        value={tagCategorySlug}
-                        onChange={e => { setTagCategorySlug(e.target.value); setTagSubcategorySlug(''); }}
-                        style={{ ...inputStyle, flex: 1 }}
-                    >
-                        <option value="">Add tag category…</option>
-                        {taxonomy.map(c => (
-                            <option key={c.slug} value={c.slug}>{c.name}</option>
-                        ))}
-                    </select>
-                    <select
-                        id="icon-tag-subcategory-select"
-                        value={tagSubcategorySlug}
-                        onChange={e => setTagSubcategorySlug(e.target.value)}
-                        disabled={!tagCategory}
-                        style={{ ...inputStyle, flex: 1, opacity: tagCategory ? 1 : 0.6 }}
-                    >
-                        <option value="">Subcategory…</option>
-                        {(tagCategory?.subcategories ?? []).map(s => (
-                            <option key={s.slug} value={s.slug}>{s.name}</option>
-                        ))}
-                    </select>
+                    <div id="icon-tag-category-select" style={{ flex: 1, minWidth: 0 }}>
+                        <CustomDropdown
+                            options={taxonomy.map(c => ({ value: c.slug, label: c.name }))}
+                            value={tagCategorySlug}
+                            onChange={slug => { setTagCategorySlug(slug); setTagSubcategorySlug(''); }}
+                            placeholder={t('admin.iconFields.addTagCategory')}
+                            direction="up"
+                            buttonClassName={dropdownButtonClass}
+                        />
+                    </div>
+                    <div id="icon-tag-subcategory-select" style={{ flex: 1, minWidth: 0 }}>
+                        <CustomDropdown
+                            options={(tagCategory?.subcategories ?? []).map(sub => ({ value: sub.slug, label: sub.name }))}
+                            value={tagSubcategorySlug}
+                            onChange={setTagSubcategorySlug}
+                            placeholder={t('admin.iconFields.subcategoryPlaceholder')}
+                            disabled={!tagCategory}
+                            direction="up"
+                            buttonClassName={dropdownButtonClass}
+                        />
+                    </div>
                     <button
                         id="icon-tag-add-btn"
                         type="button"
@@ -135,14 +132,14 @@ export default function IconTaxonomyFields({
                         disabled={!tagCategorySlug}
                         style={{ ...addTagBtnStyle, opacity: tagCategorySlug ? 1 : 0.6 }}
                     >
-                        Add
+                        {t('admin.iconFields.add')}
                     </button>
                 </div>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <span style={{ fontSize: '11px', color: dashboard.placeholderText, fontWeight: 600 }}>
-                    Canonical name
+                    {t('admin.iconFields.canonicalName')}
                 </span>
                 <span id="icon-canonical-name-preview" style={canonicalNamePreviewStyle}>
                     {canonicalName || '—'}
@@ -151,6 +148,8 @@ export default function IconTaxonomyFields({
         </div>
     );
 }
+
+const dropdownButtonClass = "!w-full !border-[#D1D5D0] !rounded-lg !px-3 !py-[9px] !text-[13px] !bg-white";
 
 const inputStyle = {
     width: '100%',

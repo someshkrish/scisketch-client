@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { shapes } from '@/theme/colors';
 import { CONVERTIBLE_SHAPE_TYPES } from '@/utils';
+import { useI18n } from '@/features/i18n';
 
 /**
  * Right-click menu for the canvas selection (Phase 6c, audit A5). Also
@@ -54,6 +55,7 @@ export const ShapeContextMenu = ({
   onCrop,
   onAction
 }) => {
+  const { t } = useI18n();
   const MENU_WIDTH = 224;
   const MENU_RADIUS = 14;
 
@@ -234,20 +236,20 @@ export const ShapeContextMenu = ({
           <>
             <MenuItem
               icon={Files}
-              label="Duplicate"
+              label={t('common.duplicate')}
               shortcut="⌘D"
               onClick={() => { safeCall(onAction, 'duplicate'); onClose(); }}
             />
             <MenuItem
               icon={Copy}
-              label="Copy style"
+              label={t('sketch.contextMenu.copyStyle')}
               shortcut="⌥⌘C"
               onClick={() => { safeCall(onAction, 'copy'); onClose(); }}
             />
             {selectedShape && CONVERTIBLE_SHAPE_TYPES.has(selectedShape.type) && (
               <MenuItem
                 icon={PenTool}
-                label="Convert to path"
+                label={t('sketch.contextMenu.convertToPath')}
                 onClick={() => { safeCall(onAction, 'convertToPath'); onClose(); }}
               />
             )}
@@ -256,11 +258,11 @@ export const ShapeContextMenu = ({
         )}
 
         {/* ── Arrange ── */}
-        <div style={sectionLabel}>Arrange</div>
+        <div style={sectionLabel}>{t('sketch.contextMenu.arrange')}</div>
         {isMulti && (
           <MenuItem
             icon={Group}
-            label="Group"
+            label={t('sketch.contextMenu.group')}
             shortcut="⌘G"
             onClick={() => { safeCall(onAction, 'group'); onClose(); }}
           />
@@ -268,28 +270,28 @@ export const ShapeContextMenu = ({
         {isMulti && !isInstanceSelected && (
           <MenuItem
             icon={Component}
-            label="Create symbol"
+            label={t('sketch.contextMenu.createSymbol')}
             onClick={() => { safeCall(onAction, 'createSymbol'); onClose(); }}
           />
         )}
         {isInstanceSelected && (
           <MenuItem
             icon={PenTool}
-            label="Edit master"
+            label={t('sketch.contextMenu.editMaster')}
             onClick={() => { safeCall(onAction, 'editMaster'); onClose(); }}
           />
         )}
         {isInstanceSelected && (
           <MenuItem
             icon={Ungroup}
-            label="Detach instance"
+            label={t('sketch.contextMenu.detachInstance')}
             onClick={() => { safeCall(onAction, 'detachInstance'); onClose(); }}
           />
         )}
         {isMulti && (
           <div style={{ position: 'relative' }}>
             <MenuItem
-              label="Boolean"
+              label={t('sketch.contextMenu.boolean')}
               hasSubmenu
               submenuId="boolean"
               isActive={activeSubmenu === 'boolean'}
@@ -302,10 +304,10 @@ export const ShapeContextMenu = ({
                 onMouseLeave={scheduleSubmenuClose}
               >
                 {[
-                  { label: 'Union',     act: 'booleanUnite' },
-                  { label: 'Subtract',  act: 'booleanSubtract' },
-                  { label: 'Intersect', act: 'booleanIntersect' },
-                  { label: 'Exclude',   act: 'booleanExclude' },
+                  { label: t('sketch.contextMenu.union'),     act: 'booleanUnite' },
+                  { label: t('sketch.contextMenu.subtract'),  act: 'booleanSubtract' },
+                  { label: t('sketch.contextMenu.intersect'), act: 'booleanIntersect' },
+                  { label: t('sketch.contextMenu.exclude'),   act: 'booleanExclude' },
                 ].map(item => (
                   <MenuItem
                     key={item.act}
@@ -320,25 +322,25 @@ export const ShapeContextMenu = ({
         )}
         <MenuItem
           icon={ChevronsUp}
-          label="Bring to front"
+          label={t('sketch.contextMenu.bringToFront')}
           shortcut="⌘⇧]"
           onClick={() => { safeCall(onArrange, 'front'); onClose(); }}
         />
         <MenuItem
           icon={ArrowUp}
-          label="Bring forward"
+          label={t('sketch.contextMenu.bringForward')}
           shortcut="⌘]"
           onClick={() => { safeCall(onArrange, 'forward'); onClose(); }}
         />
         <MenuItem
           icon={ArrowDown}
-          label="Send backward"
+          label={t('sketch.contextMenu.sendBackward')}
           shortcut="⌘["
           onClick={() => { safeCall(onArrange, 'backward'); onClose(); }}
         />
         <MenuItem
           icon={ChevronsDown}
-          label="Send to back"
+          label={t('sketch.contextMenu.sendToBack')}
           shortcut="⌘⇧["
           onClick={() => { safeCall(onArrange, 'back'); onClose(); }}
         />
@@ -348,7 +350,7 @@ export const ShapeContextMenu = ({
           <div style={{ position: 'relative' }}>
             <MenuItem
               icon={BoxSelect}
-              label="Align"
+              label={t('sketch.contextMenu.align')}
               hasSubmenu
               submenuId="align"
               isActive={activeSubmenu === 'align'}
@@ -361,12 +363,12 @@ export const ShapeContextMenu = ({
                 onMouseLeave={scheduleSubmenuClose}
               >
                 {[
-                  { label: 'Align left',   act: 'alignLeft' },
-                  { label: 'Align center', act: 'alignCenter' },
-                  { label: 'Align right',  act: 'alignRight' },
-                  { label: 'Align top',    act: 'alignTop' },
-                  { label: 'Align middle', act: 'alignMiddle' },
-                  { label: 'Align bottom', act: 'alignBottom' },
+                  { label: t('sketch.contextMenu.alignLeft'),   act: 'alignLeft' },
+                  { label: t('sketch.contextMenu.alignCenter'), act: 'alignCenter' },
+                  { label: t('sketch.contextMenu.alignRight'),  act: 'alignRight' },
+                  { label: t('sketch.contextMenu.alignTop'),    act: 'alignTop' },
+                  { label: t('sketch.contextMenu.alignMiddle'), act: 'alignMiddle' },
+                  { label: t('sketch.contextMenu.alignBottom'), act: 'alignBottom' },
                 ].map(item => (
                   <MenuItem
                     key={item.act}
@@ -387,13 +389,13 @@ export const ShapeContextMenu = ({
           <>
             <MenuItem
               icon={Palette}
-              label="Edit panel"
+              label={t('sketch.contextMenu.editPanel')}
               onClick={() => { safeCall(onAction, 'editPanel'); onClose(); }}
             />
             {!isLineType && (
               <MenuItem
                 icon={Sparkles}
-                label="AI enhance"
+                label={t('sketch.contextMenu.aiEnhance')}
                 onClick={() => { safeCall(onAction, 'ai'); onClose(); }}
               />
             )}
@@ -405,7 +407,7 @@ export const ShapeContextMenu = ({
           <div style={{ position: 'relative' }}>
             <MenuItem
               icon={FlipHorizontal}
-              label="Flip"
+              label={t('sketch.contextMenu.flip')}
               hasSubmenu
               submenuId="flip"
               isActive={activeSubmenu === 'flip'}
@@ -417,8 +419,8 @@ export const ShapeContextMenu = ({
                 onMouseEnter={cancelSubmenuClose}
                 onMouseLeave={scheduleSubmenuClose}
               >
-                <MenuItem icon={FlipHorizontal} label="Flip horizontal" isSubmenuItem onClick={() => { safeCall(onFlip, 'horizontal'); onClose(); }} />
-                <MenuItem icon={FlipVertical}   label="Flip vertical"   isSubmenuItem onClick={() => { safeCall(onFlip, 'vertical');   onClose(); }} />
+                <MenuItem icon={FlipHorizontal} label={t('sketch.contextMenu.flipHorizontal')} isSubmenuItem onClick={() => { safeCall(onFlip, 'horizontal'); onClose(); }} />
+                <MenuItem icon={FlipVertical}   label={t('sketch.contextMenu.flipVertical')} isSubmenuItem onClick={() => { safeCall(onFlip, 'vertical');   onClose(); }} />
               </div>
             )}
           </div>
@@ -428,7 +430,7 @@ export const ShapeContextMenu = ({
         {isCropEnabled && (
           <MenuItem
             icon={Crop}
-            label="Crop"
+            label={t('sketch.contextMenu.crop')}
             onClick={() => { safeCall(onCrop, 'shape'); onClose(); }}
           />
         )}
@@ -437,7 +439,7 @@ export const ShapeContextMenu = ({
         {!isMulti && (
           <MenuItem
             icon={Star}
-            label="Add to favorites"
+            label={t('sketch.contextMenu.addToFavorites')}
             onClick={() => { safeCall(onAction, 'favorite'); onClose(); }}
           />
         )}
@@ -449,14 +451,14 @@ export const ShapeContextMenu = ({
         {!isMulti && (
           <MenuItem
             icon={selectedShape?.properties?.locked ? Lock : Unlock}
-            label={selectedShape?.properties?.locked ? 'Unlock' : 'Lock'}
+            label={selectedShape?.properties?.locked ? t('sketch.contextMenu.unlock') : t('sketch.contextMenu.lock')}
             shortcut="⇧⌘L"
             onClick={() => { safeCall(onAction, selectedShape?.properties?.locked ? 'unlock' : 'lock'); onClose(); }}
           />
         )}
         <MenuItem
           icon={Trash2}
-          label="Delete"
+          label={t('common.delete')}
           shortcut="⌫"
           danger
           onClick={() => { safeCall(onAction, 'delete'); onClose(); }}

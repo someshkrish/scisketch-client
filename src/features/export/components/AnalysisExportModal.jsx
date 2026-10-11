@@ -139,7 +139,9 @@ const AnalysisExportModal = ({
   const [dpi,          setDpi]          = useState(150);
   const [isExporting,  setIsExporting]  = useState(false);
   const [progressLabel, setProgressLabel] = useState("");
-  const [errorDialog,  setErrorDialog]  = useState(null);
+  const [toast, setToast] = useState(null);
+  const showError = (message) => setToast({ type: "error", title: t('export.modal.exportFailedTitle'), message });
+  const showWarning = (message) => setToast({ type: "warning", title: t('export.modal.cannotExportTitle'), message });
 
   const backdropRef = useRef(null);
 
@@ -252,7 +254,7 @@ const AnalysisExportModal = ({
     try {
       while (status === "PENDING" || status === "RUNNING") {
         if (Date.now() - startTime > MAX_TIMEOUT_MS) {
-          throw new Error(t('export.modal.exportTimedOut'));
+          throw Object.assign(new Error(t('export.modal.exportTimedOut')), { userFacing: true });
         }
 
         await new Promise((r) => setTimeout(r, 2000));
@@ -265,13 +267,15 @@ const AnalysisExportModal = ({
           downloadUrl = pollData.downloadUrl;
           break;
         } else if (status === "FAILED") {
-          throw new Error(pollData.errorMessage || t('export.modal.downloadInitiationFailed'));
+          console.error("Export job failed:", pollData.errorMessage);
+          throw Object.assign(new Error(t('export.modal.downloadInitiationFailed')), { userFacing: true });
         }
       }
 
       if (downloadUrl) {
         setProgressLabel(t('export.modal.downloadingFile'));
         await triggerDownload(downloadUrl, downloadFilename);
+        setToast({ type: "success", title: t('export.modal.exportedTitle'), message: t('export.modal.exportedMessage', { format: downloadFilename.split(".").pop().toUpperCase() }) });
       }
     } catch (err) {
       throw err;
@@ -282,7 +286,7 @@ const AnalysisExportModal = ({
 
   const handleExportDataset = async (item) => {
     if (!sketchId) {
-      alert(t('export.modal.saveBeforeExporting'));
+      showWarning(t('export.modal.saveBeforeExporting'));
       return;
     }
     setIsExporting(true);
@@ -301,14 +305,14 @@ const AnalysisExportModal = ({
       await pollJobStatus(jobId, `${safeName(item.name)}.csv`);
     } catch (err) {
       console.error(err);
-      setErrorDialog(err.message || t('export.analysisModal.datasetExportError'));
+      showError(err.userFacing && err.message ? err.message : t('export.analysisModal.datasetExportError'));
       setIsExporting(false);
     }
   };
 
   const handleExportGraph = async (item) => {
     if (!sketchId) {
-      alert(t('export.modal.saveBeforeExporting'));
+      showWarning(t('export.modal.saveBeforeExporting'));
       return;
     }
     setIsExporting(true);
@@ -330,7 +334,7 @@ const AnalysisExportModal = ({
       await pollJobStatus(jobId, `${safeName(item.name)}.${ext}`);
     } catch (err) {
       console.error(err);
-      setErrorDialog(err.message || t('export.analysisModal.graphExportError'));
+      showError(err.userFacing && err.message ? err.message : t('export.analysisModal.graphExportError'));
       setIsExporting(false);
     }
   };
@@ -642,14 +646,14 @@ const AnalysisExportModal = ({
       </div>
 
       <MessageBox
-        visible={!!errorDialog}
+        visible={!!toast}
         mode="toast"
         position="top-right"
-        type="error"
-        title={t('export.modal.exportFailedTitle')}
-        message={errorDialog}
-        onClose={() => setErrorDialog(null)}
-        duration={5000}
+        type={toast?.type || "info"}
+        title={toast?.title}
+        message={toast?.message}
+        onClose={() => setToast(null)}
+        duration={toast?.type === "success" ? 4000 : 6000}
       />
     </div>
   );

@@ -43,14 +43,16 @@ export function NumericInput({
         <button
           type="button"
           onClick={(e) => changeValue(step, e)}
-          className={`text-gray-500 hover:text-[${brand.accent}] leading-none`}
+          className="text-gray-500 hover:text-[color:var(--ni-accent)] leading-none"
+          style={{ "--ni-accent": brand.accent }}
         >
           <ChevronUp size={12} />
         </button>
         <button
           type="button"
           onClick={(e) => changeValue(-step, e)}
-          className={`text-gray-500 hover:text-[${brand.accent}] leading-none`}
+          className="text-gray-500 hover:text-[color:var(--ni-accent)] leading-none"
+          style={{ "--ni-accent": brand.accent }}
         >
           <ChevronDown size={12} />
         </button>

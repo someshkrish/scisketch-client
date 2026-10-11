@@ -3,7 +3,7 @@ import { MoreVertical, PenTool, ExternalLink, Trash2, Edit2, FileText, Plus, Ima
 import { brand, dashboard } from '@/theme/colors';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { deleteSketch, renameSketch, listSketches, listSharedWithMe, listFolders, moveSketch } from '@/services';
-import { ConfirmDialog } from '@/components/ui';
+import { ConfirmDialog, useMessageBox } from '@/components/ui';
 import { ShareModal } from '@/features/sharing';
 import { createPortal } from 'react-dom';
 import { CREATE_MENU } from '@/features/dashboard/navConfig';
@@ -444,7 +444,7 @@ function SketchCard({ item, onDelete, onMoveToFolder }) {
                     {/* Delete is owner-only server-side -- hidden for a shared item. */}
                     {!isShared && <>
                         <div style={{ height: '1px', background: `rgba(209, 213, 208, 0.5)`, margin: '4px 0' }} />
-                        <button onClick={() => { onDelete?.(item.id); setMenuOpen(false); }} style={contextMenuItemStyle(true)}
+                        <button onClick={() => { onDelete?.(item.id, item.name); setMenuOpen(false); }} style={contextMenuItemStyle(true)}
                             onMouseEnter={e => e.currentTarget.style.background = dashboard.menuDangerBg}
                             onMouseLeave={e => e.currentTarget.style.background = 'none'}>
                             <Trash2 size={13} color={dashboard.menuDanger} />
@@ -665,6 +665,9 @@ export default function SketchGrid() {
     const [items, setItems] = useState([]);
     const [folders, setFolders] = useState([]);
     const [movingSketch, setMovingSketch] = useState(null);
+    const [pendingDelete, setPendingDelete] = useState(null);
+    const [deleting, setDeleting] = useState(false);
+    const { showMessage, MessageBoxPortal } = useMessageBox();
     const [initialLoading, setInitialLoading] = useState(true);
     const [isFetching, setIsFetching] = useState(false);
     const [error, setError] = useState(null);
@@ -852,15 +855,32 @@ export default function SketchGrid() {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    const handleDelete = useCallback(async (id) => {
-        setItems(prev => prev.filter(i => i.id !== id));
+    // Delete used to fire straight from the menu with no confirmation (ConfirmDialog was
+    // imported here but never rendered), and swallowed every failure into console.error --
+    // so a rejected delete looked exactly like nothing happening. The server returns 409
+    // with a specific, actionable reason when the sketch is published as a template, and
+    // deleteSketch() already throws that text: it just had nowhere to go.
+    const requestDelete = useCallback((id, name) => {
+        setPendingDelete({ id, name });
+    }, []);
+
+    const confirmDelete = useCallback(async () => {
+        const target = pendingDelete;
+        if (!target) return;
+        setDeleting(true);
+        // Optimistic removal, reverted by the refetch below if the server refuses.
+        setItems(prev => prev.filter(i => i.id !== target.id));
         try {
-            await deleteSketch(id);
+            await deleteSketch(target.id);
+            setPendingDelete(null);
         } catch (err) {
-            console.error('Delete failed:', err);
+            showMessage({ type: 'error', message: err?.message || t('sketchGrid.delete.failed') });
+            setPendingDelete(null);
             fetchPage(0, true);
+        } finally {
+            setDeleting(false);
         }
-    }, [fetchPage]);
+    }, [pendingDelete, fetchPage, showMessage, t]);
 
     // Helper for sorting labels
     function getSortLabel(sortVal) {
@@ -1293,7 +1313,7 @@ export default function SketchGrid() {
                         animation: 'fadeIn 0.35s ease-out forwards',
                     }}>
                         {items.map(item => (
-                            <SketchCard key={item.id} item={item} onDelete={handleDelete} onMoveToFolder={setMovingSketch} />
+                            <SketchCard key={item.id} item={item} onDelete={requestDelete} onMoveToFolder={setMovingSketch} />
                         ))}
                         {isFetching && [...Array(4)].map((_, i) => (
                             <div key={`skeleton-${i}`} style={{
@@ -1419,6 +1439,25 @@ export default function SketchGrid() {
                 </div>,
                 document.body
             )}
+
+            <ConfirmDialog
+                visible={Boolean(pendingDelete)}
+                variant="danger"
+                title={t('sketchGrid.delete.title')}
+                message={t('sketchGrid.delete.message', { name: pendingDelete?.name || '' })}
+                saving={deleting}
+                onBackdropClick={() => { if (!deleting) setPendingDelete(null); }}
+                actions={[
+                    { label: t('common.cancel'), onClick: () => setPendingDelete(null), disabled: deleting },
+                    {
+                        label: deleting ? t('sketchGrid.delete.deleting') : t('sketchGrid.delete.confirm'),
+                        onClick: confirmDelete,
+                        variant: 'danger',
+                        disabled: deleting,
+                    },
+                ]}
+            />
+            <MessageBoxPortal />
 
         </div>
     );

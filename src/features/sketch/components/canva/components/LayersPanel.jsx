@@ -24,7 +24,7 @@ function LayerRow({
   const visible = node.properties?.visible !== false;
   const locked = !!node.properties?.locked;
 
-  const startEditing = () => { setDraft(nameForNode(node, sceneGraph)); setEditing(true); };
+  const startEditing = () => { setDraft(nameForNode(node, sceneGraph, t)); setEditing(true); };
   const commitEditing = () => {
     setEditing(false);
     const trimmed = draft.trim();
@@ -70,9 +70,9 @@ function LayerRow({
         <span
           className={`flex-1 min-w-0 truncate text-xs ${isSelected ? `${tw.textSlideActive} font-medium` : 'text-gray-700'} ${!visible ? 'opacity-40' : ''}`}
           onDoubleClick={(e) => { e.stopPropagation(); startEditing(); }}
-          title={nameForNode(node, sceneGraph)}
+          title={nameForNode(node, sceneGraph, t)}
         >
-          {nameForNode(node, sceneGraph)}
+          {nameForNode(node, sceneGraph, t)}
         </span>
       )}
 

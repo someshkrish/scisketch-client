@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Lock, Unlock, RotateCcw, X } from "lucide-react";
+import { CustomDropdown } from "@/components/ui";
+import { useI18n } from "@/features/i18n";
+import { toPx, fromPx } from "../canva/CanvasSettings";
 
 const inputClass =
   "text-sm px-3 py-1.5 rounded-md border border-gray-300 " +
@@ -9,7 +12,14 @@ const buttonClass =
   "text-sm px-3 py-1.5 rounded-md border border-gray-300 " +
   "hover:bg-gray-100 transition font-medium";
 
+/** Decimal places shown for a dimension: pixels read best at 2, physical units need one more. */
+const decimalsFor = (unit) => (unit === "px" ? 2 : 3);
+
+/** Shape size in px -> the string shown in the width/height inputs for the chosen unit. */
+const toDisplay = (px, unit) => fromPx(px, unit).toFixed(decimalsFor(unit));
+
 const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
+  const { t } = useI18n();
   const isCircle = shape?.type === "circle";
   const supportsDimensions =
     shape &&
@@ -22,7 +32,7 @@ const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
   const [height, setHeight] = useState("");
   const [rotation, setRotation] = useState(0);
   const [locked, setLocked] = useState(true);
-  const [unit, setUnit] = useState("in");
+  const [unit, setUnit] = useState("px");
 
   const originalRef = useRef(null);
   const isEditingRef = useRef(false);
@@ -64,22 +74,25 @@ const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
     const w = Number(rawW) * (shape.transform?.scaleX || 1);
     const h = Number(rawH) * (shape.transform?.scaleY || 1);
 
-    setWidth(w.toFixed(2));
-    setHeight(h.toFixed(2));
+    setWidth(toDisplay(w, unit));
+    setHeight(toDisplay(h, unit));
     setRotation(Math.round(shape.transform?.rotation || 0));
-  }, [shape, supportsDimensions, isCircle]);
+  }, [shape, supportsDimensions, isCircle, unit]);
 
+  /** Applies a size typed in the selected unit; the shape itself is always stored in px. */
   const applyDimensions = (w, h) => {
+    const wPx = toPx(w, unit);
+    const hPx = toPx(h, unit);
     if (isCircle) {
       onUpdate({
-        radius: w / 2, // Map to radius natively
+        radius: wPx / 2, // Map to radius natively
         scaleX: 1,
         scaleY: 1
       });
     } else {
       onUpdate({
-        width: w,
-        height: h,
+        width: wPx,
+        height: hPx,
         scaleX: 1,
         scaleY: 1
       });
@@ -103,8 +116,8 @@ const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
     });
 
     // Update local UI state (optional but instant)
-    setWidth(RESET_WIDTH);
-    setHeight(RESET_HEIGHT);
+    setWidth(toDisplay(RESET_WIDTH, unit));
+    setHeight(toDisplay(RESET_HEIGHT, unit));
     setRotation(0);
   };
 
@@ -126,7 +139,7 @@ const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
       const originalH = Number(originalRef.current?.height || shape.properties?.height || 100);
       if (!Number.isNaN(h) && h !== 0 && originalW !== 0) {
         const ratio = originalH / originalW;
-        const newHeight = Number((w * ratio).toFixed(2));
+        const newHeight = Number((w * ratio).toFixed(decimalsFor(unit)));
 
         // 🔥 keep UI in sync
         setHeight(newHeight.toString());
@@ -153,7 +166,7 @@ const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
       const originalH = Number(originalRef.current?.height || shape.properties?.height || 100);
       if (!Number.isNaN(w) && w !== 0 && originalH !== 0) {
         const ratio = originalW / originalH;
-        const newWidth = Number((h * ratio).toFixed(2));
+        const newWidth = Number((h * ratio).toFixed(decimalsFor(unit)));
 
         // 🔥 keep UI in sync
         setWidth(newWidth.toString());
@@ -170,12 +183,13 @@ const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
 
     const num = Number(width);
     if (Number.isNaN(num)) {
-      setWidth("100");
-      applyDimensions(100, Number(height) || 100);
+      const fallback = Number(toDisplay(100, unit));
+      setWidth(String(fallback));
+      applyDimensions(fallback, Number(height) || fallback);
       return;
     }
 
-    setWidth(num.toFixed(2));
+    setWidth(num.toFixed(decimalsFor(unit)));
     applyDimensions(num, Number(height) || num);
   };
 
@@ -184,12 +198,13 @@ const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
 
     const num = Number(height);
     if (Number.isNaN(num)) {
-      setHeight("100");
-      applyDimensions(Number(width) || 100, 100);
+      const fallback = Number(toDisplay(100, unit));
+      setHeight(String(fallback));
+      applyDimensions(Number(width) || fallback, fallback);
       return;
     }
 
-    setHeight(num.toFixed(2));
+    setHeight(num.toFixed(decimalsFor(unit)));
     applyDimensions(Number(width) || num, num);
   };
 
@@ -217,11 +232,11 @@ const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
       <div className="w-[320px] bg-white rounded-xl border border-gray-300 shadow-xl p-4 space-y-4">
 
         <div className="flex items-center justify-between">
-          <span className="text-sm font-semibold text-gray-800">Transform</span>
+          <span className="text-sm font-semibold text-gray-800">{t('sketch.transformPanel.title')}</span>
           <button
             onClick={onClose}
             className="p-1 rounded-md text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition"
-            title="Close"
+            title={t('common.close')}
           >
             <X size={16} />
           </button>
@@ -231,7 +246,7 @@ const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
         {!isCircle && (
           <div className="space-y-2">
             <label className="text-sm font-medium text-gray-700">
-              Rotation
+              {t('sketch.transformPanel.rotation')}
             </label>
 
             <div className="flex items-center gap-3">
@@ -253,7 +268,7 @@ const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
               <button
                 onClick={handleReset}
                 className={`${buttonClass} flex items-center justify-center`}
-                title="Reset size & rotation"
+                title={t('sketch.transformPanel.resetTitle')}
               >
                 <RotateCcw size={16} />
               </button>
@@ -266,23 +281,24 @@ const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
           <>
             <div className="space-y-2">
               <label className="text-sm font-medium text-gray-700">
-                Units
+                {t('sketch.transformPanel.units')}
               </label>
 
-              <select
+              <CustomDropdown
+                options={[
+                  { value: "in", label: t('sketch.transformPanel.unitInches') },
+                  { value: "cm", label: t('sketch.transformPanel.unitCentimeters') },
+                  { value: "px", label: t('sketch.transformPanel.unitPixels') },
+                ]}
                 value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-                className={`w-full ${inputClass}`}
-              >
-                <option value="in">in. (inches)</option>
-                <option value="cm">cm (centimeters)</option>
-                <option value="px">px (pixels)</option>
-              </select>
+                onChange={setUnit}
+                buttonClassName="!px-3 !py-1.5 !rounded-md !border-gray-300 !bg-white !font-medium"
+              />
             </div>
 
             <div className="space-y-2">
               <label className="text-sm font-medium text-gray-700">
-                Dimensions
+                {t('sketch.transformPanel.dimensions')}
               </label>
 
               <div className="flex items-center gap-2 pt-1">
@@ -305,7 +321,7 @@ const TransformPanel = ({ shape, position, onUpdate, onClose }) => {
                 <button
                   onClick={() => setLocked(!locked)}
                   className={buttonClass}
-                  title={locked ? "Unlock aspect ratio" : "Lock aspect ratio"}
+                  title={locked ? t('sketch.transformPanel.unlockAspect') : t('sketch.transformPanel.lockAspect')}
                 >
                   {locked ? <Lock size={16} /> : <Unlock size={16} />}
                 </button>

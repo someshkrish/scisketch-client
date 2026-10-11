@@ -2,6 +2,8 @@ import React, { useMemo, useRef, useState, useEffect } from "react";
 import { ZoomIn, ZoomOut, Maximize, MoreVertical } from "lucide-react";
 import { Tooltip, MenuItem, RangeSlider } from '@/components/ui';
 import { ui } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
+import { COLOUR_VISION_MODES } from './ColourVisionFilters';
 
 /**
  * - 100% zoom is always at the center of the slider
@@ -30,8 +32,11 @@ export default function ZoomSlider({
   snapToRuler,
   setSnapToRuler,
   snapToGuidelines,
-  setSnapToGuidelines
+  setSnapToGuidelines,
+  colourVision = 'off',
+  setColourVision
 }) {
+  const { t } = useI18n();
   const MIN = 10;
   const MAX = 1000;
   const CENTER = 100;
@@ -41,6 +46,7 @@ export default function ZoomSlider({
   const [menuOpen, setMenuOpen] = useState(false);
   const [gridMenuOpen, setGridMenuOpen] = useState(false);
   const [snapMenuOpen, setSnapMenuOpen] = useState(false);
+  const [cvdMenuOpen, setCvdMenuOpen] = useState(false);
   
   useEffect(() => {
     const close = () => setMenuOpen(false);
@@ -108,7 +114,7 @@ export default function ZoomSlider({
       className="fixed bottom-4 right-6 flex items-center gap-2 bg-white/60 backdrop-blur-2xl border border-gray-200 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] px-3 py-1 z-40"
     >
       {/* Zoom Out */}
-      <Tooltip label="Zoom Out">
+      <Tooltip label={t('sketch.zoom.zoomOut')}>
         <button
             onClick={zoomOut}
             className="p-1 rounded text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition"
@@ -131,11 +137,11 @@ export default function ZoomSlider({
       />
 
       {/* Zoom In */}
-      <Tooltip label="Zoom In">
+      <Tooltip label={t('sketch.zoom.zoomIn')}>
         <button
             onClick={zoomIn}
             className="p-1 rounded text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition"
-            aria-label="zoom in"
+            aria-label={t('sketch.zoom.zoomIn')}
         >
             <ZoomIn size={16} />
         </button>
@@ -147,11 +153,11 @@ export default function ZoomSlider({
       </span>
 
       {/* Fit to Screen */}
-      <Tooltip label="Fit to Screen">
+      <Tooltip label={t('sketch.zoom.fitToScreen')}>
         <button
             onClick={resetZoom}
             className="p-1 rounded text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition"
-            aria-label="fit to screen"
+            aria-label={t('sketch.zoom.fitToScreen')}
         >
             <Maximize size={16} />
         </button>
@@ -163,7 +169,7 @@ export default function ZoomSlider({
             setMenuOpen((v) => !v);
         }}
         className="p-1 rounded text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition"
-        aria-label="View options"
+        aria-label={t('sketch.zoom.viewOptions')}
         >
         <MoreVertical size={16} />
       </button>
@@ -179,7 +185,7 @@ export default function ZoomSlider({
             "
         >
             <MenuItem
-            label={showRuler ? "Hide ruler" : "Show ruler"}
+            label={showRuler ? t('sketch.zoom.hideRuler') : t('sketch.zoom.showRuler')}
             checked={showRuler}
             onClick={() => setShowRuler((v) => !v)}
             />
@@ -190,7 +196,7 @@ export default function ZoomSlider({
             onMouseLeave={() => setGridMenuOpen(false)}
             >
                 <MenuItem
-                    label="Grid lines"
+                    label={t('sketch.zoom.gridLines')}
                     checked={showGrid}
                     onClick={() => setShowGrid((v) => !v)}
                     hasSubmenu={showGrid}
@@ -209,14 +215,14 @@ export default function ZoomSlider({
                         "  
                     >
                         <MenuItem
-                            label="Increase grid size"
+                            label={t('sketch.zoom.increaseGrid')}
                             onClick={() =>
                             setGridSize((s) => Math.min(s + 10, 200))
                             }
                         />
 
                         <MenuItem
-                            label="Decrease grid size"
+                            label={t('sketch.zoom.decreaseGrid')}
                             onClick={() =>
                             setGridSize((s) => Math.max(s - 10, 10))
                             }
@@ -228,7 +234,7 @@ export default function ZoomSlider({
             {mode !== 'poster' && (
                 <>
                     <MenuItem
-                        label={showGuidelines ? "Hide guidelines" : "Show guidelines"}
+                        label={showGuidelines ? t('sketch.zoom.hideGuidelines') : t('sketch.zoom.showGuidelines')}
                         checked={showGuidelines}
                         onClick={() => setShowGuidelines((v) => !v)}
                     />
@@ -238,7 +244,7 @@ export default function ZoomSlider({
                         onMouseLeave={() => setSnapMenuOpen(false)}
                     >
                         <MenuItem
-                            label="Snapping"
+                            label={t('sketch.zoom.snapping')}
                             checked={enableSnapping}
                             onClick={() => setEnableSnapping((v) => !v)}
                             hasSubmenu={enableSnapping}
@@ -257,7 +263,7 @@ export default function ZoomSlider({
                                 "  
                             >
                                 <MenuItem
-                                    label="Snap to grid lines"
+                                    label={t('sketch.zoom.snapToGrid')}
                                     checked={snapToGrid}
                                     onClick={() => {
                                         const newVal = !snapToGrid;
@@ -267,7 +273,7 @@ export default function ZoomSlider({
                                 />
 
                                 <MenuItem
-                                    label="Snap to ruler lines"
+                                    label={t('sketch.zoom.snapToRuler')}
                                     checked={snapToRuler}
                                     onClick={() => {
                                         const newVal = !snapToRuler;
@@ -277,7 +283,7 @@ export default function ZoomSlider({
                                 />
 
                                 <MenuItem
-                                    label="Snap to guidelines"
+                                    label={t('sketch.zoom.snapToGuidelines')}
                                     checked={snapToGuidelines}
                                     onClick={() => {
                                         const newVal = !snapToGuidelines;
@@ -291,7 +297,48 @@ export default function ZoomSlider({
                 </>
             )}
 
-            
+
+            {setColourVision && (
+                <div
+                    className="relative"
+                    onMouseEnter={() => setCvdMenuOpen(true)}
+                    onMouseLeave={() => setCvdMenuOpen(false)}
+                >
+                    <MenuItem
+                        label={t('colourVision.menu')}
+                        checked={colourVision !== 'off'}
+                        onClick={() => setCvdMenuOpen((v) => !v)}
+                        hasSubmenu
+                    />
+                    {cvdMenuOpen && (
+                        <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="
+                                absolute bottom-0 right-full mr-2
+                                w-80
+                                bg-white border border-gray-200
+                                rounded-lg shadow-lg
+                                py-1 z-50
+                            "
+                        >
+                            <MenuItem
+                                label={t('colourVision.off')}
+                                checked={colourVision === 'off'}
+                                onClick={() => { setColourVision('off'); setMenuOpen(false); }}
+                            />
+                            {COLOUR_VISION_MODES.map((m) => (
+                                <MenuItem
+                                    key={m.key}
+                                    label={t(m.labelKey)}
+                                    checked={colourVision === m.key}
+                                    onClick={() => { setColourVision(m.key); setMenuOpen(false); }}
+                                />
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
+
             {/* <MenuItem
             label="Reset zoom"
             onClick={() => {

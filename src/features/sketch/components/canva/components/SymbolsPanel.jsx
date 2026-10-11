@@ -44,7 +44,7 @@ export default function SymbolsPanel({ symbols, onPlaceInstance, onPublishIcon, 
   };
 
   return (
-    <div className="fixed top-20 left-4 z-40 w-56 bg-white/60 backdrop-blur-2xl border border-gray-200/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
+    <div className="fixed top-20 left-20 z-40 w-56 bg-white/60 backdrop-blur-2xl border border-gray-200/50 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
       <input ref={fileInputRef} type="file" accept="application/json" className="hidden" onChange={handleFileSelected} />
       <div className="w-full flex items-center justify-between px-1.5 h-9">
         <button

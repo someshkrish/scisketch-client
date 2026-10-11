@@ -15,7 +15,9 @@ const CustomDropdown = ({
   itemClassName = "text-sm",
   icon: Icon,
   direction = "down", // "down" | "up"
-  buttonClassName = ""
+  buttonClassName = "",
+  buttonStyle = null,
+  disabled = false
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0, width: 0, maxHeight: "240px" });
@@ -114,16 +116,19 @@ const CustomDropdown = ({
     <div className={`flex ${horizontal ? 'flex-row items-center gap-3' : 'flex-col gap-1'} w-full`} ref={dropdownRef}>
       {label && <label className={`text-[11px] font-medium text-gray-600 whitespace-nowrap ${horizontal ? 'w-[80px]' : ''}`}>{label}</label>}
       <button
+        type="button"
         ref={buttonRef}
-        style={{ width: horizontal ? 'calc(100% - 92px)' : '100%' }}
-        onClick={(e) => {
-          setIsOpen(!isOpen); 
+        style={{ width: horizontal ? 'calc(100% - 92px)' : '100%', ...buttonStyle }}
+        disabled={disabled}
+        onClick={() => {
+          setIsOpen(!isOpen);
         }}
         className={`
           flex items-center justify-between gap-1 px-2 py-1 text-sm
           text-gray-700 hover:bg-gray-100/50
           rounded transition-colors border border-transparent
           ${isOpen ? 'bg-gray-100/50' : ''}
+          ${disabled ? 'opacity-60 cursor-not-allowed hover:bg-transparent' : ''}
           ${buttonClassName}
         `}
       >
@@ -192,6 +197,7 @@ const CustomDropdown = ({
 
             return (
               <button
+                type="button"
                 key={index}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -202,12 +208,10 @@ const CustomDropdown = ({
                 }}
                 className={`
                   w-full px-3 py-2 text-left flex justify-between items-center transition-colors text-sm
-                  ${isChecked 
-                    ? `bg-[${brand.accent}]/10 text-[${brand.accent}] font-medium` 
-                    : 'text-gray-700 hover:bg-gray-100'
-                  }
+                  ${isChecked ? 'font-medium' : 'text-gray-700 hover:bg-gray-100'}
                   ${itemClassName}
                 `}
+                style={isChecked ? { backgroundColor: `${brand.accent}1A`, color: brand.accent } : undefined}
               >
                 <div className="flex items-center gap-2 overflow-hidden">
                   {option.color ? (

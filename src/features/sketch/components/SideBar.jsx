@@ -85,15 +85,15 @@ const Sidebar = ({
     }, []);
 
     const sidebarItems = [
-        { icon: Search, label: "Search", id: "search" },
-        { icon: Upload, label: "Uploads", id: "uploads" },
-        { icon: Type, label: "Text", id: "text" },
+        { icon: Search, labelKey: "sketch.toolRail.search", id: "search" },
+        { icon: Upload, labelKey: "sketch.toolRail.uploads", id: "uploads" },
+        { icon: Type, labelKey: "sketch.toolRail.text", id: "text" },
         { icon: BarChart3, labelKey: "imageImport.panel.railLabel", id: "graphs" },
-        { icon: ArrowRight, label: "Lines", id: "lines" },
-        { icon: Brush, label: "Brush", id: "brush" },
-        { icon: PenTool, label: "Pen", id: "pen" },
-        { icon: LuShapes, label: "Shapes", id: "shapes" },
-        { icon: Dna, label: "Protein", id: "pdb" },
+        { icon: ArrowRight, labelKey: "sketch.toolRail.lines", id: "lines" },
+        { icon: Brush, labelKey: "sketch.toolRail.brush", id: "brush" },
+        { icon: PenTool, labelKey: "sketch.toolRail.pen", id: "pen" },
+        { icon: LuShapes, labelKey: "sketch.toolRail.shapes", id: "shapes" },
+        { icon: Dna, labelKey: "sketch.toolRail.protein", id: "pdb" },
         // "More" is dead -- takes the active highlight, opens nothing. Hidden
         // rather than left as a second false-active button (Phase 10a).
     ];

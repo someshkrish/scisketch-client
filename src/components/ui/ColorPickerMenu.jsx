@@ -1,41 +1,44 @@
 import React, { useState, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from "react-dom";
 import { HexColorPicker, RgbaColorPicker, HslaColorPicker } from "react-colorful";
+import { Palette } from 'lucide-react';
 import { pickerPalette, brand } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
+import { PaletteSwatches } from './PaletteSwatches';
 
 const PRESET_COLORS = [
   // Row 1 (lightest/white tones)
-  { color: "#FFFFFF", name: "White" },
-  { color: "#F9FBFE", name: "Light Blue" },
-  { color: "#FEF9FB", name: "Light Pink" },
-  { color: "#FEFEF9", name: "Light Yellow" },
-  { color: "#F9FEF9", name: "Light Green" },
-  { color: "#F9FEFE", name: "Light Cyan" },
-  { color: "#FEF9FE", name: "Light Lavender" },
+  { color: "#FFFFFF", nameKey: "colorPicker.preset.white" },
+  { color: "#F9FBFE", nameKey: "colorPicker.preset.lightBlue" },
+  { color: "#FEF9FB", nameKey: "colorPicker.preset.lightPink" },
+  { color: "#FEFEF9", nameKey: "colorPicker.preset.lightYellow" },
+  { color: "#F9FEF9", nameKey: "colorPicker.preset.lightGreen" },
+  { color: "#F9FEFE", nameKey: "colorPicker.preset.lightCyan" },
+  { color: "#FEF9FE", nameKey: "colorPicker.preset.lightLavender" },
   
   // Row 2 (soft pastels)
-  { color: "#EFF4FC", name: "Soft Blue" },
-  { color: "#FCF0F4", name: "Soft Pink" },
-  { color: "#FDFCE8", name: "Soft Yellow" },
-  { color: "#EDFCEE", name: "Soft Mint" },
-  { color: "#EDFCFC", name: "Soft Cyan" },
-  { color: "#F3EDFC", name: "Soft Lavender" },
+  { color: "#EFF4FC", nameKey: "colorPicker.preset.softBlue" },
+  { color: "#FCF0F4", nameKey: "colorPicker.preset.softPink" },
+  { color: "#FDFCE8", nameKey: "colorPicker.preset.softYellow" },
+  { color: "#EDFCEE", nameKey: "colorPicker.preset.softMint" },
+  { color: "#EDFCFC", nameKey: "colorPicker.preset.softCyan" },
+  { color: "#F3EDFC", nameKey: "colorPicker.preset.softLavender" },
   
   // Row 3 (medium pastels)
-  { color: "#D6E4F7", name: "Medium Blue" },
-  { color: "#F7D6E4", name: "Medium Pink" },
-  { color: "#F7F4D6", name: "Medium Yellow" },
-  { color: "#D6F7DA", name: "Medium Green" },
-  { color: "#D6F4F7", name: "Medium Teal" },
-  { color: "#E4D6F7", name: "Medium Purple" },
+  { color: "#D6E4F7", nameKey: "colorPicker.preset.mediumBlue" },
+  { color: "#F7D6E4", nameKey: "colorPicker.preset.mediumPink" },
+  { color: "#F7F4D6", nameKey: "colorPicker.preset.mediumYellow" },
+  { color: "#D6F7DA", nameKey: "colorPicker.preset.mediumGreen" },
+  { color: "#D6F4F7", nameKey: "colorPicker.preset.mediumTeal" },
+  { color: "#E4D6F7", nameKey: "colorPicker.preset.mediumPurple" },
   
   // Row 4 (deeper pastels)
-  { color: "#BBCFEE", name: "Dusty Blue" },
-  { color: "#EEBBCF", name: "Dusty Pink" },
-  { color: "#EEEABB", name: "Dusty Yellow" },
-  { color: "#BBEECC", name: "Dusty Green" },
-  { color: "#BBEAEE", name: "Dusty Teal" },
-  { color: "#CFBBEE", name: "Dusty Purple" }
+  { color: "#BBCFEE", nameKey: "colorPicker.preset.dustyBlue" },
+  { color: "#EEBBCF", nameKey: "colorPicker.preset.dustyPink" },
+  { color: "#EEEABB", nameKey: "colorPicker.preset.dustyYellow" },
+  { color: "#BBEECC", nameKey: "colorPicker.preset.dustyGreen" },
+  { color: "#BBEAEE", nameKey: "colorPicker.preset.dustyTeal" },
+  { color: "#CFBBEE", nameKey: "colorPicker.preset.dustyPurple" }
 ];
 
 // position: "top", "bottom", "left", "right"
@@ -49,7 +52,9 @@ export function ColorPickerMenu({
   showTransparentOption = false,
   triggerRef
 }) {
+  const { t } = useI18n();
   const [showCustomPicker, setShowCustomPicker] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
   const [colorMode, setColorMode] = useState("hex"); // hex, rgba, hsla
   const [coords, setCoords] = useState({ top: 0, left: 0 });
 
@@ -58,7 +63,7 @@ export function ColorPickerMenu({
     const rect = triggerRef.current.getBoundingClientRect();
     const menuWidth = 288; // w-72 = 18rem = 288px
     // Approximate height: Presets view is ~300px, Custom view is ~350px
-    const menuHeight = showCustomPicker ? 350 : 300; 
+    const menuHeight = showCustomPicker ? 350 : showPalette ? 400 : 300; 
 
     let top = 0;
     let left = 0;
@@ -93,7 +98,7 @@ export function ColorPickerMenu({
 
   useLayoutEffect(() => {
     updatePosition();
-  }, [position, align, showCustomPicker, triggerRef]);
+  }, [position, align, showCustomPicker, showPalette, triggerRef]);
 
   useEffect(() => {
     const handleScroll = () => onClose();
@@ -148,9 +153,19 @@ export function ColorPickerMenu({
       style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
       onClick={(e) => e.stopPropagation()}
     >
-      {!showCustomPicker ? (
+      {showPalette ? (
+          <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                  <div className="text-xs font-semibold text-gray-500">{t('palette.title')}</div>
+                  <button onClick={() => setShowPalette(false)} className="text-xs text-blue-600 hover:text-blue-800 font-medium">
+                      {t('colorPicker.backToPresets')}
+                  </button>
+              </div>
+              <PaletteSwatches value={color} onPick={(hex) => { onChange(hex); onClose(); }} />
+          </div>
+      ) : !showCustomPicker ? (
         <>
-            <div className="text-xs font-semibold text-gray-500 mb-2 px-1">Presets</div>
+            <div className="text-xs font-semibold text-gray-500 mb-2 px-1">{t('colorPicker.presets')}</div>
             
             <div className="grid grid-cols-7 gap-2 mb-3">
                 {PRESET_COLORS.map((item) => (
@@ -162,7 +177,8 @@ export function ColorPickerMenu({
                             ${color === item.color ? 'ring-2 ring-offset-1 ring-blue-500' : ''}
                         `}
                         style={{ backgroundColor: item.color }}
-                        title={item.name}
+                        title={t(item.nameKey)}
+                        aria-label={t(item.nameKey)}
                     />
                 ))}
             </div>
@@ -175,18 +191,27 @@ export function ColorPickerMenu({
                   className="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg bg-gray-50 hover:bg-gray-100 text-xs font-medium text-gray-700 transition-colors border border-gray-200"
               >
                   <div className="w-4 h-4 rounded-full bg-gradient-to-br from-red-400 via-green-400 to-blue-400 border border-gray-300"></div>
-                  Custom...
+                  {t('colorPicker.custom')}
+              </button>
+              <button
+                  type="button"
+                  onClick={() => setShowPalette(true)}
+                  title={t('palette.toggle')}
+                  aria-label={t('palette.toggle')}
+                  className="shrink-0 w-9 flex items-center justify-center rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 transition-colors border border-gray-200"
+              >
+                  <Palette size={14} />
               </button>
               {showTransparentOption && (
                 <button
                   onClick={() => { onChange('transparent'); onClose(); }}
                   className="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg bg-gray-50 hover:bg-gray-100 text-xs font-medium text-gray-700 transition-colors border border-gray-200"
-                  title="Transparent"
+                  title={t('colorPicker.transparent')}
                 >
                   <div className="w-4 h-4 rounded-full border-2 border-red-500 relative overflow-hidden" style={{ background: 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAIklEQVQIW2NkQAKrVq36zwjjgzhhYWGMYAEYB8RmROaABADeOQ8CXl/xfgAAAABJRU5ErkJggg==) repeat' }}>
                     <div className="absolute top-1/2 left-0 right-0 h-0.5 bg-red-500 -rotate-45 -translate-y-1/2"></div>
                   </div>
-                  None
+                  {t('colorPicker.none')}
                 </button>
               )}
             </div>
@@ -194,9 +219,9 @@ export function ColorPickerMenu({
       ) : (
           <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
-                  <div className="text-xs font-semibold text-gray-500">Custom Color</div>
+                  <div className="text-xs font-semibold text-gray-500">{t('colorPicker.customColor')}</div>
                   <button onClick={() => setShowCustomPicker(false)} className="text-xs text-blue-600 hover:text-blue-800 font-medium">
-                      Back to Presets
+                      {t('colorPicker.backToPresets')}
                   </button>
               </div>
 

@@ -1,13 +1,16 @@
 import { useState, useEffect } from 'react';
-import { X, Search, Folder, ChevronDown, ChevronRight, PenTool, Image, RefreshCw, AlertCircle } from 'lucide-react';
+import { X, Search, Folder, ChevronDown, ChevronRight, PenTool, Image, RefreshCw } from 'lucide-react';
 import { listFolders, listSketches } from '@/services';
-import { brand, dashboard } from '@/theme/colors';
+import { MessageBox } from '@/components/ui';
+import { useI18n } from '@/features/i18n';
+import { brand } from '@/theme/colors';
 
 export default function SubmitTemplateSelectorModal({
     isOpen,
     onClose,
     onSelectFile
 }) {
+    const { t } = useI18n();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [folders, setFolders] = useState([]);
@@ -15,6 +18,8 @@ export default function SubmitTemplateSelectorModal({
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedSketchId, setSelectedSketchId] = useState(null);
     const [expandedFolders, setExpandedFolders] = useState({ 'common-files': true });
+
+    const [reloadKey, setReloadKey] = useState(0);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -24,8 +29,8 @@ export default function SubmitTemplateSelectorModal({
         setSelectedSketchId(null);
 
         Promise.all([
-            listFolders().catch(() => []),
-            listSketches({ size: 1000 }).then(res => res.content || []).catch(() => [])
+            listFolders(),
+            listSketches({ size: 1000 }).then(res => res.content || [])
         ])
             .then(([loadedFolders, loadedSketches]) => {
                 // Filter only illustrations (type 1) and posters (type 3)
@@ -36,10 +41,10 @@ export default function SubmitTemplateSelectorModal({
             })
             .catch(err => {
                 console.error("Failed to load folders and sketches", err);
-                setError("Failed to load files and folders. Please try again.");
+                setError(true);
                 setLoading(false);
             });
-    }, [isOpen]);
+    }, [isOpen, reloadKey]);
 
     if (!isOpen) return null;
 
@@ -77,7 +82,7 @@ export default function SubmitTemplateSelectorModal({
 
     // Format relative edit times (e.g. "2 days ago")
     const getRelativeTimeString = (dateStr) => {
-        if (!dateStr) return 'Edited today';
+        if (!dateStr) return t('templates.submitSelector.editedToday');
         let normalized = dateStr;
         if (typeof dateStr === 'string' && !dateStr.endsWith('Z') && !dateStr.includes('+')) {
             normalized = dateStr + 'Z';
@@ -89,12 +94,12 @@ export default function SubmitTemplateSelectorModal({
         const hours = Math.floor(diff / 3600000);
         const days = Math.floor(diff / 86400000);
         
-        if (mins < 2) return 'Edited just now';
-        if (mins < 60) return `Edited ${mins}m ago`;
-        if (hours < 24) return `Edited ${hours}h ago`;
-        if (days === 1) return 'Edited yesterday';
-        if (days < 7) return `Edited ${days} days ago`;
-        return `Edited ${parsedDate.toLocaleDateString()}`;
+        if (mins < 2) return t('templates.submitSelector.editedJustNow');
+        if (mins < 60) return t('templates.submitSelector.editedMinutes', { count: mins });
+        if (hours < 24) return t('templates.submitSelector.editedHours', { count: hours });
+        if (days === 1) return t('templates.submitSelector.editedYesterday');
+        if (days < 7) return t('templates.submitSelector.editedDays', { count: days });
+        return t('templates.submitSelector.editedOn', { date: parsedDate.toLocaleDateString() });
     };
 
     const handlePublishClick = () => {
@@ -109,9 +114,10 @@ export default function SubmitTemplateSelectorModal({
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[620px] overflow-hidden flex flex-col font-sans border border-gray-100 animate-tabFadeIn">
                 {/* Header */}
                 <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-gray-50/50">
-                    <h3 className="font-bold text-[16px] text-gray-800">Publish to Community</h3>
+                    <h3 className="font-bold text-[16px] text-gray-800">{t('templates.submitSelector.title')}</h3>
                     <button
                         onClick={onClose}
+                        aria-label={t('common.close')}
                         className="text-gray-400 hover:text-gray-600 transition-colors w-8 h-8 rounded-full flex items-center justify-center hover:bg-gray-50 cursor-pointer"
                     >
                         <X size={18} />
@@ -125,7 +131,7 @@ export default function SubmitTemplateSelectorModal({
                         <Search size={16} className="text-gray-400 flex-shrink-0" />
                         <input
                             type="text"
-                            placeholder="Search your folders and files..."
+                            placeholder={t('templates.submitSelector.searchPlaceholder')}
                             value={searchQuery}
                             onChange={e => setSearchQuery(e.target.value)}
                             className="border-none outline-none w-full text-[13px] text-gray-800 bg-transparent placeholder-gray-400 font-sans"
@@ -133,19 +139,23 @@ export default function SubmitTemplateSelectorModal({
                     </div>
 
                     <h4 className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mt-1">
-                        SELECT FILE TO PUBLISH
+                        {t('templates.submitSelector.selectHeading')}
                     </h4>
 
                     {loading ? (
                         <div className="flex flex-col items-center justify-center py-16 gap-3">
                             <RefreshCw size={24} className="text-[#2F8F6A] animate-spin" />
-                            <span className="text-[12px] text-gray-400 font-medium">Scanning folders and sketches...</span>
+                            <span className="text-[12px] text-gray-400 font-medium">{t('templates.submitSelector.scanning')}</span>
                         </div>
                     ) : error ? (
-                        <div className="bg-red-50 border border-red-100 rounded-lg p-4 flex items-start gap-2.5">
-                            <AlertCircle size={16} className="text-red-500 mt-0.5 flex-shrink-0" />
-                            <span className="text-[12px] text-red-600 font-medium">{error}</span>
-                        </div>
+                        <MessageBox
+                            mode="inline"
+                            type="error"
+                            title={t('templates.submitSelector.loadFailedTitle')}
+                            message={t('templates.submitSelector.loadFailed')}
+                            closable={false}
+                            actions={[{ label: t('templates.submitSelector.retry'), variant: 'secondary', closeOnClick: false, onClick: () => setReloadKey(k => k + 1) }]}
+                        />
                     ) : (
                         <div className="flex flex-col gap-3">
                             {/* Render Common Files Folder first */}
@@ -162,10 +172,10 @@ export default function SubmitTemplateSelectorModal({
                                                 <ChevronRight size={16} className="text-gray-400" />
                                             )}
                                             <Folder size={16} className="text-gray-400" />
-                                            <span className="text-[13px] font-semibold text-gray-700">Common Files</span>
+                                            <span className="text-[13px] font-semibold text-gray-700">{t('templates.submitSelector.commonFiles')}</span>
                                         </div>
                                         <span className="text-[11px] font-medium text-gray-400">
-                                            {groupedSketches['common-files'].length} {groupedSketches['common-files'].length === 1 ? 'file' : 'files'}
+                                            {t('templates.submitSelector.fileCount', { count: groupedSketches['common-files'].length })}
                                         </span>
                                     </button>
 
@@ -193,7 +203,7 @@ export default function SubmitTemplateSelectorModal({
                                                     <div className="flex flex-col">
                                                         <span className="text-[13px] font-medium text-gray-800">{sketch.name}</span>
                                                         <span className="text-[11px] text-gray-400 mt-0.5">
-                                                            {sketch.type === 3 ? 'Poster' : 'Illustration'} • {getRelativeTimeString(sketch.updatedAt)}
+                                                            {sketch.type === 3 ? t('templates.submitSelector.typePoster') : t('templates.submitSelector.typeIllustration')} • {getRelativeTimeString(sketch.updatedAt)}
                                                         </span>
                                                     </div>
                                                 </label>
@@ -224,7 +234,7 @@ export default function SubmitTemplateSelectorModal({
                                                 <span className="text-[13px] font-semibold text-gray-700">{folder.name}</span>
                                             </div>
                                             <span className="text-[11px] font-medium text-gray-400">
-                                                {folderSketches.length} {folderSketches.length === 1 ? 'file' : 'files'}
+                                                {t('templates.submitSelector.fileCount', { count: folderSketches.length })}
                                             </span>
                                         </button>
 
@@ -232,7 +242,7 @@ export default function SubmitTemplateSelectorModal({
                                             <div className="divide-y divide-gray-50 bg-white">
                                                 {folderSketches.length === 0 ? (
                                                     <div className="py-4 text-center text-[12px] text-gray-400 font-medium">
-                                                        No publishable sketches in this folder
+                                                        {t('templates.submitSelector.emptyFolder')}
                                                     </div>
                                                 ) : (
                                                     folderSketches.map(sketch => (
@@ -257,7 +267,7 @@ export default function SubmitTemplateSelectorModal({
                                                             <div className="flex flex-col">
                                                                 <span className="text-[13px] font-medium text-gray-800">{sketch.name}</span>
                                                                 <span className="text-[11px] text-gray-400 mt-0.5">
-                                                                    {sketch.type === 3 ? 'Poster' : 'Illustration'} • {getRelativeTimeString(sketch.updatedAt)}
+                                                                    {sketch.type === 3 ? t('templates.submitSelector.typePoster') : t('templates.submitSelector.typeIllustration')} • {getRelativeTimeString(sketch.updatedAt)}
                                                                 </span>
                                                             </div>
                                                         </label>
@@ -278,7 +288,7 @@ export default function SubmitTemplateSelectorModal({
                         onClick={onClose}
                         className="px-4 py-2 border border-gray-200 bg-white text-gray-600 rounded-lg text-[13px] font-semibold hover:bg-gray-50 transition-colors cursor-pointer"
                     >
-                        Cancel
+                        {t('common.cancel')}
                     </button>
                     <button
                         onClick={handlePublishClick}
@@ -286,7 +296,7 @@ export default function SubmitTemplateSelectorModal({
                         className="px-5 py-2 text-white rounded-lg text-[13px] font-semibold flex items-center gap-1.5 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         style={{ background: brand.primary }}
                     >
-                        Publish Template
+                        {t('templates.submitSelector.submit')}
                     </button>
                 </div>
             </div>

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Users as UsersIcon, ShieldCheck, ShieldOff } from 'lucide-react';
 import { dashboard, brand } from '@/theme/colors';
-import { ConfirmDialog } from '@/components/ui';
+import { ConfirmDialog, CustomDropdown } from '@/components/ui';
 import { useAuth } from '@/features/auth';
+import { useI18n } from '@/features/i18n';
 import { listUsers, updateUserRole, listPlans, updateUserPlan } from '@/services';
 
 export default function AdminUsersPage() {
+    const { t } = useI18n();
     const { profile } = useAuth();
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -103,7 +105,7 @@ export default function AdminUsersPage() {
                             color: dashboard.sectionTitle,
                             letterSpacing: '-0.01em',
                         }}>
-                            Users
+                            {t('admin.users.title')}
                         </h2>
                     </div>
                     <p style={{
@@ -112,10 +114,7 @@ export default function AdminUsersPage() {
                         fontSize: '13px',
                         color: dashboard.sectionSubtitle,
                     }}>
-                        Promote or demote already signed-up accounts, and assign licensing plans. This does
-                        not create accounts or send invites — role and plan changes both take effect on the
-                        person's next request, no re-login needed. Admins bypass every licence limit
-                        regardless of the plan shown.
+                        {t('admin.users.description')}
                     </p>
 
                     {planError && (
@@ -140,7 +139,7 @@ export default function AdminUsersPage() {
 
                     {loading ? (
                         <div style={{ textAlign: 'center', color: dashboard.sectionSubtitle, padding: '48px 0', fontSize: '13px' }}>
-                            Loading…
+                            {t('common.loadingEllipsis')}
                         </div>
                     ) : (
                         <div style={{
@@ -180,7 +179,7 @@ export default function AdminUsersPage() {
                                                         fontSize: '10px', fontWeight: 600, color: dashboard.sectionSubtitle,
                                                         border: `1px solid ${dashboard.placeholderBorder}`, borderRadius: '5px',
                                                         padding: '1px 6px',
-                                                    }}>You</span>
+                                                    }}>{t('admin.users.you')}</span>
                                                 )}
                                             </div>
                                             <div style={{ fontSize: '11.5px', color: dashboard.sectionSubtitle, marginTop: '2px' }}>
@@ -197,44 +196,42 @@ export default function AdminUsersPage() {
                                             flexShrink: 0,
                                         }}>
                                             {isAdmin ? <ShieldCheck size={12} /> : <ShieldOff size={12} />}
-                                            {u.role}
+                                            {isAdmin ? t('admin.users.roleAdmin') : t('admin.users.roleUser')}
                                         </span>
 
                                         {/* Phase 4b -- plan assignment. Shown for admins too, and
                                             deliberately not hidden: an ADMIN's plan row is real data
                                             that just happens to be bypassed by the resolver, and
                                             pretending it doesn't exist would misrepresent the model. */}
-                                        <select
-                                            value={u.planCode || ''}
-                                            disabled={planBusyUserId === u.id}
-                                            onChange={(e) => handlePlanChange(u, e.target.value)}
+                                        <div
+                                            style={{ width: '140px', flexShrink: 0 }}
                                             title={isAdmin
-                                                ? 'Admins bypass all licence limits regardless of plan'
-                                                : 'Assign a licensing plan'}
-                                            style={{
-                                                height: '30px',
-                                                padding: '0 8px',
-                                                borderRadius: '8px',
-                                                border: `1px solid ${dashboard.placeholderBorder}`,
-                                                background: '#FFFFFF',
-                                                color: isAdmin ? '#94A3B8' : brand.primary,
-                                                fontSize: '12px',
-                                                fontFamily: 'Inter, sans-serif',
-                                                fontWeight: 500,
-                                                cursor: planBusyUserId === u.id ? 'wait' : 'pointer',
-                                                flexShrink: 0,
-                                            }}
+                                                ? t('admin.users.planAdminTooltip')
+                                                : t('admin.users.planAssignTooltip')}
                                         >
-                                            <option value="">Default</option>
-                                            {plans.map((p) => (
-                                                <option key={p.code} value={p.code}>{p.name}</option>
-                                            ))}
-                                        </select>
+                                            <CustomDropdown
+                                                options={[
+                                                    { value: '', label: t('admin.users.planDefault') },
+                                                    ...plans.map((p) => ({ value: p.code, label: p.name })),
+                                                ]}
+                                                value={u.planCode || ''}
+                                                onChange={(code) => handlePlanChange(u, code)}
+                                                disabled={planBusyUserId === u.id}
+                                                itemClassName="text-xs"
+                                                menuAlign="end"
+                                                menuWidth={180}
+                                                buttonClassName="!h-[30px] !px-2 !rounded-lg !text-xs !font-medium !bg-white"
+                                                buttonStyle={{
+                                                    border: `1px solid ${dashboard.placeholderBorder}`,
+                                                    color: isAdmin ? '#94A3B8' : brand.primary,
+                                                }}
+                                            />
+                                        </div>
 
                                         <button
                                             onClick={() => requestRoleChange(u, isAdmin ? 'USER' : 'ADMIN')}
                                             disabled={isAdmin && isSelf(u)}
-                                            title={isAdmin && isSelf(u) ? 'You cannot demote yourself' : undefined}
+                                            title={isAdmin && isSelf(u) ? t('admin.users.cannotDemoteSelf') : undefined}
                                             style={{
                                                 padding: '6px 14px',
                                                 border: `1px solid ${dashboard.placeholderBorder}`, borderRadius: '8px',
@@ -245,7 +242,7 @@ export default function AdminUsersPage() {
                                                 flexShrink: 0,
                                             }}
                                         >
-                                            {isAdmin ? 'Demote to User' : 'Promote to Admin'}
+                                            {isAdmin ? t('admin.users.demoteButton') : t('admin.users.promoteButton')}
                                         </button>
                                     </div>
                                 );
@@ -257,19 +254,19 @@ export default function AdminUsersPage() {
 
             <ConfirmDialog
                 visible={!!pendingChange}
-                title={pendingChange?.nextRole === 'ADMIN' ? 'Promote to Admin' : 'Demote to User'}
+                title={pendingChange?.nextRole === 'ADMIN' ? t('admin.users.promoteTitle') : t('admin.users.demoteTitle')}
                 message={
                     changeError
                         ? changeError
                         : pendingChange?.nextRole === 'ADMIN'
-                            ? `Give "${pendingChange?.user?.displayName || pendingChange?.user?.email}" full admin access — every tool, no license gating.`
-                            : `Remove admin access from "${pendingChange?.user?.displayName || pendingChange?.user?.email}"?`
+                            ? t('admin.users.promoteMessage', { name: pendingChange?.user?.displayName || pendingChange?.user?.email })
+                            : t('admin.users.demoteMessage', { name: pendingChange?.user?.displayName || pendingChange?.user?.email })
                 }
                 variant={changeError ? 'error' : 'warning'}
                 saving={changeBusy}
                 actions={[
-                    { label: 'Cancel', onClick: () => { setPendingChange(null); setChangeError(null); }, variant: 'secondary' },
-                    { label: pendingChange?.nextRole === 'ADMIN' ? 'Promote' : 'Demote', onClick: confirmRoleChange, variant: pendingChange?.nextRole === 'ADMIN' ? 'primary' : 'danger' },
+                    { label: t('common.cancel'), onClick: () => { setPendingChange(null); setChangeError(null); }, variant: 'secondary' },
+                    { label: pendingChange?.nextRole === 'ADMIN' ? t('admin.users.promoteConfirm') : t('admin.users.demoteConfirm'), onClick: confirmRoleChange, variant: pendingChange?.nextRole === 'ADMIN' ? 'primary' : 'danger' },
                 ]}
                 onBackdropClick={() => { if (!changeBusy) { setPendingChange(null); setChangeError(null); } }}
             />
