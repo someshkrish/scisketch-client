@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, useLayoutEffect, useReducer, useC
 import { createPortal } from "react-dom";
 import TopNav from '@/features/sketch/components/TopBar';
 import { MdContentCopy, MdEdit, MdDelete, MdAdd, MdMenu, MdKeyboardArrowDown, MdSettings, MdHistory, MdTableChart, MdArrowBack, MdArrowForward, MdOutlineRemoveRedEye, MdBarChart } from "react-icons/md";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import VariablesSidebar from '@/features/graph/components/VariablesSidebar';
@@ -483,7 +483,7 @@ const isItemInternal = (item) => {
   return item.isInternal === true || (item.subdatasetname || item.name || '').toLowerCase().includes('subdata');
 };
 
-const DatasetAndGraphIllustrationPage = () => {
+const DatasetAndGraphWorkspace = () => {
   const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
@@ -4094,5 +4094,16 @@ const DatasetAndGraphIllustrationPage = () => {
   );
 };
 
+
+// A bare /analysis (typed or bookmarked, no project) has nothing to work on: every create/upload/list call
+// would carry an empty project id. Send it to the dashboard's Graphs list, where a project is picked or created,
+// before the workspace mounts (so none of its effects can fire with an empty id). Same id rule as the workspace.
+const DatasetAndGraphIllustrationPage = () => {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const projectId = (params.get('projectId') || params.get('id') || '').split('?')[0];
+  if (!projectId) return <Navigate to="/dashboard?category=Graphs" replace />;
+  return <DatasetAndGraphWorkspace />;
+};
 
 export default DatasetAndGraphIllustrationPage;
