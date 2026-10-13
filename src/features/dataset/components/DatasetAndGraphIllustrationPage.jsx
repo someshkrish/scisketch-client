@@ -16,6 +16,8 @@ import FilterYourDataModal from '@/features/graph/components/FilterYourDataModal
 import { tw, chart } from '@/theme/colors';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import MessageBox from '@/components/ui/MessageBox';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { registerUnsavedChangesGuard } from '@/utils/unsavedChangesGuard';
 import { useI18n } from '@/features/i18n';
 import MountOnFirstOpen from '@/utils/MountOnFirstOpen';
 
@@ -1973,6 +1975,9 @@ const DatasetAndGraphWorkspace = () => {
                     data: sheet.data
                 });
             }));
+            // datasetsRef only catches up after the next render; a leave action run right after this save
+            // (DG1) must not see stale dirty flags in its beforeunload check, so clear them here too.
+            datasetsRef.current = datasetsRef.current.map(s => (s.dirty ? { ...s, dirty: false } : s));
             dispatch({ type: 'CLEAR_DIRTY' });
             if (authExpiredRef.current) {
                 authExpiredRef.current = false;
@@ -2023,11 +2028,60 @@ const DatasetAndGraphWorkspace = () => {
         window.open('/login', '_blank', 'noopener');
     }, []);
 
-    // Closing the tab while edits cannot be saved would lose them (no recovery copy here: sheets can exceed
-    // localStorage's quota), so ask the browser to confirm -- only in that state, not as a general leave guard.
+    // ── Leave guard (DG1) ────────────────────────────────────────────────────
+    // Same shape as SketchPage's requestLeave, so the shared TopBar logo, Sign out, Account settings and the
+    // language switcher (all via runGuarded) save first instead of dropping up to 60 s of edits.
+    const [leaveDialog, setLeaveDialog] = useState({ visible: false, saveError: false, authExpired: false });
+    const pendingLeaveRef = useRef(null);
+    const isOfflineRef = useRef(!navigator.onLine);
+
+    useEffect(() => {
+        const goOnline = () => { isOfflineRef.current = false; };
+        const goOffline = () => { isOfflineRef.current = true; };
+        window.addEventListener('online', goOnline);
+        window.addEventListener('offline', goOffline);
+        return () => {
+            window.removeEventListener('online', goOnline);
+            window.removeEventListener('offline', goOffline);
+        };
+    }, []);
+
+    const requestLeave = useCallback(async (action) => {
+        if (!datasetsRef.current.some(s => s.dirty)) { action(); return; }
+        if (!isOfflineRef.current) {
+            const ok = await runSync();
+            if (ok) { action(); return; }
+            pendingLeaveRef.current = action;
+            setLeaveDialog({ visible: true, saveError: true, authExpired: authExpiredRef.current });
+            return;
+        }
+        pendingLeaveRef.current = action;
+        setLeaveDialog({ visible: true, saveError: false, authExpired: false });
+    }, [runSync]);
+
+    useEffect(() => registerUnsavedChangesGuard(requestLeave), [requestLeave]);
+
+    const handleLeaveDialogStay = useCallback(() => {
+        pendingLeaveRef.current = null;
+        setLeaveDialog({ visible: false, saveError: false, authExpired: false });
+    }, []);
+
+    const handleLeaveDialogDiscard = useCallback(() => {
+        // Clear dirty first so the beforeunload prompt below does not fire on a full-page action (language switch).
+        // datasetsRef only catches up after the next render, so clear it here too.
+        datasetsRef.current = datasetsRef.current.map(s => (s.dirty ? { ...s, dirty: false } : s));
+        dispatch({ type: 'CLEAR_DIRTY' });
+        const action = pendingLeaveRef.current;
+        pendingLeaveRef.current = null;
+        setLeaveDialog({ visible: false, saveError: false, authExpired: false });
+        action?.();
+    }, [dispatch]);
+
+    // Closing the tab or reloading with unsaved sheet edits would lose them (no recovery copy here: sheets can
+    // exceed localStorage's quota, and no keepalive PATCH: sheet bodies can be large), so ask the browser to confirm.
     useEffect(() => {
         const handleBeforeUnload = (e) => {
-            if (authExpiredRef.current && datasetsRef.current.some(s => s.dirty)) {
+            if (datasetsRef.current.some(s => s.dirty)) {
                 e.preventDefault();
                 e.returnValue = '';
             }
@@ -4126,6 +4180,22 @@ const DatasetAndGraphWorkspace = () => {
         actions={[
           { label: t('sketch.sync.retrySave'), variant: 'secondary', onClick: () => { runSync(); }, closeOnClick: false },
           { label: t('sketch.sync.signIn'), variant: 'primary', onClick: handleSignInAgain, closeOnClick: false },
+        ]}
+      />
+
+      {/* Leave-confirmation dialog (DG1) */}
+      <ConfirmDialog
+        visible={leaveDialog.visible}
+        variant={leaveDialog.saveError ? 'error' : 'warning'}
+        title={leaveDialog.saveError ? t('sketch.offline.saveFailedTitle') : t('sketch.offline.noNetworkConnection')}
+        message={
+          leaveDialog.saveError
+            ? t(leaveDialog.authExpired ? 'sketch.sync.authExpiredLeave' : 'sketch.offline.serverUnreachable')
+            : t('sketch.offline.leaveWithoutNetwork')
+        }
+        actions={[
+          { label: t('sketch.offline.stayOnPage'), variant: 'secondary', onClick: handleLeaveDialogStay },
+          { label: t('sketch.offline.discardAndLeave'), variant: 'danger', onClick: handleLeaveDialogDiscard },
         ]}
       />
 
