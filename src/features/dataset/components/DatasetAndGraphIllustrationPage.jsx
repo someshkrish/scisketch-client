@@ -18,6 +18,7 @@ import CustomDropdown from '@/components/ui/CustomDropdown';
 import MessageBox from '@/components/ui/MessageBox';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { registerUnsavedChangesGuard } from '@/utils/unsavedChangesGuard';
+import { API_ERROR_EVENT } from '@/utils/installApiErrorReporter';
 import { useI18n } from '@/features/i18n';
 import MountOnFirstOpen from '@/utils/MountOnFirstOpen';
 
@@ -2088,10 +2089,14 @@ const DatasetAndGraphWorkspace = () => {
         const dirtySheets = datasetsRef.current.filter(s => s.dirty && s.id);
         if (dirtySheets.length === 0) return;
         datasetsRef.current = datasetsRef.current.map(s => (s.dirty ? { ...s, dirty: false } : s));
-        dirtySheets.forEach(sheet => {
-            updateDataset(sheet.id, buildSheetPatch(sheet)).catch(err => {
-                console.error('Flush on leave failed:', err);
-            });
+        Promise.allSettled(dirtySheets.map(sheet => updateDataset(sheet.id, buildSheetPatch(sheet)))).then(results => {
+            const failed = results.filter(r => r.status === 'rejected');
+            failed.forEach(r => console.error('Flush on leave failed:', r.reason));
+            // DG2b -- an expired session means the edits are gone and the page is already left, so tell the user once
+            // (5xx / network failures already reach GlobalApiErrorToast through installApiErrorReporter).
+            if (failed.some(r => r.reason?.status === 401)) {
+                window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail: { status: 401, unsavedEdits: true, sessionExpired: true } }));
+            }
         });
     }, []);
 

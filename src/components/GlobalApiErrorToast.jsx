@@ -20,6 +20,18 @@ export default function GlobalApiErrorToast() {
 
     useEffect(() => {
         const onApiError = (e) => {
+            // DG2b -- edits dropped because the session expired while leaving a page. Raised once per leave by
+            // the page itself, so it skips the throttle below (and does not start its window).
+            if (e.detail?.unsavedEdits && e.detail?.sessionExpired) {
+                const { t: tr, showMessage: show } = latest.current;
+                show({
+                    type: 'error',
+                    title: tr('common.unsavedExpired.title'),
+                    message: tr('common.unsavedExpired.message'),
+                    duration: 8000,
+                });
+                return;
+            }
             const now = Date.now();
             if (now - lastShownRef.current < THROTTLE_MS) return;
             lastShownRef.current = now;
