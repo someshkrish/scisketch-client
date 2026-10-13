@@ -1738,6 +1738,9 @@ const DatasetAndGraphWorkspace = () => {
 
     const [dismissedOverlays, setDismissedOverlays] = useState({});
     const [syncStatus, setSyncStatus] = useState('idle');
+    // AS2 -- a 401 on autosave means the session expired: stay in a persistent state until a save works.
+    const [authExpired, setAuthExpired] = useState(false);
+    const authExpiredRef = useRef(false);
 
     const isSheetEmpty = datasets.length === 0 || !activeSheetData || !activeSheetData.data || activeSheetData.data.length === 0;
     const isSheetLoading = datasets.length > 0 && datasets[activeDatasetIndex]?.data === null;
@@ -1947,7 +1950,14 @@ const DatasetAndGraphWorkspace = () => {
     // ── Periodic auto-sync every 60 s ────────
     const runSync = useCallback(async () => {
         const dirtySheets = datasetsRef.current.filter(s => s.dirty && s.id);
-        if (dirtySheets.length === 0) return true;
+        if (dirtySheets.length === 0) {
+            if (authExpiredRef.current) {
+                authExpiredRef.current = false;
+                setAuthExpired(false);
+                setSyncStatus('idle');
+            }
+            return true;
+        }
 
         setSyncStatus('syncing');
         try {
@@ -1964,20 +1974,67 @@ const DatasetAndGraphWorkspace = () => {
                 });
             }));
             dispatch({ type: 'CLEAR_DIRTY' });
+            if (authExpiredRef.current) {
+                authExpiredRef.current = false;
+                setAuthExpired(false);
+            }
             setSyncStatus('idle');
             return true;
         } catch (err) {
             console.error("Auto-sync failed:", err);
+            if (err?.status === 401) {
+                authExpiredRef.current = true;
+                setAuthExpired(true);
+                setSyncStatus('auth-expired');
+                return false;
+            }
+            if (authExpiredRef.current && typeof err?.status === 'number') {
+                // The server answered with something other than 401, so the session is valid again.
+                authExpiredRef.current = false;
+                setAuthExpired(false);
+            }
             setSyncStatus('error');
-            setTimeout(() => setSyncStatus('idle'), 5000);
+            setTimeout(() => setSyncStatus(authExpiredRef.current ? 'auth-expired' : 'idle'), 5000);
             return false;
         }
     }, []);
 
+    // No point re-sending every 60 s while the session is known to be expired (a fresh 401 each time).
     useEffect(() => {
-        const timerId = setInterval(runSync, 60_000);
+        const timerId = setInterval(() => { if (!authExpiredRef.current) runSync(); }, 60_000);
         return () => clearInterval(timerId);
     }, [runSync]);
+
+    // One retry whenever the user comes back to this tab (they usually signed in again in another one).
+    useEffect(() => {
+        if (!authExpired) return;
+        const onFocus = () => { runSync(); };
+        const onVisible = () => { if (document.visibilityState === 'visible') runSync(); };
+        window.addEventListener('focus', onFocus);
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            window.removeEventListener('focus', onFocus);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
+    }, [authExpired, runSync]);
+
+    // Sign in again in a NEW tab so this tab keeps its sheets; the session cookie is shared.
+    const handleSignInAgain = useCallback(() => {
+        window.open('/login', '_blank', 'noopener');
+    }, []);
+
+    // Closing the tab while edits cannot be saved would lose them (no recovery copy here: sheets can exceed
+    // localStorage's quota), so ask the browser to confirm -- only in that state, not as a general leave guard.
+    useEffect(() => {
+        const handleBeforeUnload = (e) => {
+            if (authExpiredRef.current && datasetsRef.current.some(s => s.dirty)) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    }, []);
 
   // Helper state to delay content rendering slightly for smoother effect
   const [showContent, setShowContent] = useState(true);
@@ -4056,6 +4113,21 @@ const DatasetAndGraphWorkspace = () => {
           </div>
         );
       })()}
+
+      {/* Expired-session banner (AS2) -- persistent until a save succeeds */}
+      <MessageBox
+        visible={authExpired}
+        type="warning"
+        mode="toast"
+        position="top-center"
+        duration={0}
+        closable={false}
+        message={t('sketch.sync.authExpiredMessage')}
+        actions={[
+          { label: t('sketch.sync.retrySave'), variant: 'secondary', onClick: () => { runSync(); }, closeOnClick: false },
+          { label: t('sketch.sync.signIn'), variant: 'primary', onClick: handleSignInAgain, closeOnClick: false },
+        ]}
+      />
 
       {/* Notification Toast */}
       <MessageBox

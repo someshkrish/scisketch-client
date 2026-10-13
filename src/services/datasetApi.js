@@ -30,7 +30,8 @@ export async function updateDataset(backendId, patch) {
         body: JSON.stringify(patch),
     });
     if (!res.ok) {
-        throw new Error(`Failed to update dataset (${res.status})`);
+        // status lets the dataset page tell an expired session (401) from a server error (AS2).
+        throw Object.assign(new Error(`Failed to update dataset (${res.status})`), { status: res.status });
     }
     return res.json();
 }
