@@ -560,7 +560,8 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     // Any state change after initial load is treated as unsaved.
     // skipNextDirtyRef prevents the hydrate dispatch from being counted.
     useEffect(() => {
-        if (loading) return;
+        // NV1 -- a failed load leaves nothing to save; marking it dirty would raise the native "Leave site?" prompt.
+        if (loading || cloudError) return;
         if (skipNextDirtyRef.current) {
             skipNextDirtyRef.current = false;
             return;
@@ -568,7 +569,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         isDirtyRef.current = true;
         setIsDirty(true);
         hasEditedRef.current = true;
-    }, [state, loading]);
+    }, [state, loading, cloudError]);
 
     // ── Guest conversion prompts (anonymous only) ─────────────────────────────
     // One-time toast right after the first real edit -- hasEditedRef (not isDirty,
@@ -744,16 +745,16 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 background: '#F4F5F0', fontFamily: 'Inter, sans-serif', gap: '12px',
             }}>
                 <p style={{ fontSize: '15px', color: '#C0392B', margin: 0 }}>
-                    Could not load {mode === 'poster' ? 'poster' : 'illustration'}: {cloudError}
+                    {t(mode === 'poster' ? 'sketch.loadError.poster' : 'sketch.loadError.illustration', { message: cloudError })}
                 </p>
                 <button
-                    onClick={() => window.history.back()}
+                    onClick={() => navigate('/dashboard')}
                     style={{
                         padding: '8px 20px', borderRadius: '8px', border: 'none',
                         background: '#1E3D2F', color: '#fff', cursor: 'pointer', fontSize: '13px',
                     }}
                 >
-                    ← Back to dashboard
+                    {t('sketch.loadError.backToDashboard')}
                 </button>
             </div>
         );
