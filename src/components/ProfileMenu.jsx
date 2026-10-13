@@ -64,10 +64,19 @@ export default function ProfileMenu({ profile, className = '', screenRightOffset
         };
     }, [open, screenRightOffset]);
 
-    const handleLogout = async () => {
+    const handleLogout = () => {
         setOpen(false);
-        await logout();
-        navigate('/login', { replace: true });
+        // Signing out from inside the editor would drop unsaved work, so it goes through the page's
+        // leave guard (save first, or the leave dialog); elsewhere there is no guard and it runs at once.
+        runGuarded(async () => {
+            try {
+                await logout();
+            } catch {
+                // The session is already gone server-side (e.g. expired, so the call 403s); logout()'s finally
+                // has cleared the local auth state, so carry on to the login page.
+            }
+            navigate('/login', { replace: true });
+        });
     };
 
     const goToAccountSettings = () => {

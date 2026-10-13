@@ -8,6 +8,7 @@ import ProfileMenu from "@/components/ProfileMenu";
 import { Tooltip } from "@/components/ui";
 import { useNavigate } from "react-router-dom";
 import { LanguageSwitcher, useI18n } from "@/features/i18n";
+import { runGuarded } from "@/utils/unsavedChangesGuard";
 import LintButton from "./lint/LintButton";
 
 const DEFAULT_FILE_NAME = "Untitled Sketch";
@@ -100,7 +101,7 @@ export default function TopNav({
                         src="/big%20logo%202.png"
                         alt="SCI Logo"
                         className="h-9 w-9 object-contain mr-1 -my-1 cursor-pointer hover:opacity-80 transition-opacity"
-                        onClick={() => navigate('/dashboard')}
+                        onClick={() => runGuarded(() => navigate('/dashboard'))}
                     />
                 </div>
 
