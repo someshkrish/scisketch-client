@@ -570,7 +570,7 @@ const DatasetAndGraphWorkspace = () => {
   }, []);
   // Load/reset actions the page dispatches itself (never a user edit) always pass
   // through; every other action type is a genuine content edit and gets blocked.
-  const BOOTSTRAP_ACTION_TYPES = useRef(new Set(['INIT_SHEETS', 'SET_SHEETS_DIRECT', 'CLEAR_DIRTY', 'RESET'])).current;
+  const BOOTSTRAP_ACTION_TYPES = useRef(new Set(['INIT_SHEETS', 'SET_SHEETS_DIRECT', 'CLEAR_DIRTY', 'CLEAR_DIRTY_IF_UNCHANGED', 'RESET'])).current;
   const dispatch = useCallback((action) => {
     if (readOnly && !BOOTSTRAP_ACTION_TYPES.has(action?.type)) { showReadOnlyNotice(); return; }
     rawDispatch(action);
@@ -1977,10 +1977,12 @@ const DatasetAndGraphWorkspace = () => {
         setSyncStatus('syncing');
         try {
             await Promise.all(dirtySheets.map(sheet => updateDataset(sheet.id, buildSheetPatch(sheet))));
-            // datasetsRef only catches up after the next render; a leave action run right after this save
-            // (DG1) must not see stale dirty flags in its beforeunload check, so clear them here too.
-            datasetsRef.current = datasetsRef.current.map(s => (s.dirty ? { ...s, dirty: false } : s));
-            dispatch({ type: 'CLEAR_DIRTY' });
+            // Only sheets still identical to what was just saved are clean: one edited during the PATCH is a new
+            // object and stays dirty for the next sync (DG3). datasetsRef only catches up after the next render; a
+            // leave action run right after this save (DG1) must not see stale dirty flags in its beforeunload
+            // check, so apply the same rule to it synchronously.
+            datasetsRef.current = datasetsRef.current.map(s => (dirtySheets.includes(s) ? { ...s, dirty: false } : s));
+            dispatch({ type: 'CLEAR_DIRTY_IF_UNCHANGED', payload: dirtySheets });
             if (authExpiredRef.current) {
                 authExpiredRef.current = false;
                 setAuthExpired(false);

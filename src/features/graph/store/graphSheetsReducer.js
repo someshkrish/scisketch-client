@@ -309,6 +309,15 @@ export function graphSheetsReducer(state, action) {
             return { ...state, sheets: cleanSheets };
         }
 
+        // Clears dirty only for sheets that are still the exact object that was saved (action.payload = the
+        // snapshot). Every edit builds a new sheet object, so one edited while the save was in flight stays
+        // dirty and goes out with the next sync (DG3).
+        case 'CLEAR_DIRTY_IF_UNCHANGED': {
+            const saved = action.payload || [];
+            const cleanSheets = state.sheets.map(s => (saved.includes(s) ? { ...s, dirty: false } : s));
+            return { ...state, sheets: cleanSheets };
+        }
+
         case 'RESET': {
             return initialGraphSheetsState;
         }
