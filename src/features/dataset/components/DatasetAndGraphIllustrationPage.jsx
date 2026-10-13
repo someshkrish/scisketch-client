@@ -1950,6 +1950,18 @@ const DatasetAndGraphWorkspace = () => {
     }, [activeDatasetIndex, datasets]);
 
     // ── Periodic auto-sync every 60 s ────────
+    // The autosave PATCH body for one sheet (shared by runSync and the unmount flush below).
+    const buildSheetPatch = (sheet) => ({
+        name: sheet.name,
+        project_metadata: {
+            columns: sheet.columns,
+            columnTypes: sheet.columnTypes || [],
+            tableFormat: sheet.tableFormat || 'xy'
+            // items is NOT included in auto-sync to avoid massive payloads
+        },
+        data: sheet.data
+    });
+
     const runSync = useCallback(async () => {
         const dirtySheets = datasetsRef.current.filter(s => s.dirty && s.id);
         if (dirtySheets.length === 0) {
@@ -1963,18 +1975,7 @@ const DatasetAndGraphWorkspace = () => {
 
         setSyncStatus('syncing');
         try {
-            await Promise.all(dirtySheets.map(sheet => {
-                return updateDataset(sheet.id, {
-                    name: sheet.name,
-                    project_metadata: {
-                        columns: sheet.columns,
-                        columnTypes: sheet.columnTypes || [],
-                        tableFormat: sheet.tableFormat || 'xy'
-                        // items is NOT included in auto-sync to avoid massive payloads
-                    },
-                    data: sheet.data
-                });
-            }));
+            await Promise.all(dirtySheets.map(sheet => updateDataset(sheet.id, buildSheetPatch(sheet))));
             // datasetsRef only catches up after the next render; a leave action run right after this save
             // (DG1) must not see stale dirty flags in its beforeunload check, so clear them here too.
             datasetsRef.current = datasetsRef.current.map(s => (s.dirty ? { ...s, dirty: false } : s));
@@ -2076,6 +2077,23 @@ const DatasetAndGraphWorkspace = () => {
         setLeaveDialog({ visible: false, saveError: false, authExpired: false });
         action?.();
     }, [dispatch]);
+
+    // ── Flush on unmount (DG2) ───────────────────────────────────────────────
+    // The Back/forward buttons and in-app links unmount this page without going through the leave guard above.
+    // An SPA route change keeps the JS context alive, so PATCHes sent here complete after the next page renders.
+    // Same-route view switches do not unmount. Anything the guard or Discard already handled is not dirty any more
+    // (both clear datasetsRef synchronously), so nothing is sent twice. 5xx / network failures reach the user through
+    // the app-level GlobalApiErrorToast; a 401 has no notification once the page is gone (see report).
+    useEffect(() => () => {
+        const dirtySheets = datasetsRef.current.filter(s => s.dirty && s.id);
+        if (dirtySheets.length === 0) return;
+        datasetsRef.current = datasetsRef.current.map(s => (s.dirty ? { ...s, dirty: false } : s));
+        dirtySheets.forEach(sheet => {
+            updateDataset(sheet.id, buildSheetPatch(sheet)).catch(err => {
+                console.error('Flush on leave failed:', err);
+            });
+        });
+    }, []);
 
     // Closing the tab or reloading with unsaved sheet edits would lose them (no recovery copy here: sheets can
     // exceed localStorage's quota, and no keepalive PATCH: sheet bodies can be large), so ask the browser to confirm.
