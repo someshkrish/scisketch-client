@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { CONVERTIBLE_SHAPE_TYPES } from '@/utils';
 import { useI18n } from '@/features/i18n';
+import { Tooltip } from '@/components/ui';
 
 /**
  * Floating selection toolbar (Phase 6d, audit A4). Notes on fixes made to
@@ -72,6 +73,13 @@ export const FloatingToolbar = ({
   const basePositionRef = useRef({ left: 0, top: 0 });
   const [placement, setPlacement] = useState({ left: -9999, top: -9999, visible: false });
   const [isDraggingGrip, setIsDraggingGrip] = useState(false);
+  // TB2 -- compact mode: top-level items go icon-only when the free span between docked overlays at the
+  // toolbar's top is narrower than the full bar. `measureRef` is an invisible full-width copy of the bar,
+  // so the full width is always measured (never remembered stale when the item set or locale changes).
+  const [compact, setCompact] = useState(false);
+  const compactRef = useRef(false);
+  compactRef.current = compact;
+  const measureRef = useRef(null);
 
   // BF5 -- position against the real selection rect CanvasArea computes
   // from the Transformer, instead of the old fixed top-center. Centered
@@ -92,24 +100,27 @@ export const FloatingToolbar = ({
     const bump = () => setMeasureTick((n) => n + 1);
     const observer = new ResizeObserver(bump);
     observer.observe(el);
+    if (measureRef.current) observer.observe(measureRef.current);
     document.querySelectorAll('[data-canvas-overlay]').forEach((overlay) => observer.observe(overlay));
     const onTransitionEnd = (e) => { if (e.target?.hasAttribute?.('data-canvas-overlay')) bump(); };
     document.addEventListener('transitionend', onTransitionEnd);
+    // A window resize moves the right-docked overlays and resizes the container without changing any
+    // observed element's size, so re-place (and re-decide compact vs full) explicitly.
+    window.addEventListener('resize', bump);
     return () => {
       observer.disconnect();
       document.removeEventListener('transitionend', onTransitionEnd);
+      window.removeEventListener('resize', bump);
     };
   }, [position]);
 
-  // Horizontal range (container coordinates) the toolbar's left edge may take when it sits at `top`.
-  // Docked canvas overlays (`data-canvas-overlay`: Layers, Slides) are measured, never assumed: any
-  // that currently overlaps the toolbar's vertical band pushes the usable area away from its side.
-  // `avoidRect` is the EditorPanel's fixed left dock. If the remaining space is narrower than the
-  // toolbar, the bounds fall back to the plain container (the old behaviour: overlap, not clip).
-  const getHorizontalBounds = useCallback((top, toolbarRect, containerRect) => {
-    const plainMax = containerRect.width - toolbarRect.width - 4;
+  // Free span (container coordinates) at `top`: the toolbar's left edge may not go below `minLeft`, and its
+  // right edge may not go beyond `rightLimit`. Docked canvas overlays (`data-canvas-overlay`: Layers, Slides,
+  // the left SideBar) are measured, never assumed: any that currently overlaps the toolbar's vertical band
+  // pushes the usable area away from its side. `avoidRect` is the EditorPanel's fixed left dock.
+  const getFreeSpan = useCallback((top, toolbarHeight, containerRect) => {
     let minLeft = 4;
-    let maxLeft = plainMax;
+    let rightLimit = containerRect.width - 4;
     document.querySelectorAll('[data-canvas-overlay]').forEach((overlay) => {
       const r = overlay.getBoundingClientRect();
       if (r.width === 0 || r.height === 0 || getComputedStyle(overlay).opacity === '0') return;
@@ -118,14 +129,34 @@ export const FloatingToolbar = ({
       const oTop = r.top - containerRect.top;
       const oBottom = r.bottom - containerRect.top;
       if (oRight <= 0 || oLeft >= containerRect.width) return; // slid off / not over the canvas
-      if (oBottom <= top || oTop >= top + toolbarRect.height) return; // vertically clear of the toolbar
-      if (oLeft + (oRight - oLeft) / 2 > containerRect.width / 2) maxLeft = Math.min(maxLeft, oLeft - toolbarRect.width - 8);
+      if (oBottom <= top || oTop >= top + toolbarHeight) return; // vertically clear of the toolbar
+      if (oLeft + (oRight - oLeft) / 2 > containerRect.width / 2) rightLimit = Math.min(rightLimit, oLeft - 8);
       else minLeft = Math.max(minLeft, oRight + 8);
     });
     if (avoidRect) minLeft = Math.max(minLeft, avoidRect.right + 12);
-    if (minLeft > maxLeft) return { minLeft: 4, maxLeft: Math.max(4, plainMax) }; // not enough room: plain clamp
-    return { minLeft, maxLeft };
+    return { minLeft, rightLimit };
   }, [avoidRect]);
+
+  // Horizontal range the toolbar's left edge may take at `top`. If the remaining space is narrower than the
+  // toolbar (even compact), fall back to the plain container range: overlap, not clip (TB1).
+  const getHorizontalBounds = useCallback((top, toolbarRect, containerRect) => {
+    const plainMax = containerRect.width - toolbarRect.width - 4;
+    const { minLeft, rightLimit } = getFreeSpan(top, toolbarRect.height, containerRect);
+    const maxLeft = rightLimit - toolbarRect.width;
+    if (minLeft > maxLeft) return { minLeft: 4, maxLeft: Math.max(4, plainMax) };
+    return { minLeft, maxLeft };
+  }, [getFreeSpan]);
+
+  // TB2 -- go compact when the free span at `top` is narrower than the full bar; go back to full only once it
+  // is at least 16 px wider than the full bar, so sitting right at the threshold cannot flicker.
+  const decideCompact = useCallback((top, toolbarHeight, containerRect) => {
+    const fullWidth = measureRef.current?.getBoundingClientRect().width || 0;
+    if (!fullWidth) return;
+    const { minLeft, rightLimit } = getFreeSpan(top, toolbarHeight, containerRect);
+    const free = rightLimit - minLeft;
+    if (!compactRef.current && free < fullWidth) setCompact(true);
+    else if (compactRef.current && free >= fullWidth + 16) setCompact(false);
+  }, [getFreeSpan]);
 
   // Final clamp keeps the toolbar fully inside the canvas container *after* the
   // manual grip offset is added, so a stale offset (selection moved, window
@@ -160,8 +191,9 @@ export const FloatingToolbar = ({
 
     const offset = manualOffsetRef?.current;
     const next = clampToContainer(left + (offset?.dx || 0), top + (offset?.dy || 0), toolbarRect, containerRect);
+    decideCompact(next.top, toolbarRect.height, containerRect);
     setPlacement((p) => (p.visible && p.left === next.left && p.top === next.top ? p : { ...next, visible: true }));
-  }, [position, containerRef, manualOffsetRef, measureTick, clampToContainer, getHorizontalBounds]);
+  }, [position, containerRef, manualOffsetRef, measureTick, compact, clampToContainer, getHorizontalBounds, decideCompact]);
 
   // Grip drag: once used, the toolbar keeps this offset (in manualOffsetRef,
   // owned by CanvasArea so it survives this component unmounting on
@@ -184,6 +216,7 @@ export const FloatingToolbar = ({
       let { left, top } = { left: basePositionRef.current.left + dx, top: basePositionRef.current.top + dy };
       if (toolbarRect && containerRect) {
         ({ left, top } = clampToContainer(left, top, toolbarRect, containerRect));
+        decideCompact(top, toolbarRect.height, containerRect);
         // Store the clamped offset so dragging past an edge doesn't build up hidden slack.
         dx = left - basePositionRef.current.left;
         dy = top - basePositionRef.current.top;
@@ -198,7 +231,7 @@ export const FloatingToolbar = ({
     };
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
-  }, [manualOffsetRef, containerRef, clampToContainer]);
+  }, [manualOffsetRef, containerRef, clampToContainer, decideCompact]);
 
   if (!position) return null;
 
@@ -293,6 +326,78 @@ export const FloatingToolbar = ({
     }
   ].filter(Boolean);
 
+  // The bar itself. `interactive` false renders the invisible full-width measuring copy (no handlers, no
+  // tooltips, no dropdowns); `isCompact` hides the visible labels but keeps each as aria-label + a Tooltip.
+  const renderBar = (isCompact, interactive) => (
+    <div className="flex items-center bg-white rounded-lg shadow-md border border-gray-200 p-1">
+      <div
+        className="flex items-center justify-center w-5 h-6 shrink-0 text-gray-300 hover:text-gray-500 cursor-grab active:cursor-grabbing"
+        title={interactive ? t('sketch.floatingToolbar.dragToReposition') : undefined}
+        onPointerDown={interactive ? handleGripPointerDown : undefined}
+      >
+        <GripVertical size={14} />
+      </div>
+      <div className="w-[1px] h-5 bg-gray-200 mx-1" />
+      {menuItems.map((item, index) => {
+        const Icon = item.icon;
+        const showLabel = !item.hideLabel && !isCompact;
+        const ariaLabel = item.hideLabel ? t('sketch.floatingToolbar.more') : item.label;
+        const button = (
+          <button
+            className={`flex items-center gap-1.5 ${isCompact ? 'px-2' : 'px-2.5'} py-1.5 rounded-md text-sm font-medium transition-colors
+              ${item.disabled ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 hover:bg-gray-100'}`}
+            aria-label={isCompact || item.hideLabel ? ariaLabel : undefined}
+            tabIndex={interactive ? undefined : -1}
+            onClick={interactive ? (e) => {
+              if (item.disabled) return;
+              if (item.hasDropdown) {
+                toggleDropdown(item.id);
+              } else if (item.action) {
+                item.action(e);
+                setActiveDropdown(null);
+              }
+            } : undefined}
+          >
+            <Icon size={16} className={item.id === 'ai' ? 'text-indigo-500' : ''} />
+            {showLabel && <span>{item.label}</span>}
+            {item.hasDropdown && <ChevronDown size={14} className="text-gray-400" />}
+          </button>
+        );
+        return (
+          <div key={item.id} className="relative flex items-center">
+            {index !== 0 && !item.hideLabel && <div className="w-[1px] h-5 bg-gray-200 mx-1" />}
+            {interactive && isCompact && ariaLabel ? <Tooltip label={ariaLabel}>{button}</Tooltip> : button}
+
+            {/* Dropdown Menu (keeps its labelled rows in both modes) */}
+            {interactive && item.hasDropdown && activeDropdown === item.id && (
+              <div className="absolute top-full right-0 mt-2 bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[160px] w-max whitespace-nowrap z-50">
+                {item.dropdown.map((subItem) => {
+                  const SubIcon = subItem.icon;
+                  return (
+                    <button
+                      key={subItem.id}
+                      className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-100 transition-colors flex items-center gap-3
+                        ${subItem.danger ? 'text-red-600 hover:bg-red-50' : 'text-gray-700'}`}
+                      onClick={() => {
+                        if (subItem.action) {
+                          subItem.action();
+                          setActiveDropdown(null);
+                        }
+                      }}
+                    >
+                      {SubIcon && <SubIcon size={16} />}
+                      <span>{subItem.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div
       ref={rootRef}
@@ -300,65 +405,15 @@ export const FloatingToolbar = ({
       style={{ left: placement.left, top: placement.top, visibility: placement.visible ? 'visible' : 'hidden' }}
       onClick={(e) => e.stopPropagation()} // Prevent canvas from deselecting
     >
-      <div className="flex items-center bg-white rounded-lg shadow-md border border-gray-200 p-1">
-        <div
-          className="flex items-center justify-center w-5 h-6 shrink-0 text-gray-300 hover:text-gray-500 cursor-grab active:cursor-grabbing"
-          title={t('sketch.floatingToolbar.dragToReposition')}
-          onPointerDown={handleGripPointerDown}
-        >
-          <GripVertical size={14} />
-        </div>
-        <div className="w-[1px] h-5 bg-gray-200 mx-1" />
-        {menuItems.map((item, index) => {
-          const Icon = item.icon;
-          return (
-            <div key={item.id} className="relative flex items-center">
-              {index !== 0 && !item.hideLabel && <div className="w-[1px] h-5 bg-gray-200 mx-1" />}
-              <button
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm font-medium transition-colors
-                  ${item.disabled ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 hover:bg-gray-100'}`}
-                onClick={(e) => {
-                  if (item.disabled) return;
-                  if (item.hasDropdown) {
-                    toggleDropdown(item.id);
-                  } else if (item.action) {
-                    item.action(e);
-                    setActiveDropdown(null);
-                  }
-                }}
-              >
-                <Icon size={16} className={item.id === 'ai' ? 'text-indigo-500' : ''} />
-                {!item.hideLabel && <span>{item.label}</span>}
-                {item.hasDropdown && <ChevronDown size={14} className="text-gray-400" />}
-              </button>
-
-              {/* Dropdown Menu */}
-              {item.hasDropdown && activeDropdown === item.id && (
-                <div className="absolute top-full right-0 mt-2 bg-white rounded-lg shadow-xl border border-gray-200 py-1 min-w-[160px] z-50">
-                  {item.dropdown.map((subItem) => {
-                    const SubIcon = subItem.icon;
-                    return (
-                      <button
-                        key={subItem.id}
-                        className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-100 transition-colors flex items-center gap-3
-                          ${subItem.danger ? 'text-red-600 hover:bg-red-50' : 'text-gray-700'}`}
-                        onClick={() => {
-                          if (subItem.action) {
-                            subItem.action();
-                            setActiveDropdown(null);
-                          }
-                        }}
-                      >
-                        {SubIcon && <SubIcon size={16} />}
-                        <span>{subItem.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })}
+      {renderBar(compact, true)}
+      {/* Invisible full-width copy: only used to measure the width the full bar would need (TB2). */}
+      <div
+        ref={measureRef}
+        aria-hidden="true"
+        className="pointer-events-none"
+        style={{ position: 'absolute', left: 0, top: 0, visibility: 'hidden', whiteSpace: 'nowrap', width: 'max-content' }}
+      >
+        {renderBar(false, false)}
       </div>
     </div>
   );
