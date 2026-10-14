@@ -34,6 +34,7 @@ export default function SlidesConsole({
   const total = slides.length;
   return (
     <div
+      data-canvas-overlay=""
       className={`fixed right-0 ${showRuler ? "top-24" : "top-20"} w-52 bg-white/60 backdrop-blur-2xl 
                  border-y border-l border-gray-200/50
                  rounded-l-2xl shadow-[-8px_4px_30px_rgba(0,0,0,0.04)]

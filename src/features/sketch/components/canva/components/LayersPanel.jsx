@@ -197,6 +197,7 @@ export default function LayersPanel({ sceneGraph, selectedIds, updateSelection, 
 
   return (
     <div
+      data-canvas-overlay=""
       className={`fixed right-0 bottom-20 w-64 bg-white/60 backdrop-blur-2xl
                  border-y border-l border-gray-200/50
                  rounded-l-2xl shadow-[-8px_4px_30px_rgba(0,0,0,0.04)]

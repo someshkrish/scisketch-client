@@ -99,7 +99,7 @@ const Sidebar = ({
     ];
 
     return (
-        <div className={"absolute " + (showRuler ? "left-6" : "left-3") + " top-1/2 transform -translate-y-1/2 flex z-40"}>
+        <div data-canvas-overlay="" className={"absolute " + (showRuler ? "left-6" : "left-3") + " top-1/2 transform -translate-y-1/2 flex z-40"}>
             {/* Sidebar column */}
             <div className="
                 w-14

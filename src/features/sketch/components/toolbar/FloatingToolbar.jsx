@@ -82,22 +82,59 @@ export const FloatingToolbar = ({
   const [measureTick, setMeasureTick] = useState(0);
 
   // The toolbar's width changes after first layout (locale bundle loading, a
-  // dropdown label swapping), so re-place whenever its own size changes.
+  // dropdown label swapping), so re-place whenever its own size changes. The same
+  // observer watches the docked canvas overlays (Layers, Slides) so opening,
+  // collapsing or resizing one re-places the toolbar; a slide-in/out is a transform
+  // (no size change), so `transitionend` covers that.
   useLayoutEffect(() => {
     const el = rootRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(() => setMeasureTick((n) => n + 1));
+    const bump = () => setMeasureTick((n) => n + 1);
+    const observer = new ResizeObserver(bump);
     observer.observe(el);
-    return () => observer.disconnect();
+    document.querySelectorAll('[data-canvas-overlay]').forEach((overlay) => observer.observe(overlay));
+    const onTransitionEnd = (e) => { if (e.target?.hasAttribute?.('data-canvas-overlay')) bump(); };
+    document.addEventListener('transitionend', onTransitionEnd);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('transitionend', onTransitionEnd);
+    };
   }, [position]);
+
+  // Horizontal range (container coordinates) the toolbar's left edge may take when it sits at `top`.
+  // Docked canvas overlays (`data-canvas-overlay`: Layers, Slides) are measured, never assumed: any
+  // that currently overlaps the toolbar's vertical band pushes the usable area away from its side.
+  // `avoidRect` is the EditorPanel's fixed left dock. If the remaining space is narrower than the
+  // toolbar, the bounds fall back to the plain container (the old behaviour: overlap, not clip).
+  const getHorizontalBounds = useCallback((top, toolbarRect, containerRect) => {
+    const plainMax = containerRect.width - toolbarRect.width - 4;
+    let minLeft = 4;
+    let maxLeft = plainMax;
+    document.querySelectorAll('[data-canvas-overlay]').forEach((overlay) => {
+      const r = overlay.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || getComputedStyle(overlay).opacity === '0') return;
+      const oLeft = r.left - containerRect.left;
+      const oRight = r.right - containerRect.left;
+      const oTop = r.top - containerRect.top;
+      const oBottom = r.bottom - containerRect.top;
+      if (oRight <= 0 || oLeft >= containerRect.width) return; // slid off / not over the canvas
+      if (oBottom <= top || oTop >= top + toolbarRect.height) return; // vertically clear of the toolbar
+      if (oLeft + (oRight - oLeft) / 2 > containerRect.width / 2) maxLeft = Math.min(maxLeft, oLeft - toolbarRect.width - 8);
+      else minLeft = Math.max(minLeft, oRight + 8);
+    });
+    if (avoidRect) minLeft = Math.max(minLeft, avoidRect.right + 12);
+    if (minLeft > maxLeft) return { minLeft: 4, maxLeft: Math.max(4, plainMax) }; // not enough room: plain clamp
+    return { minLeft, maxLeft };
+  }, [avoidRect]);
 
   // Final clamp keeps the toolbar fully inside the canvas container *after* the
   // manual grip offset is added, so a stale offset (selection moved, window
   // shrunk, toolbar widened) can never push it off-screen.
-  const clampToContainer = useCallback((left, top, toolbarRect, containerRect) => ({
-    left: Math.max(4, Math.min(left, containerRect.width - toolbarRect.width - 4)),
-    top: Math.max(4, Math.min(top, containerRect.height - toolbarRect.height - 4)),
-  }), []);
+  const clampToContainer = useCallback((left, top, toolbarRect, containerRect) => {
+    const clampedTop = Math.max(4, Math.min(top, containerRect.height - toolbarRect.height - 4));
+    const { minLeft, maxLeft } = getHorizontalBounds(clampedTop, toolbarRect, containerRect);
+    return { left: Math.max(minLeft, Math.min(left, maxLeft)), top: clampedTop };
+  }, [getHorizontalBounds]);
 
   useLayoutEffect(() => {
     if (!position || !rootRef.current || !containerRef?.current) {
@@ -111,29 +148,20 @@ export const FloatingToolbar = ({
     let top = position.y - toolbarRect.height - 10;
     if (top < 4) top = position.y + position.height + 10;
 
-    const maxLeft = containerRect.width - toolbarRect.width - 4;
-    // The EditorPanel docks at a fixed left-side rect for as long as it's
-    // open (it does not track the selected shape). The toolbar's own
-    // auto-placement above only clamps to the container, so a shape
-    // anywhere near the panel's horizontal band still puts the two directly
-    // on top of each other. Push the toolbar clear of the panel when there's
-    // room; if there isn't (very narrow viewport), fall back to the plain
-    // container clamp rather than producing an inverted min/max range.
-    let minLeft = 4;
-    if (avoidRect) {
-      const clearOfPanel = avoidRect.right + 12;
-      if (clearOfPanel <= maxLeft) minLeft = clearOfPanel;
-    }
-
-    left = Math.max(minLeft, Math.min(left, maxLeft));
+    // The EditorPanel (left dock, avoidRect) and the right-docked overlays (Layers, Slides) sit on top of
+    // the canvas container, so a shape near them would otherwise put the toolbar directly under them.
+    // getHorizontalBounds measures them for the toolbar's actual vertical band and falls back to the plain
+    // container clamp when there is no room (rather than an inverted min/max range).
     top = Math.max(4, Math.min(top, containerRect.height - toolbarRect.height - 4));
+    const { minLeft, maxLeft } = getHorizontalBounds(top, toolbarRect, containerRect);
+    left = Math.max(minLeft, Math.min(left, maxLeft));
 
     basePositionRef.current = { left, top };
 
     const offset = manualOffsetRef?.current;
     const next = clampToContainer(left + (offset?.dx || 0), top + (offset?.dy || 0), toolbarRect, containerRect);
     setPlacement((p) => (p.visible && p.left === next.left && p.top === next.top ? p : { ...next, visible: true }));
-  }, [position, containerRef, manualOffsetRef, avoidRect, measureTick, clampToContainer]);
+  }, [position, containerRef, manualOffsetRef, measureTick, clampToContainer, getHorizontalBounds]);
 
   // Grip drag: once used, the toolbar keeps this offset (in manualOffsetRef,
   // owned by CanvasArea so it survives this component unmounting on
