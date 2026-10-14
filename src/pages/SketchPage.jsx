@@ -54,7 +54,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     // initial getMe() is still in flight.
     const navigate = useNavigate();
     const { status, markSessionExpired } = useAuth();
-    const { t } = useI18n();
+    const { t, loading: i18nLoading } = useI18n();
     const authResolved = status !== 'loading';
     const isAnonymous = status === 'anonymous';
     const goToSignup = useCallback((reason, resumeAction) => {
@@ -114,8 +114,8 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         const now = Date.now();
         if (now - lastReadOnlyAlertRef.current < 2000) return; // don't spam on rapid repeated attempts
         lastReadOnlyAlertRef.current = now;
-        setReadOnlyNotice("You have view-only access — your changes can't be saved.");
-    }, []);
+        setReadOnlyNotice(t('common.viewOnlyNotice'));
+    }, [t]);
     // Every dispatch in this editor funnels through here (passed down to CanvaSlide,
     // and used for the handful of actions dispatched directly in this file) -- a
     // single choke point instead of gating each of the ~20 action creators individually.
@@ -733,7 +733,8 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 background: '#F4F5F0', fontFamily: 'Inter, sans-serif',
                 fontSize: '14px', color: '#5C7264',
             }}>
-                Loading {mode === 'poster' ? 'poster' : 'illustration'}…
+                {/* t() is the raw key until the bundle loads; a hard reload can show this first, so wait for it */}
+                {!i18nLoading && t(mode === 'poster' ? 'sketch.loading.poster' : 'sketch.loading.illustration')}
             </div>
         );
     }
@@ -866,7 +867,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 position="top-center"
                 message={guestToast?.message}
                 duration={8000}
-                actions={[{ label: 'Sign up', variant: 'primary', onClick: () => goToSignup(guestToast?.key === 'guest-sync' ? 'banner' : guestToast?.key) }]}
+                actions={[{ label: t('common.signUp'), variant: 'primary', onClick: () => goToSignup(guestToast?.key === 'guest-sync' ? 'banner' : guestToast?.key) }]}
                 onClose={() => setGuestToast(null)}
             />
 

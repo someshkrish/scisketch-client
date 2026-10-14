@@ -95,7 +95,7 @@ export default function ProfileMenu({ profile, className = '', screenRightOffset
                 ref={buttonRef}
                 type="button"
                 onClick={() => setOpen(prev => !prev)}
-                aria-label="Open profile menu"
+                aria-label={t('common.openProfileMenu')}
                 className="flex h-[32px] w-[32px] items-center justify-center rounded-full backdrop-blur-xl transition-transform"
                 style={{
                     background: profileColors.chipBg,
@@ -106,7 +106,7 @@ export default function ProfileMenu({ profile, className = '', screenRightOffset
                 {profile?.avatarUrl ? (
                     <img
                         src={profile.avatarUrl}
-                        alt="Profile"
+                        alt={t('common.profileAvatarAlt')}
                         className="h-[26px] w-[26px] rounded-full object-cover shrink-0"
                     />
                 ) : (
@@ -142,7 +142,7 @@ export default function ProfileMenu({ profile, className = '', screenRightOffset
                                 {profile?.avatarUrl ? (
                                     <img
                                         src={profile.avatarUrl}
-                                        alt="Profile"
+                                        alt={t('common.profileAvatarAlt')}
                                         className="h-12 w-12 rounded-full object-cover shrink-0"
                                     />
                                 ) : (

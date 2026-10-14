@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef } from "react";
 import { FiChevronDown } from "react-icons/fi";
 import { brand } from '@/theme/colors';
+import { useI18n } from '@/features/i18n';
 
-const MultiSelectDropdown = ({ label, options, value = [], onChange, placeholder = "Select..." }) => {
+const MultiSelectDropdown = ({ label, options, value = [], onChange, placeholder }) => {
+  const { t } = useI18n();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
 
@@ -40,8 +42,8 @@ const MultiSelectDropdown = ({ label, options, value = [], onChange, placeholder
       >
         <span className="truncate">
           {value.length === 0 
-            ? placeholder 
-            : `${value.length} selected`}
+            ? (placeholder ?? t('graph.editPanel.selectPlaceholder'))
+            : t('graph.filterModal.countSelected', { count: value.length })}
         </span>
         <FiChevronDown size={14} className={`transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
       </button>
@@ -55,7 +57,7 @@ const MultiSelectDropdown = ({ label, options, value = [], onChange, placeholder
                 <div className={`w-3 h-3 border rounded flex items-center justify-center ${value.length === options.length ? `bg-[color:var(--ms-primary)] border-[color:var(--ms-primary)]` : 'border-gray-300'}`}>
                     {value.length === options.length && <div className="w-1.5 h-1.5 bg-white rounded-sm" />}
                 </div>
-                Select All
+                {t('graph.filterModal.selectAll')}
             </div>
             {options.map((option) => {
               const isSelected = value.includes(option.value);

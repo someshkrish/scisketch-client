@@ -1,12 +1,16 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/features/auth';
+import { useI18n } from '@/features/i18n';
 import { brand } from '@/theme/colors';
 import { CommandPaletteProvider, CommandPalette } from '@/features/commandPalette';
 
 export default function ProtectedAppLayout() {
     const location = useLocation();
     const { status, profile } = useAuth();
+    // t() returns the raw key until the translation bundle has loaded, and on a hard reload this screen shows
+    // before it has, so the text waits for the bundle (the spinner alone covers the gap).
+    const { t, loading: i18nLoading } = useI18n();
 
     // Only gate on the very first load (no profile yet) -- a later refreshSession() call
     // (e.g. after changing a password) also passes through 'loading' momentarily, and
@@ -20,7 +24,7 @@ export default function ProtectedAppLayout() {
                 <div className="flex items-center gap-3 px-5 py-4 rounded-2xl bg-white shadow-[0_18px_60px_rgba(0,0,0,0.08)]">
                     <Loader2 className="w-5 h-5 animate-spin" style={{ color: brand.primary }} />
                     <span className="text-sm font-medium" style={{ color: brand.primary }}>
-                        Restoring your session...
+                        {!i18nLoading && t('common.restoringSession')}
                     </span>
                 </div>
             </div>

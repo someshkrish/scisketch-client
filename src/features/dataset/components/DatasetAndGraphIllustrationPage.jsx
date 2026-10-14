@@ -567,9 +567,9 @@ const DatasetAndGraphWorkspace = () => {
     const now = Date.now();
     if (now - lastReadOnlyAlertRef.current < 2000) return; // don't spam on rapid repeated attempts
     lastReadOnlyAlertRef.current = now;
-    setNotification("You have view-only access — your changes can't be saved.");
+    setNotification(t('common.viewOnlyNotice'));
     setTimeout(() => setNotification(null), 3000);
-  }, []);
+  }, [t]);
   // Load/reset actions the page dispatches itself (never a user edit) always pass
   // through; every other action type is a genuine content edit and gets blocked.
   const BOOTSTRAP_ACTION_TYPES = useRef(new Set(['INIT_SHEETS', 'SET_SHEETS_DIRECT', 'CLEAR_DIRTY', 'CLEAR_DIRTY_IF_UNCHANGED', 'RESET'])).current;

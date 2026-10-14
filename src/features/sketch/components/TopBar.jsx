@@ -61,12 +61,12 @@ export default function TopNav({
     // ── Cloud icon ─────────────────────────────────────────────────────────
 
     const cloudLabel = syncStatus === 'syncing'
-        ? 'Syncing…'
+        ? t('sketch.topBar.syncing')
         : syncStatus === 'error'
-        ? 'Sync failed'
+        ? t('sketch.topBar.syncFailed')
         : syncStatus === 'auth-expired'
         ? t('sketch.sync.notSavedSignIn')
-        : 'Synced';
+        : t('sketch.topBar.synced');
 
     const cloudFailed = syncStatus === 'error' || syncStatus === 'auth-expired';
     const cloudColor = cloudFailed ? '#C0392B' : '#6B8F78';
@@ -163,7 +163,7 @@ export default function TopNav({
 
                     <div className="h-4 border-l border-gray-300 mx-3"></div>
 
-                    <Tooltip label="Undo">
+                    <Tooltip label={t('sketch.topBar.undo')}>
                         <button
                             onClick={onUndo}
                             disabled={!canUndo}
@@ -172,7 +172,7 @@ export default function TopNav({
                             <IoMdUndo size={18} />
                         </button>
                     </Tooltip>
-                    <Tooltip label="Redo">
+                    <Tooltip label={t('sketch.topBar.redo')}>
                         <button
                             onClick={onRedo}
                             disabled={!canRedo}
@@ -197,12 +197,12 @@ export default function TopNav({
                         style={{ background: '#23493E', color: '#FFFFFF' }}
                     >
                         <Globe size={14} />
-                        Publish
+                        {t('publish.icon.publish')}
                     </button>
                 )}
 
                 {onMethodsClick && (
-                    <Tooltip label="Adjustments for your methods section">
+                    <Tooltip label={t('export.methods.title')}>
                         <button
                             type="button"
                             onClick={onMethodsClick}
@@ -224,7 +224,7 @@ export default function TopNav({
                     style={{ background: '#FFFFFF', color: '#23493E' }}
                 >
                     <Download size={14} />
-                    Export
+                    {t('graph.report.export')}
                 </button>
 
                 <LanguageSwitcher menuAlign="end" iconOnly />
