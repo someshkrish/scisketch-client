@@ -49,19 +49,6 @@ export async function deleteDataset(backendId) {
     return res.json();
 }
 
-export async function uploadDatasetFile(file) {
-    const formData = new FormData();
-    formData.append('file', file);
-    const res = await fetch('/api/datasets/upload', {
-        method: 'POST',
-        body: formData,
-    });
-    if (!res.ok) {
-        throw new Error(`Failed to upload file (${res.status})`);
-    }
-    return res.json();
-}
-
 export async function saveAnalysis(datasetId, analysisData) {
     const res = await fetch(`/api/datasets/${datasetId}/analyses`, {
         method: 'POST',
