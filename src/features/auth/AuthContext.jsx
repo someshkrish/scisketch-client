@@ -71,6 +71,16 @@ export function AuthProvider({ children }) {
         }
     };
 
+    // A page that learned the session is dead (an autosave 401) and is being left calls this in the same tick
+    // as its navigation, so the destination's first render already sees 'anonymous' and ProtectedAppLayout
+    // redirects to /login instead of rendering a dashboard that can only 401. No network call: the server has
+    // already said so. Never call it merely on entering that state -- it would redirect the user off the page
+    // they are trying to keep.
+    const markSessionExpired = () => {
+        setProfile(null);
+        setStatus('anonymous');
+    };
+
     const value = useMemo(() => ({
         status,
         profile,
@@ -80,6 +90,7 @@ export function AuthProvider({ children }) {
         login,
         register,
         logout,
+        markSessionExpired,
     }), [status, profile, providers]);
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -53,7 +53,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     // is never briefly treated as authenticated (or vice versa) while AuthContext's
     // initial getMe() is still in flight.
     const navigate = useNavigate();
-    const { status } = useAuth();
+    const { status, markSessionExpired } = useAuth();
     const { t } = useI18n();
     const authResolved = status !== 'loading';
     const isAnonymous = status === 'anonymous';
@@ -387,9 +387,11 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         setIsDirty(false);
         const action = pendingLeaveRef.current;
         pendingLeaveRef.current = null;
+        // NV3 -- leaving on a known-expired session: tell the app so the destination redirects to /login at once.
+        if (authExpiredRef.current) markSessionExpired();
         setLeaveDialog({ visible: false, saving: false, saveError: false, authExpired: false });
         action?.();
-    }, [mode]);
+    }, [mode, markSessionExpired]);
 
     const handleRestoreRecovery = useCallback(() => {
         const offer = restoreOffer;

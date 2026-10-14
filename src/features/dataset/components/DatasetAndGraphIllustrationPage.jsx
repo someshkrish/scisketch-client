@@ -20,6 +20,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { registerUnsavedChangesGuard } from '@/utils/unsavedChangesGuard';
 import { API_ERROR_EVENT } from '@/utils/installApiErrorReporter';
 import { useI18n } from '@/features/i18n';
+import { useAuth } from '@/features/auth';
 import MountOnFirstOpen from '@/utils/MountOnFirstOpen';
 
 const AnalysisExportModal = lazy(() => import('@/features/export/components/AnalysisExportModal'));
@@ -488,6 +489,7 @@ const isItemInternal = (item) => {
 
 const DatasetAndGraphWorkspace = () => {
   const { t } = useI18n();
+  const { markSessionExpired } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const params = new URLSearchParams(location.search);
@@ -2077,9 +2079,11 @@ const DatasetAndGraphWorkspace = () => {
         dispatch({ type: 'CLEAR_DIRTY' });
         const action = pendingLeaveRef.current;
         pendingLeaveRef.current = null;
+        // NV3 -- leaving on a known-expired session: tell the app so the destination redirects to /login at once.
+        if (authExpiredRef.current) markSessionExpired();
         setLeaveDialog({ visible: false, saveError: false, authExpired: false });
         action?.();
-    }, [dispatch]);
+    }, [dispatch, markSessionExpired]);
 
     // ── Flush on unmount (DG2) ───────────────────────────────────────────────
     // The Back/forward buttons and in-app links unmount this page without going through the leave guard above.
@@ -2087,16 +2091,23 @@ const DatasetAndGraphWorkspace = () => {
     // Same-route view switches do not unmount. Anything the guard or Discard already handled is not dirty any more
     // (both clear datasetsRef synchronously), so nothing is sent twice. 5xx / network failures reach the user through
     // the app-level GlobalApiErrorToast; a 401 has no notification once the page is gone (see report).
+    const markSessionExpiredRef = useRef(markSessionExpired);
+    markSessionExpiredRef.current = markSessionExpired;
     useEffect(() => () => {
         const dirtySheets = datasetsRef.current.filter(s => s.dirty && s.id);
         if (dirtySheets.length === 0) return;
         datasetsRef.current = datasetsRef.current.map(s => (s.dirty ? { ...s, dirty: false } : s));
+        // NV3 -- already known expired (AS2): flag it now so the destination redirects to /login without rendering.
+        let markedExpired = false;
+        if (authExpiredRef.current) { markSessionExpiredRef.current(); markedExpired = true; }
         Promise.allSettled(dirtySheets.map(sheet => updateDataset(sheet.id, buildSheetPatch(sheet)))).then(results => {
             const failed = results.filter(r => r.status === 'rejected');
             failed.forEach(r => console.error('Flush on leave failed:', r.reason));
             // DG2b -- an expired session means the edits are gone and the page is already left, so tell the user once
             // (5xx / network failures already reach GlobalApiErrorToast through installApiErrorReporter).
             if (failed.some(r => r.reason?.status === 401)) {
+                // Not known beforehand (the 401 is the first news): the destination has rendered, so bounce it now.
+                if (!markedExpired) markSessionExpiredRef.current();
                 window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail: { status: 401, unsavedEdits: true, sessionExpired: true } }));
             }
         });
