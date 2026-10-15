@@ -54,7 +54,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     // initial getMe() is still in flight.
     const navigate = useNavigate();
     const { status, markSessionExpired } = useAuth();
-    const { t, loading: i18nLoading } = useI18n();
+    const { t } = useI18n();
     const authResolved = status !== 'loading';
     const isAnonymous = status === 'anonymous';
     const goToSignup = useCallback((reason, resumeAction) => {
@@ -733,8 +733,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 background: '#F4F5F0', fontFamily: 'Inter, sans-serif',
                 fontSize: '14px', color: '#5C7264',
             }}>
-                {/* t() is the raw key until the bundle loads; a hard reload can show this first, so wait for it */}
-                {!i18nLoading && t(mode === 'poster' ? 'sketch.loading.poster' : 'sketch.loading.illustration')}
+                {t(mode === 'poster' ? 'sketch.loading.poster' : 'sketch.loading.illustration')}
             </div>
         );
     }

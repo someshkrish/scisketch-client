@@ -5,6 +5,27 @@ import { runGuarded } from '@/utils/unsavedChangesGuard';
 const I18nContext = createContext(null);
 
 const STORAGE_KEY = 'scisketch:locale';
+// Last successfully fetched bundle per locale (best effort). Only ever a head start: the network fetch
+// always revalidates and replaces it, so the server stays the single source of the strings.
+const BUNDLE_CACHE_PREFIX = 'scisketch:i18n:bundle:';
+
+function readCachedBundle(code) {
+    try {
+        const raw = window.localStorage.getItem(BUNDLE_CACHE_PREFIX + code);
+        const parsed = raw ? JSON.parse(raw) : null;
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+function writeCachedBundle(code, data) {
+    try {
+        window.localStorage.setItem(BUNDLE_CACHE_PREFIX + code, JSON.stringify(data));
+    } catch {
+        // Quota or storage unavailable: the cache is only an optimisation.
+    }
+}
 
 /** Fixed, rarely-changing list -- mirrors TranslationCatalog.LOCALES on the server.
  * Kept here too (rather than only fetched via getLocales()) so the very first render,
@@ -48,21 +69,30 @@ export function I18nProvider({ children }) {
     // A setter exists (unlike a plain lazy useState) only for the one-time server-preference
     // reconciliation below -- everywhere else, locale changes via a full reload (setLocale),
     // which re-runs detectInitialLocale() on the next mount.
-    const [locale, setLocaleState] = useState(detectInitialLocale);
-    const [bundle, setBundle] = useState({});
+    // Seeded from the cached bundle of the detected locale, so a returning visitor has text on the first
+    // frame instead of waiting for the network (which still revalidates below).
+    const [initial] = useState(() => {
+        const code = detectInitialLocale();
+        return { code, bundle: readCachedBundle(code) };
+    });
+    const [locale, setLocaleState] = useState(initial.code);
+    const [bundle, setBundle] = useState(initial.bundle);
     const [loading, setLoading] = useState(true);
     const initialLoadRef = useRef(false);
+    // The locale whose bundle we want right now. A response for any other locale (the preference moved us
+    // while a fetch was in flight) is still cached but never applied.
+    const wantedLocaleRef = useRef(initial.code);
 
     const loadBundle = async (code) => {
-        setLoading(true);
         try {
             const data = await getBundle(code);
-            setBundle(data || {});
+            if (data) writeCachedBundle(code, data);
+            if (code === wantedLocaleRef.current) setBundle(data || {});
         } catch {
-            // Leave the previous bundle in place rather than blanking the UI on a
+            // Leave the current bundle in place rather than blanking the UI on a
             // transient network failure -- t() already falls back to the key itself.
         } finally {
-            setLoading(false);
+            if (code === wantedLocaleRef.current) setLoading(false);
         }
     };
 
@@ -78,11 +108,14 @@ export function I18nProvider({ children }) {
         initialLoadRef.current = true;
 
         (async () => {
-            // Reconcile against the signed-in user's server-persisted choice before the
-            // first bundle fetch, so a returning user on a *different* browser/device
-            // lands in their real language instead of flashing the locally-detected one
-            // first. A 401 (anonymous visitor) or any network hiccup just means "no
-            // server preference" -- silently keep whatever was locally detected.
+            // The detected locale's bundle starts downloading now, in parallel with the preference request,
+            // instead of after it (two sequential round trips were what left raw keys on screen).
+            document.documentElement.lang = locale;
+            loadBundle(locale);
+
+            // Reconcile against the signed-in user's server-persisted choice, so a returning user on a
+            // *different* browser/device lands in their real language. A 401 (anonymous visitor) or any
+            // network hiccup just means "no server preference" -- silently keep the locally-detected locale.
             let finalLocale = locale;
             try {
                 const pref = await getLanguagePreference();
@@ -92,16 +125,21 @@ export function I18nProvider({ children }) {
                 // Anonymous or offline -- fall through with the locally-detected locale.
             }
 
+            document.documentElement.lang = finalLocale;
             if (finalLocale !== locale) {
+                wantedLocaleRef.current = finalLocale;
                 setLocaleState(finalLocale);
                 try {
                     window.localStorage.setItem(STORAGE_KEY, finalLocale);
                 } catch {
                     // Best-effort persistence only.
                 }
+                // Never leave the wrong locale's text up: that locale's cache if there is one, else nothing
+                // (t() is blank until the bundle arrives). The earlier detected-locale response is ignored.
+                setBundle(readCachedBundle(finalLocale));
+                setLoading(true);
+                loadBundle(finalLocale);
             }
-            document.documentElement.lang = finalLocale;
-            loadBundle(finalLocale);
         })();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -132,7 +170,12 @@ export function I18nProvider({ children }) {
 
     const t = (key, params) => {
         const value = bundle[key];
-        if (value == null) return key;
+        if (value == null) {
+            // Nothing to show yet (first-ever load, no cached bundle): blank, never the raw key. Once the
+            // load has finished a missing key still returns the key so it stays visible to developers.
+            if (loading && Object.keys(bundle).length === 0) return '';
+            return key;
+        }
         return interpolate(value, params);
     };
 
