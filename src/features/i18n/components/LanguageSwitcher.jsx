@@ -16,7 +16,7 @@ import { useI18n } from '@/features/i18n/I18nContext';
  * this reason when left un-aligned).
  */
 export default function LanguageSwitcher({ menuAlign = 'end', buttonClassName = '', iconOnly = false }) {
-    const { locale, locales, setLocale } = useI18n();
+    const { locale, locales, setLocale, t } = useI18n();
     const [open, setOpen] = useState(false);
     const [position, setPosition] = useState({ top: 0, left: 0, width: 0 });
     const buttonRef = useRef(null);
@@ -81,8 +81,8 @@ export default function LanguageSwitcher({ menuAlign = 'end', buttonClassName = 
                 type="button"
                 onClick={() => setOpen(v => !v)}
                 className={buttonClassName}
-                aria-label={`Language: ${current.nativeName}`}
-                title={`Language: ${current.nativeName}`}
+                aria-label={t('common.language.label', { name: current.nativeName })}
+                title={t('common.language.label', { name: current.nativeName })}
                 style={iconOnly ? {
                     display: 'flex',
                     alignItems: 'center',
@@ -148,7 +148,7 @@ export default function LanguageSwitcher({ menuAlign = 'end', buttonClassName = 
                         textTransform: 'uppercase',
                         color: dashboard.placeholderText,
                     }}>
-                        Choose language
+                        {t('common.language.choose')}
                     </div>
                     {locales.map(l => {
                         const isSelected = l.code === locale;

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Command, Keyboard } from "lucide-react";
 import { FaLinux, FaWindows } from "react-icons/fa";
 import { ui } from "@/theme/colors";
+import { useI18n } from "@/features/i18n";
 
 const detectPlatform = () => {
   if (typeof navigator === "undefined") return "other";
@@ -25,39 +26,45 @@ const getIconForPlatform = (platform) => {
 };
 
 export default function ShortcutsHelp({ showRuler = false }) {
+  const { t } = useI18n();
   const [isOpen, setIsOpen] = useState(false);
   const [isButtonHovered, setIsButtonHovered] = useState(false);
   const platform = useMemo(() => detectPlatform(), []);
   const modifier = platform === "mac" ? "Cmd" : "Ctrl";
+  // Key names (V, Ctrl + Z, Esc, Enter, Delete / Backspace) stay as printed on the keyboard; the words that
+  // are not key names (Scroll, Click, Arrow, "or") and every section and action text go through t().
+  const scroll = t("sketch.shortcuts.key.scroll");
+  const arrow = t("sketch.shortcuts.key.arrow");
+  const or = t("sketch.shortcuts.key.or");
   const redoShortcut =
-    platform === "mac" ? "Cmd + Shift + Z (or Cmd + Y)" : "Ctrl + Y (or Ctrl + Shift + Z)";
+    platform === "mac" ? `Cmd + Shift + Z (${or} Cmd + Y)` : `Ctrl + Y (${or} Ctrl + Shift + Z)`;
 
   const shortcuts = [
-    { section: "Tools" },
-    { keys: "V", action: "Select tool" },
-    { keys: "P", action: "Toggle pencil tool" },
-    { keys: "B", action: "Toggle brush tool" },
-    { keys: "T", action: "Toggle text tool" },
-    { section: "Navigation" },
-    { keys: `${modifier} + Scroll`, action: "Zoom in / out" },
-    { keys: "Scroll", action: "Pan canvas" },
-    { section: "Edit" },
-    { keys: `${modifier} + Z`, action: "Undo" },
-    { keys: redoShortcut, action: "Redo" },
-    { keys: `${modifier} + G`, action: "Group selected object(s)" },
-    { keys: `${modifier} + Shift + G`, action: "Ungroup selected group" },
-    { keys: `${modifier} + D`, action: "Duplicate selected object(s)" },
-    { keys: "Delete / Backspace", action: "Delete selected object(s)" },
-    { section: "Selection & Movement" },
-    { keys: "←", action: "Move selected object(s) left by 1px" },
-    { keys: "→", action: "Move selected object(s) right by 1px" },
-    { keys: "↑", action: "Move selected object(s) up by 1px" },
-    { keys: "↓", action: "Move selected object(s) down by 1px" },
-    { keys: "Shift + Arrow", action: "Move selected object(s) by 10px" },
-    { section: "Brush" },
-    { keys: "Click", action: "Add brush point" },
-    { keys: "Enter", action: "Finish brush stroke" },
-    { keys: "Esc", action: "Clear selection / exit current mode" },
+    { section: t("sketch.shortcuts.section.tools") },
+    { keys: "V", action: t("sketch.shortcuts.action.select") },
+    { keys: "P", action: t("sketch.shortcuts.action.pencil") },
+    { keys: "B", action: t("sketch.shortcuts.action.brush") },
+    { keys: "T", action: t("sketch.shortcuts.action.text") },
+    { section: t("sketch.shortcuts.section.navigation") },
+    { keys: `${modifier} + ${scroll}`, action: t("sketch.shortcuts.action.zoom") },
+    { keys: scroll, action: t("sketch.shortcuts.action.pan") },
+    { section: t("sketch.shortcuts.section.edit") },
+    { keys: `${modifier} + Z`, action: t("sketch.topBar.undo") },
+    { keys: redoShortcut, action: t("sketch.topBar.redo") },
+    { keys: `${modifier} + G`, action: t("sketch.shortcuts.action.group") },
+    { keys: `${modifier} + Shift + G`, action: t("sketch.shortcuts.action.ungroup") },
+    { keys: `${modifier} + D`, action: t("sketch.shortcuts.action.duplicate") },
+    { keys: "Delete / Backspace", action: t("sketch.shortcuts.action.delete") },
+    { section: t("sketch.shortcuts.section.selectionMovement") },
+    { keys: "←", action: t("sketch.shortcuts.action.moveLeft") },
+    { keys: "→", action: t("sketch.shortcuts.action.moveRight") },
+    { keys: "↑", action: t("sketch.shortcuts.action.moveUp") },
+    { keys: "↓", action: t("sketch.shortcuts.action.moveDown") },
+    { keys: `Shift + ${arrow}`, action: t("sketch.shortcuts.action.moveBig") },
+    { section: t("sketch.shortcuts.section.brush") },
+    { keys: t("sketch.shortcuts.key.click"), action: t("sketch.shortcuts.action.brushAdd") },
+    { keys: "Enter", action: t("sketch.shortcuts.action.brushFinish") },
+    { keys: "Esc", action: t("sketch.shortcuts.action.escape") },
   ];
 
   return (
@@ -71,7 +78,7 @@ export default function ShortcutsHelp({ showRuler = false }) {
     >
       <button
         type="button"
-        aria-label="Show keyboard shortcuts"
+        aria-label={t("sketch.shortcuts.ariaLabel")}
         aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
         onMouseEnter={() => setIsButtonHovered(true)}
@@ -108,7 +115,7 @@ export default function ShortcutsHelp({ showRuler = false }) {
           className="text-xs font-semibold mb-2"
           style={{ color: ui.shortcutsPanelTitle }}
         >
-          Shortcuts
+          {t("sketch.shortcuts.title")}
         </div>
         <div className="space-y-1 text-xs" style={{ color: ui.shortcutsPanelText }}>
           {shortcuts.map((shortcut, i) =>
