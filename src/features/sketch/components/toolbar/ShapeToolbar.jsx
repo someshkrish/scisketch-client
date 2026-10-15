@@ -49,6 +49,7 @@ export const ShapeContextMenu = ({
   onClose,
   selectedShape,
   isInstanceSelected = false,
+  onEditMaster,
   onUpdateShape,
   onArrange,
   onFlip,
@@ -274,6 +275,13 @@ export const ShapeContextMenu = ({
             onClick={() => { safeCall(onAction, 'createSymbol'); onClose(); }}
           />
         )}
+        {onEditMaster && (
+          <MenuItem
+            icon={PenTool}
+            label={t('sketch.contextMenu.editMaster')}
+            onClick={() => { safeCall(onEditMaster); onClose(); }}
+          />
+        )}
         {isInstanceSelected && (
           <MenuItem
             icon={PenTool}
@@ -448,7 +456,7 @@ export const ShapeContextMenu = ({
 
         {/* ── Lock (single-object only -- handleUpdateShape doesn't support
              multi yet) / Delete (already multi-safe) ── */}
-        {!isMulti && (
+        {!isMulti && !onEditMaster && (
           <MenuItem
             icon={selectedShape?.properties?.locked ? Lock : Unlock}
             label={selectedShape?.properties?.locked ? t('sketch.contextMenu.unlock') : t('sketch.contextMenu.lock')}

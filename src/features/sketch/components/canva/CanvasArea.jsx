@@ -520,7 +520,16 @@ const CanvasArea = ({
    */
   const isEditBlockedByLock = useCallback((id, updateKeys) => {
     const sg = latestSceneGraphRef.current || activeSlide?.sceneGraph;
-    if (!sg || !isNodeLocked(sg, id)) return false;
+    if (!sg) return false;
+    // SC2b -- `locked` is lock-safe in general (it is how a user lock is toggled), but an instance child's lock is
+    // structural (BF2): outside an Edit-master session on its own instance, nothing may toggle it, whichever UI
+    // (toolbar, context menu, Layers icon) asks. Read from the ref so this callback cannot go stale; Edit-master's
+    // own unlock sweep and the exit relock do not come through here (they build the nodes directly).
+    if (updateKeys.includes('locked')) {
+      const owner = sg.nodes?.[id]?.properties?.symbolChildOf;
+      if (owner && owner !== editingMasterInstanceIdRef.current) return true;
+    }
+    if (!isNodeLocked(sg, id)) return false;
     return updateKeys.some((key) => !LOCK_SAFE_PROPERTY_KEYS.has(key));
   }, [activeSlide?.sceneGraph, LOCK_SAFE_PROPERTY_KEYS]);
 
@@ -4291,7 +4300,7 @@ const CanvasArea = ({
           );
         })()}
       </Stage>
-      {contextMenu && (selectedShape || selectedIds.length > 1) && <ShapeContextMenu position={contextMenu} onClose={() => setContextMenu(null)} selectedShape={selectedShape} isInstanceSelected={selectedTopLevelIds.length === 1 && !!activeSlide.sceneGraph?.nodes?.[selectedTopLevelIds[0]]?.properties?.symbolId} onUpdateShape={handleUpdateShape} onArrange={handleArrange} onFlip={handleFlip} onCrop={handleCrop} onAction={handleAction} />}
+      {contextMenu && (selectedShape || selectedIds.length > 1) && <ShapeContextMenu position={contextMenu} onClose={() => setContextMenu(null)} selectedShape={selectedShape} isInstanceSelected={selectedTopLevelIds.length === 1 && !!activeSlide.sceneGraph?.nodes?.[selectedTopLevelIds[0]]?.properties?.symbolId} onEditMaster={instanceChildOwnerId ? () => handleEnterEditMaster(instanceChildOwnerId) : null} onUpdateShape={handleUpdateShape} onArrange={handleArrange} onFlip={handleFlip} onCrop={handleCrop} onAction={handleAction} />}
       {showTransformPanel && selectedShape && <TransformPanel shape={selectedShape} position={frozenTransformPosRef.current} onUpdate={handleUpdateShape} onClose={() => setShowTransformPanel(false)} />}
       <MessageBoxPortal />
       </div>
