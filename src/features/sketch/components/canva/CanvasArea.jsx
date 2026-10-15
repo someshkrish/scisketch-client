@@ -2281,6 +2281,26 @@ const CanvasArea = ({
   const [selectionClientRect, setSelectionClientRect] = useState(null);
   const toolbarManualOffsetRef = useRef(null);
 
+  // SC2 (BF2) -- outside an Edit-master session, a symbol instance's children are structurally locked and the
+  // intended affordance is "Edit master", not Unlock or the geometry actions (which isEditBlockedByLock turns
+  // into no-ops, while `locked` itself is a lock-safe key and would silently unlock the child). When the
+  // selection's top-level ids are all children of the same instance (only reachable inside isolation: a normal
+  // click selects the instance itself, whose top-level id is the instance, not its children), this is that
+  // instance's id and the floating toolbar offers Edit master instead; otherwise null (plain groups, normal
+  // symbol selections, Edit-master sessions).
+  const instanceChildOwnerId = useMemo(() => {
+    if (editingMasterInstanceId || mode === 'poster' || !selectedTopLevelIds.length) return null;
+    const nodes = activeSlide?.sceneGraph?.nodes;
+    if (!nodes) return null;
+    const owners = new Set();
+    for (const id of selectedTopLevelIds) {
+      const node = nodes[id];
+      if (!node || !isInstanceChild(node)) return null;
+      owners.add(node.properties.symbolChildOf);
+    }
+    return owners.size === 1 ? Array.from(owners)[0] : null;
+  }, [editingMasterInstanceId, mode, selectedTopLevelIds, activeSlide?.sceneGraph]);
+
   // BF5 -- the floating toolbar (and BF3b's on-canvas name label) both need
   // the current selection's real screen-space rect, not just a "something
   // is selected" flag. Computed once here, from the Transformer, rather
@@ -3689,6 +3709,7 @@ const CanvasArea = ({
           onCrop={handleCrop}
           onAction={handleAction}
           onClose={() => {}}
+          onEditMaster={instanceChildOwnerId ? () => handleEnterEditMaster(instanceChildOwnerId) : null}
           avoidRect={showEditorPanel ? { left: EDITOR_PANEL_LEFT, right: EDITOR_PANEL_LEFT + EDITOR_PANEL_WIDTH } : null}
         />
       )}

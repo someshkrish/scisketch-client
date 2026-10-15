@@ -29,7 +29,8 @@ import {
   Palette,
   Star,
   PenTool,
-  GripVertical
+  GripVertical,
+  PencilRuler
 } from 'lucide-react';
 import { CONVERTIBLE_SHAPE_TYPES } from '@/utils';
 import { useI18n } from '@/features/i18n';
@@ -65,6 +66,7 @@ export const FloatingToolbar = ({
   onCrop,
   onAction,
   onClose,
+  onEditMaster,
   avoidRect
 }) => {
   const { t } = useI18n();
@@ -326,6 +328,20 @@ export const FloatingToolbar = ({
     }
   ].filter(Boolean);
 
+  // SC2 -- a symbol-instance child outside Edit-master (CanvasArea passes `onEditMaster` only then): the child
+  // is structurally locked, so the bar is just "Edit master" plus the More items that are valid for it (read-only
+  // or panel-opening ones: Favorite, Edit Panel, Copy). Lock/Unlock, the geometry items and the mutating More
+  // items (Cut, Duplicate, Paste, Delete, Convert to Path) are hidden.
+  const CHILD_MORE_IDS = ['favorite', 'edit', 'copy'];
+  const barItems = onEditMaster
+    ? [
+        { id: 'editMaster', icon: PencilRuler, label: t('sketch.contextMenu.editMaster'), action: () => onEditMaster() },
+        ...menuItems
+          .filter((item) => item.id === 'more')
+          .map((item) => ({ ...item, dropdown: item.dropdown.filter((sub) => CHILD_MORE_IDS.includes(sub.id)) })),
+      ]
+    : menuItems;
+
   // The bar itself. `interactive` false renders the invisible full-width measuring copy (no handlers, no
   // tooltips, no dropdowns); `isCompact` hides the visible labels but keeps each as aria-label + a Tooltip.
   const renderBar = (isCompact, interactive) => (
@@ -338,7 +354,7 @@ export const FloatingToolbar = ({
         <GripVertical size={14} />
       </div>
       <div className="w-[1px] h-5 bg-gray-200 mx-1" />
-      {menuItems.map((item, index) => {
+      {barItems.map((item, index) => {
         const Icon = item.icon;
         const showLabel = !item.hideLabel && !isCompact;
         const ariaLabel = item.hideLabel ? t('sketch.floatingToolbar.more') : item.label;
