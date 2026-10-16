@@ -9,6 +9,10 @@
       "destination": "https://scisketch-server.onrender.com/:path*"
     },
     {
+      "source": "/mcp",
+      "destination": "https://scisketch-server.onrender.com/mcp"
+    },
+    {
       "source": "/(.*)",
       "destination": "/"
     }
