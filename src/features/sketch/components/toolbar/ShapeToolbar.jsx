@@ -235,12 +235,16 @@ export const ShapeContextMenu = ({
         {/* ── Clipboard (single-object only for now) ── */}
         {!isMulti && (
           <>
-            <MenuItem
-              icon={Files}
-              label={t('common.duplicate')}
-              shortcut="⌘D"
-              onClick={() => { safeCall(onAction, 'duplicate'); onClose(); }}
-            />
+            {/* SC2c -- onEditMaster is set only for instance children outside Edit master, where the handlers
+                refuse these restructuring actions; don't offer what would silently do nothing. */}
+            {!onEditMaster && (
+              <MenuItem
+                icon={Files}
+                label={t('common.duplicate')}
+                shortcut="⌘D"
+                onClick={() => { safeCall(onAction, 'duplicate'); onClose(); }}
+              />
+            )}
             <MenuItem
               icon={Copy}
               label={t('sketch.contextMenu.copyStyle')}
@@ -260,7 +264,7 @@ export const ShapeContextMenu = ({
 
         {/* ── Arrange ── */}
         <div style={sectionLabel}>{t('sketch.contextMenu.arrange')}</div>
-        {isMulti && (
+        {isMulti && !onEditMaster && (
           <MenuItem
             icon={Group}
             label={t('sketch.contextMenu.group')}
@@ -268,7 +272,7 @@ export const ShapeContextMenu = ({
             onClick={() => { safeCall(onAction, 'group'); onClose(); }}
           />
         )}
-        {isMulti && !isInstanceSelected && (
+        {isMulti && !isInstanceSelected && !onEditMaster && (
           <MenuItem
             icon={Component}
             label={t('sketch.contextMenu.createSymbol')}
@@ -296,7 +300,7 @@ export const ShapeContextMenu = ({
             onClick={() => { safeCall(onAction, 'detachInstance'); onClose(); }}
           />
         )}
-        {isMulti && (
+        {isMulti && !onEditMaster && (
           <div style={{ position: 'relative' }}>
             <MenuItem
               label={t('sketch.contextMenu.boolean')}
@@ -460,7 +464,6 @@ export const ShapeContextMenu = ({
           <MenuItem
             icon={selectedShape?.properties?.locked ? Lock : Unlock}
             label={selectedShape?.properties?.locked ? t('sketch.contextMenu.unlock') : t('sketch.contextMenu.lock')}
-            shortcut="⇧⌘L"
             onClick={() => { safeCall(onAction, selectedShape?.properties?.locked ? 'unlock' : 'lock'); onClose(); }}
           />
         )}

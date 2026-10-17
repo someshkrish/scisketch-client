@@ -15,7 +15,7 @@ import { useI18n } from '@/features/i18n';
 
 function LayerRow({
   node, depth, index, siblingCount, isSelected, isCollapsed, sceneGraph,
-  onToggleCollapse, onSelect, onToggleVisible, onToggleLocked, onRename, onReorder,
+  onToggleCollapse, onSelect, onToggleVisible, onToggleLocked, onRename, onReorder, editingMasterInstanceId,
 }) {
   const { t } = useI18n();
   const [editing, setEditing] = useState(false);
@@ -23,6 +23,9 @@ function LayerRow({
   const isGroup = node.type === 'group';
   const visible = node.properties?.visible !== false;
   const locked = !!node.properties?.locked;
+  // SC2c -- an instance child's lock is structural (BF2): only Edit master on its own instance may change it, and
+  // the click is refused upstream (isEditBlockedByLock), so show the icon as disabled instead of a dead button.
+  const lockStructural = !!node.properties?.symbolChildOf && node.properties.symbolChildOf !== editingMasterInstanceId;
 
   const startEditing = () => { setDraft(nameForNode(node, sceneGraph, t)); setEditing(true); };
   const commitEditing = () => {
@@ -96,9 +99,14 @@ function LayerRow({
       </div>
 
       <button
-        className={`p-0.5 shrink-0 ${locked ? 'text-gray-600' : 'text-gray-300 hover:text-gray-600 hidden group-hover/row:block'}`}
-        title={locked ? t('editPanel.sharedHeader.unlock') : t('editPanel.sharedHeader.lockAction')}
-        onClick={(e) => { e.stopPropagation(); onToggleLocked(node.id, !locked); }}
+        className={lockStructural
+          ? 'p-0.5 shrink-0 text-gray-300 cursor-not-allowed'
+          : `p-0.5 shrink-0 ${locked ? 'text-gray-600' : 'text-gray-300 hover:text-gray-600 hidden group-hover/row:block'}`}
+        title={lockStructural
+          ? t('sketch.layersPanel.lockedByInstance')
+          : (locked ? t('editPanel.sharedHeader.unlock') : t('editPanel.sharedHeader.lockAction'))}
+        aria-disabled={lockStructural || undefined}
+        onClick={(e) => { e.stopPropagation(); if (lockStructural) return; onToggleLocked(node.id, !locked); }}
       >
         {locked ? <Lock size={12} /> : <Unlock size={12} />}
       </button>
@@ -138,6 +146,7 @@ function LayerTree({ sceneGraph, nodeIds, depth, ...rowProps }) {
           onToggleLocked={rowProps.onToggleLocked}
           onRename={rowProps.onRename}
           onReorder={rowProps.onReorder}
+          editingMasterInstanceId={rowProps.editingMasterInstanceId}
         />
         {isGroup && !collapsed && (node.children || []).length > 0 && (
           <LayerTree sceneGraph={sceneGraph} nodeIds={node.children} depth={depth + 1} {...rowProps} />
@@ -190,8 +199,8 @@ export default function LayersPanel({ sceneGraph, selectedIds, updateSelection, 
   }, [onUpdateNodeProperties]);
 
   const rowProps = useMemo(() => ({
-    selectedIds, collapsedIds, onToggleCollapse, onSelect, onToggleVisible, onToggleLocked, onRename, onReorder,
-  }), [selectedIds, collapsedIds, onToggleCollapse, onSelect, onToggleVisible, onToggleLocked, onRename, onReorder]);
+    selectedIds, collapsedIds, onToggleCollapse, onSelect, onToggleVisible, onToggleLocked, onRename, onReorder, editingMasterInstanceId,
+  }), [selectedIds, collapsedIds, onToggleCollapse, onSelect, onToggleVisible, onToggleLocked, onRename, onReorder, editingMasterInstanceId]);
 
   if (!sceneGraph) return null;
 

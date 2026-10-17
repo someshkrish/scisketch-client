@@ -145,6 +145,30 @@ const emitCanvasPerf = (eventName, payload) => {
 /** Module-scoped internal clipboard for copy/cut/paste (Phase 6e, audit C2). Not the system clipboard. */
 let internalClipboard = null;
 
+/**
+ * SC2c (BF2) -- true when any of `ids` is a symbol-instance child whose instance is not the one currently open in
+ * Edit master. Such a node is structurally locked: grouping it, turning it into a symbol, duplicating it or
+ * ungrouping it restructures the instance's materialized children, so the handlers refuse those actions up front
+ * (isEditBlockedByLock only guards property updates, not scene-graph restructuring). Takes the scene graph and the
+ * Edit-master instance id as arguments so the keyboard effect (ref-based, closure-stale-proof) and the menu handlers
+ * share one rule.
+ */
+const hasLockedInstanceChild = (sceneGraph, ids, editingInstanceId) => {
+  const nodes = sceneGraph?.nodes;
+  if (!nodes || !ids?.length) return false;
+  return ids.some((id) => {
+    const owner = nodes[id]?.properties?.symbolChildOf;
+    return !!owner && owner !== editingInstanceId;
+  });
+};
+
+/** SC2c -- the clipboard counterpart: copied instance-child data must not be pasted back as an orphaned "child". */
+const clipboardHasLockedInstanceChild = (clipboard, editingInstanceId) =>
+  !!clipboard?.some((clip) => {
+    const owner = clip.properties?.symbolChildOf;
+    return !!owner && owner !== editingInstanceId;
+  });
+
 const CanvasArea = ({
   sketchId = null,
   onRegisterImageImport,
@@ -1565,6 +1589,8 @@ const CanvasArea = ({
 
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'g') {
         e.preventDefault();
+        // SC2c -- grouping instance children would insert a group into the instance's materialized subtree.
+        if (hasLockedInstanceChild(slide.sceneGraph, selectedTopLevelIds, editingMasterInstanceIdRef.current)) return;
         if (ids.length >= 2) {
           const { sceneGraph: nextSg, newGroupId } = groupSelectedNodes(slide.sceneGraph, selectedTopLevelIds);
           if (nextSg) {
@@ -1577,7 +1603,7 @@ const CanvasArea = ({
 
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'g') {
         e.preventDefault();
-        if (selectedGroupId) {
+        if (selectedGroupId && !hasLockedInstanceChild(slide.sceneGraph, [selectedGroupId], editingMasterInstanceIdRef.current)) {
           const result = ungroupOneLevel(slide.sceneGraph, selectedGroupId);
           if (result?.sceneGraph) {
             pushSceneGraphUpdate(result.sceneGraph, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'ungroup' });
@@ -1589,6 +1615,8 @@ const CanvasArea = ({
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'd') {
         if (ids.length === 0 || mode === 'poster') return;
         e.preventDefault();
+        // SC2c -- a duplicate would carry `symbolChildOf` and land at the root as an orphaned instance child.
+        if (hasLockedInstanceChild(slide.sceneGraph, ids, editingMasterInstanceIdRef.current)) return;
 
         let nextSg = slide.sceneGraph;
         const duplicatedIds = [];
@@ -1656,6 +1684,8 @@ const CanvasArea = ({
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'v') {
         if (!internalClipboard?.length || mode === 'poster') return;
         e.preventDefault();
+        // SC2c -- same orphan problem as duplicate: pasted instance-child data would carry `symbolChildOf`.
+        if (clipboardHasLockedInstanceChild(internalClipboard, editingMasterInstanceIdRef.current)) return;
 
         let nextSg = slide.sceneGraph;
         const pastedIds = [];
@@ -2685,6 +2715,8 @@ const CanvasArea = ({
 
     const beforeSceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
     if (!beforeSceneGraph?.nodes) return;
+    // SC2c -- see the Cmd+D shortcut: no duplicating (orphaning) instance children outside Edit master.
+    if (hasLockedInstanceChild(beforeSceneGraph, selectedIds, editingMasterInstanceIdRef.current)) return;
 
     let nextSg = beforeSceneGraph;
     const duplicatedIds = [];
@@ -3107,6 +3139,8 @@ const CanvasArea = ({
       }
     } else if (action === 'group') {
       // Mirrors the Cmd+G shortcut's inline logic (~line 988), duplicated rather than shared -- see that handler's own closure.
+      // SC2c -- same refusal as the Cmd+G shortcut.
+      if (hasLockedInstanceChild(activeSlide.sceneGraph, selectedTopLevelIds, editingMasterInstanceIdRef.current)) return;
       if (selectedTopLevelIds.length >= 2) {
         const { sceneGraph: nextSg, newGroupId } = groupSelectedNodes(activeSlide.sceneGraph, selectedTopLevelIds);
         if (nextSg) {
@@ -3123,6 +3157,8 @@ const CanvasArea = ({
       // scene-graph transform (createSymbolFromNodes lifts the subtree into
       // sceneGraph.symbols and replaces it in place with an instance,
       // rather than just wrapping it in a plain group).
+      // SC2c -- lifting an instance's own children into a new symbol would nest one inside the instance.
+      if (hasLockedInstanceChild(activeSlide.sceneGraph, selectedTopLevelIds, editingMasterInstanceIdRef.current)) return;
       if (selectedTopLevelIds.length >= 1) {
         const result = createSymbolFromNodes(activeSlide.sceneGraph, selectedTopLevelIds);
         if (result?.sceneGraph) {
@@ -3146,7 +3182,7 @@ const CanvasArea = ({
         }
       }
     } else if (action === 'ungroup') {
-      if (selectedGroupId) {
+      if (selectedGroupId && !hasLockedInstanceChild(activeSlide.sceneGraph, [selectedGroupId], editingMasterInstanceIdRef.current)) {
         const result = ungroupOneLevel(activeSlide.sceneGraph, selectedGroupId);
         if (result?.sceneGraph) {
           pushSceneGraphUpdate(result.sceneGraph, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: 'ungroup' });
@@ -3181,6 +3217,7 @@ const CanvasArea = ({
       }
     } else if (action === 'paste') {
       if (!internalClipboard?.length) return;
+      if (clipboardHasLockedInstanceChild(internalClipboard, editingMasterInstanceIdRef.current)) return;
       const baseSceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
       let nextSg = baseSceneGraph;
       const pastedIds = [];
