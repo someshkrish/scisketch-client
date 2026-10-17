@@ -198,7 +198,7 @@ export function placeInstance(sceneGraph, symbolId, x, y, options = {}) {
   const parentNode = sceneGraph.nodes[parentId];
   if (!parentNode) return null;
 
-  const materialized = buildMaterializedInstance(sceneGraph, symbolId, instanceId, { x, y, rotation: options.rotation, scaleX: options.scaleX, scaleY: options.scaleY });
+  const materialized = buildMaterializedInstance(sceneGraph, symbolId, instanceId, { x, y, rotation: options.rotation, scaleX: options.scaleX, scaleY: options.scaleY, slotOverrides: options.slotOverrides });
   if (!materialized) return null;
   materialized[instanceId] = { ...materialized[instanceId], parent: parentId };
 

@@ -3,6 +3,7 @@ import { Stage, Layer, Rect, Transformer, Group, Line, Circle, Text, Path } from
 import { ShapeContextMenu, TransformPanel, FloatingToolbar, SelectionLabel } from '../toolbar';
 import { ResizeTooltip, useMessageBox } from '@/components/ui';
 import { useI18n } from '@/features/i18n';
+import { duplicateNodes, pasteDescriptors, removeNodesWithSubtrees, snapshotSelection } from '@/utils/ClipboardUtils';
 import {
   KonvaShapeRenderer,
   sceneGraphToRenderTree,
@@ -162,13 +163,6 @@ const hasLockedInstanceChild = (sceneGraph, ids, editingInstanceId) => {
   });
 };
 
-/** SC2c -- the clipboard counterpart: copied instance-child data must not be pasted back as an orphaned "child". */
-const clipboardHasLockedInstanceChild = (clipboard, editingInstanceId) =>
-  !!clipboard?.some((clip) => {
-    const owner = clip.properties?.symbolChildOf;
-    return !!owner && owner !== editingInstanceId;
-  });
-
 const CanvasArea = ({
   sketchId = null,
   onRegisterImageImport,
@@ -263,6 +257,8 @@ const CanvasArea = ({
   // setState call, which matters because handleExitEditMaster clears editing
   // state and then immediately calls pushSceneGraphUpdate in the same tick.
   const editingMasterInstanceIdRef = useRef(null);
+  // SC4 -- latest runClipboardOp (defined below the message box), reachable from the keydown effect and memoized handlers.
+  const clipboardOpRef = useRef(null);
   const editMasterHistoryStartRef = useRef(null);
   const [isSelecting, setIsSelecting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -1612,105 +1608,26 @@ const CanvasArea = ({
         }
       }
 
+      // SC4 -- duplicate / copy / cut / paste all run on the selection's top-level ids through one core
+      // (utils/ClipboardUtils.js via runClipboardOp), so a group or symbol instance is copied whole.
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'd') {
         if (ids.length === 0 || mode === 'poster') return;
         e.preventDefault();
-        // SC2c -- a duplicate would carry `symbolChildOf` and land at the root as an orphaned instance child.
-        if (hasLockedInstanceChild(slide.sceneGraph, ids, editingMasterInstanceIdRef.current)) return;
-
-        let nextSg = slide.sceneGraph;
-        const duplicatedIds = [];
-
-        ids.forEach((id) => {
-          const node = nextSg.nodes[id];
-          if (!node || node.type === 'root' || node.type === 'group') return;
-
-          const duplicateShape = {
-            id: `${node.type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            type: node.type,
-            x: (node.transform?.x || 0) + 24,
-            y: (node.transform?.y || 0) + 24,
-            rotation: node.transform?.rotation || 0,
-            scaleX: node.transform?.scaleX || 1,
-            scaleY: node.transform?.scaleY || 1,
-            ...node.properties,
-            // BF2 (D5) -- duplicate is allowed on a locked node, but it
-            // must produce an independent, unlocked copy, not another
-            // locked one. Found live: Cmd+D on a locked shape silently
-            // created a second locked shape (draggable: false on both).
-            locked: false,
-          };
-
-          nextSg = addNodeToSceneGraph(nextSg, duplicateShape);
-          duplicatedIds.push(duplicateShape.id);
-        });
-
-        if (!duplicatedIds.length) return;
-
-        pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'duplicate' });
-        updateSelection((selectionState) => selectionState.set(duplicatedIds));
+        clipboardOpRef.current?.('duplicate', slide.sceneGraph);
         return;
       }
 
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'x')) {
         if (ids.length === 0 || mode === 'poster') return;
         e.preventDefault();
-        const isCut = e.key.toLowerCase() === 'x';
-
-        const copiedNodes = ids
-          .map((id) => slide.sceneGraph.nodes[id])
-          .filter((node) => node && node.type !== 'root' && node.type !== 'group');
-        if (!copiedNodes.length) return;
-        internalClipboard = copiedNodes.map((node) => ({
-          type: node.type,
-          transform: { ...node.transform },
-          properties: { ...node.properties },
-        }));
-
-        if (isCut) {
-          // BF2 -- cut is delete-with-a-clipboard-copy; the copy above is
-          // harmless (a locked shape's data can still be read), but the
-          // removal has to follow the exact same rule as a plain Delete.
-          const cuttableIds = ids.filter((id) => !isNodeLocked(slide.sceneGraph, id));
-          if (cuttableIds.length > 0) {
-            const nextSg = cuttableIds.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), slide.sceneGraph);
-            pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'cut' });
-            updateSelection((s) => { cuttableIds.forEach((id) => s.remove(id)); });
-          }
-        }
+        clipboardOpRef.current?.(e.key.toLowerCase() === 'x' ? 'cut' : 'copy', slide.sceneGraph);
         return;
       }
 
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'v') {
         if (!internalClipboard?.length || mode === 'poster') return;
         e.preventDefault();
-        // SC2c -- same orphan problem as duplicate: pasted instance-child data would carry `symbolChildOf`.
-        if (clipboardHasLockedInstanceChild(internalClipboard, editingMasterInstanceIdRef.current)) return;
-
-        let nextSg = slide.sceneGraph;
-        const pastedIds = [];
-        internalClipboard.forEach((clip) => {
-          const pastedShape = {
-            id: `${clip.type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            type: clip.type,
-            x: (clip.transform?.x || 0) + 24,
-            y: (clip.transform?.y || 0) + 24,
-            rotation: clip.transform?.rotation || 0,
-            scaleX: clip.transform?.scaleX || 1,
-            scaleY: clip.transform?.scaleY || 1,
-            ...clip.properties,
-            // BF2 (D5) -- same reasoning as duplicate: a paste of a
-            // locked shape's clipboard data must not recreate a second
-            // locked shape.
-            locked: false,
-          };
-          nextSg = addNodeToSceneGraph(nextSg, pastedShape);
-          pastedIds.push(pastedShape.id);
-        });
-
-        if (!pastedIds.length) return;
-        pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'paste' });
-        updateSelection((selectionState) => selectionState.set(pastedIds));
+        clipboardOpRef.current?.('paste', slide.sceneGraph);
         return;
       }
 
@@ -2712,48 +2629,8 @@ const CanvasArea = ({
 
   const handleDuplicateSelection = useCallback(() => {
     if (!selectedIds.length) return;
-
-    const beforeSceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
-    if (!beforeSceneGraph?.nodes) return;
-    // SC2c -- see the Cmd+D shortcut: no duplicating (orphaning) instance children outside Edit master.
-    if (hasLockedInstanceChild(beforeSceneGraph, selectedIds, editingMasterInstanceIdRef.current)) return;
-
-    let nextSg = beforeSceneGraph;
-    const duplicatedIds = [];
-
-    selectedIds.forEach((id) => {
-      const node = beforeSceneGraph.nodes[id];
-      if (!node || node.type === 'root' || node.type === 'group') return;
-
-      const duplicateShape = {
-        id: `${node.type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        type: node.type,
-        x: (node.transform?.x || 0) + 24,
-        y: (node.transform?.y || 0) + 24,
-        rotation: node.transform?.rotation || 0,
-        scaleX: node.transform?.scaleX || 1,
-        scaleY: node.transform?.scaleY || 1,
-        ...node.properties,
-        // BF2 (D5) -- duplicate must produce an independent, unlocked
-        // copy even when the source is locked (see the identical fix on
-        // the Cmd+D keyboard-shortcut path above, which is where this
-        // was actually caught live).
-        locked: false,
-      };
-
-      nextSg = addNodeToSceneGraph(nextSg, duplicateShape);
-      duplicatedIds.push(duplicateShape.id);
-    });
-
-    if (!duplicatedIds.length) return;
-
-    pushSceneGraphUpdate(nextSg, {
-      trackHistory: true,
-      historyBeforeSceneGraph: beforeSceneGraph,
-      historyLabel: 'duplicate',
-    });
-    updateSelection((selectionState) => selectionState.set(duplicatedIds));
-  }, [selectedIds, activeSlide.sceneGraph, pushSceneGraphUpdate, updateSelection]);
+    clipboardOpRef.current?.('duplicate', latestSceneGraphRef.current || activeSlide.sceneGraph);
+  }, [selectedIds, activeSlide.sceneGraph]);
 
   // Phase 8a: replace convertible primitives (or the primitives inside a compound
   // shape's Group, one path per visually distinct sub-element) with real editable
@@ -3191,56 +3068,10 @@ const CanvasArea = ({
       }
     } else if (action === 'cut' || action === 'copyObject') {
       if (selectedIds.length === 0) return;
-      const baseSceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
-      const copiedNodes = selectedIds
-        .map((id) => baseSceneGraph.nodes[id])
-        .filter((node) => node && node.type !== 'root' && node.type !== 'group');
-      if (!copiedNodes.length) return;
-      internalClipboard = copiedNodes.map((node) => ({
-        type: node.type,
-        transform: { ...node.transform },
-        properties: { ...node.properties },
-      }));
-
-      if (action === 'cut') {
-        // BF2 -- fourth independent removal path (menu Cut, distinct from
-        // the keyboard-shortcut Cut above, Delete-key, handleAction's own
-        // 'delete' branch, and EditorPanel's inline onDelete). Same rule:
-        // the clipboard copy above already ran for every selected id
-        // (harmless), only the removal is refused for locked ones.
-        const cuttableIds = selectedIds.filter((id) => !isNodeLocked(baseSceneGraph, id));
-        if (cuttableIds.length > 0) {
-          const nextSg = cuttableIds.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), baseSceneGraph);
-          pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: 'cut' });
-          updateSelection((s) => { cuttableIds.forEach((id) => s.remove(id)); });
-        }
-      }
+      clipboardOpRef.current?.(action === 'cut' ? 'cut' : 'copy', latestSceneGraphRef.current || activeSlide.sceneGraph);
     } else if (action === 'paste') {
       if (!internalClipboard?.length) return;
-      if (clipboardHasLockedInstanceChild(internalClipboard, editingMasterInstanceIdRef.current)) return;
-      const baseSceneGraph = latestSceneGraphRef.current || activeSlide.sceneGraph;
-      let nextSg = baseSceneGraph;
-      const pastedIds = [];
-      internalClipboard.forEach((clip) => {
-        const pastedShape = {
-          id: `${clip.type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          type: clip.type,
-          x: (clip.transform?.x || 0) + 24,
-          y: (clip.transform?.y || 0) + 24,
-          rotation: clip.transform?.rotation || 0,
-          scaleX: clip.transform?.scaleX || 1,
-          scaleY: clip.transform?.scaleY || 1,
-          ...clip.properties,
-          // BF2 (D5) -- same as the keyboard-shortcut paste above.
-          locked: false,
-        };
-        nextSg = addNodeToSceneGraph(nextSg, pastedShape);
-        pastedIds.push(pastedShape.id);
-      });
-
-      if (!pastedIds.length) return;
-      pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: 'paste' });
-      updateSelection((selectionState) => selectionState.set(pastedIds));
+      clipboardOpRef.current?.('paste', latestSceneGraphRef.current || activeSlide.sceneGraph);
     } else if (['selectAll', 'favorite', 'copy', 'ai'].includes(action)) {
       console.warn(`Action ${action} not implemented yet`);
     } else if (action === 'add-layout') {
@@ -3731,6 +3562,47 @@ const CanvasArea = ({
   };
 
   const { MessageBoxPortal, showMessage } = useMessageBox();
+
+  // SC4 -- the single entry for duplicate / copy / cut / paste (shortcuts and context menu). The scene-graph work is
+  // in ClipboardUtils; this wrapper owns the guard feedback, history entry and selection update.
+  const runClipboardOp = (op, baseSceneGraph) => {
+    if (!baseSceneGraph?.nodes) return;
+    const editingId = editingMasterInstanceIdRef.current;
+    const topIds = selectedTopLevelIds;
+    const notify = (key, params) => showMessage({ type: 'info', message: t(key, params) });
+
+    if (op !== 'paste') {
+      if (!topIds.length) return;
+      // SC2c -- an instance's children are structurally locked outside Edit master.
+      if (hasLockedInstanceChild(baseSceneGraph, topIds, editingId)) {
+        notify('sketch.symbol.editMasterToChange');
+        return;
+      }
+    }
+
+    if (op === 'copy' || op === 'cut') {
+      const descriptors = snapshotSelection(baseSceneGraph, topIds);
+      if (!descriptors.length) return;
+      internalClipboard = descriptors;
+      if (op === 'cut') {
+        // BF2 -- cut is delete-with-a-clipboard-copy; the removal follows the same lock rule as a plain Delete.
+        const cuttableIds = topIds.filter((id) => !isNodeLocked(baseSceneGraph, id));
+        if (!cuttableIds.length) return;
+        pushSceneGraphUpdate(removeNodesWithSubtrees(baseSceneGraph, cuttableIds), { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: 'cut' });
+        updateSelection((sel) => sel.clear());
+      }
+      return;
+    }
+
+    const result = op === 'duplicate'
+      ? duplicateNodes(baseSceneGraph, topIds)
+      : pasteDescriptors(baseSceneGraph, internalClipboard || []);
+    if (result.skipped.length) notify('sketch.clipboard.symbolMissing', { count: result.skipped.length });
+    if (!result.newIds.length) return;
+    pushSceneGraphUpdate(result.sceneGraph, { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: op });
+    updateSelection((sel) => sel.set(result.newIds));
+  };
+  clipboardOpRef.current = runClipboardOp;
 
   return (
     <>

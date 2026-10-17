@@ -232,19 +232,21 @@ export const ShapeContextMenu = ({
       {/* Main menu */}
       <div ref={menuRef} style={menuContainerStyle}>
 
-        {/* ── Clipboard (single-object only for now) ── */}
+        {/* ── Clipboard ── */}
+        {/* SC2c -- onEditMaster is set only for instance children outside Edit master, where the handlers
+            refuse these restructuring actions; don't offer what would only show a notice. SC4 -- Duplicate
+            works on the whole selection (a group or symbol instance is "multi" here, being several leaves). */}
+        {!onEditMaster && (
+          <MenuItem
+            icon={Files}
+            label={t('common.duplicate')}
+            shortcut="⌘D"
+            onClick={() => { safeCall(onAction, 'duplicate'); onClose(); }}
+          />
+        )}
+        {isMulti && !onEditMaster && <div style={divider} />}
         {!isMulti && (
           <>
-            {/* SC2c -- onEditMaster is set only for instance children outside Edit master, where the handlers
-                refuse these restructuring actions; don't offer what would silently do nothing. */}
-            {!onEditMaster && (
-              <MenuItem
-                icon={Files}
-                label={t('common.duplicate')}
-                shortcut="⌘D"
-                onClick={() => { safeCall(onAction, 'duplicate'); onClose(); }}
-              />
-            )}
             <MenuItem
               icon={Copy}
               label={t('sketch.contextMenu.copyStyle')}
