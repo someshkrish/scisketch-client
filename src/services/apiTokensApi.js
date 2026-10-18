@@ -13,10 +13,16 @@ async function apiError(res, message) {
     return err;
 }
 
-export async function listApiTokens() {
+/** Hand-made tokens and the apps the user approved through OAuth: `{ tokens, apps }`. */
+export async function listApiAccess() {
     const res = await fetch(BASE, { credentials: 'include' });
-    if (!res.ok) throw await apiError(res, 'Failed to load API tokens');
-    return (await res.json()).tokens || [];
+    if (!res.ok) throw await apiError(res, 'Failed to load API access');
+    const body = await res.json();
+    return { tokens: body.tokens || [], apps: body.apps || [] };
+}
+
+export async function listApiTokens() {
+    return (await listApiAccess()).tokens;
 }
 
 /** The scope catalogue: [{ scope, group, destructive }]. */
@@ -38,6 +44,7 @@ export async function createApiToken({ name, scopes, expiresInDays, orgId }) {
     return res.json();
 }
 
+/** Revokes a hand-made token or disconnects an approved app: both are one record on the server. */
 export async function revokeApiToken(id) {
     const res = await fetch(`${BASE}/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'include' });
     if (!res.ok) throw await apiError(res, 'Failed to revoke API token');

@@ -10,6 +10,7 @@ export * from './ResizeTooltip';
 export { default as ShortcutsHelp } from './ShortcutsHelp';
 export * from './ToolTip';
 export { default as ConfirmDialog } from './ConfirmDialog';
+export { default as CheckRow } from './CheckRow';
 export { default as PageLoader } from './PageLoader';
 export { default as ErrorBoundary, isChunkLoadError } from './ErrorBoundary';
 export { default as IconTaxonomyFields } from './IconTaxonomyFields';

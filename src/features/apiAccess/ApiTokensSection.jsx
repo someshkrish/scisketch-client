@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { KeyRound, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import AppLogo from '@/features/oauth/AppLogo';
 import { brand, dashboard } from '@/theme/colors';
 import { useI18n } from '@/features/i18n';
 import { useOrganization } from '@/features/organization';
-import { listApiTokens, listApiTokenScopes, createApiToken, revokeApiToken } from '@/services';
+import { listApiAccess, listApiTokenScopes, createApiToken, revokeApiToken } from '@/services';
 import { ConfirmDialog, CustomDropdown, MultiSelectDropdown, MessageBox } from '@/components/ui';
 import TokenReveal from './TokenReveal';
 import { PRESET_ORDER, EXPIRY_CHOICES, DEFAULT_EXPIRY_DAYS, scopesForPreset } from './tokenPresets';
@@ -35,6 +36,7 @@ export default function ApiTokensSection() {
     const { workspaces, activeOrgId } = useOrganization();
 
     const [tokens, setTokens] = useState([]);
+    const [apps, setApps] = useState([]);
     const [catalogue, setCatalogue] = useState([]);
     const [loadFailed, setLoadFailed] = useState(false);
     const [notice, setNotice] = useState(null);
@@ -51,11 +53,14 @@ export default function ApiTokensSection() {
     const [created, setCreated] = useState(null); // { token, secret } -- the one-time reveal
     const [revokeTarget, setRevokeTarget] = useState(null);
     const [revoking, setRevoking] = useState(false);
+    const [disconnectTarget, setDisconnectTarget] = useState(null);
+    const [disconnecting, setDisconnecting] = useState(false);
 
     const refresh = async () => {
         try {
-            const [list, scopeList] = await Promise.all([listApiTokens(), listApiTokenScopes()]);
-            setTokens(list);
+            const [access, scopeList] = await Promise.all([listApiAccess(), listApiTokenScopes()]);
+            setTokens(access.tokens);
+            setApps(access.apps);
             setCatalogue(scopeList);
             setLoadFailed(false);
         } catch {
@@ -132,6 +137,21 @@ export default function ApiTokensSection() {
         } finally {
             setRevoking(false);
             setRevokeTarget(null);
+        }
+    };
+
+    const confirmDisconnect = async () => {
+        if (!disconnectTarget) return;
+        setDisconnecting(true);
+        try {
+            await revokeApiToken(disconnectTarget.id);
+            setNotice({ type: 'success', key: 'apiAccess.disconnected' });
+            await refresh();
+        } catch {
+            setNotice({ type: 'error', key: 'apiAccess.revokeFailed' });
+        } finally {
+            setDisconnecting(false);
+            setDisconnectTarget(null);
         }
     };
 
@@ -280,6 +300,65 @@ export default function ApiTokensSection() {
                     {t('apiAccess.create')}
                 </button>
             </div>
+
+            <div style={{ borderTop: `1px solid ${brand.border}`, padding: '16px 24px 4px' }}>
+                <div style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 700, fontSize: '13.5px', color: dashboard.sectionTitle }}>
+                    {t('apiAccess.connectedApps')}
+                </div>
+                <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '11.5px', color: dashboard.sectionSubtitle, marginTop: '2px' }}>
+                    {t('apiAccess.connectedAppsHint')}
+                </div>
+            </div>
+            {!loadFailed && apps.length === 0 && (
+                <div style={{ padding: '10px 24px 16px', fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: dashboard.sectionSubtitle }}>
+                    {t('apiAccess.connectedEmpty')}
+                </div>
+            )}
+            {apps.map((app) => (
+                <div
+                    key={app.id}
+                    style={{ display: 'flex', alignItems: 'center', gap: '14px', padding: '14px 24px', borderBottom: `1px solid ${brand.border}` }}
+                >
+                    <AppLogo clientId={app.clientId} hosts={app.redirectHosts} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '13.5px', color: dashboard.sectionTitle }}>
+                            {app.name}
+                        </span>
+                        <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '11.5px', color: dashboard.sectionSubtitle, marginTop: '2px' }}>
+                            {app.orgName} · {app.scopes.map(scopeLabel).join(', ')}
+                        </div>
+                        <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '11.5px', color: dashboard.sectionSubtitle, marginTop: '2px' }}>
+                            {t('apiAccess.connectedSince', { date: formatDate(app.createdAt) })}
+                            {' · '}
+                            {app.lastUsedAt
+                                ? t('apiAccess.lastUsed', { date: formatDate(app.lastUsedAt) })
+                                : t('apiAccess.neverUsed')}
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setDisconnectTarget(app)}
+                        title={t('apiAccess.disconnect')}
+                        aria-label={t('apiAccess.disconnect')}
+                        style={{ background: 'transparent', border: `1px solid ${brand.border}`, borderRadius: '9px', padding: '7px', cursor: 'pointer', display: 'flex' }}
+                    >
+                        <Trash2 size={14} color="#B91C1C" />
+                    </button>
+                </div>
+            ))}
+
+            <ConfirmDialog
+                visible={!!disconnectTarget}
+                variant="warning"
+                title={t('apiAccess.disconnectConfirmTitle', { name: disconnectTarget?.name })}
+                message={t('apiAccess.disconnectConfirmMessage')}
+                saving={disconnecting}
+                onBackdropClick={() => !disconnecting && setDisconnectTarget(null)}
+                actions={[
+                    { label: t('common.cancel'), variant: 'secondary', onClick: () => setDisconnectTarget(null) },
+                    { label: t('apiAccess.disconnect'), variant: 'danger', onClick: confirmDisconnect },
+                ]}
+            />
 
             <ConfirmDialog
                 visible={createOpen}

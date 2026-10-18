@@ -26,6 +26,12 @@ This folder contains reusable primitives used across canvas settings and dataset
 	- Menu items may carry a one-line `description` shown under the label.
 - Used by: account settings (disconnect, preferred slides provider), slides Play (connect / choose drive), cloud folder dialogs (`features/cloud/GoogleFolderChoice.jsx` groups "create new" / "choose existing" in a dropdown action).
 
+### `CheckRow.jsx`
+- One labelled tick box in a list of choices. A real (visually hidden) checkbox underneath, drawn in the brand colours.
+- Props: `checked`, `onChange(nextChecked)`, `label`, `description` (optional second line), `disabled`.
+- Use it for short lists of independent yes/no choices (e.g. the permissions on the OAuth consent screen). For a long list or a compact form field use `MultiSelectDropdown` instead.
+- Used by: `features/oauth/OAuthConsentPage.jsx`.
+
 ### `Pagination.jsx`
 - Page controls for a **server-paginated** list (Spring `Page`): "1-12 of 34" label, previous/next, and a numbered window (first, last and the neighbours of the current page, "..." for longer gaps).
 - Props: `page` (0-based, the same index the API takes), `totalPages`, `totalElements`, `pageSize`, `onPageChange(page)`, `compact` (panels/popups), `disabled` (while loading). Renders nothing when `totalPages` is 0 and only the label when there is one page.

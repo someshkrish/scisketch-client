@@ -28,6 +28,7 @@ const AccountSettingsPage = lazy(() => import('@/pages/AccountSettingsPage'));
 const JoinRequestReviewPage = lazy(() => import('@/pages/JoinRequestReviewPage'));
 const ShareLinkRedirectPage = lazy(() => import('@/pages/ShareLinkRedirectPage'));
 const VerifyPage = lazy(() => import('@/pages/VerifyPage'));
+const OAuthConsentPage = lazy(() => import('@/features/oauth/OAuthConsentPage'));
 const DatasetAndGraphIllustrationPage = lazy(() => import('@/features/dataset/components/DatasetAndGraphIllustrationPage'));
 
 function App() {
@@ -57,6 +58,8 @@ function App() {
                 <Route element={<ProtectedAppLayout />}>
                     {/* No DashboardLayout chrome — a pre-app entry screen, same spirit as /login */}
                     <Route path="/workspaces" element={<WorkspacePickerPage />} />
+                    {/* OAuth consent: an app (extension, Claude, ChatGPT...) asks to use the account. */}
+                    <Route path="/oauth/authorize" element={<OAuthConsentPage />} />
                     {/* Share-link landing -- resolves the token then immediately redirects,
                         so it needs no dashboard chrome of its own either. */}
                     <Route path="/l/:token" element={<ShareLinkRedirectPage />} />
