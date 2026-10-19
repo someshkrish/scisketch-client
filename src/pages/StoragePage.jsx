@@ -18,6 +18,7 @@ const CATEGORY_META = {
     PROTEIN: { labelKey: 'storage.category.proteinRenders.label', descriptionKey: 'storage.category.proteinRenders.description', Icon: Dna },
     UPLOAD: { labelKey: 'storage.category.otherUploads.label', descriptionKey: 'storage.category.otherUploads.description', Icon: FileText },
     REVISION: { labelKey: 'storage.category.revisions.label', descriptionKey: 'storage.category.revisions.description', Icon: Bookmark },
+    NOTE_FILE: { labelKey: 'storage.category.noteFiles.label', descriptionKey: 'storage.category.noteFiles.description', Icon: FileText },
 };
 const FALLBACK_META = { labelKey: 'storage.category.other.label', descriptionKey: null, Icon: FileText };
 const STORAGE_GRADIENT = 'linear-gradient(90deg, rgba(45,74,62,0.95) 0%, rgba(47,143,106,0.88) 55%, rgba(111,207,151,0.8) 100%)';

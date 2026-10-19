@@ -1,6 +1,6 @@
 import {
     HelpCircle, Database, ShieldCheck, LayoutTemplate,
-    PenTool, Image, BarChart2, Building2, Users,
+    PenTool, Image, BarChart2, Building2, Users, NotebookPen,
 } from 'lucide-react';
 
 /**
@@ -13,6 +13,7 @@ import {
  */
 
 export const FOOTER_ITEMS = [
+    { id: 'notes', icon: NotebookPen, labelKey: 'nav.notes', path: '/dashboard/notes' },
     { id: 'help', icon: HelpCircle, labelKey: 'nav.helpCenter', path: '/dashboard/support' },
 ];
 

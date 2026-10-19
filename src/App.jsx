@@ -29,6 +29,7 @@ const JoinRequestReviewPage = lazy(() => import('@/pages/JoinRequestReviewPage')
 const ShareLinkRedirectPage = lazy(() => import('@/pages/ShareLinkRedirectPage'));
 const VerifyPage = lazy(() => import('@/pages/VerifyPage'));
 const OAuthConsentPage = lazy(() => import('@/features/oauth/OAuthConsentPage'));
+const NotesPage = lazy(() => import('@/features/notes/NotesPage'));
 const DatasetAndGraphIllustrationPage = lazy(() => import('@/features/dataset/components/DatasetAndGraphIllustrationPage'));
 
 function App() {
@@ -73,6 +74,7 @@ function App() {
                         <Route element={<DashboardSidebarLayout />}>
                             <Route path="/dashboard" element={<DashboardPage />} />
                             <Route path="/dashboard/storage" element={<StoragePage />} />
+                            <Route path="/dashboard/notes" element={<NotesPage />} />
                             <Route path="/dashboard/support" element={<SupportPage />} />
                             <Route path="/dashboard/organization" element={<OrganizationSettingsPage />} />
                             <Route path="/dashboard/account" element={<AccountSettingsPage />} />

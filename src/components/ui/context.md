@@ -32,6 +32,19 @@ This folder contains reusable primitives used across canvas settings and dataset
 - Use it for short lists of independent yes/no choices (e.g. the permissions on the OAuth consent screen). For a long list or a compact form field use `MultiSelectDropdown` instead.
 - Used by: `features/oauth/OAuthConsentPage.jsx`.
 
+### `ImagePicker.jsx`
+- One picture, chosen three ways: pick a file, drop a file on the box, or paste a screenshot from the clipboard (Ctrl+V / Cmd+V anywhere in the window while it is shown, or the "Paste from clipboard" button).
+- Props: `file` (the chosen `File` or null, controlled), `onChange(file | null)`, `maxMb` (default 10), `disabled`.
+- Refuses an unsupported type (PNG, JPEG, GIF, WebP only) or an over-size file with a message, and shows a preview with name and size once chosen. It uploads nothing: the parent sends the `File`.
+- The clipboard button needs a click and the browser asks the user the first time, so it can fail; Ctrl+V always works and the hint says so. The paste listener ignores pastes into text boxes.
+- Strings are `imagePicker.*`. Used by: `features/notes/AddNoteDialog.jsx`.
+
+### `PdfPicker.jsx`
+- One PDF, chosen by picking a file or dropping it on the box (no clipboard: a PDF is not something people paste).
+- Props: `file` (the chosen `File` or null, controlled), `onChange(file | null)`, `maxMb` (default 20), `disabled`.
+- Refuses a non-PDF (by type or `.pdf` name) or an over-size file with a message; the server checks the real contents. Uploads nothing: the parent sends the `File`.
+- Strings are `pdfPicker.*`. Used by: `features/notes/AddNoteDialog.jsx`.
+
 ### `Pagination.jsx`
 - Page controls for a **server-paginated** list (Spring `Page`): "1-12 of 34" label, previous/next, and a numbered window (first, last and the neighbours of the current page, "..." for longer gaps).
 - Props: `page` (0-based, the same index the API takes), `totalPages`, `totalElements`, `pageSize`, `onPageChange(page)`, `compact` (panels/popups), `disabled` (while loading). Renders nothing when `totalPages` is 0 and only the label when there is one page.
