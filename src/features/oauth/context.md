@@ -17,7 +17,7 @@ decisions are in `docs/notes-feature/OAUTH_PLAN.md`.
 
 ## Social sign-in (Google / Microsoft)
 
-A password login returns to the consent page through the router (`location.state.from`). Google and Microsoft sign-in leave the app and the server always lands on `/dashboard`, so the pending request would be lost. `features/auth/postLoginDestination.js` handles it: `AuthPage` stores the consent address in `sessionStorage` before leaving (only `/oauth/authorize` addresses, kept 10 minutes), and `ProtectedAppLayout` takes it once the user is authenticated and navigates back. No server change.
+A password login returns to the consent page through the router (`location.state.from`). Google and Microsoft sign-in leave the app and the server always lands on `/dashboard`, so the pending request would be lost. `features/auth/postLoginDestination.js` handles it: `AuthPage` stores the consent address in `sessionStorage` before leaving (only `/oauth/authorize` addresses, kept 10 minutes), and `ProtectedAppLayout` resumes it once the user is authenticated, while rendering (it renders a `<Navigate>` instead of the page, because the dashboard's own `?view=my-files` redirect used to win the race and the consent page was lost). The address is kept in `sessionStorage` and copied to `localStorage` (a provider's sign-in pages can switch the tab's browsing context group, which empties sessionStorage; the extension's sign-in window is such a tab); both expire after 10 minutes. No server change.
 
 ## App logos (`AppLogo.jsx`)
 

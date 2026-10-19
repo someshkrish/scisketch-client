@@ -18,7 +18,7 @@ const CustomDropdown = ({
   buttonClassName = ""
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [position, setPosition] = useState({ top: 0, left: 0, width: 0, maxHeight: "240px" });
+  const [position, setPosition] = useState({ top: 0, left: 0, width: 0, maxHeight: "240px", up: false });
   const dropdownRef = useRef(null);
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
@@ -41,7 +41,14 @@ const CustomDropdown = ({
       let top = rect.bottom + window.scrollY + 4; // 4px gap below the field box
       let maxHeight = 240; // default max height
 
-      if (direction === "up") {
+      // A "down" menu near the bottom of the window used to shrink to a sliver of the room left below the field and
+      // look clipped. Open it upward instead when there is not room for the list below and there is more room above.
+      const wanted = Math.min(240, (options?.length || 1) * 36 + 8);
+      const roomBelow = viewportHeight - rect.bottom - safetyMargin - 4;
+      const roomAbove = rect.top - safetyMargin;
+      const up = direction === "up" || (roomBelow < wanted && roomAbove > roomBelow);
+
+      if (up) {
           const availableAbove = rect.top - safetyMargin;
           maxHeight = Math.min(240, availableAbove);
           
@@ -61,7 +68,8 @@ const CustomDropdown = ({
         top: top,
         left: left,
         width: finalWidth,
-        maxHeight: `${maxHeight}px`
+        maxHeight: `${maxHeight}px`,
+        up
       });
     }
   };
@@ -177,7 +185,7 @@ const CustomDropdown = ({
           <div 
             ref={menuRef}
             onWheel={(e) => e.stopPropagation()}
-            className={`fixed z-[10050] bg-white border border-gray-200 rounded-lg shadow-xl overflow-hidden ${direction === 'up' ? 'animate-fade-in-up mb-1' : 'animate-fade-in-down mt-1'} overflow-y-auto custom-dropdown-scrollbar py-1`}
+            className={`fixed z-[10050] bg-white border border-gray-200 rounded-lg shadow-xl overflow-hidden ${position.up ? 'animate-fade-in-up mb-1' : 'animate-fade-in-down mt-1'} overflow-y-auto custom-dropdown-scrollbar py-1`}
             style={{ 
                 top: `${position.top}px`, 
                 left: `${position.left}px`, 

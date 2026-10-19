@@ -11,6 +11,7 @@ This folder contains reusable primitives used across canvas settings and dataset
 	- disabled options
 	- optional sub-label display
 - Used heavily by graph creator configuration.
+- The menu opens downward by default but flips upward on its own when the field is near the bottom of the window and the list would not fit below (so it is never squeezed into a sliver); `direction="up"` forces upward.
 - The menu is portalled with `z-index: 10050` so it opens ABOVE `ConfirmDialog` (overlay `10000`); keep it above any modal layer you add, or a dropdown inside a dialog will open hidden behind it.
 
 ### `PageLoader.jsx` / `ErrorBoundary.jsx`

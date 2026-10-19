@@ -1,22 +1,22 @@
 import { useEffect } from 'react';
-import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/features/auth';
-import { takePostLoginDestination } from '@/features/auth/postLoginDestination';
+import { peekPostLoginDestination, takePostLoginDestination } from '@/features/auth/postLoginDestination';
 import { brand } from '@/theme/colors';
 import { CommandPaletteProvider, CommandPalette } from '@/features/commandPalette';
 
 export default function ProtectedAppLayout() {
     const location = useLocation();
     const { status, profile } = useAuth();
-    const navigate = useNavigate();
 
-    // After a social sign-in the server lands on /dashboard; resume a pending OAuth consent request.
+    // After a social sign-in the server lands on /dashboard; resume a pending OAuth consent request. This is decided
+    // while rendering, and the page underneath is not rendered meanwhile: when the dashboard mounted first, its own
+    // redirect to ?view=my-files won the race and the consent page was lost.
+    const pendingConsent = status === 'authenticated' && !location.pathname.startsWith('/oauth/authorize') ? peekPostLoginDestination() : null;
     useEffect(() => {
-        if (status !== 'authenticated') return;
-        const destination = takePostLoginDestination();
-        if (destination) navigate(destination, { replace: true });
-    }, [status, navigate]);
+        if (pendingConsent) takePostLoginDestination();
+    }, [pendingConsent]);
 
     // Only gate on the very first load (no profile yet) -- a later refreshSession() call
     // (e.g. after changing a password) also passes through 'loading' momentarily, and
@@ -46,6 +46,10 @@ export default function ProtectedAppLayout() {
     // unmounts and remounts the whole subtree, wiping local component state).
     if (status === 'anonymous') {
         return <Navigate to="/login" replace state={{ from: location }} />;
+    }
+
+    if (pendingConsent) {
+        return <Navigate to={pendingConsent} replace />;
     }
 
     return (

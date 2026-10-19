@@ -8,6 +8,9 @@
  * and back, and never reaches another tab or the server); `ProtectedAppLayout` takes it back once
  * the user is signed in.
  *
+ * It is also copied to localStorage, because the provider's sign-in pages can switch the tab to another browsing
+ * context group (the sign-in window the browser extension opens is such a tab), which empties sessionStorage on the way back.
+ *
  * Only `/oauth/authorize` addresses are kept, and only for a few minutes, so a stale entry can
  * never turn into a surprise redirect somewhere else.
  */
@@ -22,22 +25,39 @@ export function rememberPostLoginDestination(from) {
         const pathname = from?.pathname;
         if (typeof pathname !== 'string' || !pathname.startsWith(ALLOWED_PREFIX)) return;
         const target = `${pathname}${from.search || ''}`;
-        sessionStorage.setItem(KEY, JSON.stringify({ target, savedAt: Date.now() }));
+        const value = JSON.stringify({ target, savedAt: Date.now() });
+        sessionStorage.setItem(KEY, value);
+        localStorage.setItem(KEY, value);
     } catch {
         // Storage blocked: social sign-in still works, it just lands on the dashboard.
     }
 }
 
-/** Returns the remembered address once (and forgets it), or null if none or too old. */
-export function takePostLoginDestination() {
+function read() {
     try {
-        const raw = sessionStorage.getItem(KEY);
+        const raw = sessionStorage.getItem(KEY) || localStorage.getItem(KEY);
         if (!raw) return null;
-        sessionStorage.removeItem(KEY);
         const { target, savedAt } = JSON.parse(raw);
         const fresh = typeof savedAt === 'number' && Date.now() - savedAt < MAX_AGE_MS;
         return fresh && typeof target === 'string' && target.startsWith(ALLOWED_PREFIX) ? target : null;
     } catch {
         return null;
     }
+}
+
+/** The remembered address, if any and still fresh, without forgetting it (safe to call on every render). */
+export function peekPostLoginDestination() {
+    return read();
+}
+
+/** Returns the remembered address once (and forgets it), or null if none or too old. */
+export function takePostLoginDestination() {
+    const target = read();
+    try {
+        sessionStorage.removeItem(KEY);
+        localStorage.removeItem(KEY);
+    } catch {
+        // nothing to forget
+    }
+    return target;
 }
