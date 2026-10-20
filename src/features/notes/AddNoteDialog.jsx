@@ -26,7 +26,7 @@ const KNOWN_ERRORS = new Set([
  */
 export default function AddNoteDialog({ visible, notebooks, defaultNotebookId, initialImage, onClose, onSaved }) {
     const { t } = useI18n();
-    const [kind, setKind] = useState('OWN');
+    const [kind, setKind] = useState('TEXT');
     const [title, setTitle] = useState('');
     const [text, setText] = useState('');
     const [url, setUrl] = useState('');
@@ -41,7 +41,7 @@ export default function AddNoteDialog({ visible, notebooks, defaultNotebookId, i
 
     useEffect(() => {
         if (!visible) return;
-        setKind(initialImage ? 'IMAGE' : 'OWN'); setTitle(''); setText(''); setUrl(''); setTimestamps(''); setWhy(''); setTags('');
+        setKind(initialImage ? 'IMAGE' : 'TEXT'); setTitle(''); setText(''); setUrl(''); setTimestamps(''); setWhy(''); setTags('');
         setImage(initialImage || null); setPdf(null);
         setNotebookId(defaultNotebookId || ''); setError(''); setSaving(false);
     }, [visible, defaultNotebookId, initialImage]);

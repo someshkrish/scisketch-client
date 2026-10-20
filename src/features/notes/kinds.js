@@ -19,7 +19,7 @@ export const KIND_META = {
 
 export const FILTER_KINDS = ['TEXT', 'LINK', 'ARTICLE', 'IMAGE', 'FILE', 'AI_ANSWER', 'PAPER', 'OWN'];
 // FILE is the kind of a PDF note: the form shows a PDF picker for it and the server reads the PDF's text.
-export const ADDABLE_KINDS = ['OWN', 'TEXT', 'IMAGE', 'FILE', 'LINK'];
+export const ADDABLE_KINDS = ['TEXT', 'IMAGE', 'FILE', 'LINK'];
 
 export const metaFor = (kind) => KIND_META[kind] || KIND_META.TEXT;
 
