@@ -27,6 +27,7 @@ import {
   placeInstance,
   detachInstance,
   commitMasterEdit,
+  isMasterEditUnchanged,
   applyInstanceSlotOverrides,
   renameSymbolSlot,
   renameSymbol,
@@ -955,22 +956,28 @@ const CanvasArea = ({
    * and push the whole result as one history entry against the snapshot
    * taken at entry -- every intermediate edit during the session was
    * pushed with trackHistory forced off, so this is the session's only
-   * undo step.
+   * undo step. SC9: a session that changed nothing (isMasterEditUnchanged)
+   * commits nothing -- the entry snapshot is restored without a history
+   * entry, so no rev bump and no re-materialization.
    */
   const handleExitEditMaster = useCallback(() => {
     const currentSg = latestSceneGraphRef.current || activeSlide.sceneGraph;
     const instanceId = editingMasterInstanceId;
     const instanceNode = currentSg.nodes[instanceId];
     const symbolId = instanceNode?.properties?.symbolId;
-    const result = symbolId ? commitMasterEdit(currentSg, instanceId, symbolId) : null;
+    const startSg = editMasterHistoryStartRef.current;
+    const unchanged = !!symbolId && isMasterEditUnchanged(startSg, currentSg, instanceId);
+    const result = symbolId && !unchanged ? commitMasterEdit(currentSg, instanceId, symbolId) : null;
 
     editingMasterInstanceIdRef.current = null;
     setEditingMasterInstanceId(null);
     setIsolationStack([]);
     updateSelection((s) => s.clear());
 
-    if (result) {
-      pushSceneGraphUpdate(result, { trackHistory: true, historyBeforeSceneGraph: editMasterHistoryStartRef.current, historyLabel: 'edit-symbol' });
+    if (unchanged) {
+      pushSceneGraphUpdate(startSg, { trackHistory: false });
+    } else if (result) {
+      pushSceneGraphUpdate(result, { trackHistory: true, historyBeforeSceneGraph: startSg, historyLabel: 'edit-symbol' });
     }
     editMasterHistoryStartRef.current = null;
   }, [activeSlide.sceneGraph, editingMasterInstanceId, pushSceneGraphUpdate, updateSelection]);

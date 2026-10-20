@@ -559,6 +559,38 @@ export function commitMasterEdit(sceneGraph, instanceId, symbolId) {
   return { ...sceneGraph, nodes: nextNodes, symbols: symbolsWithUpdate };
 }
 
+/**
+ * SC9 -- true when an Edit-master session changed nothing: `symbols` and every node outside the instance's subtree
+ * are as they were at entry, and inside the subtree only the `locked` flags (which entering unlocked) differ. The
+ * exit uses it to skip commitMasterEdit, which would otherwise bump `rev` and re-materialize every instance.
+ */
+export function isMasterEditUnchanged(startSg, currentSg, instanceId) {
+  if (!startSg?.nodes || !currentSg?.nodes) return false;
+  if (startSg.root !== currentSg.root) return false;
+  if (startSg.symbols !== currentSg.symbols && JSON.stringify(startSg.symbols) !== JSON.stringify(currentSg.symbols)) return false;
+
+  const before = startSg.nodes;
+  const after = currentSg.nodes;
+  const inSubtree = new Set();
+  const collect = (id) => (before[id]?.children || []).forEach((childId) => { inSubtree.add(childId); collect(childId); });
+  collect(instanceId);
+
+  const withoutLock = (node) => {
+    const props = { ...node.properties };
+    delete props.locked;
+    return JSON.stringify({ ...node, properties: props });
+  };
+  const ids = new Set([...Object.keys(before), ...Object.keys(after)]);
+  for (const id of ids) {
+    const a = before[id];
+    const b = after[id];
+    if (a === b) continue;
+    if (!a || !b) return false;
+    if (inSubtree.has(id) ? withoutLock(a) !== withoutLock(b) : JSON.stringify(a) !== JSON.stringify(b)) return false;
+  }
+  return true;
+}
+
 export const ICON_ARTIFACT_FORMAT = 'scisketch-icon@1';
 
 /**
