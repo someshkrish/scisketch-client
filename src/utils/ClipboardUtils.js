@@ -193,7 +193,10 @@ export function planDelete(sceneGraph, nodeIds, editingInstanceId) {
   return plan;
 }
 
-/** Remove each node together with all its descendants (cut, delete). removeNodeFromSceneGraph drops only the node itself. */
+/**
+ * Remove each node together with all its descendants (cut, delete). A plain group (not an instance, not the root)
+ * left childless by the removal is pruned too, cascading upward; groups that were already empty are never touched.
+ */
 export function removeNodesWithSubtrees(sceneGraph, nodeIds) {
   const nodes = { ...sceneGraph.nodes };
   const drop = (id) => {
@@ -202,12 +205,26 @@ export function removeNodesWithSubtrees(sceneGraph, nodeIds) {
     (node.children || []).forEach(drop);
     delete nodes[id];
   };
+  const emptied = [];
   nodeIds.forEach((id) => {
     const node = nodes[id];
     if (!node) return;
     const parent = nodes[node.parent];
-    if (parent) nodes[node.parent] = { ...parent, children: (parent.children || []).filter((cid) => cid !== id) };
+    if (parent) {
+      nodes[node.parent] = { ...parent, children: (parent.children || []).filter((cid) => cid !== id) };
+      emptied.push(node.parent);
+    }
     drop(id);
+  });
+  emptied.forEach((startId) => {
+    let current = nodes[startId];
+    while (current && current.type === 'group' && !current.properties?.symbolId && current.parent && !current.children?.length) {
+      const parent = nodes[current.parent];
+      delete nodes[current.id];
+      if (!parent) break;
+      nodes[parent.id] = { ...parent, children: (parent.children || []).filter((cid) => cid !== current.id) };
+      current = nodes[parent.id];
+    }
   });
   return { ...sceneGraph, nodes };
 }

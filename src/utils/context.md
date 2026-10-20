@@ -26,7 +26,8 @@ This folder defines the canvas data model helpers (scene graph), shape render ad
 ### Mutation helpers
 - `updateNodeTransform`, `updateGroupTransform`
 - `updateNodeProperties`
-- `addNodeToSceneGraph`, `removeNodeFromSceneGraph`
+- `addNodeToSceneGraph`
+- `removeNodesWithSubtrees` (`ClipboardUtils.js`: delete/cut; removes subtrees and prunes plain groups left empty)
 - `reorderChildren`
 - `groupSelectedNodes` (mixed group + individual grouping)
 - `ungroupOneLevel` (single-level unpack)

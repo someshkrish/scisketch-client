@@ -312,33 +312,6 @@ export function addNodeToSceneGraph(sceneGraph, shape) {
 }
 
 /**
- * Remove a node from sceneGraph
- */
-export function removeNodeFromSceneGraph(sceneGraph, nodeId) {
-  const node = sceneGraph.nodes[nodeId];
-  if (!node) return sceneGraph;
-
-  const parentId = node.parent;
-  const parent = sceneGraph.nodes[parentId];
-
-  const newNodes = { ...sceneGraph.nodes };
-  delete newNodes[nodeId];
-
-  // Remove from parent's children
-  if (parent) {
-    newNodes[parentId] = {
-      ...parent,
-      children: parent.children.filter(id => id !== nodeId)
-    };
-  }
-
-  return {
-    ...sceneGraph,
-    nodes: newNodes
-  };
-}
-
-/**
  * Reorder children in sceneGraph (for z-index changes)
  */
 export function reorderChildren(sceneGraph, parentId, fromIndex, toIndex) {
@@ -867,30 +840,6 @@ export function arrangeNode(sceneGraph, nodeId, operation) {
       },
     },
   };
-}
-
-/**
- * Delete many nodes and clean up empty groups created as a result.
- * Preserves order and will remove empty group parents.
- */
-export function deleteNodes(sceneGraph, nodeIds = []) {
-  if (!sceneGraph || !sceneGraph.nodes) return sceneGraph;
-  let next = { ...sceneGraph, nodes: { ...sceneGraph.nodes } };
-
-  nodeIds.forEach((id) => {
-    if (!next.nodes[id]) return;
-    next = removeNodeFromSceneGraph(next, id);
-  });
-
-  // Remove any group nodes that have become empty
-  Object.keys(next.nodes).forEach((nid) => {
-    const n = next.nodes[nid];
-    if (n && n.type === 'group' && (!n.children || n.children.length === 0)) {
-      next = removeNodeFromSceneGraph(next, nid);
-    }
-  });
-
-  return next;
 }
 
 /** Fallback display name by node type (i18n key suffix), used only when a node has no name of its own. */
