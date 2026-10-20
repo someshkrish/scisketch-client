@@ -11,7 +11,7 @@ import AddNoteDialog from './AddNoteDialog';
 import NoteCard from './NoteCard';
 import NoteDetail from './NoteDetail';
 import NotebookRail from './NotebookRail';
-import { FILTER_KINDS } from './kinds';
+import { NOTE_KINDS } from './kinds';
 
 const PAGE_SIZE = 24;
 const KNOWN_ERRORS = new Set([
@@ -301,7 +301,7 @@ export default function NotesPage() {
                     )}
 
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }} role="group" aria-label={t('notes.filterByType')}>
-                        {['', ...FILTER_KINDS].map((k) => (
+                        {['', ...NOTE_KINDS].map((k) => (
                             <button
                                 key={k || 'all'}
                                 type="button"

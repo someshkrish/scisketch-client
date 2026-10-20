@@ -2,7 +2,7 @@ import { BookOpen, FileText, Image, Link2, PenLine, Sparkles, StickyNote, Table2
 
 /**
  * What each kind of note looks like. `labelKey` is an i18n key; colours are tints used for the small kind badge.
- * Only the kinds a person can add by hand are in ADDABLE_KINDS; the others arrive from the browser extension or an agent.
+ * NOTE_KINDS (below) is what the add dropdown and the filter chips offer; KIND_META also covers older kinds so existing notes still render.
  */
 export const KIND_META = {
     TEXT: { icon: StickyNote, color: '#2F8F6A', labelKey: 'notes.kind.TEXT' },
@@ -17,9 +17,11 @@ export const KIND_META = {
     OWN: { icon: PenLine, color: '#2D4A3E', labelKey: 'notes.kind.OWN' },
 };
 
-export const FILTER_KINDS = ['TEXT', 'LINK', 'ARTICLE', 'IMAGE', 'FILE', 'AI_ANSWER', 'PAPER', 'OWN'];
+// The one list of kinds a person works with: the Add a note type dropdown AND the filter chips on the notes page.
 // FILE is the kind of a PDF note: the form shows a PDF picker for it and the server reads the PDF's text.
-export const ADDABLE_KINDS = ['TEXT', 'IMAGE', 'FILE', 'LINK'];
+// Other kinds (own note, article, paper, AI answer, ...) can still exist on old or extension-saved notes and render via
+// KIND_META; they show under "All".
+export const NOTE_KINDS = ['TEXT', 'IMAGE', 'FILE', 'LINK'];
 
 export const metaFor = (kind) => KIND_META[kind] || KIND_META.TEXT;
 

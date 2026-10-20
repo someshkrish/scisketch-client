@@ -3,7 +3,7 @@ import { brand, dashboard } from '@/theme/colors';
 import { useI18n } from '@/features/i18n';
 import { ConfirmDialog, CustomDropdown, ImagePicker, PdfPicker } from '@/components/ui';
 import { captureImageNote, captureNote, capturePdfNote } from '@/services';
-import { ADDABLE_KINDS } from './kinds';
+import { NOTE_KINDS } from './kinds';
 import { MAX_MOMENTS, momentsToMarkdown, parseMoments, watchUrl, youtubeVideoId } from './youtube';
 
 const label = { fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '12px', color: dashboard.sectionTitle, marginBottom: '6px' };
@@ -48,7 +48,7 @@ export default function AddNoteDialog({ visible, notebooks, defaultNotebookId, i
 
     // A pasted YouTube link can carry timestamps: they are written into the note as deep links an assistant can open.
     const videoId = kind === 'IMAGE' || kind === 'FILE' ? null : youtubeVideoId(url);
-    const kindOptions = ADDABLE_KINDS.map((k) => ({ value: k, label: t(`notes.kind.${k}`) }));
+    const kindOptions = NOTE_KINDS.map((k) => ({ value: k, label: t(`notes.kind.${k}`) }));
     const notebookOptions = [{ value: '', label: t('notes.add.inboxOption') }, ...notebooks.map((n) => ({ value: n.id, label: n.name }))];
 
     const submit = async () => {
@@ -98,7 +98,7 @@ export default function AddNoteDialog({ visible, notebooks, defaultNotebookId, i
             }
             const result = await captureNote({
                 kind,
-                title: title.trim() || undefined,
+                title: title.trim() || (videoId && timestamps.trim() ? t('notes.add.youtubeTitle') : undefined),
                 bodyMd: bodyMd || undefined,
                 sourceUrl: sourceUrl || undefined,
                 whySaved: why.trim() || undefined,
