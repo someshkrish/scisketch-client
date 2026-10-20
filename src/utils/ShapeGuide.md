@@ -5,7 +5,7 @@ Every drawable thing in SciSketch is a **scene-graph node** (`{ type, transform,
 thumbnail, wrong in export, no edit panel, unnamed in Layers. Follow the checklist for the kind of thing
 you are adding, then run the verification recipe at the bottom.
 
-> Renderers that read a node's `type`: **Java KonvaTranslator** (feeds every server-side render and export, see "Server-side drawing" below) · **Konva canvas** (`KonvaShapeRenderer`, also used by the headless
+> Renderers that read a node's `type`: **Konva canvas** (`KonvaShapeRenderer`, also used by the headless
 > `/export-renderer` page) · **SVG thumbnail** (`SVGShapeRenderer`) · **PPTX export** (`konva-to-pptx-editable.js`,
 > keyed on the *Konva class*, not our type) · **edit panel** (`editPanelRegistry`) · **Layers panel** (`nameForNode`).
 
@@ -115,13 +115,3 @@ A Konva `Image` paints `fill` *behind* the bitmap — only an explicit `shape.fi
 
 - Live thumbnail sync for in-progress brush/pen strokes and text typing.
 - Thumbnail gradients are flat; `sprite` and symbol-instance thumbnails untested.
-
-## Server-side drawing (the Java translator)
-
-Every server-side picture (MCP renders and lint, exports, thumbnails) is drawn from Konva JSON made by `scisketch-server/src/main/java/com/scisketch/render/export/konva/` (DOCUMENTATION.md §17). When you add or change how a type is drawn in `KonvaShapeRenderer`:
-
-1. Port it to `ShapeTranslator` (a `case` in `render`), or `Diagrams` for compound shapes, `Lines` for line-likes. Keep it a line-by-line transcription of the JSX (including `||` / `??` quirks: use the `Js` helpers).
-2. Anything the editor does at runtime that JSON cannot hold (filters, `cache()`, sizes taken from measured text or a loaded picture) is marked on the node (`leanFilters`, `leanCache`, `leanFitText`, `leanFit`) and applied in `scisketch-client/src/lean/leanRenderer.js`.
-3. Add a node of the new type (with its property variants) to `scisketch-platform/tools/lean/make_synthetic.py`, then run `tools/lean/run_parity.sh synth`: pixels, lint measurement and PPTX XML must match the editor.
-4. Add a case to `KonvaTranslatorTest`.
-

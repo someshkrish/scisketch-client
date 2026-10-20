@@ -359,12 +359,6 @@ export const ExportRendererPage = () => {
         return measureSlideOnStage(stageRef.current, slide?.sceneGraph?.nodes || {}, { width: slide?.width, height: slide?.height });
       },
 
-      /**
-       * The drawn stage as Konva JSON (what `stage.toJSON()` gives). Diagnostic: the lean renderer's translator is checked against this
-       * (see LEAN_EXPORT_PLAN.md), so the editor stays the reference for what a slide looks like.
-       */
-      getStageJson: async () => (stageRef.current ? JSON.parse(stageRef.current.toJSON()) : null),
-
       captureTile: async ({ x, y, width, height, pixelRatio = 1, mimeType = 'image/png', quality = 1, grayscale }) => {
         if (!stageRef.current) {
           throw new Error('Stage not ready in captureTile. Did the component unmount?');
