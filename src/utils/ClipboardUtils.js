@@ -8,6 +8,7 @@
  * placeInstance, and SymbolUtils already imports SceneGraphUtils.
  */
 import { placeInstance } from './SymbolUtils';
+import { isNodeLocked } from './SceneGraphUtils';
 
 export const DUPLICATE_OFFSET = 24;
 
@@ -167,7 +168,32 @@ export function pasteDescriptors(sceneGraph, descriptors) {
   return { sceneGraph: next, newIds, skipped };
 }
 
-/** Remove each node together with all its descendants (cut). removeNodeFromSceneGraph drops only the node itself. */
+const hasUserLockBelow = (nodes, id) => (nodes[id]?.children || []).some((cid) => {
+  const child = nodes[cid];
+  return !!child && ((child.properties?.locked && !child.properties?.symbolChildOf) || hasUserLockBelow(nodes, cid));
+});
+
+/**
+ * SC6 -- which of the selection's top-level ids a Delete may remove. A node that is locked itself or under a locked
+ * ancestor is skipped silently; a symbol-instance child outside its Edit master (`editMaster`) and a plain group
+ * holding a user-locked node (`containsLocked`) are refused with feedback. A whole instance is deletable: its
+ * children's structural lock (`symbolChildOf`) is not a user lock.
+ */
+export function planDelete(sceneGraph, nodeIds, editingInstanceId) {
+  const nodes = sceneGraph?.nodes || {};
+  const plan = { ids: [], editMaster: false, containsLocked: false };
+  nodeIds.forEach((id) => {
+    if (!nodes[id]) return;
+    const owner = nodes[id].properties?.symbolChildOf;
+    if (owner && owner !== editingInstanceId) { plan.editMaster = true; return; }
+    if (isNodeLocked(sceneGraph, id)) return;
+    if (hasUserLockBelow(nodes, id)) { plan.containsLocked = true; return; }
+    plan.ids.push(id);
+  });
+  return plan;
+}
+
+/** Remove each node together with all its descendants (cut, delete). removeNodeFromSceneGraph drops only the node itself. */
 export function removeNodesWithSubtrees(sceneGraph, nodeIds) {
   const nodes = { ...sceneGraph.nodes };
   const drop = (id) => {

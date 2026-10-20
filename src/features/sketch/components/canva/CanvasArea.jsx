@@ -3,13 +3,12 @@ import { Stage, Layer, Rect, Transformer, Group, Line, Circle, Text, Path } from
 import { ShapeContextMenu, TransformPanel, FloatingToolbar, SelectionLabel } from '../toolbar';
 import { ResizeTooltip, useMessageBox } from '@/components/ui';
 import { useI18n } from '@/features/i18n';
-import { duplicateNodes, pasteDescriptors, removeNodesWithSubtrees, snapshotSelection } from '@/utils/ClipboardUtils';
+import { duplicateNodes, pasteDescriptors, planDelete, removeNodesWithSubtrees, snapshotSelection } from '@/utils/ClipboardUtils';
 import {
   KonvaShapeRenderer,
   sceneGraphToRenderTree,
   getTopLevelGroup,
   updateNodeTransform,
-  removeNodeFromSceneGraph,
   updateNodeProperties,
   groupSelectedNodes,
   ungroupOneLevel,
@@ -259,6 +258,8 @@ const CanvasArea = ({
   const editingMasterInstanceIdRef = useRef(null);
   // SC4 -- latest runClipboardOp (defined below the message box), reachable from the keydown effect and memoized handlers.
   const clipboardOpRef = useRef(null);
+  // SC6 -- latest runDelete, for the same reason as clipboardOpRef.
+  const deleteOpRef = useRef(null);
   const editMasterHistoryStartRef = useRef(null);
   const [isSelecting, setIsSelecting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -1568,18 +1569,7 @@ const CanvasArea = ({
           handleDeleteAnchor(selectedAnchorIndex);
           return;
         }
-        if (ids.length > 0 && mode !== 'poster') {
-          // BF2 -- a third, independent delete path (Delete/Backspace key),
-          // separate from handleAction's 'delete' branch and EditorPanel's
-          // inline onDelete. Found live: locking a shape and pressing
-          // Delete deleted it anyway, because this path was never guarded.
-          const deletableIds = ids.filter((id) => !isNodeLocked(slide.sceneGraph, id));
-          if (deletableIds.length > 0) {
-            const nextSg = deletableIds.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), slide.sceneGraph);
-            pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: slide.sceneGraph, historyLabel: 'delete' });
-            updateSelection((s) => { deletableIds.forEach((id) => s.remove(id)); });
-          }
-        }
+        if (ids.length > 0 && mode !== 'poster') deleteOpRef.current?.(slide.sceneGraph);
         return;
       }
 
@@ -2924,16 +2914,7 @@ const CanvasArea = ({
 
   const handleAction = (action, payload) => {
     if (action === 'delete') {
-      // BF2 (D5) -- delete is the whole point of locking, so it's blocked
-      // outright rather than checked against the D4 allow-list. A locked
-      // id among the selection stays selected instead of being silently
-      // dropped from the selection along with the ones that did delete.
-      const deletableIds = selectedIds.filter((id) => !isNodeLocked(activeSlide.sceneGraph, id));
-      if (deletableIds.length > 0) {
-        const nextSg = deletableIds.reduce((sg, id) => removeNodeFromSceneGraph(sg, id), activeSlide.sceneGraph);
-        pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: "delete" });
-        updateSelection(s => { deletableIds.forEach((id) => s.remove(id)); });
-      }
+      runDelete(activeSlide.sceneGraph);
     } else if (action === 'duplicate') {
       handleDuplicateSelection();
     } else if (action === 'convertToPath') {
@@ -3603,6 +3584,24 @@ const CanvasArea = ({
     updateSelection((sel) => sel.set(result.newIds));
   };
   clipboardOpRef.current = runClipboardOp;
+
+  /**
+   * SC6 -- the single entry for Delete (key, context menu, Edit panel). Works on top-level ids and removes whole
+   * subtrees, so an instance or group no longer leaves orphaned descendants. ClipboardUtils.planDelete holds the lock
+   * rules; this wrapper owns feedback, history and selection. Returns true when something was removed.
+   */
+  const runDelete = (baseSceneGraph, topIds = selectedTopLevelIds) => {
+    if (!baseSceneGraph?.nodes || !topIds.length) return false;
+    const plan = planDelete(baseSceneGraph, topIds, editingMasterInstanceIdRef.current);
+    if (plan.editMaster) showMessage({ type: 'info', message: t('sketch.symbol.editMasterToChange') });
+    else if (plan.containsLocked) showMessage({ type: 'info', message: t('sketch.delete.containsLocked') });
+    if (!plan.ids.length) return false;
+    const nextSg = removeNodesWithSubtrees(baseSceneGraph, plan.ids);
+    pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: 'delete' });
+    updateSelection((sel) => { selectedIds.forEach((sid) => { if (!nextSg.nodes[sid]) sel.remove(sid); }); });
+    return true;
+  };
+  deleteOpRef.current = runDelete;
 
   return (
     <>
@@ -4295,12 +4294,7 @@ const CanvasArea = ({
         onArrange={(id, type) => handleArrange(type)}
         onFlip={(dir) => handleFlip(dir)}
         onDelete={(id) => {
-          // BF2 -- same reasoning as updateTransform above: this is a
-          // separate inline delete path from handleAction's own 'delete'
-          // branch, so it needs its own guard.
-          if (isNodeLocked(activeSlide.sceneGraph, id)) return;
-          const nextSg = removeNodeFromSceneGraph(activeSlide.sceneGraph, id);
-          pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: activeSlide.sceneGraph, historyLabel: 'delete' });
+          if (!runDelete(activeSlide.sceneGraph, [id])) return;
           updateSelection(s => s.clear());
           if (id === pinnedEditorShapeId) {
             setPinnedEditorShapeId(null);
