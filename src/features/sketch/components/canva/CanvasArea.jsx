@@ -3561,17 +3561,23 @@ const CanvasArea = ({
       }
     }
 
-    if (op === 'copy' || op === 'cut') {
+    if (op === 'cut') {
+      // SC6b -- cut is copy + delete under the Delete rules: only what will really be removed reaches the clipboard.
+      runDelete(baseSceneGraph, topIds, {
+        historyLabel: 'cut',
+        onRemove: (ids) => {
+          const descriptors = snapshotSelection(baseSceneGraph, ids);
+          if (!descriptors.length) return false;
+          internalClipboard = descriptors;
+          return true;
+        },
+      });
+      return;
+    }
+
+    if (op === 'copy') {
       const descriptors = snapshotSelection(baseSceneGraph, topIds);
-      if (!descriptors.length) return;
-      internalClipboard = descriptors;
-      if (op === 'cut') {
-        // BF2 -- cut is delete-with-a-clipboard-copy; the removal follows the same lock rule as a plain Delete.
-        const cuttableIds = topIds.filter((id) => !isNodeLocked(baseSceneGraph, id));
-        if (!cuttableIds.length) return;
-        pushSceneGraphUpdate(removeNodesWithSubtrees(baseSceneGraph, cuttableIds), { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: 'cut' });
-        updateSelection((sel) => sel.clear());
-      }
+      if (descriptors.length) internalClipboard = descriptors;
       return;
     }
 
@@ -3588,16 +3594,18 @@ const CanvasArea = ({
   /**
    * SC6 -- the single entry for Delete (key, context menu, Edit panel). Works on top-level ids and removes whole
    * subtrees, so an instance or group no longer leaves orphaned descendants. ClipboardUtils.planDelete holds the lock
-   * rules; this wrapper owns feedback, history and selection. Returns true when something was removed.
+   * rules; this wrapper owns feedback, history and selection. Cut reuses it with historyLabel 'cut' and an `onRemove`
+   * hook that receives the ids about to go (returning false aborts). Returns true when something was removed.
    */
-  const runDelete = (baseSceneGraph, topIds = selectedTopLevelIds) => {
+  const runDelete = (baseSceneGraph, topIds = selectedTopLevelIds, { historyLabel = 'delete', onRemove } = {}) => {
     if (!baseSceneGraph?.nodes || !topIds.length) return false;
     const plan = planDelete(baseSceneGraph, topIds, editingMasterInstanceIdRef.current);
     if (plan.editMaster) showMessage({ type: 'info', message: t('sketch.symbol.editMasterToChange') });
     else if (plan.containsLocked) showMessage({ type: 'info', message: t('sketch.delete.containsLocked') });
     if (!plan.ids.length) return false;
+    if (onRemove?.(plan.ids) === false) return false;
     const nextSg = removeNodesWithSubtrees(baseSceneGraph, plan.ids);
-    pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel: 'delete' });
+    pushSceneGraphUpdate(nextSg, { trackHistory: true, historyBeforeSceneGraph: baseSceneGraph, historyLabel });
     updateSelection((sel) => { selectedIds.forEach((sid) => { if (!nextSg.nodes[sid]) sel.remove(sid); }); });
     return true;
   };
