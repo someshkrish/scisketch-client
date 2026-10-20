@@ -4,6 +4,7 @@ import { useI18n } from '@/features/i18n';
 import { ConfirmDialog, CustomDropdown, ImagePicker, PdfPicker } from '@/components/ui';
 import { captureImageNote, captureNote, capturePdfNote } from '@/services';
 import { ADDABLE_KINDS } from './kinds';
+import { MAX_MOMENTS, momentsToMarkdown, parseMoments, watchUrl, youtubeVideoId } from './youtube';
 
 const label = { fontFamily: 'Manrope, sans-serif', fontWeight: 600, fontSize: '12px', color: dashboard.sectionTitle, marginBottom: '6px' };
 const input = {
@@ -29,6 +30,7 @@ export default function AddNoteDialog({ visible, notebooks, defaultNotebookId, i
     const [title, setTitle] = useState('');
     const [text, setText] = useState('');
     const [url, setUrl] = useState('');
+    const [timestamps, setTimestamps] = useState('');
     const [why, setWhy] = useState('');
     const [tags, setTags] = useState('');
     const [notebookId, setNotebookId] = useState('');
@@ -39,11 +41,13 @@ export default function AddNoteDialog({ visible, notebooks, defaultNotebookId, i
 
     useEffect(() => {
         if (!visible) return;
-        setKind(initialImage ? 'IMAGE' : 'OWN'); setTitle(''); setText(''); setUrl(''); setWhy(''); setTags('');
+        setKind(initialImage ? 'IMAGE' : 'OWN'); setTitle(''); setText(''); setUrl(''); setTimestamps(''); setWhy(''); setTags('');
         setImage(initialImage || null); setPdf(null);
         setNotebookId(defaultNotebookId || ''); setError(''); setSaving(false);
     }, [visible, defaultNotebookId, initialImage]);
 
+    // A pasted YouTube link can carry timestamps: they are written into the note as deep links an assistant can open.
+    const videoId = kind === 'IMAGE' || kind === 'FILE' ? null : youtubeVideoId(url);
     const kindOptions = ADDABLE_KINDS.map((k) => ({ value: k, label: t(`notes.kind.${k}`) }));
     const notebookOptions = [{ value: '', label: t('notes.add.inboxOption') }, ...notebooks.map((n) => ({ value: n.id, label: n.name }))];
 
@@ -80,11 +84,23 @@ export default function AddNoteDialog({ visible, notebooks, defaultNotebookId, i
                 }));
                 return;
             }
+            let bodyMd = kind === 'LINK' ? '' : text.trim();
+            let sourceUrl = url.trim();
+            if (videoId && timestamps.trim()) {
+                const { moments, badLine } = parseMoments(timestamps);
+                if (badLine) {
+                    setError(t('notes.add.timestampsInvalid', { line: badLine }));
+                    setSaving(false);
+                    return;
+                }
+                bodyMd = [bodyMd, `${t('notes.add.timestampsHeading')}\n${momentsToMarkdown(videoId, moments)}`].filter(Boolean).join('\n\n');
+                sourceUrl = watchUrl(videoId);
+            }
             const result = await captureNote({
                 kind,
                 title: title.trim() || undefined,
-                bodyMd: text.trim() || undefined,
-                sourceUrl: url.trim() || undefined,
+                bodyMd: bodyMd || undefined,
+                sourceUrl: sourceUrl || undefined,
                 whySaved: why.trim() || undefined,
                 tags: tags.split(',').map((x) => x.trim()).filter(Boolean),
                 notebookIds: notebookId ? [notebookId] : [],
@@ -129,6 +145,20 @@ export default function AddNoteDialog({ visible, notebooks, defaultNotebookId, i
                         <div style={label}>{t('notes.add.link')}</div>
                         <input style={input} value={url} maxLength={2000} placeholder={t('notes.add.linkPlaceholder')} onChange={(e) => setUrl(e.target.value)} />
                     </div>
+                    {videoId && (
+                        <div>
+                            <div style={label}>{t('notes.add.timestamps')}</div>
+                            <textarea
+                                style={{ ...input, minHeight: '80px', resize: 'vertical' }}
+                                value={timestamps}
+                                placeholder={t('notes.add.timestampsPlaceholder')}
+                                onChange={(e) => setTimestamps(e.target.value)}
+                            />
+                            <div style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', color: dashboard.sectionTitle, marginTop: '4px' }}>
+                                {t('notes.add.timestampsHint', { max: MAX_MOMENTS })}
+                            </div>
+                        </div>
+                    )}
                 </>
             )}
             <div>

@@ -13,6 +13,7 @@ The page where a researcher keeps what they collected (selections, links, papers
 | `NoteCard.jsx` | one note in the grid |
 | `NoteDetail.jsx` | the selected note: text, source, why saved, notebooks; edit, pin, delete, add to / remove from a notebook |
 | `AddNoteDialog.jsx` | add a note by hand (own note, text, picture, PDF, link; paper, AI answer and article notes still exist and filter, but arrive from the extension or an agent). A picture uses `components/ui/ImagePicker` (choose a file, drop, or paste a screenshot) and `notesApi.captureImageNote` (multipart `POST /notes/v1/capture/image`); pasting a picture anywhere on the page (`NotesPage`) opens the dialog with it already chosen. A PDF (kind `FILE`) uses `components/ui/PdfPicker` and `notesApi.capturePdfNote` (multipart `POST /notes/v1/capture/pdf`); the detail panel shows an Open PDF link and the page count |
+| `youtube.js` | YouTube helpers for `AddNoteDialog`: `youtubeVideoId` (watch / youtu.be / shorts / embed), `parseMoments` (one `m:ss label` per line, sorted, de-duplicated, max 50), `momentsToMarkdown` (each moment a `watch?v=ID&t=Ns` deep link). A pasted YouTube link shows an optional Timestamps field; the moments go into the note body (and the link is stored as the plain watch URL) so an assistant reading the note can open the video at each point. No server change. |
 | `kinds.js` | icons, colours and which kinds can be added by hand |
 | `../../services/notesApi.js` | the API calls |
 
