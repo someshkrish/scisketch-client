@@ -12,7 +12,7 @@ The page where a researcher keeps what they collected (selections, links, papers
 | `NotebookRail.jsx` | All notes, Inbox, notebooks with counts, inline "new notebook" box |
 | `NoteCard.jsx` | one note in the grid |
 | `NoteDetail.jsx` | the selected note: text, source, why saved, notebooks; edit, pin, delete, add to / remove from a notebook |
-| `AddNoteDialog.jsx` | add a note by hand (own note, text, picture, PDF, link, paper, AI answer, article). A picture uses `components/ui/ImagePicker` (choose a file, drop, or paste a screenshot) and `notesApi.captureImageNote` (multipart `POST /notes/v1/capture/image`); pasting a picture anywhere on the page (`NotesPage`) opens the dialog with it already chosen. A PDF (kind `FILE`) uses `components/ui/PdfPicker` and `notesApi.capturePdfNote` (multipart `POST /notes/v1/capture/pdf`); the detail panel shows an Open PDF link and the page count |
+| `AddNoteDialog.jsx` | add a note by hand (own note, text, picture, PDF, link; paper, AI answer and article notes still exist and filter, but arrive from the extension or an agent). A picture uses `components/ui/ImagePicker` (choose a file, drop, or paste a screenshot) and `notesApi.captureImageNote` (multipart `POST /notes/v1/capture/image`); pasting a picture anywhere on the page (`NotesPage`) opens the dialog with it already chosen. A PDF (kind `FILE`) uses `components/ui/PdfPicker` and `notesApi.capturePdfNote` (multipart `POST /notes/v1/capture/pdf`); the detail panel shows an Open PDF link and the page count |
 | `kinds.js` | icons, colours and which kinds can be added by hand |
 | `../../services/notesApi.js` | the API calls |
 
