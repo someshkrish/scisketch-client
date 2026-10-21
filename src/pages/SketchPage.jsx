@@ -109,6 +109,11 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     const [permission, setPermission] = useState('EDIT');
     const readOnly = permission === 'VIEW';
     const [readOnlyNotice, setReadOnlyNotice] = useState(null);
+    // SC10 -- an Edit-master session has no undo steps of its own (its edits are pushed untracked and collapse into one step on exit), so undo/redo are blocked while one is open. CanvasArea reports the flag; a ref keeps guardedDispatch's identity stable.
+    const [editingMaster, setEditingMaster] = useState(false);
+    const editingMasterRef = useRef(false);
+    const handleEditMasterChange = useCallback((active) => { editingMasterRef.current = active; setEditingMaster(active); }, []);
+    const [undoBlockedNotice, setUndoBlockedNotice] = useState(null);
     const lastReadOnlyAlertRef = useRef(0);
     const showReadOnlyNotice = useCallback(() => {
         const now = Date.now();
@@ -123,6 +128,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
     // a view-only visitor still needs to be able to look at every slide.
     const guardedDispatch = useCallback((action) => {
         if (readOnly && action?.type !== 'SELECT_SLIDE') { showReadOnlyNotice(); return; }
+        if (editingMasterRef.current && (action?.type === 'UNDO' || action?.type === 'REDO')) { setUndoBlockedNotice(t('sketch.symbol.undoInEditMaster')); return; }
         // Anonymous illustration cap: 2 slides free, a 3rd prompts signup instead of
         // silently adding it. stateRef (not `state`) so this callback's identity stays
         // stable across every keystroke, same reasoning as runSync below.
@@ -134,7 +140,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
             }
         }
         dispatch(action);
-    }, [readOnly, showReadOnlyNotice, isAnonymous]);
+    }, [readOnly, showReadOnlyNotice, isAnonymous, t]);
 
     // ── Layout check of the active slide (top-bar lint button; illustrations only) ──
     // Its fixes are ordinary undoable scene-graph edits, committed through the same guarded dispatch as every other edit.
@@ -766,8 +772,9 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         <div className="relative w-screen h-screen bg-gray-100 overflow-hidden">
             <TopNav
                 showRuler={showRuler}
-                canUndo={historyState.canUndo}
-                canRedo={historyState.canRedo}
+                canUndo={historyState.canUndo && !editingMaster}
+                canRedo={historyState.canRedo && !editingMaster}
+                undoRedoBlockedLabel={editingMaster ? t('sketch.symbol.undoInEditMaster') : undefined}
                 onUndo={()  => guardedDispatch(SketchActions.undo())}
                 onRedo={()  => guardedDispatch(SketchActions.redo())}
                 fileName={sketchName}
@@ -796,6 +803,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 adminMode={adminMode}
                 editIconFileId={editIconFileId}
                 onPlay={handlePlay}
+                onEditMasterChange={handleEditMasterChange}
             />
 
             {playPortal}
@@ -868,6 +876,17 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 duration={8000}
                 actions={[{ label: t('common.signUp'), variant: 'primary', onClick: () => goToSignup(guestToast?.key === 'guest-sync' ? 'banner' : guestToast?.key) }]}
                 onClose={() => setGuestToast(null)}
+            />
+
+            {/* ── Undo/redo attempted inside an Edit-master session ── */}
+            <MessageBox
+                visible={!!undoBlockedNotice}
+                type="info"
+                mode="toast"
+                position="top-center"
+                message={undoBlockedNotice}
+                duration={3000}
+                onClose={() => setUndoBlockedNotice(null)}
             />
 
             {/* ── Read-only edit-attempt toast ── */}

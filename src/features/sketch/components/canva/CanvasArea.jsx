@@ -205,6 +205,7 @@ const CanvasArea = ({
   onAttachCaption,
   onSelectionChange,
   onEditorPanelChange,
+  onEditMasterChange,
   isPreviewing,
   isAdjusting,
   isExporting,
@@ -2414,6 +2415,12 @@ const CanvasArea = ({
   useEffect(() => {
     onEditorPanelChange?.(showEditorPanel);
   }, [showEditorPanel, onEditorPanelChange]);
+
+  // SC10 -- an Edit-master session has no undo steps of its own, so the page blocks undo/redo (shortcuts and top-bar buttons) while this is true.
+  useEffect(() => {
+    onEditMasterChange?.(!!editingMasterInstanceId);
+    return () => onEditMasterChange?.(false);
+  }, [editingMasterInstanceId, onEditMasterChange]);
 
   // Move the Konva camera instead of CSS wrappers so canvas content truly shifts left.
   useEffect(() => {

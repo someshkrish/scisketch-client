@@ -22,6 +22,7 @@ export default function TopNav({
     canRedo = false,
     onUndo,
     onRedo,
+    undoRedoBlockedLabel,
     fileName = DEFAULT_FILE_NAME,
     onFileNameChange,
     syncStatus = 'idle',
@@ -163,7 +164,7 @@ export default function TopNav({
 
                     <div className="h-4 border-l border-gray-300 mx-3"></div>
 
-                    <Tooltip label={t('sketch.topBar.undo')}>
+                    <Tooltip label={undoRedoBlockedLabel || t('sketch.topBar.undo')}>
                         <button
                             onClick={onUndo}
                             disabled={!canUndo}
@@ -172,7 +173,7 @@ export default function TopNav({
                             <IoMdUndo size={18} />
                         </button>
                     </Tooltip>
-                    <Tooltip label={t('sketch.topBar.redo')}>
+                    <Tooltip label={undoRedoBlockedLabel || t('sketch.topBar.redo')}>
                         <button
                             onClick={onRedo}
                             disabled={!canRedo}

@@ -49,6 +49,7 @@ export function CanvaSlide({
   adminMode = false,
   editIconFileId = null,
   onPlay,
+  onEditMasterChange,
 }) {
 
   // ── Derived state ───────────────────────────────────────────────────────────
@@ -323,6 +324,7 @@ export function CanvaSlide({
         setIsPreviewing={setIsPreviewing}
         onSelectionChange={setSelectedIds}
         onEditorPanelChange={setIsEditorOpen}
+        onEditMasterChange={onEditMasterChange}
         setSceneGraph={(id, sceneGraph, options = {}) =>
           dispatch(SketchActions.updateSceneGraph(id, sceneGraph, options))
         }
