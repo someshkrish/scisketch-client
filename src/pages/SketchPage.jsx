@@ -906,7 +906,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 visible={!!undoBlockedNotice}
                 type="info"
                 mode="toast"
-                position="top-center"
+                position="bottom-center"
                 message={undoBlockedNotice}
                 duration={3000}
                 onClose={() => setUndoBlockedNotice(null)}

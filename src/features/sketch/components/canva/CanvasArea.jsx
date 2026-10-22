@@ -1246,8 +1246,8 @@ const CanvasArea = ({
     // needs the same isolation boundary click-select already respects, or
     // dragging a box while isolated would pick up the true outermost
     // groups instead of resolving to direct children of the isolation root.
-    // Phase 9d -- an empty-canvas click while "Edit master" is active commits the session instead of a plain isolation clear.
-    isolationRootId, onExitIsolation: () => (editingMasterInstanceId ? handleExitEditMaster() : setIsolationStack([])),
+    // Phase 9d / SC11 -- while "Edit master" is active an empty-canvas click (or the start of a marquee) only clears the selection; the session ends via Esc or the breadcrumb, never by a stray click.
+    isolationRootId, onExitIsolation: () => { if (!editingMasterInstanceId) setIsolationStack([]); },
   });
 
   const interactionHandlers = useCanvasInteraction({
