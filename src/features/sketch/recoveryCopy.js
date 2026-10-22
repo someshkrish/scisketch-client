@@ -24,9 +24,12 @@ export function readRecoveryCopy(mode, id) {
     }
 }
 
-export function writeRecoveryCopy(mode, id, state) {
+// `cause` says why the copy exists so the offer can describe what really happened: 'expired' (AS1, a save was
+// refused with a 401) or 'unload' (the page closed before the last save landed). A copy without one, such as an
+// old one, gets the neutral wording.
+export function writeRecoveryCopy(mode, id, state, cause) {
     try {
-        localStorage.setItem(storageKey(mode, id), JSON.stringify({ id, state, updatedAt: Date.now() }));
+        localStorage.setItem(storageKey(mode, id), JSON.stringify({ id, state, updatedAt: Date.now(), ...(cause ? { cause } : {}) }));
     } catch {
         // Storage full/blocked: the copy simply will not exist; the banner still warns the user.
     }

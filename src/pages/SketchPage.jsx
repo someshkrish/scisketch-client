@@ -16,6 +16,7 @@ import { useI18n } from '@/features/i18n';
 import { registerUnsavedChangesGuard } from '@/utils/unsavedChangesGuard';
 
 const MAX_ANON_SLIDES = 2;
+const DEBOUNCED_SAVE_MS = 3000; // SC12 -- quiet time after the last committed change before it is saved
 const RESUME_ACTION_KEY = 'scisketch:resumeAction';
 
 
@@ -260,6 +261,10 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                         fetchSceneGraph(existingId),
                         getSketch(existingId).catch(() => null), // permission is a nice-to-have; don't block opening on it
                     ]);
+                    // SC12 -- the copy written at unload is identical to the server's when that last save did land;
+                    // compared before hydrate so the fetched object is still untouched.
+                    const recovery = readRecoveryCopy(mode, existingId);
+                    const recoveryAlreadySaved = !!recovery && JSON.stringify(recovery.state) === JSON.stringify(cloudData);
                     // Push cloud data into the reducer — don't mark this as a dirty change
                     skipNextDirtyRef.current = true;
                     dispatch(SketchActions.hydrate(cloudData));
@@ -268,12 +273,11 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                     if (cloudData?.name) setSketchName(cloudData.name);
                     if (sketchMeta?.permission) setPermission(sketchMeta.permission);
                     // AS1 -- an earlier session left a local copy of changes that never reached the server
-                    // (the session expired). Offer it back; never restore silently. A copy older than the
-                    // server's own save is stale, so drop it.
-                    const recovery = readRecoveryCopy(mode, existingId);
+                    // (the session expired, or the unload save did not land). Offer it back; never restore
+                    // silently. A copy older than the server's own save, or identical to it, is stale, so drop it.
                     if (recovery) {
                         const savedAt = Date.parse(sketchMeta?.updatedAt);
-                        if (Number.isFinite(savedAt) && savedAt >= recovery.updatedAt) clearRecoveryCopy(mode, existingId);
+                        if (recoveryAlreadySaved || (Number.isFinite(savedAt) && savedAt >= recovery.updatedAt)) clearRecoveryCopy(mode, existingId);
                         else setRestoreOffer(recovery);
                     }
                     setSyncStatus('idle');
@@ -469,7 +473,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 authExpiredRef.current = true;
                 setAuthExpired(true);
                 setSyncStatus('auth-expired');
-                writeRecoveryCopy(mode, id, buildSyncPayload(stateRef.current ?? currentState));
+                writeRecoveryCopy(mode, id, buildSyncPayload(stateRef.current ?? currentState), 'expired');
                 return false;
             }
             if (authExpiredRef.current && typeof err?.status === 'number') {
@@ -541,7 +545,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         const timer = setTimeout(() => {
             const id = sketchIdRef.current;
             const s = stateRef.current;
-            if (id && s) writeRecoveryCopy(mode, id, buildSyncPayload(s));
+            if (id && s) writeRecoveryCopy(mode, id, buildSyncPayload(s), 'expired');
         }, 500);
         return () => clearTimeout(timer);
     }, [authExpired, loading, state, mode, buildSyncPayload]);
@@ -578,6 +582,23 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         setIsDirty(true);
         hasEditedRef.current = true;
     }, [state, loading, cloudError]);
+
+    // SC12 -- save shortly after the last committed change instead of waiting for the 60 s interval, which
+    // stays as the backstop. Keyed on `state`, which does not change while a drag is in progress (a drag
+    // paints through Konva and the live side channel, and commits on drop), so each commit restarts the
+    // wait. Same skips as the interval, plus offline; an in-flight save re-arms the timer instead of
+    // dropping it. An editor that has not been edited never arms it (isDirtyRef stays false).
+    useEffect(() => {
+        if (loading || cloudError || !isDirtyRef.current) return undefined;
+        let timer;
+        const fire = () => {
+            if (!isDirtyRef.current || authExpiredRef.current || isOfflineRef.current) return;
+            if (isSyncingRef.current) { timer = setTimeout(fire, DEBOUNCED_SAVE_MS); return; }
+            runSync();
+        };
+        timer = setTimeout(fire, DEBOUNCED_SAVE_MS);
+        return () => clearTimeout(timer);
+    }, [state, loading, cloudError, runSync]);
 
     // ── Guest conversion prompts (anonymous only) ─────────────────────────────
     // One-time toast right after the first real edit -- hasEditedRef (not isDirty,
@@ -621,7 +642,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                     // Another 401 would change nothing: refresh the local recovery copy instead (AS1).
                     const id = sketchIdRef.current;
                     const s = stateRef.current;
-                    if (id && s) writeRecoveryCopy(mode, id, buildSyncPayload(s));
+                    if (id && s) writeRecoveryCopy(mode, id, buildSyncPayload(s), 'expired');
                     return;
                 }
                 runSync();
@@ -716,12 +737,14 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
             if (id && s) {
                 if (isAnonymous) {
                     writeAnonDraft(mode, id, buildSyncPayload(s));
-                } else if (authExpiredRef.current) {
-                    // Known-expired session: a keepalive PUT would only 401. Keep a local copy (AS1).
-                    writeRecoveryCopy(mode, id, buildSyncPayload(s));
-                } else if (navigator.onLine) {
+                } else {
+                    // SC12 -- always park a local copy first: a request cancelled by the unload (bodies over the
+                    // keepalive limit go out as a plain PUT) would otherwise lose the last edits with no trace. The
+                    // next open offers it back, and drops it when it matches what the server holds. Known-expired
+                    // session (AS1) or offline: no request is worth sending, the copy is all there is.
                     const payload = buildSyncPayload(s);
-                    syncSceneGraphKeepalive(id, payload, s.name);
+                    writeRecoveryCopy(mode, id, payload, authExpiredRef.current ? 'expired' : 'unload');
+                    if (!authExpiredRef.current && navigator.onLine) syncSceneGraphKeepalive(id, payload, s.name);
                 }
             }
             return e.returnValue;
@@ -944,7 +967,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 visible={!!restoreOffer}
                 variant="warning"
                 title={t('sketch.sync.restoreTitle')}
-                message={t('sketch.sync.restoreMessage')}
+                message={t(restoreOffer?.cause === 'expired' ? 'sketch.sync.restoreMessage' : 'sketch.sync.restoreMessageUnload')}
                 actions={[
                     { label: t('sketch.sync.discard'), variant: 'secondary', onClick: handleDiscardRecovery },
                     { label: t('sketch.sync.restore'), variant: 'primary', onClick: handleRestoreRecovery },
