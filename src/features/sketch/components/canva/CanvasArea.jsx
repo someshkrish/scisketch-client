@@ -983,6 +983,33 @@ const CanvasArea = ({
     editMasterHistoryStartRef.current = null;
   }, [activeSlide.sceneGraph, editingMasterInstanceId, pushSceneGraphUpdate, updateSelection]);
 
+  /**
+   * SC3 -- every isolation pop (Esc, or a breadcrumb jump) keeps `keep`
+   * stack entries (0 = back to the slide) and selects the outermost
+   * group/instance just exited, so the edit panel, toolbar and Layers row
+   * follow it at once instead of keeping a child that is no longer
+   * selectable on its own. The Edit-master commit is untouched: the last pop
+   * still goes through handleExitEditMaster, and the selection is set after
+   * it. A pinned panel pointing inside the exited node is unpinned (its
+   * panel then follows the new selection).
+   */
+  const popIsolation = useCallback((keep) => {
+    const exitedId = isolationStack[keep];
+    if (!exitedId) return;
+    if (keep === 0 && editingMasterInstanceId) {
+      handleExitEditMaster();
+    } else {
+      setIsolationStack((stack) => stack.slice(0, keep));
+    }
+    const nodes = (latestSceneGraphRef.current || activeSlide.sceneGraph).nodes;
+    if (nodes[exitedId]) updateSelection((s) => s.set(exitedId));
+    if (pinnedEditorShapeId) {
+      let cursor = pinnedEditorShapeId;
+      while (cursor && cursor !== exitedId) cursor = nodes[cursor]?.parent;
+      if (cursor === exitedId || !nodes[pinnedEditorShapeId]) setPinnedEditorShapeId(null);
+    }
+  }, [isolationStack, editingMasterInstanceId, handleExitEditMaster, activeSlide.sceneGraph, updateSelection, pinnedEditorShapeId]);
+
   // Phase 9e -- recolour one instance. Each call replaces slotOverrides
   // wholesale (the panel always passes the full merged map) and tracks its
   // own history entry -- unlike edit-master, this isn't a multi-step
@@ -1653,11 +1680,7 @@ const CanvasArea = ({
       // Phase 9d -- the last pop out of an "Edit master" session commits it
       // (write-back + propagate) instead of a plain isolation pop.
       if (e.key === 'Escape' && isolationStack.length) {
-        if (isolationStack.length === 1 && editingMasterInstanceId) {
-          handleExitEditMaster();
-        } else {
-          setIsolationStack((stack) => stack.slice(0, -1));
-        }
+        popIsolation(isolationStack.length - 1);
         return;
       }
 
@@ -1680,7 +1703,7 @@ const CanvasArea = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [editingPatternLineId, finalizeBrushDrawing, isDrawingBrush, mode, pushSceneGraphUpdate, selectedGroupId, selectedTopLevelIds, updateSelection, isDrawingPen, finalizePenDrawing, editingPathId, selectedAnchorIndex, handleDeleteAnchor, isolationStack, editingMasterInstanceId, handleExitEditMaster]);
+  }, [editingPatternLineId, finalizeBrushDrawing, isDrawingBrush, mode, pushSceneGraphUpdate, selectedGroupId, selectedTopLevelIds, updateSelection, isDrawingPen, finalizePenDrawing, editingPathId, selectedAnchorIndex, handleDeleteAnchor, isolationStack, popIsolation]);
 
   // Phase 10b -- pasting an image copied from outside the app (e.g. a
   // screenshot) places it on the canvas. This is the native browser `paste`
@@ -4254,13 +4277,8 @@ const CanvasArea = ({
         sceneGraph={activeSlide?.sceneGraph}
         isolationStack={isolationStack}
         onJumpTo={(index) => {
-          // Phase 9d -- editingMasterInstanceId always sits at index 0, so jumping to any index >= 0 never exits it; only "Slide" (-1) can, and that commits the session instead of a plain jump.
-          if (index < 0 && editingMasterInstanceId) {
-            handleExitEditMaster();
-            return;
-          }
-          setIsolationStack((stack) => (index < 0 ? [] : stack.slice(0, index + 1)));
-          updateSelection((s) => s.clear());
+          // Phase 9d -- editingMasterInstanceId always sits at index 0, so jumping to any index >= 0 never exits it; only "Slide" (-1) can, and that commits the session instead of a plain jump (popIsolation does both).
+          if (index < isolationStack.length - 1) popIsolation(index + 1);
         }}
       />
     )}
