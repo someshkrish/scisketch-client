@@ -92,7 +92,15 @@ export function measureSlideOnStage(stage, defs, fallback = {}) {
 
     // the colour behind every text: draw once with all text hidden, sample inside each text box
     if (allTexts.length) {
-      allTexts.forEach(({ t }) => { hiddenTexts.push([t, t.visible()]); t.visible(false); });
+      // a text inside a group is collected once for the group and again for itself (and once per ancestor group): hide and remember each
+      // Konva node ONCE, or its second entry would record the already-hidden state and `finally` would restore it hidden
+      const seen = new Set();
+      allTexts.forEach(({ t }) => {
+        if (seen.has(t)) return;
+        seen.add(t);
+        hiddenTexts.push([t, t.visible()]);
+        t.visible(false);
+      });
       stage.draw();
       let ctx = null;
       let pixels = null;
