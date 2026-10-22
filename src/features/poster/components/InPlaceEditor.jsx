@@ -4,7 +4,7 @@ import { Group } from 'react-konva';
 
 const InPlaceEditor = ({ 
     initialText, 
-    x, y, width, height, 
+    x, y, rotation = 0, scaleX = 1, scaleY = 1, width, height,
     fontSize, fontFamily, fontWeight, fontStyle, textDecoration,
     textAlign, verticalAlign, lineHeight, textColor, backgroundFill,
     paddingLeft = 10, paddingRight = 10, paddingTop = 10, paddingBottom = 10,
@@ -49,7 +49,7 @@ const InPlaceEditor = ({
     };
 
     return (
-        <Group x={safeX} y={safeY}>
+        <Group x={safeX} y={safeY} rotation={rotation} scaleX={scaleX} scaleY={scaleY}>
             <Html 
                 divProps={{ style: { pointerEvents: 'none' } }}
                 transform={true}

@@ -3274,9 +3274,16 @@ const CanvasArea = ({
         const width = targetNode.properties?.width || konvaNode?.width?.() || 200;
         const height = konvaNode?.height?.() || (targetNode.properties?.fontSize || 16) * (targetNode.properties?.lineSpacing || 1.2) * 1.4;
         updateSelection((selectionState) => selectionState.set(targetId));
+        // SC7b -- the scene-graph transform is local to the node's parent group, but the editor is drawn in the scene layer's
+        // space, so a grouped text opened it at the group's origin. Take the live node's transform relative to the layer instead:
+        // ancestor groups' translation, rotation and scale all count (the editor's Html follows its Group's transform).
+        const layerTransform = selectableTarget?.getAbsoluteTransform?.(selectableTarget.getLayer?.())?.decompose?.();
         setEditingTextLayout({
-          x: targetNode.transform?.x || 0,
-          y: targetNode.transform?.y || 0,
+          x: layerTransform?.x ?? (targetNode.transform?.x || 0),
+          y: layerTransform?.y ?? (targetNode.transform?.y || 0),
+          rotation: layerTransform?.rotation || 0,
+          scaleX: layerTransform?.scaleX ?? 1,
+          scaleY: layerTransform?.scaleY ?? 1,
           width,
           height,
         });
@@ -4228,6 +4235,9 @@ const CanvasArea = ({
                 initialText={props.text || ""}
                 x={editingTextLayout.x}
                 y={editingTextLayout.y}
+                rotation={editingTextLayout.rotation}
+                scaleX={editingTextLayout.scaleX}
+                scaleY={editingTextLayout.scaleY}
                 width={editingTextLayout.width}
                 height={editingTextLayout.height}
                 fontSize={props.fontSize || 16}
