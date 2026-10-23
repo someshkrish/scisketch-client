@@ -19,3 +19,6 @@ export * from './lintApi';
 export * from './cloudApi';
 export * from './importApi';
 export * from './apiTokensApi';
+export * from './revisionsApi';
+export * from './oauthApi';
+export * from './notesApi';

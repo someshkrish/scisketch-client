@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { keyFor } from '@/features/auth/signupReasons';
 import { ArrowRight, Loader2, Lock, Mail, UserCircle2 } from 'lucide-react';
 import { useAuth } from '@/features/auth';
+import { rememberPostLoginDestination } from '@/features/auth/postLoginDestination';
 import { evaluatePassword, strengthLabelKey, PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from '@/features/auth/passwordPolicy';
 import { useI18n } from '@/features/i18n';
 import SocialLoginButtons, { providerLabel } from '@/features/auth/components/SocialLoginButtons';
@@ -43,6 +44,8 @@ export default function AuthPage() {
     };
 
     const handleProviderLogin = (provider) => {
+        // Social sign-in leaves the app and returns to /dashboard; keep a pending OAuth consent request.
+        rememberPostLoginDestination(location.state?.from);
         window.location.href = `/api/auth/v1/oauth/${provider}/start`;
     };
 

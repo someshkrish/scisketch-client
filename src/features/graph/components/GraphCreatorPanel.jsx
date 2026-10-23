@@ -220,13 +220,7 @@ const GraphCreatorPanel = ({
   const { t } = useI18n();
   const currentDataset = datasets?.[activeDatasetIndex];
 
-  const normColsLocal = (cols, fallbackRow = {}) => {
-    if (cols?.length) {
-      if (typeof cols[0] === 'string') return cols;
-      if (cols[0]?.name) return cols.map(x => x.name);
-    }
-    return Object.keys(fallbackRow);
-  };
+  const normColsLocal = (cols, fallbackRow = {}) => (cols?.length ? cols : Object.keys(fallbackRow));
 
   const activeSheet = useMemo(() => {
     if (!currentDataset) return { data: [], columns: [] };

@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useReducer, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../App.css';
-import { TopBar as TopNav, CanvaSlide, useSlideLint, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState, makeLocalId, isLocalId, readAnonDraft, writeAnonDraft, clearAnonDraft, readRecoveryCopy, writeRecoveryCopy, clearRecoveryCopy } from '@/features/sketch';
+import { TopBar as TopNav, CanvaSlide, useSlideLint, useRevisions, SaveRevisionModal, RevisionHistoryPanel, PublishModal, SketchActions, slidesReducer, createDefaultIllustrationState, makeLocalId, isLocalId, readAnonDraft, writeAnonDraft, clearAnonDraft, readRecoveryCopy, writeRecoveryCopy, clearRecoveryCopy } from '@/features/sketch';
 import MountOnFirstOpen from '@/utils/MountOnFirstOpen';
 
 const ExportModal = lazy(() => import('@/features/export/components/ExportModal'));
@@ -527,6 +527,71 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
         setGuestToast({ key: 'guest-sync', message: t(keyFor('banner')) });
     }, [runSync]);
 
+    // ── Revisions: named snapshots of this illustration (signed-in editors of a saved illustration) ──
+    const revisionsEnabled = mode !== 'poster' && !isAnonymous && !adminMode && !readOnly && !!sketchId && !isLocalId(sketchId);
+    const revisionsApi = useRevisions({ sketchId, enabled: revisionsEnabled });
+    const [showSaveRevision, setShowSaveRevision] = useState(false);
+    const [showHistory, setShowHistory] = useState(false);
+    // Where the History panel opens: directly beneath the History button, whatever the width of the title bar before it.
+    const [historyAnchor, setHistoryAnchor] = useState(null);
+    const toggleHistory = useCallback((buttonRect) => {
+        const panelWidth = 400;
+        if (buttonRect) {
+            setHistoryAnchor({
+                top: buttonRect.bottom + 10,
+                left: Math.max(8, Math.min(buttonRect.right - panelWidth, window.innerWidth - panelWidth - 8)),
+            });
+        }
+        setShowHistory((v) => !v);
+    }, []);
+    const [revisionToast, setRevisionToast] = useState(null);
+    // The top bar's dot and the Publish banner need to know about a final revision before the panel is ever opened.
+    useEffect(() => {
+        if (revisionsEnabled) revisionsApi.refresh().catch(() => {});
+    }, [revisionsEnabled, sketchId]); // eslint-disable-line react-hooks/exhaustive-deps
+    const notifyRevision = useCallback((message, type = 'info') => setRevisionToast({ message, type }), []);
+
+    // A revision is a copy of what the server holds, so pending edits are saved first. Waits out a save already running.
+    const ensureSavedForRevision = useCallback(async () => {
+        if (isOfflineRef.current) return false;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+            if (!isDirtyRef.current && !isSyncingRef.current) return true;
+            if (!isSyncingRef.current && await runSync()) return true;
+            await new Promise((resolve) => setTimeout(resolve, 600));
+        }
+        return !isDirtyRef.current;
+    }, [runSync]);
+
+    const openSaveRevision = useCallback(() => {
+        setShowHistory(false);
+        setShowSaveRevision(true);
+        revisionsApi.refresh().catch(() => {});
+    }, [revisionsApi.refresh]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const handleSaveRevision = useCallback(async (name) => {
+        if (!(await ensureSavedForRevision())) throw Object.assign(new Error('not saved'), { status: 0 });
+        await revisionsApi.create(name);
+        setShowSaveRevision(false);
+        notifyRevision(t('revision.save.done', { name }), 'success');
+    }, [ensureSavedForRevision, revisionsApi.create, notifyRevision, t]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Restoring replaces the whole document with the revision's: load it into the editor, keep today's sketch name
+    // (the editor names the sketch from the document), and save it right away so the server agrees with the open tab.
+    const handleRestoreDocument = useCallback(async (doc) => {
+        const restored = { ...doc, name: stateRef.current?.name || doc.name };
+        skipNextDirtyRef.current = true;
+        dispatch(SketchActions.hydrate(restored));
+        try {
+            await syncSceneGraph(sketchIdRef.current, restored, restored.name);
+            isDirtyRef.current = false;
+            setIsDirty(false);
+        } catch (err) {
+            console.error('[SketchPage] saving restored revision failed:', err);
+            isDirtyRef.current = true;   // the periodic save retries
+            setIsDirty(true);
+        }
+    }, []);
+
     // Periodic auto-sync every 60 s -- only when there is something to save. An editor that has not been
     // edited must not write: a second tab (or an old one left open) holding an older copy of the same
     // sketch used to overwrite the newer saved version every minute, silently dropping whatever the other
@@ -812,7 +877,33 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 onPublishClick={(adminMode || readOnly) ? undefined : (isAnonymous ? () => goToSignup('publish', 'publish') : () => setShowPublishModal(true))}
                 onMethodsClick={mode === 'poster' ? undefined : () => setShowMethodsModal(true)}
                 lint={mode === 'poster' ? undefined : lint}
+                revisions={revisionsEnabled ? { onSave: openSaveRevision, onHistory: toggleHistory, historyOpen: showHistory, hasFinal: !!revisionsApi.finalRevision } : undefined}
             />
+
+            {revisionsEnabled && (
+                <>
+                    <RevisionHistoryPanel
+                        open={showHistory}
+                        sketchId={sketchId}
+                        onClose={() => setShowHistory(false)}
+                        api={revisionsApi}
+                        ensureSaved={ensureSavedForRevision}
+                        onRestoreDocument={handleRestoreDocument}
+                        onSaveRevision={openSaveRevision}
+                        notify={notifyRevision}
+                        style={historyAnchor ?? { top: showRuler ? 74 : 62, left: showRuler ? 76 : 64 }}
+                    />
+                    <SaveRevisionModal
+                        visible={showSaveRevision}
+                        slideCount={state.slides?.length ?? 0}
+                        used={revisionsApi.revisions.length}
+                        cap={revisionsApi.cap}
+                        baseName={revisionsApi.revisions.find((r) => r.id === revisionsApi.baseRevisionId)?.name}
+                        onClose={() => setShowSaveRevision(false)}
+                        onSave={handleSaveRevision}
+                    />
+                </>
+            )}
 
             <CanvaSlide
                 mode={mode}
@@ -910,6 +1001,17 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 message={undoBlockedNotice}
                 duration={3000}
                 onClose={() => setUndoBlockedNotice(null)}
+            />
+
+            {/* ── Revision toast (saved / restored / deleted / failed) ── */}
+            <MessageBox
+                visible={!!revisionToast}
+                type={revisionToast?.type || 'info'}
+                mode="toast"
+                position="bottom-center"
+                message={revisionToast?.message}
+                duration={3500}
+                onClose={() => setRevisionToast(null)}
             />
 
             {/* ── Read-only edit-attempt toast ── */}
@@ -1024,6 +1126,7 @@ function SketchPage({ mode = 'illustration', adminMode = false }) {
                 sketchId={sketchId}
                 mode={mode}
                 sketchName={sketchName}
+                finalRevisionName={revisionsEnabled ? revisionsApi.finalRevision?.name : undefined}
                 activeSlideIndex={
                     mode === 'poster' 
                         ? 0 

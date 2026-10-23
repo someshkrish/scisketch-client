@@ -26,7 +26,12 @@ export async function getMe() {
     if (!response.ok) {
         throw new Error(`Failed to refresh session (${response.status})`);
     }
-    return parseJson(response);
+    const profile = await parseJson(response);
+    // A host that answers unknown paths with index.html (200) is not a signed-in session.
+    if (!profile || typeof profile !== 'object') {
+        throw new Error('Failed to refresh session (response was not a profile)');
+    }
+    return profile;
 }
 
 export async function login({ email, password }) {

@@ -31,30 +31,17 @@ import { buildGraphPayload, applyDataFilters, mapGraphFromEditContext } from '@/
 
 const TABLE_DATASETS_STORAGE_KEY = 'scisketch.datasets.v1';
 
-// Normalise a dataset's columns field to a plain string[].
-// Handles: string[] (new), {name,type}[] (legacy), or falls back to Object.keys(fallbackRow).
-const normCols = (cols, fallbackRow = {}) => {
-    if (cols?.length) {
-        if (typeof cols[0] === 'string') return cols;
-        if (cols[0]?.name) return cols.map(x => x.name);
-    }
-    return Object.keys(fallbackRow);
-};
+// A dataset's columns are a plain string[]; with none stored, fall back to the first row's keys.
+const normCols = (cols, fallbackRow = {}) => (cols?.length ? cols : Object.keys(fallbackRow));
 
 const withDefaultTableFormat = (datasetsList = []) => {
     return datasetsList.map((dataset) => ({
         ...dataset,
         tableFormat: dataset?.tableFormat || 'xy',
-        // Normalise columns to plain string[] so legacy {name,type}[] datasets work correctly
         columns: normCols(dataset?.columns, (dataset?.data || [])[0]),
         items: (dataset?.items || []).map((item) => ({
             ...item,
             tableFormat: item?.tableFormat || dataset?.tableFormat || 'xy',
-            subdatasetcolumnname: item?.subdatasetcolumnname?.length
-                ? (typeof item.subdatasetcolumnname[0] === 'string'
-                    ? item.subdatasetcolumnname
-                    : item.subdatasetcolumnname.map(x => x?.name ?? String(x)))
-                : item?.subdatasetcolumnname,
         })),
     }));
 };
@@ -1698,14 +1685,7 @@ const DatasetAndGraphWorkspace = () => {
        }
        
        // Default to main dataset
-       const normalisedCols = (() => {
-           const c = activeDataset.columns;
-           if (c && c.length > 0) {
-               if (typeof c[0] === 'string') return c;          // plain string array (new format)
-               if (c[0]?.name)             return c.map(x => x.name); // legacy {name,type} array
-           }
-           return Object.keys((activeDataset.data || [])[0] || {});           // last-resort fallback
-       })();
+       const normalisedCols = normCols(activeDataset.columns, (activeDataset.data || [])[0]);
        return { 
            data: activeDataset.data || [], 
            columns: normalisedCols,

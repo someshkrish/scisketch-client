@@ -145,6 +145,19 @@ export default function Canvas({
 
   const activeCvdMode = COLOUR_VISION_MODES.find((m) => m.key === colourVision);
 
+  // Open an illustration fitted to the screen instead of at 100%: once, as soon as the viewport is measured and the canvas size
+  // has caught up with the slide. Posters keep their own initial zoom and exports must never move the camera.
+  const hasAutoFitRef = useRef(false);
+  useEffect(() => {
+    if (hasAutoFitRef.current || isExporting || mode === 'poster' || !activeSlide?.id) return;
+    if (!(viewport.w > 1) || !(viewport.h > 1)) return;
+    const slideW = activeSlide.width > 0 ? activeSlide.width : canvasSize.widthPx;
+    const slideH = activeSlide.height > 0 ? activeSlide.height : canvasSize.heightPx;
+    if (canvasSize.widthPx !== slideW || canvasSize.heightPx !== slideH) return;
+    hasAutoFitRef.current = true;
+    fitToScreen();
+  }, [activeSlide?.id, activeSlide?.width, activeSlide?.height, canvasSize.widthPx, canvasSize.heightPx, viewport.w, viewport.h, isExporting, mode]);
+
   return (
     <>
       <ColourVisionFilters />

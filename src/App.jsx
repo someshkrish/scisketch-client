@@ -28,6 +28,8 @@ const AccountSettingsPage = lazy(() => import('@/pages/AccountSettingsPage'));
 const JoinRequestReviewPage = lazy(() => import('@/pages/JoinRequestReviewPage'));
 const ShareLinkRedirectPage = lazy(() => import('@/pages/ShareLinkRedirectPage'));
 const VerifyPage = lazy(() => import('@/pages/VerifyPage'));
+const OAuthConsentPage = lazy(() => import('@/features/oauth/OAuthConsentPage'));
+const NotesPage = lazy(() => import('@/features/notes/NotesPage'));
 const DatasetAndGraphIllustrationPage = lazy(() => import('@/features/dataset/components/DatasetAndGraphIllustrationPage'));
 
 function App() {
@@ -57,6 +59,8 @@ function App() {
                 <Route element={<ProtectedAppLayout />}>
                     {/* No DashboardLayout chrome — a pre-app entry screen, same spirit as /login */}
                     <Route path="/workspaces" element={<WorkspacePickerPage />} />
+                    {/* OAuth consent: an app (extension, Claude, ChatGPT...) asks to use the account. */}
+                    <Route path="/oauth/authorize" element={<OAuthConsentPage />} />
                     {/* Share-link landing -- resolves the token then immediately redirects,
                         so it needs no dashboard chrome of its own either. */}
                     <Route path="/l/:token" element={<ShareLinkRedirectPage />} />
@@ -70,6 +74,7 @@ function App() {
                         <Route element={<DashboardSidebarLayout />}>
                             <Route path="/dashboard" element={<DashboardPage />} />
                             <Route path="/dashboard/storage" element={<StoragePage />} />
+                            <Route path="/dashboard/notes" element={<NotesPage />} />
                             <Route path="/dashboard/support" element={<SupportPage />} />
                             <Route path="/dashboard/organization" element={<OrganizationSettingsPage />} />
                             <Route path="/dashboard/account" element={<AccountSettingsPage />} />

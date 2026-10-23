@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { X, Globe, RefreshCw, AlertCircle } from 'lucide-react';
+import { X, Globe, RefreshCw, AlertCircle, Check } from 'lucide-react';
+import FinalRevisionBanner from '../revisions/FinalRevisionBanner';
 import { getSketchPublications, publishSketch, listPredefinedCategories, fetchSketchMeta } from '@/services';
 import { brand } from '@/theme/colors';
 import CustomDropdown from '@/components/ui/CustomDropdown';
@@ -43,6 +44,7 @@ export default function PublishModal({
     sketchId,
     mode = 'illustration',
     sketchName,
+    finalRevisionName,
     activeSlideIndex = 0
 }) {
     const { t } = useI18n();
@@ -252,6 +254,9 @@ export default function PublishModal({
                     /* Form View */
                     <form onSubmit={handlePublish} className="flex flex-col flex-1">
                         <div className="p-5 flex flex-col gap-4 max-h-[380px] overflow-y-auto custom-scrollbar">
+                            {/* A final revision, if the owner chose one, is what gets published */}
+                            {isIllustration && <FinalRevisionBanner kind="publish" name={finalRevisionName} />}
+
                             {/* Existing Publication Banner */}
                             {history?.isPublished && (
                                 <div className="bg-[#FFF9EC] border border-[#FBE3B5] rounded-lg p-3.5 flex flex-col gap-2">

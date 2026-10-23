@@ -6,8 +6,9 @@ import { ConfirmDialog, CustomDropdown } from '@/components/ui';
 import { useI18n } from '@/features/i18n';
 import {
     listShares, createShare, revokeShare, downgradeShare,
-    getShareLink, createShareLink, revokeShareLink,
+    getShareLink, createShareLink, revokeShareLink, listRevisions,
 } from '@/services';
+import FinalRevisionBanner from '@/features/sketch/revisions/FinalRevisionBanner';
 
 // buttonClassName presets for CustomDropdown -- see src/components/ui/context.md
 // ("use CustomDropdown, not a raw <select>, for any single-choice control"). One
@@ -141,6 +142,19 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
             .catch((err) => setLinkError(err.message))
             .finally(() => setLinkLoading(false));
     };
+
+    // Sharing a sketch whose owner chose a final revision: viewers see that revision, so say so. Only the owner has one to
+    // report (and only illustrations have revisions), so for anyone else this quietly finds nothing.
+    const [finalRevisionName, setFinalRevisionName] = useState(null);
+    useEffect(() => {
+        setFinalRevisionName(null);
+        if (resourceType !== 'SKETCH') return;
+        let current = true;
+        listRevisions(resourceId)
+            .then((res) => { if (current) setFinalRevisionName(res.revisions.find((r) => r.isFinal)?.name ?? null); })
+            .catch(() => {});
+        return () => { current = false; };
+    }, [resourceType, resourceId]);
 
     useEffect(() => load(), [resourceType, resourceId]);
     useEffect(loadLink, [resourceType, resourceId]);
@@ -307,6 +321,11 @@ export default function ShareModal({ resourceType, resourceId, resourceName, onC
                     <div style={{ textAlign: 'center', padding: '32px 0', fontFamily: 'Inter, sans-serif', fontSize: '13px', color: feedback.error.text }}>{loadError}</div>
                 ) : (
                     <>
+                        {finalRevisionName && (
+                            <div style={{ marginBottom: '16px' }}>
+                                <FinalRevisionBanner kind="share" name={finalRevisionName} />
+                            </div>
+                        )}
                         <div style={{ marginBottom: '6px', fontFamily: 'Inter, sans-serif', fontWeight: 600, fontSize: '11px', letterSpacing: '0.04em', textTransform: 'uppercase', color: dashboard.sectionSubtitle }}>
                             {t('sharing.addPeople')}
                         </div>

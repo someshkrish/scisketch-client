@@ -15,4 +15,4 @@ import * as SketchActions from './store/sketchActions';
 export { SketchActions };
 export * from './anonDraft';
 export * from './recoveryCopy';
-
+export * from './revisions';
