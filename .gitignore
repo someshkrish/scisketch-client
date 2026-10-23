@@ -32,6 +32,3 @@ specs
 # Local-only knowledge graph (see ../CLAUDE.md / handoff.md) — regenerable,
 # not something the team needs in the repo.
 graphify-out/
-
-# Slate build mirror of dist/
-build

@@ -86,11 +86,3 @@ Always use path aliases for clarity and to avoid complex relative paths:
 
 ---
 © 2026 SciSketch Team. All rights reserved.
-
-## Deploying without an `/api` proxy (e.g. Zoho Catalyst Slate)
-
-By default the client calls `/api/...` and relies on a same-origin proxy (Vercel rewrite, nginx, dev server).
-Hosts with no proxy rules set the **build-time** env var `API_BASE_URL` (e.g. `https://scisketch-server.onrender.com`);
-`src/utils/apiBase.js` then rewrites `/api/x` to `<API_BASE_URL>/x` for `fetch` and image loads. Leave it unset for proxied builds.
-The server must allow that origin with credentials (CORS) and issue `SameSite=None; Secure` cookies for this to work.
-`npm run build` also mirrors `dist/` to `build/` (Slate's default output path).

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { ExternalLink, FileText, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
 import { brand, dashboard } from '@/theme/colors';
 import { useI18n } from '@/features/i18n';
-import { apiUrl } from '@/utils/apiBase';
 import { ConfirmDialog, CustomDropdown } from '@/components/ui';
 import { addNoteToNotebook, deleteNote, removeNoteFromNotebook, updateNote } from '@/services';
 import { badgeStyle, formatWhen, metaFor } from './kinds';
@@ -116,7 +115,7 @@ export default function NoteDetail({ note, notebooks, currentNotebookId, onMutat
                         <img src={`/api/s3/download/${encodeURIComponent(note.fileId)}`} alt="" style={{ width: '100%', borderRadius: '10px', border: `1px solid ${brand.border}`, marginBottom: '8px' }} />
                     )}
                     {note.kind === 'FILE' && note.fileId && (
-                        <a href={apiUrl(`/api/s3/download/${encodeURIComponent(note.fileId)}`)} target="_blank" rel="noopener noreferrer"
+                        <a href={`/api/s3/download/${encodeURIComponent(note.fileId)}`} target="_blank" rel="noopener noreferrer"
                             style={{ ...button(false), textDecoration: 'none', marginBottom: '8px', display: 'inline-flex' }}>
                             <FileText size={13} />{t('notes.detail.openPdf')}
                             {note.sourceMeta?.pages ? <span style={{ color: dashboard.sectionSubtitle, fontWeight: 500 }}> · {t('notes.detail.pages', { count: note.sourceMeta.pages })}</span> : null}
